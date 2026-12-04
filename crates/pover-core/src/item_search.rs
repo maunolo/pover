@@ -788,6 +788,31 @@ impl TypeSearch {
     pub fn too_long(&self) -> bool {
         self.len() > SEARCH_LIMIT
     }
+
+    /// The search with more terms at the end ([`level_terms`]).
+    pub fn with_terms(mut self, terms: &[String]) -> Self {
+        for t in terms {
+            if !self.text.is_empty() {
+                self.text.push(' ');
+            }
+            self.text.push_str(t);
+        }
+        self
+    }
+}
+
+/// Terms on the level of every searched item: an item level of at least `min_item`
+/// (`"m level: (8[2-9]|9\d|\d{3})"`), and no level requirement above `max_required`
+/// (`"!s: level (6[6-9]|[7-9]\d|\d{3})"`: items that need more are left out, items without one stay).
+pub fn level_terms(min_item: Option<u32>, max_required: Option<u32>) -> Vec<String> {
+    let mut terms = Vec::new();
+    if let Some(n) = min_item.filter(|n| *n > 1) {
+        terms.push(format!("\"m level: {}\"", at_least_num(n)));
+    }
+    if let Some(n) = max_required.filter(|n| (1..100).contains(n)) {
+        terms.push(format!("\"!s: level {}\"", at_least_num(n + 1)));
+    }
+    terms
 }
 
 /// A saved search holding one search per type (category "Builder", starred).
@@ -959,6 +984,32 @@ mod tests {
         }
         let saved = saved_search("  ", vec!["a".into(), "b".into()]);
         assert_eq!((saved.name.as_str(), saved.category.as_str(), saved.fav), ("Custom search", "Builder", true));
+    }
+
+    #[test]
+    fn item_and_required_levels() {
+        assert!(level_terms(None, None).is_empty());
+        assert!(level_terms(Some(1), Some(100)).is_empty());
+        let terms = level_terms(Some(82), Some(65));
+        assert_eq!(terms, [r#""m level: (8[2-9]|9\d|\d{3})""#, r#""!s: level (6[6-9]|[7-9]\d|\d{3})""#]);
+        let search = TypeSearch { text: r#""s: boo""#.into(), mods: 0, missing: vec![] }.with_terms(&terms);
+        let item = |ilvl: &str, req: Option<&str>| -> Vec<String> {
+            let mut lines = vec!["Item Class: Boots".to_string(), format!("Item Level: {ilvl}")];
+            lines.extend(req.map(|r| format!("Requires: Level {r}, 30 Dex")));
+            lines.push("Grants Skill: Level 70 Skill".into());
+            lines
+        };
+        for (ilvl, req, want) in [
+            ("82", Some("65"), true),
+            ("100", None, true),
+            ("82", Some("6"), true),
+            ("81", Some("65"), false),
+            ("8", Some("5"), false),
+            ("82", Some("66"), false),
+            ("90", Some("120"), false),
+        ] {
+            assert_eq!(finds(&search.text, &item(ilvl, req)), want, "{ilvl} {req:?}: {}", search.text);
+        }
     }
 
     /// Whether an item (its lines as the game shows them) passes a search: every term matches a line, a "!" term

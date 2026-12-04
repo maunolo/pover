@@ -18,6 +18,8 @@ pub mod progress;
 pub mod rate_limit;
 pub mod regex_library;
 pub mod rewards;
+pub mod search_share;
 pub mod timer;
 pub mod trade;
 pub mod trade_data;
+pub mod update;

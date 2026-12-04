@@ -4264,7 +4264,7 @@ dependencies = [
 
 [[package]]
 name = "pover"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "futures",
@@ -4274,6 +4274,7 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tray-icon",
  "unicode-segmentation",
  "ureq",
@@ -4282,7 +4283,7 @@ dependencies = [
 
 [[package]]
 name = "pover-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "log",
  "regex",

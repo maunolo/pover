@@ -66,7 +66,9 @@ pub fn run(cx: &mut App) {
         let st = state.clone();
         overlay::open(cx, true, move |slot, _, cx| PricePopup::new(slot, st, cx))
     };
-    let show = !state.read(cx).config.window.start_minimized;
+    // After an update the new Pover comes back where the player clicked Update.
+    let updated = std::env::args().any(|a| a == crate::update::UPDATED_ARG);
+    let show = !state.read(cx).config.window.start_minimized || updated;
     let main = open_main(cx, &state, show);
     state.update(cx, |s, _| {
         s.windows.hud = hud;

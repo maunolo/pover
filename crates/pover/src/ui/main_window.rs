@@ -15,6 +15,7 @@ use pover_core::data::{CAMPAIGN_ACTS, MapModType, StepKind};
 use pover_core::level::{LevelInfo, LevelState};
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
+use pover_core::search_share;
 use pover_core::timer::{TimerStatus, format_seconds};
 
 use crate::state::Pover;
@@ -27,6 +28,7 @@ use crate::ui::widgets::{
     button, check_line, chip, choice, highlighted, icon_button, kind_tag, level_color, link, panel, primary_button,
     reward_chip, section_title, title_target, toggle,
 };
+use crate::update::UpdateStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -94,6 +96,8 @@ pub(crate) struct Pages {
     pub regex_view: RegexView,
     pub lib_filter: Option<LibFilter>,
     pub builder: BuilderState,
+    /// My searches: the import box is open.
+    pub regex_import: bool,
     /// Destructive button waiting for its second click.
     pub confirm: Option<String>,
     /// Economy: category chip (a poe.ninja type, or favorites), picked item, sort.
@@ -123,6 +127,7 @@ impl Default for Pages {
             regex_view: RegexView::Mine,
             lib_filter: None,
             builder: BuilderState::default(),
+            regex_import: false,
             confirm: None,
             eco_cat: "Currency".into(),
             eco_pick: None,
@@ -284,7 +289,7 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "library" | "builder" | "builder-joined" => Tab::Regex,
+            "regex" | "regex-import" | "library" | "builder" | "builder-joined" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "settings" => Tab::Settings,
@@ -298,6 +303,7 @@ impl MainWindow {
             "builder" | "builder-joined" => RegexView::Builder,
             _ => RegexView::Mine,
         };
+        self.pages.regex_import = page == "regex-import";
         if page.starts_with("builder") {
             self.builder_demo(page == "builder-joined", cx);
         }
@@ -419,6 +425,40 @@ impl Render for MainWindow {
             ("Game in background", theme::MUTED)
         };
 
+        // A newer Pover: one click downloads it and restarts.
+        let update = s.update.release.as_ref().map(|r| r.version).and_then(|v| match &s.update.status {
+            UpdateStatus::Available => Some((format!("Update to {v}"), theme::ACCENT, true)),
+            UpdateStatus::InstallFailed(_) => Some((format!("Update to {v} failed · Retry"), theme::DANGER, true)),
+            UpdateStatus::Installing => Some((format!("Updating to {v}…"), theme::FAINT, false)),
+            _ => None,
+        });
+        let update = update.map(|(label, color, active)| {
+            let st = self.state.clone();
+            div()
+                .id("update")
+                .flex_none()
+                .h_full()
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .h(px(20.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(color))
+                        .bg(rgba(theme::with_alpha(color, 0.14)))
+                        .text_size(px(11.))
+                        .text_color(rgb(if active { theme::TEXT } else { theme::FAINT }))
+                        .child(label),
+                )
+                .when(active, |d| {
+                    d.cursor_pointer().on_click(move |_, _, cx| st.update(cx, |s, cx| s.install_update(cx)))
+                })
+        });
         let state = self.state.clone();
         let titlebar = div()
             .h(px(32.))
@@ -461,6 +501,7 @@ impl Render for MainWindow {
                             .child(concat!("v", env!("CARGO_PKG_VERSION"))),
                     ),
             )
+            .children(update)
             .child(
                 div()
                     .id("min")
@@ -1016,6 +1057,40 @@ impl MainWindow {
                 .child(body);
         }
         let switch = switch(cx);
+        let import = self.pages.regex_import.then(|| {
+            let input = self.search_input("rx-import", "Paste searches exported by Pover or Guia do Exilado", cx);
+            panel().child(section_title("Import searches")).child(input).child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(primary_button(
+                        "rx-imp-ok",
+                        "Import",
+                        cx.listener(|this, _, _, cx| this.import_searches(cx)),
+                    ))
+                    .child(button(
+                        "rx-imp-cancel",
+                        "Cancel",
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.regex_import = false;
+                            cx.notify();
+                        }),
+                    )),
+            )
+        });
+        let share = div()
+            .flex()
+            .gap(px(10.))
+            .child(link(
+                "rx-imp",
+                "Import",
+                cx.listener(|this, _, _, cx| {
+                    this.pages.regex_import = !this.pages.regex_import;
+                    this.set_query("rx-import", "", cx);
+                    cx.notify();
+                }),
+            ))
+            .child(link("rx-exp", "Export", cx.listener(|this, _, _, cx| this.export_searches(cx))));
         let s = self.state.read(cx);
         let searches: Vec<SavedSearch> = s.config.regex.saved.clone();
         let q = s.config.regex.quick.clone();
@@ -1145,6 +1220,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .child(switch)
                     .child(div().flex_1())
+                    .child(share)
                     .child(primary_button("rx-new", "+ New search", move |_, _, cx| {
                         add.update(cx, |s, cx| {
                             s.config.regex.saved.push(SavedSearch { name: "New search".into(), variants: vec![String::new()], fav: true, ..Default::default() });
@@ -1163,8 +1239,55 @@ impl MainWindow {
                     .child(toggle("q-close", "Close after a pick", q.close_after, flip(&st, |c| &mut c.regex.quick.close_after)))
                     .child(toggle("q-last", "Start on the last pick", q.remember, flip(&st, |c| &mut c.regex.quick.remember))),
             )
+            .children(import)
             .children(rows)
     }
+
+    /// Copies every saved search as one line of text, to share.
+    fn export_searches(&mut self, cx: &mut Context<Self>) {
+        let saved = &self.state.read(cx).config.regex.saved;
+        if saved.is_empty() {
+            self.toast("No saved search to export.", theme::MUTED, cx);
+            return;
+        }
+        let (n, text) = (saved.len(), search_share::export(saved));
+        self.state.update(cx, |s, _| s.copy_text(text));
+        self.toast(
+            format!("{} copied. Paste them wherever you want to share them.", searches_count(n)),
+            theme::GOOD,
+            cx,
+        );
+    }
+
+    /// Adds the searches pasted in the import box (those not saved yet) at the top.
+    fn import_searches(&mut self, cx: &mut Context<Self>) {
+        let text = self.query("rx-import", cx);
+        match search_share::import(&text, &self.state.read(cx).config.regex.saved) {
+            Ok(got) => {
+                let (n, skipped) = (got.added.len(), got.skipped);
+                self.state.update(cx, |s, cx| {
+                    for (k, x) in got.added.into_iter().enumerate() {
+                        s.config.regex.saved.insert(k, x);
+                    }
+                    s.config_changed(cx);
+                });
+                self.pages.regex_import = false;
+                let msg = match (n, skipped) {
+                    (0, _) => "Those searches are already saved.".to_string(),
+                    (n, 0) => format!("{} imported.", searches_count(n)),
+                    (n, s) => format!("{} imported, {s} already saved.", searches_count(n)),
+                };
+                self.toast(msg, theme::GOOD, cx);
+            }
+            Err(err) => self.toast(err, theme::WARN, cx),
+        }
+        cx.notify();
+    }
+}
+
+/// "1 search", "3 searches".
+fn searches_count(n: usize) -> String {
+    if n == 1 { "1 search".into() } else { format!("{n} searches") }
 }
 
 // -------------------------------------------------------------------- chat macros

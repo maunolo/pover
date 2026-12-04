@@ -15,20 +15,32 @@ mod state;
 mod theme;
 mod tray;
 mod ui;
+mod update;
 mod watchers;
 mod win32;
 
 fn main() {
     logger::init(&app::config_dir());
+    // Started by an update: the old Pover is still quitting, wait for it (10 s at most).
+    let waits = if std::env::args().any(|a| a == update::UPDATED_ARG) { 50 } else { 0 };
     let _instance = if instance::separate() {
         None
     } else {
-        let Some(guard) = instance::acquire() else {
+        let mut guard = instance::acquire();
+        for _ in 0..waits {
+            if guard.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            guard = instance::acquire();
+        }
+        let Some(guard) = guard else {
             instance::signal_existing();
             return;
         };
         Some(guard)
     };
+    update::cleanup();
     log::info!("starting Pover {}", env!("CARGO_PKG_VERSION"));
     gpui::Application::new().run(app::run);
 }

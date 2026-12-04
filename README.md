@@ -64,11 +64,12 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 
 **Quick actions**
 - **Saved regex searches** (Regex page) and a **quick menu** (F6): press 1–9, or the arrows and Enter, to paste a
-  search into the stash or vendor search.
+  search into the stash or vendor search. **Export** copies them all as one line of text to share; **Import** adds
+  the ones you do not have yet (collections from Guia do Exilado work too).
 - **Regex library** (Regex → Library): ready-made searches for movement speed, resistances, weapon types and more.
   Copy one, or star it to add it to your saved searches and the quick menu.
 - **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
-  value. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
+  value, plus a minimum item level and a maximum required level. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
   that still looks for each type's own modifiers, to paste once at a vendor. Copy it, or save the searches as one
   saved search (a variant per type, or the joined one) or one per type, ready for the quick menu.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
@@ -78,6 +79,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - Tray icon (left click opens Pover, right click for the menu), one instance only, optional start minimized.
 - All hotkeys can be changed in Settings. Pover shows which ones are unknown or already taken by another program.
 - Hotkeys are only active while the game is in front, so they never get in the way elsewhere.
+- **Updates**: Pover looks for a new version on GitHub at start and every 6 hours. When one is out, "Update to x.y.z"
+  in the title bar (or Settings → Updates) downloads it, checks it against GitHub's SHA-256, swaps the exe and
+  restarts. The previous exe is deleted at the next start. Turn the check off in Settings.
 
 ## Game rules
 
@@ -89,6 +93,7 @@ and which window is in front.
 Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
+The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
 again first (at most once an hour).
@@ -125,12 +130,15 @@ Debug builds only:
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
   `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
-  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `builder`,
-  `macros`, `economy`, `settings`.
+  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
+  `library`, `builder`, `builder-joined`, `macros`, `economy`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
 - With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.
+- `tall` in `POVER_DEMO` makes the off-screen main window taller, to capture a long page.
+- Updates: debug builds check only with `POVER_FAKE_VERSION` (an older version to pretend to be), install only into
+  `POVER_UPDATE_EXE` (never themselves) and never restart; `POVER_UPDATE_AUTO` installs what the check finds.
 
 All builds:
 

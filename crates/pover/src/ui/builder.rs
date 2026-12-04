@@ -9,7 +9,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::config::SavedSearch;
-use pover_core::item_search::{ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, saved_search};
+use pover_core::item_search::{
+    ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, level_terms, saved_search,
+};
 use pover_core::map_search::SEARCH_LIMIT;
 
 use crate::theme;
@@ -78,6 +80,10 @@ impl BuilderState {
         self.joined && self.types.len() > 1
     }
 }
+
+/// Keys of the level inputs.
+const ILVL_KEY: &str = "bld-ilvl";
+const REQ_KEY: &str = "bld-req";
 
 /// Key of the minimum input of a picked modifier.
 fn min_key(type_id: &str, text: &str) -> String {
@@ -155,6 +161,11 @@ impl MainWindow {
             b.toggle_mod("rings", text);
         }
         self.pages.builder = b;
+        let levels = if joined { [("75", ILVL_KEY), ("65", REQ_KEY)].as_slice() } else { &[] };
+        for (min, key) in levels {
+            self.search_input(key, "any", cx);
+            self.set_query(key, min, cx);
+        }
         for (key, min) in
             [(min_key("boots", "+# to maximum Life"), "80"), (min_key("boots", "#% increased Movement Speed"), "25")]
         {
@@ -188,13 +199,20 @@ impl MainWindow {
     /// The search of every picked type.
     fn builder_searches(&self, cx: &App) -> Vec<(&'static ItemType, TypeSearch)> {
         let all = self.pages.builder.all;
-        self.builder_picks(cx).into_iter().map(|(t, picks)| (t, t.search(&picks, all))).collect()
+        let levels = self.builder_levels(cx);
+        self.builder_picks(cx).into_iter().map(|(t, picks)| (t, t.search(&picks, all).with_terms(&levels))).collect()
     }
 
     /// The one search for every picked type, when it is on.
     fn builder_joined(&self, cx: &App) -> Option<TypeSearch> {
         let b = &self.pages.builder;
-        b.joins().then(|| joined_search(&self.builder_picks(cx), b.all))
+        b.joins().then(|| joined_search(&self.builder_picks(cx), b.all).with_terms(&self.builder_levels(cx)))
+    }
+
+    /// Terms for the typed minimum item level and maximum required level.
+    fn builder_levels(&self, cx: &App) -> Vec<String> {
+        let level = |key: &str| self.query(key, cx).trim().parse::<u32>().ok().filter(|n| *n > 0);
+        level_terms(level(ILVL_KEY), level(REQ_KEY))
     }
 
     /// Saves the searches: one saved search with a variant per type (or the joined search), or one per type
@@ -317,6 +335,8 @@ impl MainWindow {
                         "Clear all",
                         cx.listener(|this, _, _, cx| {
                             this.pages.builder = BuilderState::default();
+                            this.set_query(ILVL_KEY, "", cx);
+                            this.set_query(REQ_KEY, "", cx);
                             cx.notify();
                         }),
                     ))
@@ -518,6 +538,16 @@ impl MainWindow {
     /// The search of each picked type (or the joined one), the any/all and per type/joined switches, and saving.
     fn builder_results(&mut self, cx: &mut Context<Self>) -> Div {
         let name_input = self.search_input("builder-name", "Name (optional)", cx);
+        let label = |text: &'static str| div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(text);
+        let levels = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(label("Min item level"))
+            .child(div().w(px(42.)).flex_none().child(self.search_input(ILVL_KEY, "any", cx)))
+            .child(div().flex_1())
+            .child(label("Max required level"))
+            .child(div().w(px(42.)).flex_none().child(self.search_input(REQ_KEY, "any", cx)));
         let b = &self.pages.builder;
         let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
@@ -582,6 +612,7 @@ impl MainWindow {
                         .child(join),
                 )
             })
+            .child(levels)
             .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(hint))
             .children(cards)
             .child(

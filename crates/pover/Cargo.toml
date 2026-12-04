@@ -15,8 +15,10 @@ gpui = "0.2.2"
 raw-window-handle = "0.6"
 unicode-segmentation = "1"
 tray-icon = { version = "0.21", default-features = false }
-# Blocking HTTP on worker threads: trade site and poe.ninja.
+# Blocking HTTP on worker threads: trade site, poe.ninja and updates.
 ureq = "3"
+# Checks a downloaded update against GitHub's SHA-256.
+sha2 = "0.10"
 
 [dependencies.windows]
 # Same major as gpui uses, so the crate is compiled once.

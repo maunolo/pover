@@ -27,6 +27,7 @@ use crate::hotkeys::{HotkeyAction, Hotkeys};
 use crate::market::{Market, PriceCheck};
 use crate::overlay::{Placement, Slot};
 use crate::ui::main_window::MainWindow;
+use crate::update::Updater;
 use crate::win32::{clipboard, focus, input, shell, window as native};
 
 /// Messages from background threads to the UI thread.
@@ -164,6 +165,8 @@ pub struct Pover {
     pub market: Market,
     /// The open price check.
     pub price: Option<PriceCheck>,
+    /// Newer versions on GitHub.
+    pub update: Updater,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
     pub(crate) pending_price: Option<(bool, Instant)>,
     /// HUD hidden with the toggle hotkey or the tray.
@@ -219,6 +222,7 @@ impl Pover {
             menu: None,
             market,
             price: None,
+            update: Updater::default(),
             pending_price: None,
             hud_hidden: false,
             hotkey_conflicts: Vec::new(),
@@ -435,6 +439,7 @@ impl Pover {
         }
 
         self.watch_clipboard(now, cx);
+        self.tick_update(now, cx);
         changed |= self.auto_hide(now);
         self.update_overlays(cx);
         self.update_price_window(cx);

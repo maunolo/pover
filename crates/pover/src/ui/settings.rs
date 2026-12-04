@@ -14,7 +14,8 @@ use crate::market::Load;
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, chip_ok, flip};
-use crate::ui::widgets::{button, choice, icon_button, panel, section_title, toggle};
+use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle};
+use crate::update::UpdateStatus;
 use crate::win32::window::open_external;
 
 /// "− value +" control for a number setting.
@@ -100,6 +101,13 @@ impl MainWindow {
         let candidates = s.log_candidates.clone();
         let conflicts = s.hotkey_conflicts.clone();
         let config_path = s.config_path();
+        let (update_text, update_error) = s.update.status.describe(s.update.release.as_ref());
+        let update_to = s
+            .update
+            .release
+            .as_ref()
+            .map(|r| r.version)
+            .filter(|_| matches!(s.update.status, UpdateStatus::Available | UpdateStatus::InstallFailed(_)));
         let auto_league = s.league();
         let leagues: Vec<String> = s
             .market
@@ -472,6 +480,40 @@ impl MainWindow {
                     .child(button("w-dir", "Open folder", move |_, _, _| open_external(&open_dir))),
             );
 
+        let updates = panel()
+            .child(section_title("Updates"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(if update_error { theme::DANGER } else { theme::TEXT }))
+                            .child(update_text),
+                    )
+                    .when_some(update_to, |d, v| {
+                        let (go, page) = (st.clone(), st.clone());
+                        d.child(link("w-upd-notes", "What's new", move |_, _, cx| page.read(cx).open_releases())).child(
+                            primary_button("w-upd-go", format!("Update to {v}"), move |_, _, cx| {
+                                go.update(cx, |s, cx| s.install_update(cx))
+                            }),
+                        )
+                    })
+                    .child({
+                        let check = st.clone();
+                        button("w-upd-check", "Check now", move |_, _, cx| check.update(cx, |s, cx| s.check_update(cx)))
+                    }),
+            )
+            .child(toggle(
+                "w-upd",
+                "Look for a new version on GitHub at start and every 6 hours",
+                c.window.check_updates,
+                flip(&st, |c| &mut c.window.check_updates),
+            ));
+
         div()
             .id("settings-page")
             .size_full()
@@ -481,6 +523,7 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Settings"))
+            .child(updates)
             .child(log_panel)
             .child(hotkeys)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
