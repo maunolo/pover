@@ -3,6 +3,12 @@
 A lightweight Path of Exile 2 overlay for Windows, written in Rust with [GPUI](https://gpui.rs).
 Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
 
+## Download
+
+Get `pover.exe` from the [Releases](https://github.com/maunolo/pover/releases) page: one file, no installer, for
+Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-signed, so Windows SmartScreen may say
+"Windows protected your PC" the first time: choose **More info → Run anyway**.
+
 ## Features
 
 **Campaign**
@@ -37,9 +43,10 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
   attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
   Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
-  it to set it to the item's value or clear it. A fractured line, or a desecrated one that can also roll normally (not the
-  Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal modifier. Pick the rarity, the base or the whole category, how far
-  below the item's rolls the filters start, and search again. No typing, so the game keeps the keyboard.
+  it to set it to the item's value or clear it. A fractured line, or a desecrated one that can also roll normally
+  (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal modifier. Pick
+  the rarity, the base or the whole category, how far below the item's rolls the filters start, and search again.
+  No typing, so the game keeps the keyboard.
   Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
   one chat message). "Trade site" opens the same search in your browser.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
@@ -103,7 +110,8 @@ Only the English game client is supported for now.
 
 ## Building
 
-Requires Rust (stable, MSVC toolchain) on Windows.
+Requires Rust (stable, MSVC toolchain) on Windows. The Visual C++ runtime is linked into the exe
+(`.cargo/config.toml`), so it runs without the VC++ Redistributable.
 
     cargo run -p pover                 # debug
     cargo build -p pover --release     # target/release/pover.exe
