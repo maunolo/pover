@@ -68,8 +68,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Regex library** (Regex → Library): ready-made searches for movement speed, resistances, weapon types and more.
   Copy one, or star it to add it to your saved searches and the quick menu.
 - **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
-  value. Each type gets its own search (the game allows 250 characters): copy it, or save the searches as one saved
-  search (a variant per type) or one per type, ready for the quick menu.
+  value. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
+  that still looks for each type's own modifiers, to paste once at a vendor. Copy it, or save the searches as one
+  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
 

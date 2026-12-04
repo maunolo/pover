@@ -284,7 +284,7 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "library" | "builder" => Tab::Regex,
+            "regex" | "library" | "builder" | "builder-joined" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "settings" => Tab::Settings,
@@ -295,11 +295,11 @@ impl MainWindow {
         }
         self.pages.regex_view = match page {
             "library" => RegexView::Library,
-            "builder" => RegexView::Builder,
+            "builder" | "builder-joined" => RegexView::Builder,
             _ => RegexView::Mine,
         };
-        if page == "builder" {
-            self.builder_demo(cx);
+        if page.starts_with("builder") {
+            self.builder_demo(page == "builder-joined", cx);
         }
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {

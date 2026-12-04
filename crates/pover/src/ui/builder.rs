@@ -1,5 +1,5 @@
-//! Regex builder: pick item types, then the modifiers to look for on each. Every type gets its own search, ready to
-//! copy or to keep as a saved search (snippets from `pover_core::item_search`).
+//! Regex builder: pick item types, then the modifiers to look for on each. Every type gets its own search, or one
+//! search takes them all, ready to copy or to keep as a saved search (snippets from `pover_core::item_search`).
 
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::config::SavedSearch;
-use pover_core::item_search::{ItemType, ModPick, ModSource, TypeSearch, catalog, saved_search};
+use pover_core::item_search::{ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, saved_search};
 use pover_core::map_search::SEARCH_LIMIT;
 
 use crate::theme;
@@ -27,6 +27,8 @@ pub(crate) struct BuilderState {
     pub picks: HashMap<String, Vec<String>>,
     /// Every modifier must be on the item (one term each), instead of any one of them.
     pub all: bool,
+    /// One search for every type (each still with its own modifiers), instead of one per type.
+    pub joined: bool,
 }
 
 impl BuilderState {
@@ -69,6 +71,11 @@ impl BuilderState {
     /// Picked modifiers of a type.
     pub fn picked(&self, type_id: &str) -> &[String] {
         self.picks.get(type_id).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The joined search is on (it takes two types or more).
+    pub fn joins(&self) -> bool {
+        self.joined && self.types.len() > 1
     }
 }
 
@@ -119,6 +126,11 @@ fn pick_line(
         .on_click(on_click)
 }
 
+/// Title of the joined search: "Boots + Rings", or how many types.
+fn joined_title(types: &[&str]) -> String {
+    if types.len() <= 3 { types.join(" + ") } else { format!("{} item types", types.len()) }
+}
+
 /// Name of the saved search: the typed one, else the types ("Boots, Rings").
 fn save_name(typed: &str, types: &[&str]) -> String {
     match typed.trim() {
@@ -129,10 +141,10 @@ fn save_name(typed: &str, types: &[&str]) -> String {
 }
 
 impl MainWindow {
-    /// Debug demo: boots and rings with a few modifiers and a minimum.
+    /// Debug demo: boots and rings with a few modifiers and a minimum, in one search with `joined`.
     #[cfg(debug_assertions)]
-    pub(crate) fn builder_demo(&mut self, cx: &mut Context<Self>) {
-        let mut b = BuilderState::default();
+    pub(crate) fn builder_demo(&mut self, joined: bool, cx: &mut Context<Self>) {
+        let mut b = BuilderState { joined, ..Default::default() };
         b.toggle_type("rings");
         b.toggle_type("boots");
         let res = ["+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"];
@@ -156,24 +168,37 @@ impl MainWindow {
         self.query(&min_key(type_id, text), cx).trim().parse().ok().filter(|n| *n > 0)
     }
 
-    /// The search of every picked type.
-    fn builder_searches(&self, cx: &App) -> Vec<(&'static ItemType, TypeSearch)> {
+    /// The picks of every picked type, with their minimums.
+    fn builder_picks(&self, cx: &App) -> Vec<(&'static ItemType, Vec<ModPick>)> {
         let b = &self.pages.builder;
         b.types
             .iter()
             .filter_map(|id| catalog().get(id))
             .map(|t| {
-                let picks: Vec<ModPick> = b
+                let picks = b
                     .picked(&t.id)
                     .iter()
                     .map(|text| ModPick { text: text.clone(), min: self.builder_min(&t.id, text, cx) })
                     .collect();
-                (t, t.search(&picks, b.all))
+                (t, picks)
             })
             .collect()
     }
 
-    /// Saves the searches: one saved search with a variant per type, or one per type (`each`).
+    /// The search of every picked type.
+    fn builder_searches(&self, cx: &App) -> Vec<(&'static ItemType, TypeSearch)> {
+        let all = self.pages.builder.all;
+        self.builder_picks(cx).into_iter().map(|(t, picks)| (t, t.search(&picks, all))).collect()
+    }
+
+    /// The one search for every picked type, when it is on.
+    fn builder_joined(&self, cx: &App) -> Option<TypeSearch> {
+        let b = &self.pages.builder;
+        b.joins().then(|| joined_search(&self.builder_picks(cx), b.all))
+    }
+
+    /// Saves the searches: one saved search with a variant per type (or the joined search), or one per type
+    /// (`each`).
     fn builder_save(&mut self, each: bool, cx: &mut Context<Self>) {
         let searches = self.builder_searches(cx);
         if searches.is_empty() {
@@ -181,7 +206,9 @@ impl MainWindow {
         }
         let typed = self.query("builder-name", cx);
         let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
-        let new: Vec<SavedSearch> = if each {
+        let new: Vec<SavedSearch> = if let Some(joined) = self.builder_joined(cx).filter(|_| !each) {
+            vec![saved_search(&save_name(&typed, &names), vec![joined.text])]
+        } else if each {
             searches
                 .iter()
                 .map(|(t, s)| {
@@ -215,8 +242,8 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                "Pick item types, then the modifiers to look for on each. Every type gets its own search: copy it and \
-                 paste it in the stash or vendor search (Ctrl+F, Ctrl+V), or save them.",
+                "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them \
+                 into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them.",
             ))
             .child(types_panel);
         if self.pages.builder.types.is_empty() {
@@ -426,100 +453,136 @@ impl MainWindow {
         )
     }
 
-    /// The search of each picked type, any/all switch and saving.
+    /// One search, ready to copy: title, length, the text and what is wrong with it.
+    fn search_card(&mut self, id: String, title: String, s: &TypeSearch, none: String, cx: &mut Context<Self>) -> Div {
+        let text = s.text.clone();
+        let len = s.len();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .p(px(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(rgb(if s.too_long() { theme::DANGER } else { theme::BORDER }))
+            .bg(rgb(theme::PANEL_HI))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if s.too_long() { theme::DANGER } else { theme::FAINT }))
+                            .child(format!("{len}/{SEARCH_LIMIT}")),
+                    )
+                    .child(button(
+                        ElementId::Name(id.into()),
+                        "Copy",
+                        cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+                    )),
+            )
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(4.))
+                    .rounded(px(3.))
+                    .bg(rgb(theme::BG))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::ACCENT_HI))
+                    .child(s.text.clone()),
+            )
+            .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(none)))
+            .when(s.too_long(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::DANGER))
+                        .child("Too long for the game's search box: pick fewer modifiers or types."),
+                )
+            })
+    }
+
+    /// The search of each picked type (or the joined one), the any/all and per type/joined switches, and saving.
     fn builder_results(&mut self, cx: &mut Context<Self>) -> Div {
         let name_input = self.search_input("builder-name", "Name (optional)", cx);
-        let all = self.pages.builder.all;
+        let b = &self.pages.builder;
+        let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
-        let mode = div()
-            .flex()
-            .gap(px(4.))
-            .child(choice(
-                "bld-any",
-                "Any modifier",
-                !all,
-                cx.listener(|this, _, _, cx| {
-                    this.pages.builder.all = false;
-                    cx.notify();
-                }),
-            ))
-            .child(choice(
-                "bld-all",
-                "All modifiers",
-                all,
-                cx.listener(|this, _, _, cx| {
-                    this.pages.builder.all = true;
-                    cx.notify();
-                }),
-            ));
-        let cards = searches.iter().map(|(t, s)| {
-            let text = s.text.clone();
-            let len = s.len();
+        let switch = |a: (&'static str, &'static str, bool),
+                      b: (&'static str, &'static str, bool),
+                      set: fn(&mut BuilderState, bool),
+                      cx: &mut Context<Self>| {
             div()
                 .flex()
-                .flex_col()
                 .gap(px(4.))
-                .p(px(8.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(rgb(if s.too_long() { theme::DANGER } else { theme::BORDER }))
-                .bg(rgb(theme::PANEL_HI))
-                .child(
+                .child(choice(
+                    a.0,
+                    a.1,
+                    a.2,
+                    cx.listener(move |this, _, _, cx| {
+                        set(&mut this.pages.builder, false);
+                        cx.notify();
+                    }),
+                ))
+                .child(choice(
+                    b.0,
+                    b.1,
+                    b.2,
+                    cx.listener(move |this, _, _, cx| {
+                        set(&mut this.pages.builder, true);
+                        cx.notify();
+                    }),
+                ))
+        };
+        let mode = switch(("bld-any", "Any modifier", !all), ("bld-all", "All modifiers", all), |b, on| b.all = on, cx);
+        let join =
+            switch(("bld-each", "Separate", !joined), ("bld-joined", "Joined", joined), |b, on| b.joined = on, cx);
+        let mut hint =
+            if all { "Items with every picked modifier." } else { "Items with at least one picked modifier." }
+                .to_string();
+        if joined {
+            hint.push_str(" One search for every type, each with its own modifiers.");
+        }
+        let cards: Vec<Div> = match self.builder_joined(cx) {
+            Some(s) => {
+                let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+                let title = joined_title(&names);
+                let none = "No modifiers picked: this finds every item of these types.".to_string();
+                vec![self.search_card("bcopy:joined".into(), title, &s, none, cx)]
+            }
+            None => searches
+                .iter()
+                .map(|(t, s)| {
+                    let none = format!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
+                    self.search_card(format!("bcopy:{}", t.id), t.name.clone(), s, none, cx)
+                })
+                .collect(),
+        };
+        panel()
+            .child(div().flex().items_center().child(div().flex_1().child(section_title("Searches"))).child(mode))
+            .when(multi, |d| {
+                d.child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
-                        .child(
-                            div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(t.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(10.))
-                                .text_color(rgb(if s.too_long() { theme::DANGER } else { theme::FAINT }))
-                                .child(format!("{len}/{SEARCH_LIMIT}")),
-                        )
-                        .child(button(
-                            ElementId::Name(format!("bcopy:{}", t.id).into()),
-                            "Copy",
-                            cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
-                        )),
+                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child("Item types"))
+                        .child(join),
                 )
-                .child(
-                    div()
-                        .px(px(6.))
-                        .py(px(4.))
-                        .rounded(px(3.))
-                        .bg(rgb(theme::BG))
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::ACCENT_HI))
-                        .child(s.text.clone()),
-                )
-                .when(s.mods == 0, |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
-                            .child(format!("No modifiers picked: this finds every {}.", t.name.to_lowercase())),
-                    )
-                })
-                .when(s.too_long(), |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::DANGER))
-                            .child("Too long for the game's search box: pick fewer modifiers."),
-                    )
-                })
-        });
-        panel()
-            .child(div().flex().items_center().child(div().flex_1().child(section_title("Searches"))).child(mode))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(if all {
-                "Items with every picked modifier."
-            } else {
-                "Items with at least one picked modifier."
-            }))
+            })
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(hint))
             .children(cards)
             .child(
                 div().flex().items_center().gap(px(6.)).child(div().flex_1().child(name_input)).child(primary_button(
@@ -528,7 +591,7 @@ impl MainWindow {
                     cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
                 )),
             )
-            .when(searches.len() > 1, |d| {
+            .when(multi && !joined, |d| {
                 d.child(
                     div()
                         .flex()

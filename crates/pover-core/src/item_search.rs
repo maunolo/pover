@@ -1,13 +1,14 @@
 //! Custom stash and vendor searches (Regex → Builder): the player picks item types and, for each, the modifiers to
-//! look for. Each type gets its own search, `"s: boo" "ment s|um li"` (boots with movement speed or life).
+//! look for. Each type gets its own search, `"s: boo" "ment s|um li"` (boots with movement speed or life), or one
+//! search takes them all ([`joined_search`]).
 //!
 //! The modifier lists come from `data/item-mods.json`. Every modifier gets the shortest piece of its text that no
 //! other line of that item type has (other modifiers, implicits, runes, properties, base names), so the search finds
 //! nothing else. When no plain piece is unique, the piece is tied to the end (`armour$`) or the start of the line.
 //! Search syntax and limits as in [`crate::map_search`].
 
-use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
 
 use serde::Deserialize;
 
@@ -563,8 +564,8 @@ impl ItemType {
         Some(format!("{}{}{}", shape.before, at_least_num(min), shape.after))
     }
 
-    /// The search for these modifiers: one term with all of them ("a|b": any one) or one term each (all of them).
-    pub fn search(&self, picks: &[ModPick], all: bool) -> TypeSearch {
+    /// Snippets of the picked modifiers (with their minimums), and the picks this type cannot search.
+    fn pick_tokens(&self, picks: &[ModPick]) -> (Vec<String>, Vec<String>) {
         let mut parts: Vec<String> = Vec::new();
         let mut missing = Vec::new();
         for p in picks {
@@ -581,6 +582,22 @@ impl ItemType {
                 parts.push(tok);
             }
         }
+        (parts, missing)
+    }
+
+    /// The term that picks the type (`s: boo`, `time-lost`).
+    fn positive(&self) -> &str {
+        self.terms.iter().find(|t| !t.starts_with('!')).map(String::as_str).unwrap_or_default()
+    }
+
+    /// Text the type's items never have (`time-lost` for the other jewels).
+    fn negatives(&self) -> impl Iterator<Item = &str> {
+        self.terms.iter().filter_map(|t| t.strip_prefix('!'))
+    }
+
+    /// The search for these modifiers: one term with all of them ("a|b": any one) or one term each (all of them).
+    pub fn search(&self, picks: &[ModPick], all: bool) -> TypeSearch {
+        let (parts, missing) = self.pick_tokens(picks);
         let mut terms: Vec<String> = self.terms.iter().map(|t| format!("\"{t}\"")).collect();
         if all {
             terms.extend(parts.iter().map(|p| format!("\"{p}\"")));
@@ -589,6 +606,156 @@ impl ItemType {
         }
         TypeSearch { text: terms.join(" "), mods: parts.len(), missing }
     }
+}
+
+/// Picked modifiers and their minimums, sorted.
+type PickKey<'a> = Vec<(&'a str, u32)>;
+
+/// Item types with the same picks, searched with the same snippets.
+struct JoinGroup<'a> {
+    types: Vec<&'a ItemType>,
+    tokens: Vec<String>,
+}
+
+/// One search for several item types, each with its own modifiers, to paste once in the stash or vendor search.
+///
+/// The first term takes every type (`"s: boo|s: ri"`). Types with the same picks share snippets that no line of any
+/// of them has by mistake. Each such group then gets a term with its snippets and the terms of the other types
+/// (`"ment s|um li|s: ri"`): items of the other types pass it, items of the group need one of its modifiers (with
+/// `all`, a term per modifier). An item has one class, so this finds what the separate searches find together.
+/// Time-Lost jewels are the exception: no term takes only the other jewels, so with Jewels in the search too, a
+/// Time-Lost jewel also shows with one of the Jewels modifiers (with any, when Jewels have no picks).
+pub fn joined_search(parts: &[(&ItemType, Vec<ModPick>)], all: bool) -> TypeSearch {
+    let mut missing = Vec::new();
+    // Types by their picks (modifier and minimum, in any order).
+    let mut keyed: Vec<(PickKey, Vec<&ItemType>, &[ModPick])> = Vec::new();
+    for (t, picks) in parts {
+        let mut key: PickKey = picks.iter().map(|p| (p.text.as_str(), p.min.unwrap_or(0))).collect();
+        key.sort_unstable();
+        key.dedup();
+        match keyed.iter_mut().find(|g| g.0 == key) {
+            Some(g) => g.1.push(*t),
+            None => keyed.push((key, vec![*t], picks)),
+        }
+    }
+    let groups: Vec<JoinGroup> = keyed
+        .into_iter()
+        .map(|(_, types, picks)| {
+            let (tokens, miss) = match types.as_slice() {
+                [one] => one.pick_tokens(picks),
+                _ => group_tokens(&types, picks),
+            };
+            missing.extend(miss);
+            JoinGroup { types, tokens }
+        })
+        .collect();
+
+    let types: Vec<&ItemType> = parts.iter().map(|(t, _)| *t).collect();
+    let mut head: Vec<&str> = Vec::new();
+    for t in &types {
+        push_new(&mut head, t.positive());
+    }
+    let mut terms = vec![format!("\"{}\"", head.join("|"))];
+    // "Not Time-Lost" for Jewels, unless Time-Lost jewels are picked too.
+    for q in types.iter().flat_map(|t| t.negatives()) {
+        let term = format!("\"!{q}\"");
+        if !types.iter().any(|j| j.positive() == q) && !terms.contains(&term) {
+            terms.push(term);
+        }
+    }
+    for (gi, g) in groups.iter().enumerate() {
+        if g.tokens.is_empty() {
+            continue;
+        }
+        // What lets the other types' items through: their own term, when it never takes an item of this group.
+        let mut pass: Vec<&str> = Vec::new();
+        let mut open = false;
+        for h in groups.iter().enumerate().filter(|(hi, _)| *hi != gi).map(|(_, h)| h) {
+            for j in &h.types {
+                let p = j.positive();
+                if g.types.iter().all(|i| i.class != j.class || i.negatives().any(|q| q == p)) {
+                    push_new(&mut pass, p);
+                } else if h.tokens.is_empty() {
+                    // Any item of that type goes, and no term tells its items apart.
+                    open = true;
+                } else {
+                    // Its items get through with one of its own modifiers.
+                    for tok in &h.tokens {
+                        push_new(&mut pass, tok);
+                    }
+                }
+            }
+        }
+        if open {
+            continue;
+        }
+        let sets: Vec<Vec<&str>> = if all {
+            g.tokens.iter().map(|t| vec![t.as_str()]).collect()
+        } else {
+            vec![g.tokens.iter().map(String::as_str).collect()]
+        };
+        for mut set in sets {
+            for p in &pass {
+                push_new(&mut set, p);
+            }
+            terms.push(format!("\"{}\"", set.join("|")));
+        }
+    }
+    TypeSearch { text: terms.join(" "), mods: groups.iter().map(|g| g.tokens.len()).sum(), missing }
+}
+
+fn push_new<'a>(list: &mut Vec<&'a str>, s: &'a str) {
+    if !list.contains(&s) {
+        list.push(s);
+    }
+}
+
+/// Snippets found while joining searches, by types, modifier and minimum.
+static JOINED: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+
+/// Snippets of the picks of several types, unique among the lines of all of them.
+fn group_tokens(types: &[&ItemType], picks: &[ModPick]) -> (Vec<String>, Vec<String>) {
+    let ids = types.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(",");
+    let cache = JOINED.get_or_init(Default::default);
+    let mut lines: Option<Vec<String>> = None;
+    let (mut parts, mut missing) = (Vec::new(), Vec::new());
+    for p in picks {
+        let min = p.min.unwrap_or(0);
+        let key = format!("{ids}\n{}\n{min}", p.text);
+        let known = cache.lock().ok().and_then(|c| c.get(&key).cloned());
+        let tok = known.unwrap_or_else(|| {
+            let lines = lines.get_or_insert_with(|| {
+                let mut seen = HashSet::new();
+                types.iter().flat_map(|t| t.lines.iter()).filter(|l| seen.insert(l.as_str())).cloned().collect()
+            });
+            let tok = joined_token(types, lines, &p.text, min);
+            if let Ok(mut c) = cache.lock() {
+                c.insert(key, tok.clone());
+            }
+            tok
+        });
+        match tok {
+            Some(t) if !parts.contains(&t) => parts.push(t),
+            Some(_) => {}
+            None => missing.push(p.text.clone()),
+        }
+    }
+    (parts, missing)
+}
+
+/// Snippet of a modifier every one of `types` can roll, among `lines` (all of their lines).
+fn joined_token(types: &[&ItemType], lines: &[String], text: &str, min: u32) -> Option<String> {
+    let mods: Vec<&ItemMod> = types.iter().map(|t| t.index_of(text).map(|i| &t.mods[i])).collect::<Option<_>>()?;
+    let m = mods.first()?;
+    let me = simplify(text);
+    let own = lines.iter().position(|l| *l == me)?;
+    if min > 0
+        && m.numeric()
+        && let Some(shape) = min_shape(lines, own)
+    {
+        return Some(format!("{}{}{}", shape.before, at_least_num(min), shape.after));
+    }
+    Some(token_for(lines, own, m.decimal))
 }
 
 /// A picked modifier, with an optional minimum value.
@@ -792,6 +959,94 @@ mod tests {
         }
         let saved = saved_search("  ", vec!["a".into(), "b".into()]);
         assert_eq!((saved.name.as_str(), saved.category.as_str(), saved.fav), ("Custom search", "Builder", true));
+    }
+
+    /// Whether an item (its lines as the game shows them) passes a search: every term matches a line, a "!" term
+    /// none.
+    fn finds(search: &str, item: &[String]) -> bool {
+        quoted(search).iter().all(|term| match term.strip_prefix('!') {
+            Some(not) => !item.iter().any(|l| rx(not).is_match(l)),
+            None => item.iter().any(|l| rx(term).is_match(l)),
+        })
+    }
+
+    /// Items of every type: no modifier, each candidate modifier alone (high and low value), each pair (high).
+    fn sample_items(candidates: &[&str]) -> Vec<(&'static str, Vec<String>)> {
+        let mut items = Vec::new();
+        for t in &catalog().types {
+            let base = match t.id.as_str() {
+                "timelost" => "Time-Lost Diamond",
+                "jewels" => "Ruby",
+                _ => "Expert Item",
+            };
+            let head = vec![format!("Item Class: {}", t.class), base.to_string()];
+            let own: Vec<&str> = candidates.iter().copied().filter(|c| t.index_of(c).is_some()).collect();
+            items.push((t.id.as_str(), head.clone()));
+            for (i, a) in own.iter().enumerate() {
+                for n in ["30", "12"] {
+                    items.push((t.id.as_str(), [head.clone(), vec![sample(a, n)]].concat()));
+                }
+                for b in &own[i + 1..] {
+                    items.push((t.id.as_str(), [head.clone(), vec![sample(a, "30"), sample(b, "30")]].concat()));
+                }
+            }
+        }
+        items
+    }
+
+    #[test]
+    fn joined_search_finds_what_the_separate_ones_find() {
+        let c = catalog();
+        let pick = |text: &str, min: Option<u32>| ModPick { text: text.into(), min };
+        let [boots, rings, gloves, helmets, jewels, timelost] =
+            ["boots", "rings", "gloves", "helmets", "jewels", "timelost"].map(|id| c.get(id).unwrap());
+        let (life, fire) = (pick("+# to maximum Life", None), pick("+#% to Fire Resistance", None));
+        let cases: Vec<Vec<(&ItemType, Vec<ModPick>)>> = vec![
+            // Different picks.
+            vec![
+                (boots, vec![pick("#% increased Movement Speed", Some(25)), life.clone()]),
+                (rings, vec![pick("#% increased Rarity of Items found", None), life.clone()]),
+            ],
+            // The same picks: one term for the types, one for the modifiers.
+            vec![
+                (helmets, vec![life.clone(), fire.clone()]),
+                (gloves, vec![life.clone(), fire.clone()]),
+                (boots, vec![life.clone(), fire.clone()]),
+            ],
+            // A type without picks, and two that share theirs.
+            vec![(gloves, vec![]), (boots, vec![fire.clone()]), (rings, vec![fire.clone()])],
+            // Jewels: the other ones, then with Time-Lost ones (no modifier in common).
+            vec![(jewels, vec![pick(&jewels.mods[3].text, None)]), (rings, vec![life.clone()])],
+            vec![
+                (jewels, vec![pick(&jewels.mods[3].text, None)]),
+                (timelost, vec![pick(&timelost.mods[5].text, None)]),
+                (boots, vec![life.clone()]),
+            ],
+            vec![(jewels, vec![]), (timelost, vec![pick(&timelost.mods[5].text, None)])],
+        ];
+        for (n, parts) in cases.iter().enumerate() {
+            let candidates: Vec<&str> = parts.iter().flat_map(|(_, p)| p.iter().map(|p| p.text.as_str())).collect();
+            let items = sample_items(&candidates);
+            for all in [false, true] {
+                let joined = joined_search(parts, all);
+                let separate: Vec<String> = parts.iter().map(|(t, p)| t.search(p, all).text).collect();
+                for part in quoted(&joined.text) {
+                    rx(part.trim_start_matches('!'));
+                }
+                for (id, item) in &items {
+                    let want = separate.iter().any(|s| finds(s, item));
+                    let got = finds(&joined.text, item);
+                    // Time-Lost jewels with other picks on Jewels: may show with a Jewels modifier.
+                    let loose = n >= 4 && *id == "timelost";
+                    assert!(got == want || (loose && got), "case {n}, all {all}: {joined:?} on {item:?}, want {want}");
+                }
+            }
+        }
+        let same = joined_search(&cases[1], false);
+        assert_eq!(quoted(&same.text).len(), 2, "{}", same.text);
+        assert!(same.text.starts_with(r#""s: he|s: gl|s: boo" "#), "{}", same.text);
+        assert!(joined_search(&cases[3], false).text.contains(r#""!time-lost""#));
+        assert!(!joined_search(&cases[4], false).text.contains('!'));
     }
 }
 
