@@ -81,10 +81,9 @@ impl Render for QuickMenu {
                         .text_size(px(11.))
                         .text_color(rgb(theme::FAINT))
                         .child(e.detail.clone()),
-                    MenuKind::Regex => div()
-                        .text_size(px(12.))
-                        .text_color(rgb(theme::ACCENT))
-                        .child(if selected { "↵" } else { "" }),
+                    MenuKind::Regex => {
+                        div().text_size(px(12.)).text_color(rgb(theme::ACCENT)).child(if selected { "↵" } else { "" })
+                    }
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
@@ -109,7 +108,14 @@ impl Render for QuickMenu {
                     .px(px(6.))
                     .flex()
                     .items_center()
-                    .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::MUTED)).child(title))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::MUTED))
+                            .child(title),
+                    )
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)

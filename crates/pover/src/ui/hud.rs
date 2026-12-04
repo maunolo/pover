@@ -2,8 +2,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription,
-    Window, WindowControlArea, div, px, rgb, rgba,
+    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
+    WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::data::BonusCategory;
 use pover_core::level::LevelInfo;
@@ -72,7 +72,11 @@ impl Render for Hud {
                     .window_control_area(WindowControlArea::Drag)
                     .child(div().text_color(rgb(theme::FAINT)).text_size(sz(11.)).child("⋮⋮"))
                     .children(act.map(|a| {
-                        div().text_size(sz(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::TEXT)).child(format!("Act {a}"))
+                        div()
+                            .text_size(sz(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(format!("Act {a}"))
                     }))
                     .child(div().text_size(sz(12.)).text_color(rgb(theme::MUTED)).child(if act.is_some() {
                         format!("· {area_name}")
@@ -80,13 +84,11 @@ impl Render for Hud {
                         area_name
                     })),
             )
-            .child(
-                div()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(sz(10.))
-                    .text_color(rgb(theme::FAINT))
-                    .child(format!("{}/{}", (view.index + 1).min(view.total), view.total)),
-            )
+            .child(div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::FAINT)).child(format!(
+                "{}/{}",
+                (view.index + 1).min(view.total),
+                view.total
+            )))
             .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
             .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
             .child(icon_button("hud-hide", "×", move |_, _, cx| {
@@ -101,20 +103,15 @@ impl Render for Hud {
             Some(step) if !view.finished => {
                 let range = title_target(&step.title, step.target.as_deref());
                 body = body.child(
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(sz(6.))
-                        .child(kind_tag(&step.kind).flex_none().mt(sz(1.)))
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(sz(14.))
-                                .line_height(sz(18.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT))
-                                .child(highlighted(&step.title, range)),
-                        ),
+                    div().flex().items_start().gap(sz(6.)).child(kind_tag(&step.kind).flex_none().mt(sz(1.))).child(
+                        div()
+                            .flex_1()
+                            .text_size(sz(14.))
+                            .line_height(sz(18.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child(highlighted(&step.title, range)),
+                    ),
                 );
                 let line = |text: String, color: u32| {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
@@ -132,16 +129,16 @@ impl Render for Hud {
                 }
                 let rewards: Vec<_> = rewards_of(s.data, step).into_iter().flat_map(|r| r.items).collect();
                 if !rewards.is_empty() {
-                    body = body.child(div().pt(sz(2.)).flex().flex_wrap().gap_1().children(rewards.iter().map(reward_chip)));
+                    body = body
+                        .child(div().pt(sz(2.)).flex().flex_wrap().gap_1().children(rewards.iter().map(reward_chip)));
                 }
             }
             _ => {
-                body = body.child(
-                    div()
-                        .text_size(sz(13.))
-                        .text_color(rgb(theme::GOOD))
-                        .child(if view.finished { "Campaign complete" } else { "No guide step for this area" }),
-                );
+                body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::GOOD)).child(if view.finished {
+                    "Campaign complete"
+                } else {
+                    "No guide step for this area"
+                }));
             }
         }
 

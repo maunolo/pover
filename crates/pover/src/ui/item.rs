@@ -2,8 +2,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
+    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
 use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
 use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, Verdict, skulls};
@@ -67,7 +67,13 @@ fn open_craft_of_exile(raw: &str) {
     }
 }
 
-fn tile(id: &'static str, glyph: &'static str, label: &'static str, enabled: bool, on_click: impl Fn() + 'static) -> impl IntoElement {
+fn tile(
+    id: &'static str,
+    glyph: &'static str,
+    label: &'static str,
+    enabled: bool,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
     div()
         .id(id)
         .h(px(30.))
@@ -154,50 +160,46 @@ fn waystone(
         Some(t) => format!("Waystone Tier {t}"),
         None => info.name.clone(),
     };
-    let mut card = div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
+    let mut card = div().flex().flex_col().gap(px(6.)).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .px(px(6.))
+                    .h(px(18.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(3.))
+                    .bg(rgb(risk_color(v.risk)))
+                    .text_color(rgb(theme::BG))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(v.risk.title()),
+            )
+            .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .when(info.corrupted, |d| {
+                d.child(
                     div()
-                        .px(px(6.))
-                        .h(px(18.))
+                        .px(px(5.))
+                        .h(px(17.))
                         .flex()
                         .items_center()
                         .rounded(px(3.))
-                        .bg(rgb(risk_color(v.risk)))
-                        .text_color(rgb(theme::BG))
-                        .text_size(px(11.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(theme::DANGER, 0.6)))
+                        .text_color(rgb(theme::DANGER))
+                        .text_size(px(10.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(v.risk.title()),
+                        .child("Corrupted"),
                 )
-                .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                .when(info.corrupted, |d| {
-                    d.child(
-                        div()
-                            .px(px(5.))
-                            .h(px(17.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(3.))
-                            .border_1()
-                            .border_color(rgba(theme::with_alpha(theme::DANGER, 0.6)))
-                            .text_color(rgb(theme::DANGER))
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Corrupted"),
-                    )
-                }),
-        );
+            }),
+    );
     if !info.summary.is_empty() {
-        card = card.child(div().flex().gap(px(4.)).children(info.summary.iter().take(3).map(|st| {
-            stat_box(st.value.clone(), short_prop(&st.prop).to_string(), st.ok)
-        })));
+        card = card.child(div().flex().gap(px(4.)).children(
+            info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), short_prop(&st.prop).to_string(), st.ok)),
+        ));
     }
     if !v.key.is_empty() {
         card = card
@@ -224,11 +226,11 @@ fn waystone(
     let more = v.rest.len() + info.unknown.len();
     if more > 0 {
         if expanded {
-            card = card
-                .children(v.rest.iter().map(|h| mod_line(h, theme::MUTED)))
-                .children(info.unknown.iter().map(|l| {
-                    div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(format!("? {l}"))
-                }));
+            card = card.children(v.rest.iter().map(|h| mod_line(h, theme::MUTED))).children(
+                info.unknown
+                    .iter()
+                    .map(|l| div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(format!("? {l}"))),
+            );
         }
         card = card.child(
             div()
@@ -245,7 +247,11 @@ fn waystone(
                 .text_color(rgb(theme::MUTED))
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
-                .child(if expanded { "Hide modifiers ⌃".to_string() } else { format!("Show all modifiers ({more}) ⌄") })
+                .child(if expanded {
+                    "Hide modifiers ⌃".to_string()
+                } else {
+                    format!("Show all modifiers ({more}) ⌄")
+                })
                 .on_click(toggle),
         );
     }
@@ -265,8 +271,16 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
             div()
                 .flex()
                 .gap(px(4.))
-                .child(div().flex_1().child(tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)))))
-                .child(div().flex_1().child(tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2))))),
+                .child(
+                    div()
+                        .flex_1()
+                        .child(tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)))),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .child(tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2)))),
+                ),
         )
         .child(
             div()
@@ -276,7 +290,11 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
                     let mods = mods.clone();
                     move || open_external(&poe2db_url(&mods))
                 })))
-                .child(div().flex_1().child(tile("t-coe", "⚒", "Craft of Exile", true, move || open_craft_of_exile(&raw)))),
+                .child(
+                    div()
+                        .flex_1()
+                        .child(tile("t-coe", "⚒", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
+                ),
         )
 }
 
@@ -321,7 +339,12 @@ impl Render for ItemPopup {
                             .child(SharedString::from(item.name.clone())),
                     )
                     .when(!item.base.is_empty() && item.base != item.name, |d| {
-                        d.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(SharedString::from(item.base.clone())))
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::MUTED))
+                                .child(SharedString::from(item.base.clone())),
+                        )
                     }),
             )
             .child(
@@ -356,4 +379,3 @@ impl Render for ItemPopup {
         overlay::fit(&self.slot, content)
     }
 }
-

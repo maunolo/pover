@@ -18,10 +18,7 @@ pub struct LogCandidate {
 }
 
 fn drives() -> Vec<PathBuf> {
-    (b'C'..=b'Z')
-        .map(|c| PathBuf::from(format!("{}:\\", c as char)))
-        .filter(|d| d.exists())
-        .collect()
+    (b'C'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char))).filter(|d| d.exists()).collect()
 }
 
 static VDF_PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""path"\s+"([^"]+)""#).unwrap());
@@ -75,7 +72,11 @@ pub fn find_client_logs() -> Vec<LogCandidate> {
             if let Ok(meta) = std::fs::metadata(&file)
                 && meta.is_file()
             {
-                found.push(LogCandidate { file, modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), size: meta.len() });
+                found.push(LogCandidate {
+                    file,
+                    modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    size: meta.len(),
+                });
             }
         }
     }

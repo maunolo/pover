@@ -28,7 +28,14 @@ pub struct TimerRun {
 
 impl Default for TimerRun {
     fn default() -> Self {
-        Self { id: new_id(), started_at: 0, acts: vec![0.0; CAMPAIGN_ACTS as usize], finished: false, character: None, last_act: None }
+        Self {
+            id: new_id(),
+            started_at: 0,
+            acts: vec![0.0; CAMPAIGN_ACTS as usize],
+            finished: false,
+            character: None,
+            last_act: None,
+        }
     }
 }
 
@@ -152,7 +159,9 @@ impl CampaignTimer {
             return false;
         }
         let act = self.state.current_act;
-        let Some(r) = self.state.run.as_mut().filter(|r| !r.finished) else { return false };
+        let Some(r) = self.state.run.as_mut().filter(|r| !r.finished) else {
+            return false;
+        };
         if let Some(slot) = r.acts.get_mut(act.saturating_sub(1) as usize) {
             *slot += delta;
         }
@@ -205,7 +214,9 @@ impl CampaignTimer {
         let area_act = area_id.and_then(|a| data.act_of(a));
         let total = self.total_seconds();
         let current_act = self.state.current_act;
-        let Some(r) = self.state.run.as_mut().filter(|r| !r.finished) else { return };
+        let Some(r) = self.state.run.as_mut().filter(|r| !r.finished) else {
+            return;
+        };
         match &r.character {
             Some(owner) if owner == character => {
                 // The owner levelling in a later act confirms a jump the area alone would not accept.
@@ -237,7 +248,8 @@ impl CampaignTimer {
         }
         let mut acts = vec![0.0; CAMPAIGN_ACTS as usize];
         acts[0] = self.first_area_at.map_or(0.0, |t| (now.saturating_sub(t) as f64 / 1000.0).min(600.0));
-        self.state.run = Some(TimerRun { started_at: now, acts, character: Some(character.to_string()), ..Default::default() });
+        self.state.run =
+            Some(TimerRun { started_at: now, acts, character: Some(character.to_string()), ..Default::default() });
         self.state.current_act = 1;
         self.state.manual_pause = false;
     }
@@ -255,7 +267,9 @@ impl CampaignTimer {
         if no_live_run {
             return;
         }
-        let Some(act) = data.act_of(area_id) else { return };
+        let Some(act) = data.act_of(area_id) else {
+            return;
+        };
         let last = data.last_act();
         if act >= ENDGAME_ACT || act > last {
             // Past the last act: the campaign is over, but only for a run that reached the last act.
@@ -272,7 +286,9 @@ impl CampaignTimer {
 
     fn finish(&mut self, last_act: u32) {
         let current = self.state.current_act;
-        let Some(r) = self.state.run.as_mut() else { return };
+        let Some(r) = self.state.run.as_mut() else {
+            return;
+        };
         r.finished = true;
         r.last_act = Some(r.last_act.unwrap_or(last_act).max(current));
         let done = r.clone();
@@ -306,7 +322,13 @@ mod tests {
     use super::*;
 
     fn env<'a>(area: &'a str) -> TimerEnv<'a> {
-        TimerEnv { on_login_screen: false, area_id: Some(area), focus_detection: true, game_focused: true, idle_secs: 0 }
+        TimerEnv {
+            on_login_screen: false,
+            area_id: Some(area),
+            focus_detection: true,
+            game_focused: true,
+            idle_secs: 0,
+        }
     }
 
     #[test]

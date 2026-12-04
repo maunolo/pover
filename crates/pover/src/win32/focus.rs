@@ -166,7 +166,8 @@ fn game_elevated_over_us(hwnd: HWND) -> bool {
     if let Some(hit) = ELEVATION_CACHE.with(|c| c.borrow().get(&pid).copied()) {
         return hit;
     }
-    let self_elevated = SELF_ELEVATED.with(|s| *s.borrow_mut().get_or_insert_with(|| token_elevated(unsafe { GetCurrentProcess() }) == Some(true)));
+    let self_elevated = SELF_ELEVATED
+        .with(|s| *s.borrow_mut().get_or_insert_with(|| token_elevated(unsafe { GetCurrentProcess() }) == Some(true)));
     if self_elevated {
         ELEVATION_CACHE.with(|c| c.borrow_mut().insert(pid, false));
         return false;

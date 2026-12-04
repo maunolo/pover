@@ -46,7 +46,9 @@ pub fn signal_existing() {
 
 /// Waits for later launches and turns each into [`AppEvent::ShowMain`].
 pub fn listen(tx: UnboundedSender<AppEvent>) {
-    let Ok(event) = (unsafe { CreateEventW(None, false, false, w!("Local\\pover-show")) }) else { return };
+    let Ok(event) = (unsafe { CreateEventW(None, false, false, w!("Local\\pover-show")) }) else {
+        return;
+    };
     let raw = event.0 as isize;
     thread::Builder::new()
         .name("instance".into())

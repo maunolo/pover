@@ -9,8 +9,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, IntoElement, ParentElement, Pixels, Render, Styled,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div, point, px, size,
+    AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, ForegroundExecutor, IntoElement, ParentElement,
+    Pixels, Render, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div,
+    point, px, size,
 };
 
 use crate::win32::window as native;
@@ -23,15 +24,29 @@ const PARK: (i32, i32) = (-32000, -32000);
 pub enum Placement {
     Hidden,
     /// Top-left corner at this point (clamped to the monitor).
-    At { x: i32, y: i32 },
+    At {
+        x: i32,
+        y: i32,
+    },
     /// Beside a point (the cursor): to the right with a gap, or to the left when it does not fit.
-    Beside { x: i32, y: i32, gap: i32 },
+    Beside {
+        x: i32,
+        y: i32,
+        gap: i32,
+    },
     /// Below-right of a point (menus open under the cursor).
-    Below { x: i32, y: i32, gap: i32 },
+    Below {
+        x: i32,
+        y: i32,
+        gap: i32,
+    },
 }
 
 struct SlotState {
     hwnd: isize,
+    /// Native window calls run as tasks: calling them inside a GPUI update would re-enter GPUI from the window
+    /// procedure while it is borrowed.
+    executor: Option<ForegroundExecutor>,
     window: Option<AnyWindowHandle>,
     placement: Placement,
     /// Physical size of the content at the last measure.
@@ -50,6 +65,7 @@ impl Slot {
     fn new() -> Self {
         Self(Rc::new(RefCell::new(SlotState {
             hwnd: 0,
+            executor: None,
             window: None,
             placement: Placement::Hidden,
             size: (0, 0),
@@ -86,9 +102,17 @@ impl Slot {
             return;
         }
         s.placement = Placement::Hidden;
-        if s.hwnd != 0 {
-            native::move_to(s.hwnd, PARK.0, PARK.1);
-            s.applied = None;
+        s.applied = None;
+        if let (hwnd @ 1.., Some(executor)) = (s.hwnd, s.executor.as_ref()) {
+            let slot = self.clone();
+            executor
+                .spawn(async move {
+                    // Shown again before the task ran: the next layout places it.
+                    if slot.0.borrow().placement == Placement::Hidden {
+                        native::move_to(hwnd, PARK.0, PARK.1);
+                    }
+                })
+                .detach();
         }
     }
 
@@ -124,7 +148,9 @@ impl Slot {
         {
             let mut s = self.0.borrow_mut();
             s.size = (w.max(1), h.max(1));
-            let Some(target) = target_rect(s.placement, s.size) else { return };
+            let Some(target) = target_rect(s.placement, s.size) else {
+                return;
+            };
             if s.applied == Some(target) || s.queued {
                 return;
             }
@@ -138,7 +164,9 @@ impl Slot {
                     let mut s = slot.0.borrow_mut();
                     s.queued = false;
                     // The placement may have changed while the task waited.
-                    let Some(target) = target_rect(s.placement, s.size) else { return };
+                    let Some(target) = target_rect(s.placement, s.size) else {
+                        return;
+                    };
                     s.applied = Some(target);
                     (s.hwnd, target)
                 };
@@ -204,15 +232,21 @@ pub fn open<V: Render + 'static>(
         }
     };
     let hwnd = handle.update(cx, |_, window, _| native::hwnd_of(window)).ok().flatten()?;
-    native::make_overlay(hwnd);
-    native::remove_frame(hwnd);
-    // Shown (so it paints) but parked off-screen until something places it.
-    native::move_to(hwnd, PARK.0, PARK.1);
-    native::show_no_activate(hwnd);
+    let executor = cx.foreground_executor().clone();
+    executor
+        .spawn(async move {
+            native::make_overlay(hwnd);
+            native::remove_frame(hwnd);
+            // Shown (so it paints) but parked off-screen until something places it.
+            native::move_to(hwnd, PARK.0, PARK.1);
+            native::show_no_activate(hwnd);
+        })
+        .detach();
     {
         let mut s = slot.0.borrow_mut();
         s.hwnd = hwnd;
         s.window = Some(handle.into());
+        s.executor = Some(executor);
     }
     Some(slot)
 }

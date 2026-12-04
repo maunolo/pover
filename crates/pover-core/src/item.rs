@@ -73,11 +73,13 @@ static HEADER: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ENHANCEMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$").unwrap());
-static RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
+static RANGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
 static LEGACY_RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)").unwrap());
 static SUFFIX_TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$").unwrap());
-static REQ_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(Level|Str|Dex|Int|Strength|Dexterity|Intelligence): (\d+)").unwrap());
+static REQ_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(Level|Str|Dex|Int|Strength|Dexterity|Intelligence): (\d+)").unwrap());
 static REQ_LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level (\d+)").unwrap());
 static BASIC_MOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d|\(implicit\)|\(rune\)|\(enchant\)").unwrap());
 
@@ -104,7 +106,9 @@ fn header_kind(words: &str) -> ModKind {
 
 /// Strips the "(implicit)"-style tag of a basic copy line and tells its kind.
 fn clean_suffix(line: &str) -> (String, Option<ModKind>) {
-    let Some(m) = SUFFIX_TAG.captures(line) else { return (line.to_string(), None) };
+    let Some(m) = SUFFIX_TAG.captures(line) else {
+        return (line.to_string(), None);
+    };
     let kind = match m[1].to_lowercase().as_str() {
         "implicit" => ModKind::Implicit,
         "rune" => ModKind::Rune,
@@ -142,7 +146,8 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         let prefix = format!("{k}: ");
         head.iter().find_map(|l| l.strip_prefix(prefix.as_str())).unwrap_or("").to_string()
     };
-    let names: Vec<&str> = head.iter().copied().filter(|l| !l.starts_with("Item Class: ") && !l.starts_with("Rarity: ")).collect();
+    let names: Vec<&str> =
+        head.iter().copied().filter(|l| !l.starts_with("Item Class: ") && !l.starts_with("Rarity: ")).collect();
     let mut item = ParsedItem {
         item_class: get("Item Class"),
         rarity: get("Rarity"),
@@ -197,7 +202,13 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             let mut cur: Option<usize> = None;
             for l in sec {
                 if let Some(m) = ENHANCEMENT.captures(l) {
-                    item.mods.push(ItemMod { kind: ModKind::Enchant, name: None, tier: None, tags: m.get(2).map(|t| t.as_str().into()), lines: vec![] });
+                    item.mods.push(ItemMod {
+                        kind: ModKind::Enchant,
+                        name: None,
+                        tier: None,
+                        tags: m.get(2).map(|t| t.as_str().into()),
+                        lines: vec![],
+                    });
                     cur = Some(item.mods.len() - 1);
                     continue;
                 }
@@ -214,7 +225,13 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                 }
                 if l.starts_with('{') && l.ends_with('}') {
                     // Header format we do not know: keeps its text out of the previous modifier.
-                    item.mods.push(ItemMod { kind: ModKind::Explicit, name: None, tier: None, tags: None, lines: vec![] });
+                    item.mods.push(ItemMod {
+                        kind: ModKind::Explicit,
+                        name: None,
+                        tier: None,
+                        tags: None,
+                        lines: vec![],
+                    });
                     cur = Some(item.mods.len() - 1);
                     continue;
                 }
@@ -222,7 +239,13 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                     continue; // explanatory game text
                 }
                 let idx = *cur.get_or_insert_with(|| {
-                    item.mods.push(ItemMod { kind: ModKind::Explicit, name: None, tier: None, tags: None, lines: vec![] });
+                    item.mods.push(ItemMod {
+                        kind: ModKind::Explicit,
+                        name: None,
+                        tier: None,
+                        tags: None,
+                        lines: vec![],
+                    });
                     item.mods.len() - 1
                 });
                 let (clean, _) = clean_suffix(l.trim_end_matches(" — Unscalable Value"));
@@ -234,7 +257,9 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         // Properties (before Item Level): "Armour: 120 (augmented)".
         if !after_item_level {
             for l in sec {
-                let Some((label, value)) = l.split_once(':') else { continue };
+                let Some((label, value)) = l.split_once(':') else {
+                    continue;
+                };
                 let value = value.trim().replace(" (augmented)", "").replace(" (unmet)", "");
                 if value.is_empty() {
                     continue;
@@ -253,7 +278,13 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             for l in sec {
                 let (clean, kind) = clean_suffix(l);
                 let default = if item.rarity == "Unique" { ModKind::Unique } else { ModKind::Explicit };
-                item.mods.push(ItemMod { kind: kind.unwrap_or(default), name: None, tier: None, tags: None, lines: vec![shown_line(&clean)] });
+                item.mods.push(ItemMod {
+                    kind: kind.unwrap_or(default),
+                    name: None,
+                    tier: None,
+                    tags: None,
+                    lines: vec![shown_line(&clean)],
+                });
             }
         }
     }
@@ -285,7 +316,8 @@ fn magic_base(item: &ParsedItem) -> String {
 
 static TABLET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Tablet\b").unwrap());
 static RELIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Relic\b").unwrap());
-static JEWEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(Time-Lost )?\b(Ruby|Emerald|Sapphire|Diamond)\b").unwrap());
+static JEWEL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(Time-Lost )?\b(Ruby|Emerald|Sapphire|Diamond)\b").unwrap());
 
 /// poe2db page that lists the modifiers for this item: "Body_Armours_dex", "Bows", "Overseer Tablet"...
 pub fn modifiers_page(item: &ParsedItem) -> String {
@@ -336,11 +368,16 @@ pub fn poe2db_url(page: &str) -> String {
 
 /// Craft of Exile with the item imported. Items the character cannot use carry a warning that breaks the import.
 pub fn craft_of_exile_url(raw: &str) -> String {
-    static CANNOT_USE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-{8}\nYou cannot use this item[^\n]*\n?").unwrap());
+    static CANNOT_USE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"-{8}\nYou cannot use this item[^\n]*\n?").unwrap());
     let clean = raw.replace("\r\n", "\n");
     let clean = CANNOT_USE.replace_all(&clean, "");
     let base = "https://www.craftofexile.com/?game=poe2";
-    if !looks_like_item(&clean) || clean.len() > 20_000 { base.to_string() } else { format!("{base}&eimport={}", encode(clean.trim())) }
+    if !looks_like_item(&clean) || clean.len() > 20_000 {
+        base.to_string()
+    } else {
+        format!("{base}&eimport={}", encode(clean.trim()))
+    }
 }
 
 #[cfg(test)]

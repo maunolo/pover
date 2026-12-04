@@ -167,7 +167,11 @@ pub fn highlighted(text: &str, target: Option<std::ops::Range<usize>>) -> Styled
     match target {
         Some(range) if range.end <= text.len() && range.start < range.end => styled.with_highlights([(
             range,
-            HighlightStyle { color: Some(rgb(theme::ACCENT).into()), font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() },
+            HighlightStyle {
+                color: Some(rgb(theme::ACCENT).into()),
+                font_weight: Some(FontWeight::SEMIBOLD),
+                ..Default::default()
+            },
         )]),
         _ => styled,
     }
@@ -195,7 +199,8 @@ pub fn title_target(title: &str, target: Option<&str>) -> Option<std::ops::Range
     {
         return Some(i..i + t.len());
     }
-    let verb = TITLE_VERBS.iter().find(|v| title.starts_with(**v) && title[v.len()..].starts_with(char::is_whitespace))?;
+    let verb =
+        TITLE_VERBS.iter().find(|v| title.starts_with(**v) && title[v.len()..].starts_with(char::is_whitespace))?;
     let start = verb.len() + (title[verb.len()..].len() - title[verb.len()..].trim_start().len());
     let after = &title[start..];
     let mut cut = after.len();

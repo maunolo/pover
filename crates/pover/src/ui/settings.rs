@@ -148,10 +148,21 @@ impl MainWindow {
         let log_panel = panel()
             .child(section_title("Game log"))
             .child(log_status.font_family(theme::FONT_MONO).text_size(px(11.)))
-            .child(row("Client.txt", div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button("log-detect", "Detect", detect))))
+            .child(row(
+                "Client.txt",
+                div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button(
+                    "log-detect",
+                    "Detect",
+                    detect,
+                )),
+            ))
             .when(self.show_log_candidates, |d| {
                 d.child(if picks.is_empty() {
-                    div().text_size(px(12.)).text_color(rgb(theme::WARN)).child("No Client.txt found in the usual Steam / standalone / Epic folders.").into_any_element()
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::WARN))
+                        .child("No Client.txt found in the usual Steam / standalone / Epic folders.")
+                        .into_any_element()
                 } else {
                     div().flex().flex_col().children(picks).into_any_element()
                 })
@@ -163,7 +174,13 @@ impl MainWindow {
         for (label, key, field) in HOTKEYS {
             let mut tmp = c.hotkeys.clone();
             let value = field(&mut tmp).clone();
-            let input = self.input(format!("hk:{key}"), "Not set", &value, Box::new(move |s, t| *field(&mut s.config.hotkeys) = t.trim().to_string()), cx);
+            let input = self.input(
+                format!("hk:{key}"),
+                "Not set",
+                &value,
+                Box::new(move |s, t| *field(&mut s.config.hotkeys) = t.trim().to_string()),
+                cx,
+            );
             let parsed = Accelerator::parse(&value);
             let note = if value.trim().is_empty() {
                 None
@@ -174,7 +191,15 @@ impl MainWindow {
             } else {
                 None
             };
-            hk_rows.push(row(label, div().flex().items_center().gap(px(6.)).child(div().w(px(150.)).font_family(theme::FONT_MONO).child(input)).children(note)));
+            hk_rows.push(row(
+                label,
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().w(px(150.)).font_family(theme::FONT_MONO).child(input))
+                    .children(note),
+            ));
         }
         let hotkeys = panel()
             .child(section_title("Hotkeys"))
@@ -188,8 +213,18 @@ impl MainWindow {
         let hud = panel()
             .child(section_title("Campaign HUD"))
             .child(toggle("h-on", "Show the HUD", c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
-            .child(toggle("h-game", "Only while the game is in front", c.hud.only_with_game, flip(&st, |c| &mut c.hud.only_with_game)))
-            .child(toggle("h-camp", "Hide outside the campaign", c.hud.hide_outside_campaign, flip(&st, |c| &mut c.hud.hide_outside_campaign)))
+            .child(toggle(
+                "h-game",
+                "Only while the game is in front",
+                c.hud.only_with_game,
+                flip(&st, |c| &mut c.hud.only_with_game),
+            ))
+            .child(toggle(
+                "h-camp",
+                "Hide outside the campaign",
+                c.hud.hide_outside_campaign,
+                flip(&st, |c| &mut c.hud.hide_outside_campaign),
+            ))
             .child(toggle("h-timer", "Show the timer", c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
             .child(stepper(
                 "h-op",
@@ -205,14 +240,25 @@ impl MainWindow {
                 nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
                 nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
             ))
-            .child(div().flex().items_center().gap(px(8.)).child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                "Drag the HUD by its top bar to move it.",
-            )).child(button("h-pos", "Reset position", move |_, _, cx| {
-                reset_pos.update(cx, |s, cx| {
-                    s.config.hud.position = None;
-                    s.config_changed(cx);
-                })
-            })));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::MUTED))
+                            .child("Drag the HUD by its top bar to move it."),
+                    )
+                    .child(button("h-pos", "Reset position", move |_, _, cx| {
+                        reset_pos.update(cx, |s, cx| {
+                            s.config.hud.position = None;
+                            s.config_changed(cx);
+                        })
+                    })),
+            );
 
         // ---- timer
         let afk_minus = {
@@ -236,17 +282,44 @@ impl MainWindow {
         let timer = panel()
             .child(section_title("Speedrun timer"))
             .child(toggle("t-on", "Timer on", c.timer.enabled, flip(&st, |c| &mut c.timer.enabled)))
-            .child(toggle("t-auto", "Start when the campaign starts", c.timer.auto_start, flip(&st, |c| &mut c.timer.auto_start)))
-            .child(toggle("t-focus", "Pause when the game is not in front", c.timer.pause_on_focus_loss, flip(&st, |c| &mut c.timer.pause_on_focus_loss)))
-            .child(toggle("t-hide", "Pause in the hideout", c.timer.pause_in_hideout, flip(&st, |c| &mut c.timer.pause_in_hideout)))
+            .child(toggle(
+                "t-auto",
+                "Start when the campaign starts",
+                c.timer.auto_start,
+                flip(&st, |c| &mut c.timer.auto_start),
+            ))
+            .child(toggle(
+                "t-focus",
+                "Pause when the game is not in front",
+                c.timer.pause_on_focus_loss,
+                flip(&st, |c| &mut c.timer.pause_on_focus_loss),
+            ))
+            .child(toggle(
+                "t-hide",
+                "Pause in the hideout",
+                c.timer.pause_in_hideout,
+                flip(&st, |c| &mut c.timer.pause_in_hideout),
+            ))
             .child(toggle("t-afk", "Pause when away", c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
-            .when(c.timer.pause_afk, |d| d.child(stepper("t-afks", "Away after", format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus)));
+            .when(c.timer.pause_afk, |d| {
+                d.child(stepper("t-afks", "Away after", format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus))
+            });
 
         // ---- items
         let items = panel()
             .child(section_title("Items & waystones"))
-            .child(toggle("i-on", "Item popup after a copy in game (Ctrl+C)", c.item_info.enabled, flip(&st, |c| &mut c.item_info.enabled)))
-            .child(toggle("i-omni", "Omnikey sends one Ctrl+Alt+C", c.item_info.omnikey, flip(&st, |c| &mut c.item_info.omnikey)))
+            .child(toggle(
+                "i-on",
+                "Item popup after a copy in game (Ctrl+C)",
+                c.item_info.enabled,
+                flip(&st, |c| &mut c.item_info.enabled),
+            ))
+            .child(toggle(
+                "i-omni",
+                "Omnikey sends one Ctrl+Alt+C",
+                c.item_info.omnikey,
+                flip(&st, |c| &mut c.item_info.omnikey),
+            ))
             .child(toggle("i-map", "Waystone verdict", c.map_info.enabled, flip(&st, |c| &mut c.map_info.enabled)));
 
         // ---- window
@@ -261,15 +334,32 @@ impl MainWindow {
         let open_dir = dir.clone();
         let win = panel()
             .child(section_title("Window"))
-            .child(toggle("w-esc", "Hold ESC in game to open Pover", c.window.esc_menu, flip(&st, |c| &mut c.window.esc_menu)))
-            .child(toggle("w-min", "Start minimized to the tray", c.window.start_minimized, flip(&st, |c| &mut c.window.start_minimized)))
+            .child(toggle(
+                "w-esc",
+                "Hold ESC in game to open Pover",
+                c.window.esc_menu,
+                flip(&st, |c| &mut c.window.esc_menu),
+            ))
+            .child(toggle(
+                "w-min",
+                "Start minimized to the tray",
+                c.window.start_minimized,
+                flip(&st, |c| &mut c.window.start_minimized),
+            ))
             .child(row("Streaming window title", title))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(dir))
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(dir),
+                    )
                     .child(button("w-dir", "Open folder", move |_, _, _| open_external(&open_dir))),
             );
 

@@ -16,11 +16,26 @@ const BACKSCAN_BYTES: u64 = 3 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LogEvent {
     /// Entered an area. `initial` = recovered from history when the reader started.
-    Area { area_id: String, area_level: u32, seed: Option<String>, initial: bool },
-    Level { character: String, class_name: String, level: u32, initial: bool },
-    Death { character: String, initial: bool },
+    Area {
+        area_id: String,
+        area_level: u32,
+        seed: Option<String>,
+        initial: bool,
+    },
+    Level {
+        character: String,
+        class_name: String,
+        level: u32,
+        initial: bool,
+    },
+    Death {
+        character: String,
+        initial: bool,
+    },
     /// Back at the login / character selection screen (or the game just started).
-    Login { initial: bool },
+    Login {
+        initial: bool,
+    },
 }
 
 impl LogEvent {
@@ -222,7 +237,9 @@ mod tests {
 
     #[test]
     fn parses_area_lines() {
-        let ev = parse_line(r#"2026/12/01 20:00:00 123 abc [DEBUG Client 1] Generating level 2 area "C_G1_2" with seed 4242"#);
+        let ev = parse_line(
+            r#"2026/12/01 20:00:00 123 abc [DEBUG Client 1] Generating level 2 area "C_G1_2" with seed 4242"#,
+        );
         assert_eq!(
             ev,
             Some(LogEvent::Area { area_id: "g1_2".into(), area_level: 2, seed: Some("4242".into()), initial: false })
@@ -236,12 +253,20 @@ mod tests {
         let ev = parse_line("2026/12/01 20:00:00 1 2 [INFO Client 3] : Exile Name (Ranger) is now level 12");
         assert_eq!(
             ev,
-            Some(LogEvent::Level { character: "Exile Name".into(), class_name: "Ranger".into(), level: 12, initial: false })
+            Some(LogEvent::Level {
+                character: "Exile Name".into(),
+                class_name: "Ranger".into(),
+                level: 12,
+                initial: false
+            })
         );
         let ev = parse_line("2026/12/01 20:00:00 1 2 [INFO Client 3] : Exile Name has been slain.");
         assert_eq!(ev, Some(LogEvent::Death { character: "Exile Name".into(), initial: false }));
         assert!(matches!(parse_line("***** LOG FILE OPENING *****"), Some(LogEvent::Login { .. })));
-        assert!(matches!(parse_line("Connected to sjc01.login.pathofexile2.com in 40ms."), Some(LogEvent::Login { .. })));
+        assert!(matches!(
+            parse_line("Connected to sjc01.login.pathofexile2.com in 40ms."),
+            Some(LogEvent::Login { .. })
+        ));
         assert_eq!(parse_line("random noise"), None);
     }
 
@@ -276,7 +301,10 @@ mod tests {
         write!(f, "x] : Hero (Monk) is now level 3\nx] : Other (Witch) is now level 31\npartial line wit").unwrap();
         drop(f);
         let evs = tail.poll().unwrap();
-        assert_eq!(evs, vec![LogEvent::Level { character: "Hero".into(), class_name: "Monk".into(), level: 3, initial: false }]);
+        assert_eq!(
+            evs,
+            vec![LogEvent::Level { character: "Hero".into(), class_name: "Monk".into(), level: 3, initial: false }]
+        );
 
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         writeln!(f, "h no event\nx] : Hero has been slain.").unwrap();

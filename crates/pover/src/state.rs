@@ -167,12 +167,7 @@ pub struct Pover {
 }
 
 impl Pover {
-    pub fn new(
-        data: &'static GameData,
-        dir: PathBuf,
-        hotkeys: Hotkeys,
-        log_ctl: Arc<Mutex<LogControl>>,
-    ) -> Self {
+    pub fn new(data: &'static GameData, dir: PathBuf, hotkeys: Hotkeys, log_ctl: Arc<Mutex<LogControl>>) -> Self {
         let config_store = JsonStore::new(&dir, "config");
         let state_store = JsonStore::new(&dir, "state");
         let config: Config = config_store.load();
@@ -400,7 +395,9 @@ impl Pover {
         if !self.config.item_info.enabled || !self.game.raw_focused {
             return;
         }
-        let Some(text) = clipboard::read_text() else { return };
+        let Some(text) = clipboard::read_text() else {
+            return;
+        };
         if !looks_like_item(&text) {
             return;
         }
@@ -437,7 +434,8 @@ impl Pover {
             return false;
         }
         let cursor = native::cursor();
-        let hovered = |slot: &Option<Slot>| slot.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
+        let hovered =
+            |slot: &Option<Slot>| slot.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
         let mut closed = false;
         if let Some(card) = &self.item {
             let (dx, dy) = (cursor.0 - card.cursor.0, cursor.1 - card.cursor.1);
@@ -465,7 +463,9 @@ impl Pover {
 
     pub fn hud_should_show(&self) -> bool {
         let h = &self.config.hud;
-        let Some(area) = self.game.area_id.as_deref() else { return false };
+        let Some(area) = self.game.area_id.as_deref() else {
+            return false;
+        };
         h.enabled
             && !self.hud_hidden
             && !self.game.on_login
@@ -480,7 +480,9 @@ impl Pover {
     }
 
     fn update_overlays(&mut self, cx: &mut Context<Self>) {
-        let Some(hud) = self.windows.hud.clone() else { return };
+        let Some(hud) = self.windows.hud.clone() else {
+            return;
+        };
         if !self.hud_should_show() {
             hud.hide();
             return;
@@ -602,8 +604,10 @@ impl Pover {
         thread::spawn(move || {
             let saved = clipboard::read_text();
             if !clipboard::write_text(&line) {
+                log::warn!("chat macro: could not write the clipboard");
                 return;
             }
+            log::info!("chat macro: {line}");
             input::send_chat_paste(held.as_ref());
             thread::sleep(CLIPBOARD_RESTORE);
             if let Some(saved) = saved {
@@ -620,6 +624,7 @@ impl Pover {
         self.clip.quiet_until = Some(Instant::now() + Duration::from_millis(600));
         thread::spawn(move || {
             if !clipboard::write_text(&text) {
+                log::warn!("quick regex: could not write the clipboard");
                 return;
             }
             thread::sleep(Duration::from_millis(15));
@@ -702,7 +707,9 @@ impl Pover {
     }
 
     fn menu_move(&mut self, delta: i32, cx: &mut Context<Self>) {
-        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else { return };
+        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else {
+            return;
+        };
         let count = self.menu_entries(kind).len() as i32;
         if let Some(m) = self.menu.as_mut()
             && count > 0
@@ -715,9 +722,13 @@ impl Pover {
 
     /// Runs entry `index` of the open menu (digit key, Enter or click).
     pub fn menu_pick(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else { return };
+        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else {
+            return;
+        };
         let entries = self.menu_entries(kind);
-        let Some(entry) = entries.get(index) else { return };
+        let Some(entry) = entries.get(index) else {
+            return;
+        };
         match kind {
             MenuKind::Macros => {
                 let command = entry.detail.clone();
@@ -786,11 +797,14 @@ impl Pover {
     // ---------------------------------------------------------------- main window
 
     pub fn show_main(&mut self, over_game: bool, cx: &mut Context<Self>) {
-        let Some(handle) = self.windows.main else { return };
+        let Some(handle) = self.windows.main else {
+            return;
+        };
         let hwnd = self.windows.main_hwnd;
         self.windows.main_over_game = over_game;
-        native::show_normal(hwnd);
-        // GPUI restores the first placement and takes the foreground in a task; ours runs after it.
+        // Native calls run as tasks (never inside a GPUI update). GPUI restores the first placement and takes
+        // the foreground in a task of its own: show first, then activate, then place.
+        cx.foreground_executor().spawn(async move { native::show_normal(hwnd) }).detach();
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         let game = self.game.hwnd;
         cx.foreground_executor()
@@ -815,13 +829,18 @@ impl Pover {
             return;
         }
         let was_over = std::mem::take(&mut self.windows.main_over_game);
-        if was_over {
-            native::set_topmost(hwnd, false);
-        }
-        native::hide(hwnd);
-        if was_over && give_back {
-            focus::set_foreground(self.game.hwnd);
-        }
+        let game = self.game.hwnd;
+        cx.foreground_executor()
+            .spawn(async move {
+                if was_over {
+                    native::set_topmost(hwnd, false);
+                }
+                native::hide(hwnd);
+                if was_over && give_back {
+                    focus::set_foreground(game);
+                }
+            })
+            .detach();
         cx.notify();
     }
 

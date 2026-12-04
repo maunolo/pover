@@ -128,7 +128,9 @@ fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(H
                 }
             }
             MSG_APPLY => {
-                let Some(wanted) = shared.lock().unwrap().pending.take() else { continue };
+                let Some(wanted) = shared.lock().unwrap().pending.take() else {
+                    continue;
+                };
                 for id in bound.keys() {
                     unsafe {
                         let _ = UnregisterHotKey(None, *id);
@@ -155,7 +157,10 @@ fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(H
                 shared.lock().unwrap().conflicts = conflicts;
             }
             MSG_PASS_ESCAPE => {
-                let esc = bound.iter().find(|(_, (a, _))| a.vk == VK_ESCAPE && !a.ctrl && !a.alt && !a.shift).map(|(id, b)| (*id, *b));
+                let esc = bound
+                    .iter()
+                    .find(|(_, (a, _))| a.vk == VK_ESCAPE && !a.ctrl && !a.alt && !a.shift)
+                    .map(|(id, b)| (*id, *b));
                 match esc {
                     Some((id, (acc, _))) => unsafe {
                         let _ = UnregisterHotKey(None, id);

@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
-use gpui::{App, AppContext, Bounds, Entity, TitlebarOptions, WindowBounds, WindowHandle, WindowKind, WindowOptions, px, size};
+use gpui::{
+    App, AppContext, Bounds, Entity, TitlebarOptions, WindowBounds, WindowHandle, WindowKind, WindowOptions, px, size,
+};
 use pover_core::data::GameData;
 
 use crate::hotkeys::Hotkeys;
@@ -21,12 +23,12 @@ use crate::{instance, tray, watchers};
 
 const TICK: Duration = Duration::from_millis(200);
 
-/// `%APPDATA%\pover`: settings, progress and the log file.
+/// `%APPDATA%\pover`: settings, progress and the log file. `POVER_HOME` points somewhere else (tests).
 pub fn config_dir() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir())
-        .join("pover")
+    if let Some(home) = std::env::var_os("POVER_HOME") {
+        return PathBuf::from(home);
+    }
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir()).join("pover")
 }
 
 pub fn run(cx: &mut App) {
@@ -100,7 +102,11 @@ pub fn run(cx: &mut App) {
 fn open_main(cx: &mut App, state: &Entity<Pover>, show: bool) -> Option<(WindowHandle<MainWindow>, isize)> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(880.), px(560.)), cx))),
-        titlebar: Some(TitlebarOptions { title: Some("Pover".into()), appears_transparent: true, traffic_light_position: None }),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Pover".into()),
+            appears_transparent: true,
+            traffic_light_position: None,
+        }),
         focus: show,
         show,
         kind: WindowKind::Normal,

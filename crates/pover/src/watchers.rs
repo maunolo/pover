@@ -17,10 +17,7 @@ const RESOLVE_EVERY: Duration = Duration::from_secs(15);
 const RESOLVE_MISSING_EVERY: Duration = Duration::from_secs(5);
 
 pub fn spawn_log_reader(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
-    thread::Builder::new()
-        .name("log-reader".into())
-        .spawn(move || run(ctl, tx))
-        .expect("log reader thread");
+    thread::Builder::new().name("log-reader".into()).spawn(move || run(ctl, tx)).expect("log reader thread");
 }
 
 fn run(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
@@ -28,13 +25,14 @@ fn run(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
     let mut generation = u64::MAX;
     let mut last_resolve: Option<Instant> = None;
     let mut reported: Option<(Option<PathBuf>, Option<String>)> = None;
-    let report = |reported: &mut Option<(Option<PathBuf>, Option<String>)>, path: Option<PathBuf>, error: Option<String>| {
-        let now = (path.clone(), error.clone());
-        if reported.as_ref() != Some(&now) {
-            *reported = Some(now);
-            let _ = tx.unbounded_send(AppEvent::LogFile { path, error });
-        }
-    };
+    let report =
+        |reported: &mut Option<(Option<PathBuf>, Option<String>)>, path: Option<PathBuf>, error: Option<String>| {
+            let now = (path.clone(), error.clone());
+            if reported.as_ref() != Some(&now) {
+                *reported = Some(now);
+                let _ = tx.unbounded_send(AppEvent::LogFile { path, error });
+            }
+        };
 
     loop {
         if tx.is_closed() {
@@ -71,7 +69,9 @@ fn run(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
                         tail = None;
                         let msg = match manual {
                             Some(m) => format!("Client.txt not found at {}", m.display()),
-                            None => "Client.txt not found: is the game installed? Pick the file in Settings".to_string(),
+                            None => {
+                                "Client.txt not found: is the game installed? Pick the file in Settings".to_string()
+                            }
                         };
                         report(&mut reported, None, Some(msg));
                     }
@@ -86,7 +86,9 @@ fn run(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
                         let _ = tx.unbounded_send(AppEvent::Log(events));
                     }
                 }
-                Err(err) => report(&mut reported, Some(t.path().to_path_buf()), Some(format!("Cannot read Client.txt: {err}"))),
+                Err(err) => {
+                    report(&mut reported, Some(t.path().to_path_buf()), Some(format!("Cannot read Client.txt: {err}")))
+                }
             }
         }
         thread::sleep(POLL);

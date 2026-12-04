@@ -29,7 +29,16 @@ pub enum RewardIcon {
 impl RewardIcon {
     /// Rewards that matter in the campaign (gold and common items are left out).
     fn important(self) -> bool {
-        matches!(self, Self::SkillGem | Self::SupportGem | Self::SpiritGem | Self::Book | Self::Passive | Self::Potion | Self::Relic)
+        matches!(
+            self,
+            Self::SkillGem
+                | Self::SupportGem
+                | Self::SpiritGem
+                | Self::Book
+                | Self::Passive
+                | Self::Potion
+                | Self::Relic
+        )
     }
 }
 
@@ -135,7 +144,10 @@ fn covered(cat: BonusCategory) -> Option<&'static Regex> {
 }
 
 fn without_bonuses(items: Vec<RewardItem>, bonuses: &[&CampaignBonus]) -> Vec<RewardItem> {
-    items.into_iter().filter(|it| !bonuses.iter().any(|b| covered(b.cat).is_some_and(|re| re.is_match(&it.title)))).collect()
+    items
+        .into_iter()
+        .filter(|it| !bonuses.iter().any(|b| covered(b.cat).is_some_and(|re| re.is_match(&it.title))))
+        .collect()
 }
 
 /// Step that shows a bonus: the one in its area; else the one with the area as an optional, or that leads to it;

@@ -56,7 +56,9 @@ impl Guide {
         if vis.is_empty() {
             return None;
         }
-        let Some(id) = &self.current_id else { return Some(0) };
+        let Some(id) = &self.current_id else {
+            return Some(0);
+        };
         if let Some(i) = vis.iter().position(|&k| data.steps[k].id == *id) {
             return Some(i);
         }
@@ -99,7 +101,9 @@ impl Guide {
 
     fn step_forward(&mut self, data: &GameData, cfg: &GuideConfig, manual: bool, now: u64) {
         let vis = Self::visible(data, cfg);
-        let Some(pos) = self.position(data, &vis) else { return };
+        let Some(pos) = self.position(data, &vis) else {
+            return;
+        };
         if pos + 1 < vis.len() {
             self.set_position(data, &vis, pos + 1, manual, now);
         } else {
@@ -163,7 +167,9 @@ impl Guide {
             return;
         }
         let vis = Self::visible(data, cfg);
-        let Some(pos) = self.position(data, &vis) else { return };
+        let Some(pos) = self.position(data, &vis) else {
+            return;
+        };
         let cur: &Step = &data.steps[vis[pos]];
         let is_last = pos + 1 == vis.len();
         let reached = data.act_of(area_id);

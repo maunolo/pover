@@ -176,10 +176,9 @@ impl<'a> MapMatcher<'a> {
 
     pub fn parse(&self, item: &ParsedItem, cfg: &MapInfoConfig) -> MapInfo {
         let hidden = |id: &str| cfg.hidden.get(id).copied().unwrap_or(false);
-        let tier = item
-            .property("Waystone Tier")
-            .and_then(|v| v.trim().parse().ok())
-            .or_else(|| TIER.captures(if item.base.is_empty() { &item.name } else { &item.base }).and_then(|c| c[1].parse().ok()));
+        let tier = item.property("Waystone Tier").and_then(|v| v.trim().parse().ok()).or_else(|| {
+            TIER.captures(if item.base.is_empty() { &item.name } else { &item.base }).and_then(|c| c[1].parse().ok())
+        });
         let mut info = MapInfo {
             name: item.name.clone(),
             tier,
@@ -218,7 +217,8 @@ impl<'a> MapMatcher<'a> {
             if hidden(&def.id) {
                 continue;
             }
-            let value = idx.iter().filter_map(|&i| numbers(&m.lines[i]).into_iter().next()).collect::<Vec<_>>().join("/");
+            let value =
+                idx.iter().filter_map(|&i| numbers(&m.lines[i]).into_iter().next()).collect::<Vec<_>>().join("/");
             if let Some(&i) = index.get(&def.id) {
                 let prev = &mut found[i];
                 if !value.is_empty() {
@@ -245,7 +245,9 @@ impl<'a> MapMatcher<'a> {
 
         // Starred properties (rarity, pack size...): do they reach the minimum (or any value above zero)?
         for stat in &mut info.summary {
-            let Some((id, _)) = MAP_PROPS.iter().find(|(_, p)| *p == stat.prop) else { continue };
+            let Some((id, _)) = MAP_PROPS.iter().find(|(_, p)| *p == stat.prop) else {
+                continue;
+            };
             let key = id.trim_start_matches("p-");
             let star = interest(cfg, id);
             let min = cfg.mins.get(key).copied().unwrap_or(0);

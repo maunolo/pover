@@ -4,9 +4,9 @@ use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, WindowControlArea, actions, div, px, rgb, rgba,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
+    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, WindowControlArea, actions, div, px, rgb, rgba,
 };
 use pover_core::config::{ChatMacro, Config, SavedSearch};
 use pover_core::level::{LevelInfo, LevelState};
@@ -120,7 +120,10 @@ impl Focusable for MainWindow {
 }
 
 /// Click handler that flips a boolean setting.
-pub(crate) fn flip(state: &Entity<Pover>, field: fn(&mut Config) -> &mut bool) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+pub(crate) fn flip(
+    state: &Entity<Pover>,
+    field: fn(&mut Config) -> &mut bool,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let state = state.clone();
     move |_, _, cx| {
         state.update(cx, |s, cx| {
@@ -156,7 +159,9 @@ impl Render for MainWindow {
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if on { theme::TEXT } else { theme::MUTED }))
-                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))).border_l_2().border_color(rgb(theme::ACCENT)))
+                .when(on, |d| {
+                    d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))).border_l_2().border_color(rgb(theme::ACCENT))
+                })
                 .hover(|d| d.text_color(rgb(theme::TEXT)))
                 .child(div().w(px(14.)).text_color(rgb(if on { theme::ACCENT } else { theme::FAINT })).child(glyph))
                 .child(label)
@@ -282,7 +287,11 @@ impl Render for MainWindow {
             .child(div().size(px(6.)).rounded_full().bg(rgb(log_color)))
             .child(div().flex_1().overflow_hidden().text_color(rgb(theme::MUTED)).child(log_text))
             .when(!s.hotkey_conflicts.is_empty(), |d| {
-                d.child(div().text_color(rgb(theme::WARN)).child(format!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))))
+                d.child(
+                    div()
+                        .text_color(rgb(theme::WARN))
+                        .child(format!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
+                )
             })
             .child(div().text_color(rgb(game_color)).child(format!("◈ {game_text}")));
 
@@ -299,7 +308,14 @@ impl Render for MainWindow {
             .text_color(rgb(theme::TEXT))
             .text_size(px(13.))
             .child(titlebar)
-            .child(div().flex_1().min_h(px(0.)).flex().child(sidebar).child(div().flex_1().min_w(px(0.)).flex().child(page)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .flex()
+                    .child(sidebar)
+                    .child(div().flex_1().min_w(px(0.)).flex().child(page)),
+            )
             .child(status)
     }
 }
@@ -314,31 +330,32 @@ impl MainWindow {
         let act = self.act_filter.unwrap_or(current_act);
         let last_act = s.data.last_act().max(1);
 
-        let acts = div().flex().items_center().gap(px(4.)).child(section_title("Act")).children((1..=last_act).map(|a| {
-            let on = a == act;
-            div()
-                .id(("act", a as usize))
-                .h(px(22.))
-                .min_w(px(28.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .border_1()
-                .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
-                .bg(rgb(if on { theme::ACCENT } else { theme::PANEL }))
-                .text_color(rgb(if on { theme::ACCENT_INK } else { theme::MUTED }))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .cursor_pointer()
-                .child(ROMAN.get(a as usize - 1).copied().unwrap_or("?"))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.act_filter = if a == current_act { None } else { Some(a) };
-                    cx.notify();
-                }))
-        }));
+        let acts =
+            div().flex().items_center().gap(px(4.)).child(section_title("Act")).children((1..=last_act).map(|a| {
+                let on = a == act;
+                div()
+                    .id(("act", a as usize))
+                    .h(px(22.))
+                    .min_w(px(28.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
+                    .bg(rgb(if on { theme::ACCENT } else { theme::PANEL }))
+                    .text_color(rgb(if on { theme::ACCENT_INK } else { theme::MUTED }))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::BOLD)
+                    .cursor_pointer()
+                    .child(ROMAN.get(a as usize - 1).copied().unwrap_or("?"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.act_filter = if a == current_act { None } else { Some(a) };
+                        cx.notify();
+                    }))
+            }));
 
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
@@ -413,17 +430,32 @@ impl MainWindow {
                             .text_color(rgb(if done { theme::MUTED } else { theme::TEXT }))
                             .child(if current { highlighted(&st.title, range) } else { highlighted(&st.title, None) }),
                     )
-                    .child(div().min_w(px(0.)).flex_1().truncate().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(area)),
+                    .child(
+                        div()
+                            .min_w(px(0.))
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(area),
+                    ),
             );
             if current {
                 for b in bonuses_of(s.data, st) {
-                    text = text.child(div().text_size(px(12.)).text_color(rgb(bonus_color(&b.cat))).child(format!("＋ {}", b.title)));
+                    text = text.child(
+                        div().text_size(px(12.)).text_color(rgb(bonus_color(&b.cat))).child(format!("＋ {}", b.title)),
+                    );
                 }
                 for n in &st.notes {
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!("· {n}")));
                 }
                 for o in &st.optionals {
-                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(format!("+ (optional) {}", o.text)));
+                    text = text.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("+ (optional) {}", o.text)),
+                    );
                 }
                 let rewards: Vec<_> = rewards_of(s.data, st).into_iter().flat_map(|r| r.items).collect();
                 if !rewards.is_empty() {
@@ -464,7 +496,13 @@ impl MainWindow {
             .child(self.level_card(cx))
             .child(self.overlay_card(cx));
 
-        div().size_full().p(px(10.)).flex().gap(px(10.)).child(list).child(div().id("side").overflow_y_scroll().child(side))
+        div()
+            .size_full()
+            .p(px(10.))
+            .flex()
+            .gap(px(10.))
+            .child(list)
+            .child(div().id("side").overflow_y_scroll().child(side))
     }
 
     fn timer_card(&self, cx: &mut Context<Self>) -> Div {
@@ -492,18 +530,31 @@ impl MainWindow {
                 .flex()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(11.))
-                .child(div().w(px(46.)).text_color(rgb(if on { theme::ACCENT } else { theme::FAINT })).child(format!("Act {a}")))
-                .child(div().flex_1().text_color(rgb(if t > 0.0 { theme::TEXT } else { theme::FAINT })).child(if t > 0.0 {
-                    format_seconds(t)
-                } else {
-                    "—".into()
-                }))
+                .child(
+                    div()
+                        .w(px(46.))
+                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .child(format!("Act {a}")),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_color(rgb(if t > 0.0 { theme::TEXT } else { theme::FAINT }))
+                        .child(if t > 0.0 { format_seconds(t) } else { "—".into() }),
+                )
                 .child(div().text_color(rgb(theme::FAINT)).child(b.map(format_seconds).unwrap_or_default()))
         }));
         panel()
-            .child(div().flex().child(section_title("Timer")).child(div().flex_1()).child(
-                div().font_family(theme::FONT_MONO).text_size(px(10.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(label),
-            ))
+            .child(
+                div().flex().child(section_title("Timer")).child(div().flex_1()).child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(color))
+                        .child(label),
+                ),
+            )
             .child(
                 div()
                     .font_family(theme::FONT_MONO)
@@ -543,7 +594,9 @@ impl MainWindow {
                     }))),
             )
             .child(splits)
-            .when(!s.config.timer.enabled, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child("Timer is off in Settings")))
+            .when(!s.config.timer.enabled, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child("Timer is off in Settings"))
+            })
     }
 
     fn level_card(&self, cx: &mut Context<Self>) -> Div {
@@ -556,7 +609,9 @@ impl MainWindow {
             _ => "Waiting for the game log".to_string(),
         };
         let scale = div().flex().gap(px(2.)).children((-6..=4).map(|d: i32| {
-            let on = info.diff == Some(d) || (d == -6 && info.diff.is_some_and(|x| x < -6)) || (d == 4 && info.diff.is_some_and(|x| x > 4));
+            let on = info.diff == Some(d)
+                || (d == -6 && info.diff.is_some_and(|x| x < -6))
+                || (d == 4 && info.diff.is_some_and(|x| x > 4));
             let shade = if d > 0 {
                 if d == 1 { 0xfb923c } else { theme::DANGER }
             } else {
@@ -581,10 +636,22 @@ impl MainWindow {
                 .child(if d > 0 { format!("+{d}") } else { d.to_string() })
         }));
         panel()
-            .child(div().flex().child(section_title("Area level")).child(div().flex_1()).child(
-                div().font_family(theme::FONT_MONO).text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(info.diff_label()),
-            ))
-            .child(div().text_size(px(13.)).text_color(rgb(if info.state == LevelState::None { theme::MUTED } else { color })).child(line))
+            .child(
+                div().flex().child(section_title("Area level")).child(div().flex_1()).child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(color))
+                        .child(info.diff_label()),
+                ),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(if info.state == LevelState::None { theme::MUTED } else { color }))
+                    .child(line),
+            )
             .when(info.diff.is_some(), |d| d.child(scale))
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
                 d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("Recommended: {rec}")))
@@ -599,9 +666,24 @@ impl MainWindow {
         panel()
             .child(section_title("Overlay"))
             .child(toggle("o-hud", "Campaign HUD", c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
-            .child(toggle("o-auto", "Auto-advance from log", c.guide.auto_advance, flip(st, |c| &mut c.guide.auto_advance)))
-            .child(toggle("o-opt", "Show optional steps", c.guide.show_optionals, flip(st, |c| &mut c.guide.show_optionals)))
-            .child(toggle("o-league", "League start route", c.guide.league_start, flip(st, |c| &mut c.guide.league_start)))
+            .child(toggle(
+                "o-auto",
+                "Auto-advance from log",
+                c.guide.auto_advance,
+                flip(st, |c| &mut c.guide.auto_advance),
+            ))
+            .child(toggle(
+                "o-opt",
+                "Show optional steps",
+                c.guide.show_optionals,
+                flip(st, |c| &mut c.guide.show_optionals),
+            ))
+            .child(toggle(
+                "o-league",
+                "League start route",
+                c.guide.league_start,
+                flip(st, |c| &mut c.guide.league_start),
+            ))
             .child(button("o-reset", "Restart the guide", move |_, _, cx| reset.update(cx, |s, cx| s.guide_reset(cx))))
     }
 }
@@ -621,24 +703,36 @@ impl MainWindow {
             let id = search.id.clone();
             let name = {
                 let id = id.clone();
-                self.input(format!("rx:{id}:name"), "Name", &search.name, Box::new(move |s, t| {
-                    if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
-                        x.name = t.to_string();
-                    }
-                }), cx)
+                self.input(
+                    format!("rx:{id}:name"),
+                    "Name",
+                    &search.name,
+                    Box::new(move |s, t| {
+                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                            x.name = t.to_string();
+                        }
+                    }),
+                    cx,
+                )
             };
             let variants: Vec<_> = (0..search.variants.len().max(1))
                 .map(|vi| {
                     let id = id.clone();
                     let text = search.variants.get(vi).cloned().unwrap_or_default();
-                    self.input(format!("rx:{id}:v{vi}"), "Regex, e.g. \"movement speed\"", &text, Box::new(move |s, t| {
-                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
-                            while x.variants.len() <= vi {
-                                x.variants.push(String::new());
+                    self.input(
+                        format!("rx:{id}:v{vi}"),
+                        "Regex, e.g. \"movement speed\"",
+                        &text,
+                        Box::new(move |s, t| {
+                            if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                                while x.variants.len() <= vi {
+                                    x.variants.push(String::new());
+                                }
+                                x.variants[vi] = t.to_string();
                             }
-                            x.variants[vi] = t.to_string();
-                        }
-                    }), cx)
+                        }),
+                        cx,
+                    )
                 })
                 .collect();
             let (fav_state, del_state, add_state) = (st.clone(), st.clone(), st.clone());
@@ -683,7 +777,14 @@ impl MainWindow {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .child(div().w(px(16.)).font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::FAINT)).child(format!("{}", vi + 1)))
+                            .child(
+                                div()
+                                    .w(px(16.))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(format!("{}", vi + 1)),
+                            )
                             .child(div().flex_1().font_family(theme::FONT_MONO).child(input))
                             .child(
                                 div()
@@ -757,19 +858,31 @@ impl MainWindow {
             let id = m.id.clone();
             let label = {
                 let id = id.clone();
-                self.input(format!("mc:{id}:label"), "Label", &m.label, Box::new(move |s, t| {
-                    if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
-                        x.label = t.to_string();
-                    }
-                }), cx)
+                self.input(
+                    format!("mc:{id}:label"),
+                    "Label",
+                    &m.label,
+                    Box::new(move |s, t| {
+                        if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
+                            x.label = t.to_string();
+                        }
+                    }),
+                    cx,
+                )
             };
             let command = {
                 let id = id.clone();
-                self.input(format!("mc:{id}:cmd"), "/command", &m.command, Box::new(move |s, t| {
-                    if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
-                        x.command = t.to_string();
-                    }
-                }), cx)
+                self.input(
+                    format!("mc:{id}:cmd"),
+                    "/command",
+                    &m.command,
+                    Box::new(move |s, t| {
+                        if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
+                            x.command = t.to_string();
+                        }
+                    }),
+                    cx,
+                )
             };
             let del = st.clone();
             rows.push(

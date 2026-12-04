@@ -76,7 +76,14 @@ pub struct TimerConfig {
 
 impl Default for TimerConfig {
     fn default() -> Self {
-        Self { enabled: true, auto_start: true, pause_on_focus_loss: true, pause_afk: true, afk_seconds: 10, pause_in_hideout: true }
+        Self {
+            enabled: true,
+            auto_start: true,
+            pause_on_focus_loss: true,
+            pause_afk: true,
+            afk_seconds: 10,
+            pause_in_hideout: true,
+        }
     }
 }
 
@@ -98,7 +105,15 @@ pub struct HudConfig {
 
 impl Default for HudConfig {
     fn default() -> Self {
-        Self { enabled: true, only_with_game: true, opacity: 0.94, show_timers: true, hide_outside_campaign: true, scale: 1.0, position: None }
+        Self {
+            enabled: true,
+            only_with_game: true,
+            opacity: 0.94,
+            show_timers: true,
+            hide_outside_campaign: true,
+            scale: 1.0,
+            position: None,
+        }
     }
 }
 
@@ -191,7 +206,10 @@ impl Default for MapInfoConfig {
             enabled: true,
             ranks: BTreeMap::new(),
             hidden: BTreeMap::new(),
-            interest: [("p-quantity", 3), ("p-rarity", 2), ("p-monsterRarity", 2)].into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            interest: [("p-quantity", 3), ("p-rarity", 2), ("p-monsterRarity", 2)]
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
             mins: BTreeMap::new(),
         }
     }
@@ -234,7 +252,11 @@ impl Default for RegexConfig {
         Self {
             saved: vec![
                 seed("seed-ms", "Boots with movement speed", &[r#""movement speed""#]),
-                seed("seed-res", "Elemental resistances", &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#]),
+                seed(
+                    "seed-res",
+                    "Elemental resistances",
+                    &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#],
+                ),
                 seed("seed-life", "Maximum life", &[r#""to maximum life""#]),
                 seed("seed-lvl", "+ level of gems", &[r#""level of all""#]),
             ],
