@@ -40,6 +40,8 @@ pub const SELECTION: u32 = 0x2dd4bf40;
 /// Labels: condensed, ships with Windows. Numbers, keys and commands: monospace.
 pub const FONT_UI: &str = "Bahnschrift";
 pub const FONT_MONO: &str = "Cascadia Mono";
+/// Symbols drawn in one color (the skull would otherwise come from the color emoji font and ignore its color).
+pub const FONT_SYMBOL: &str = "Segoe UI Symbol";
 
 /// `rgb` hex with an alpha from 0.0 to 1.0, for `gpui::rgba`.
 pub fn with_alpha(hex: u32, alpha: f32) -> u32 {

@@ -100,7 +100,7 @@ pub fn run(cx: &mut App) {
 
 fn open_main(cx: &mut App, state: &Entity<Pover>, show: bool) -> Option<(WindowHandle<MainWindow>, isize)> {
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(880.), px(560.)), cx))),
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(960.), px(620.)), cx))),
         titlebar: Some(TitlebarOptions {
             title: Some("Pover".into()),
             appears_transparent: true,

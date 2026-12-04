@@ -129,7 +129,7 @@ pub fn is_favorite(saved: &[SavedSearch], text: &str) -> bool {
 /// Star of a library search: the first time it becomes a starred saved search ("Library"); after that the star
 /// flips every saved search holding the text. Returns true when a saved search was added.
 pub fn toggle_favorite(saved: &mut Vec<SavedSearch>, entry: &LibraryEntry) -> bool {
-    let holds = |s: &SavedSearch| s.variants.iter().any(|v| *v == entry.text);
+    let holds = |s: &SavedSearch| s.variants.contains(&entry.text);
     if !saved.iter().any(holds) {
         saved.insert(
             0,

@@ -1,14 +1,17 @@
-//! Main window: campaign guide and timer, saved regex searches, chat macros and settings.
+//! Main window: campaign guide and timer, rewards, run history, waystones and maps, regex searches, chat macros
+//! and settings. Pages other than the campaign live in their own files.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString,
+    InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::config::{ChatMacro, Config, SavedSearch};
+use pover_core::data::{CAMPAIGN_ACTS, MapModType, StepKind};
 use pover_core::level::{LevelInfo, LevelState};
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
@@ -19,26 +22,107 @@ use crate::theme;
 use crate::ui::hud::bonus_color;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, highlighted, icon_button, kind_tag, level_color, panel, primary_button, reward_chip,
-    section_title, title_target, toggle,
+    button, check_line, chip, choice, highlighted, icon_button, kind_tag, level_color, link, panel, primary_button,
+    reward_chip, section_title, title_target, toggle,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Campaign,
+    Rewards,
+    Runs,
+    Maps,
     Regex,
     Macros,
     Settings,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapsTab {
+    Profiles,
+    Search,
+    Runs,
+}
+
+/// Inline form of a profile bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileForm {
+    New,
+    Import,
+    Rename,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibFilter {
+    Favorites,
+    All,
+    Essentials,
+    Weapons,
+}
+
+/// What the pages remember while the window lives (filters, open sections). Not saved.
+pub(crate) struct Pages {
+    /// Rewards: act chip (0 = all), status chip (0 all, 1 should have, 2 still to get), open rows, closed acts.
+    pub rw_act: u32,
+    pub rw_status: u8,
+    pub rw_open: HashSet<usize>,
+    pub rw_closed: HashSet<u32>,
+    pub maps_tab: MapsTab,
+    /// Add picker of a column: `Some(true)` = avoid, `Some(false)` = find.
+    pub picker: Option<bool>,
+    pub catalog_open: bool,
+    pub catalog_kind: Option<MapModType>,
+    pub catalog_legacy: bool,
+    /// Open profile form: (risk column, form).
+    pub profile_form: Option<(bool, ProfileForm)>,
+    pub farm_template: usize,
+    pub show_search: bool,
+    pub atlas_pick: Option<String>,
+    pub atlas_follow: bool,
+    pub atlas_level: u32,
+    pub library: bool,
+    pub lib_filter: Option<LibFilter>,
+    /// Destructive button waiting for its second click.
+    pub confirm: Option<String>,
+}
+
+impl Default for Pages {
+    fn default() -> Self {
+        Self {
+            rw_act: 0,
+            rw_status: 0,
+            rw_open: HashSet::new(),
+            rw_closed: HashSet::new(),
+            maps_tab: MapsTab::Profiles,
+            picker: None,
+            catalog_open: false,
+            catalog_kind: None,
+            catalog_legacy: false,
+            profile_form: None,
+            farm_template: 0,
+            show_search: true,
+            atlas_pick: None,
+            atlas_follow: true,
+            atlas_level: 0,
+            library: false,
+            lib_filter: None,
+            confirm: None,
+        }
+    }
+}
+
 pub struct MainWindow {
     pub(crate) state: Entity<Pover>,
     focus: FocusHandle,
-    tab: Tab,
+    pub(crate) tab: Tab,
     /// Act shown in the step list; `None` follows the current step.
-    act_filter: Option<u32>,
+    pub(crate) act_filter: Option<u32>,
     inputs: HashMap<String, Entity<TextInput>>,
     pub(crate) show_log_candidates: bool,
+    pub(crate) pages: Pages,
+    /// Short message at the bottom (copied, saved...), with its color.
+    toast: Option<(SharedString, u32)>,
+    toast_gen: u64,
     _observe: Subscription,
 }
 
@@ -57,8 +141,89 @@ impl MainWindow {
             act_filter: None,
             inputs: HashMap::new(),
             show_log_candidates: false,
+            pages: Pages::default(),
+            toast: None,
+            toast_gen: 0,
             _observe: observe,
         }
+    }
+
+    /// A text input for a page filter (search boxes, forms): its text stays in the window, nothing is saved.
+    pub(crate) fn search_input(&mut self, key: &str, placeholder: &str, cx: &mut Context<Self>) -> Entity<TextInput> {
+        let key = format!("q:{key}");
+        if let Some(input) = self.inputs.get(&key) {
+            return input.clone();
+        }
+        let input = cx.new(|cx| TextInput::new(cx, SharedString::from(placeholder.to_string()), ""));
+        cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
+            if let InputEvent::Changed = event {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.inputs.insert(key, input.clone());
+        input
+    }
+
+    /// Text of a [`Self::search_input`].
+    pub(crate) fn query(&self, key: &str, cx: &App) -> String {
+        self.inputs.get(&format!("q:{key}")).map(|i| i.read(cx).text().to_string()).unwrap_or_default()
+    }
+
+    pub(crate) fn set_query(&mut self, key: &str, text: &str, cx: &mut Context<Self>) {
+        self.set_input_text(&format!("q:{key}"), text, cx);
+    }
+
+    /// Forgets inputs bound to values that just changed underneath them (a profile switch).
+    pub(crate) fn drop_inputs(&mut self, prefix: &str) {
+        self.inputs.retain(|k, _| !k.starts_with(prefix));
+    }
+
+    /// Shows a short message for a moment.
+    pub(crate) fn toast(&mut self, text: impl Into<SharedString>, color: u32, cx: &mut Context<Self>) {
+        self.toast_gen += 1;
+        let generation = self.toast_gen;
+        self.toast = Some((text.into(), color));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(2600)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.toast_gen == generation {
+                    this.toast = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Copies a search for the game and says how to use it.
+    pub(crate) fn copy_search(&mut self, text: String, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, _| s.copy_text(text));
+        self.toast("Copied! In game: Ctrl+F then Ctrl+V.", theme::GOOD, cx);
+    }
+
+    /// Two-click guard for destructive buttons: the first click arms `key`, the second returns true.
+    pub(crate) fn confirmed(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        cx.notify();
+        if self.pages.confirm.as_deref() == Some(key) {
+            self.pages.confirm = None;
+            true
+        } else {
+            self.pages.confirm = Some(key.to_string());
+            false
+        }
+    }
+
+    pub(crate) fn armed(&self, key: &str) -> bool {
+        self.pages.confirm.as_deref() == Some(key)
+    }
+
+    pub(crate) fn go_to_step(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, cx| s.guide_go_to(id, cx));
+        self.act_filter = None;
+        self.tab = Tab::Campaign;
+        cx.notify();
     }
 
     /// A text input bound to a value: created once per key, then kept. Edits go through `apply`.
@@ -92,10 +257,25 @@ impl MainWindow {
         input
     }
 
-    /// Switches page (debug demo).
+    /// Switches page (debug demo): "regex", "library", "rewards", "runs", "maps", "maps-search", "maps-runs"...
     #[cfg(debug_assertions)]
-    pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.tab = tab;
+    pub fn demo_page(&mut self, page: &str, cx: &mut Context<Self>) {
+        self.tab = match page {
+            "rewards" => Tab::Rewards,
+            "runs" => Tab::Runs,
+            "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
+            "regex" | "library" => Tab::Regex,
+            "macros" => Tab::Macros,
+            "settings" => Tab::Settings,
+            _ => Tab::Campaign,
+        };
+        self.pages.library = page == "library";
+        self.pages.catalog_open = page == "maps-catalog";
+        self.pages.maps_tab = match page {
+            "maps-search" => MapsTab::Search,
+            "maps-runs" => MapsTab::Runs,
+            _ => MapsTab::Profiles,
+        };
         cx.notify();
     }
 
@@ -152,6 +332,9 @@ impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page: AnyElement = match self.tab {
             Tab::Campaign => self.campaign(cx).into_any_element(),
+            Tab::Rewards => self.rewards_page(cx).into_any_element(),
+            Tab::Runs => self.runs_page(cx).into_any_element(),
+            Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Settings => self.settings_page(window, cx).into_any_element(),
@@ -179,6 +362,8 @@ impl Render for MainWindow {
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = tab;
+                    this.pages.confirm = None;
+                    this.pages.picker = None;
                     cx.notify();
                 }))
         };
@@ -278,6 +463,9 @@ impl Render for MainWindow {
             .border_r_1()
             .border_color(rgb(theme::BORDER))
             .child(nav(Tab::Campaign, "▦", "Campaign", cx))
+            .child(nav(Tab::Rewards, "◆", "Rewards", cx))
+            .child(nav(Tab::Runs, "◷", "Runs", cx))
+            .child(nav(Tab::Maps, "◎", "Maps", cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
             .child(div().flex_1())
@@ -321,14 +509,27 @@ impl Render for MainWindow {
             .text_color(rgb(theme::TEXT))
             .text_size(px(13.))
             .child(titlebar)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .flex()
-                    .child(sidebar)
-                    .child(div().flex_1().min_w(px(0.)).flex().child(page)),
-            )
+            .child(div().flex_1().min_h(px(0.)).flex().child(sidebar).child(
+                div().flex_1().min_w(px(0.)).flex().relative().child(page).when_some(
+                    self.toast.clone(),
+                    |d, (text, color)| {
+                        d.child(
+                            div().absolute().bottom(px(12.)).left(px(0.)).right(px(0.)).flex().justify_center().child(
+                                div()
+                                    .px(px(12.))
+                                    .py(px(6.))
+                                    .rounded(px(5.))
+                                    .border_1()
+                                    .border_color(rgb(color))
+                                    .bg(rgb(theme::PANEL_HI))
+                                    .text_size(px(12.))
+                                    .text_color(rgb(color))
+                                    .child(text),
+                            ),
+                        )
+                    },
+                ),
+            ))
             .child(status)
     }
 }
@@ -480,6 +681,33 @@ impl MainWindow {
                 if !rewards.is_empty() {
                     text = text.child(div().flex().flex_wrap().gap_1().children(rewards.iter().map(reward_chip)));
                 }
+                if st.kind == StepKind::Town || st.area.to_lowercase().contains("town") {
+                    let favs = s.favorite_searches();
+                    let key = s.config.hotkeys.regex_menu.clone();
+                    text = text.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(12.))
+                            .child(div().text_color(rgb(theme::GOLD)).child("◆ Vendor"))
+                            .child(
+                                div()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!("{favs} favorite search{}", if favs == 1 { "" } else { "es" })),
+                            )
+                            .child(link(
+                                "vendor-open",
+                                format!("Open with {} →", if key.is_empty() { "F6".to_string() } else { key }),
+                                cx.listener(|this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.tab = Tab::Regex;
+                                    this.pages.library = false;
+                                    cx.notify();
+                                }),
+                            )),
+                    );
+                }
             }
             row = row.child(text);
             row
@@ -537,7 +765,12 @@ impl MainWindow {
             (TimerStatus::Idle, _) => ("NOT STARTED".into(), theme::FAINT),
         };
         let last_act = s.data.last_act();
-        let best = s.timer.best_splits(last_act);
+        // The record run's time for each act (the Runs page compares with the same run).
+        let best: Vec<Option<f64>> = s
+            .timer
+            .best_run(last_act)
+            .map(|r| (0..CAMPAIGN_ACTS as usize).map(|i| r.acts.get(i).copied().filter(|v| *v > 0.0)).collect())
+            .unwrap_or_default();
         let run_acts = s.timer.state.run.as_ref().map(|r| r.acts.clone()).unwrap_or_default();
         let current_act = s.timer.state.current_act;
         let (toggle_state, reset_state) = (self.state.clone(), self.state.clone());
@@ -710,7 +943,45 @@ impl MainWindow {
 // -------------------------------------------------------------------- regex searches
 
 impl MainWindow {
-    fn regex_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn regex_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let library = self.pages.library;
+        let switch = |on: bool, cx: &mut Context<Self>| {
+            div()
+                .flex()
+                .gap(px(4.))
+                .child(choice(
+                    "rx-mine",
+                    "My searches",
+                    !on,
+                    cx.listener(|this, _, _, cx| {
+                        this.pages.library = false;
+                        cx.notify();
+                    }),
+                ))
+                .child(choice(
+                    "rx-lib",
+                    "Library",
+                    on,
+                    cx.listener(|this, _, _, cx| {
+                        this.pages.library = true;
+                        cx.notify();
+                    }),
+                ))
+        };
+        if library {
+            let view = self.library_view(cx);
+            return div()
+                .id("regex-page")
+                .size_full()
+                .overflow_y_scroll()
+                .p(px(10.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(div().flex().items_center().child(switch(true, cx)))
+                .child(view);
+        }
+        let switch = switch(false, cx);
         let s = self.state.read(cx);
         let searches: Vec<SavedSearch> = s.config.regex.saved.clone();
         let q = s.config.regex.quick.clone();
@@ -838,7 +1109,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Saved searches"))
+                    .child(switch)
                     .child(div().flex_1())
                     .child(primary_button("rx-new", "+ New search", move |_, _, cx| {
                         add.update(cx, |s, cx| {

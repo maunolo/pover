@@ -17,15 +17,32 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
 - **Speedrun timer**: total time and time per act, with splits and your best run. It pauses on its own when the game
   is not in front, when you are AFK, in the hideout or at the login screen.
 - **Area level indicator**: green when your level fits the area, yellow or red when you are under or over.
+- **Rewards page**: every permanent bonus of the campaign (passive points, spirit, resistances, life, mana, choices),
+  where it is and how to get it. Search by name, place or act, see what you should have by now and what you may have
+  missed, and jump to the guide step.
+- **Runs page**: the timer with a table and a chart per act against your record, your past runs (delete what you do
+  not want) and an export to a spreadsheet (`Documents\Pover\pover-runs.csv`, opens in Excel).
+- **Vendor tip**: in town, the guide and the HUD remind you that your saved searches are one key away.
 
 **Items**
 - **Item popup**: copy an item in game (omnikey, CapsLock by default, sends Ctrl+Alt+C) to get links to the Wiki,
   PoE2DB, the modifier list and Craft of Exile. ESC or moving the mouse away closes it.
 - **Waystone verdict**: copy a waystone to see its risk, the dangerous modifiers and how it fits your farm criteria.
 
+**Maps (endgame)**
+- **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
+  1 to 3 stars (how much you want it), with a minimum value for the numeric ones. Keep several profiles per build or
+  strategy, start a farm profile from a template, and share them with export and import (Guia do Exilado's format).
+- **Waystone search**: builds the stash search from your profiles: hide the waystones with the modifiers you fear,
+  show the ones with what you want. It fits the game's 250-character limit and tells you what was left out.
+- **Map runs**: each map you run is recorded from the log, with the time, deaths and area level. See your average
+  and best time and how often you die per map, filtered by level.
+
 **Quick actions**
 - **Saved regex searches** (Regex page) and a **quick menu** (F6): press 1–9, or the arrows and Enter, to paste a
   search into the stash or vendor search.
+- **Regex library** (Regex → Library): ready-made searches for movement speed, resistances, weapon types and more.
+  Copy one, or star it to add it to your saved searches and the quick menu.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
 
@@ -49,6 +66,7 @@ Everything lives in `%APPDATA%\pover`:
 
 - `config.json`: settings (edited from the Settings page).
 - `state.json`: guide progress and timer runs.
+- `maps.json`: the map run history (the last 2000 runs).
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
@@ -67,8 +85,11 @@ Requires Rust (stable, MSVC toolchain) on Windows.
 Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
-  `hud`, `item`, `waystone`, `regex`, `macros` and `page:<regex|macros|settings>` (Campaign is the default page), for example
-  `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode.
+  `hud`, `item`, `waystone`, `regex`, `macros` and `page:<name>` (Campaign is the default page), for example
+  `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode. Page names: `campaign`, `rewards`, `runs`, `maps`,
+  `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `macros`, `settings`.
+- `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off), so it can be
+  captured with `PrintWindow` while you play.
 
 All builds:
 
@@ -78,7 +99,8 @@ All builds:
 
 ## Layout
 
-- `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, settings).
+- `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
+  profiles, waystone search, map runs, regex library, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".

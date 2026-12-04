@@ -148,6 +148,52 @@ impl Render for Hud {
                     body = body
                         .child(div().pt(sz(2.)).flex().flex_wrap().gap_1().children(rewards.iter().map(reward_chip)));
                 }
+                // In town: a reminder that the starred searches are one key away.
+                if let Some(n) = s.vendor_tip() {
+                    let key = s.config.hotkeys.regex_menu.clone();
+                    body = body.child(
+                        div()
+                            .mt(sz(2.))
+                            .px(sz(6.))
+                            .py(sz(4.))
+                            .rounded(px(4.))
+                            .bg(rgba(theme::with_alpha(theme::GOLD, 0.10)))
+                            .flex()
+                            .items_center()
+                            .gap(sz(6.))
+                            .child(div().text_size(sz(12.)).text_color(rgb(theme::GOLD)).child("◆"))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(sz(12.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(theme::GOLD))
+                                            .child("Make the most of the vendor visit"),
+                                    )
+                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::MUTED)).child(format!(
+                                        "{n} favorite search{} available",
+                                        if n == 1 { "" } else { "es" }
+                                    ))),
+                            )
+                            .when(!key.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .px(sz(5.))
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(rgb(theme::BORDER_HI))
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(sz(11.))
+                                        .text_color(rgb(theme::TEXT))
+                                        .child(key),
+                                )
+                            }),
+                    );
+                }
             }
             _ => {
                 body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::GOOD)).child(if view.finished {

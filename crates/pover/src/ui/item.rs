@@ -146,7 +146,9 @@ fn mod_line(hit: &MapModHit, color: u32) -> Div {
         .gap(px(6.))
         .text_size(px(12.))
         .line_height(px(16.))
-        .when(!marks.is_empty(), |d| d.child(div().flex_none().text_color(rgb(theme::DANGER)).child(marks)))
+        .when(!marks.is_empty(), |d| {
+            d.child(div().flex_none().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::DANGER)).child(marks))
+        })
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
 
@@ -205,10 +207,13 @@ fn waystone(
         card = card
             .child(
                 div()
+                    .flex()
+                    .gap(px(4.))
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::DANGER))
-                    .child(format!("☠ {} dangerous modifier{}", v.key.len(), if v.key.len() == 1 { "" } else { "s" })),
+                    .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
+                    .child(format!("{} dangerous modifier{}", v.key.len(), if v.key.len() == 1 { "" } else { "s" })),
             )
             .children(v.key.iter().map(|h| mod_line(h, theme::TEXT)));
     }

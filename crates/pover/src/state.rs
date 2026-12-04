@@ -10,8 +10,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext, Context, Entity, WindowHandle};
+use pover_core::atlas::{MapHistory, MapTracker, map_id_of};
 use pover_core::config::{Config, JsonStore, SavedState};
-use pover_core::data::{CAMPAIGN_ACTS, GameData};
+use pover_core::data::{CAMPAIGN_ACTS, GameData, StepKind};
 use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
 use pover_core::item::{ParsedItem, looks_like_item, parse_item};
@@ -25,7 +26,7 @@ use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
 use crate::hotkeys::{HotkeyAction, Hotkeys};
 use crate::overlay::{Placement, Slot};
 use crate::ui::main_window::MainWindow;
-use crate::win32::{clipboard, focus, input, window as native};
+use crate::win32::{clipboard, focus, input, shell, window as native};
 
 /// Messages from background threads to the UI thread.
 pub enum AppEvent {
@@ -147,6 +148,9 @@ pub struct Pover {
     /// Bonuses received and optionals done, per character.
     pub checks: Checks,
     pub timer: CampaignTimer,
+    /// Endgame map runs (saved in `maps.json`).
+    pub maps: MapTracker,
+    maps_store: JsonStore,
     pub game: GameState,
     pub started: Instant,
     pub log_file: Option<PathBuf>,
@@ -163,6 +167,7 @@ pub struct Pover {
     clip: ClipWatch,
     state_dirty_at: Option<Instant>,
     config_dirty_at: Option<Instant>,
+    maps_dirty_at: Option<Instant>,
     last_raise: Instant,
     last_probe: Option<Instant>,
     /// What the HUD timer showed last tick (whole seconds, pause reason): repaint only on change.
@@ -176,8 +181,10 @@ impl Pover {
     pub fn new(data: &'static GameData, dir: PathBuf, hotkeys: Hotkeys, log_ctl: Arc<Mutex<LogControl>>) -> Self {
         let config_store = JsonStore::new(&dir, "config");
         let state_store = JsonStore::new(&dir, "state");
+        let maps_store = JsonStore::new(&dir, "maps");
         let config: Config = config_store.load();
         let saved: SavedState = state_store.load();
+        let maps: MapHistory = maps_store.load();
         {
             let mut ctl = log_ctl.lock().unwrap();
             ctl.manual = config.log.file.clone();
@@ -189,6 +196,8 @@ impl Pover {
             guide: Guide::new(saved.guide_step, saved.guide_finished),
             checks: saved.checks,
             timer: CampaignTimer::new(saved.timer),
+            maps: MapTracker::new(maps),
+            maps_store,
             config,
             config_store,
             state_store,
@@ -207,6 +216,7 @@ impl Pover {
             clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None },
             state_dirty_at: None,
             config_dirty_at: None,
+            maps_dirty_at: None,
             last_raise: Instant::now(),
             last_probe: None,
             last_timer_view: (u64::MAX, None),
@@ -248,12 +258,18 @@ impl Pover {
     fn on_log(&mut self, event: LogEvent) {
         let now = now_ms();
         match event {
-            LogEvent::Area { area_id, area_level, initial, .. } => {
+            LogEvent::Area { area_id, area_level, seed, initial } => {
                 self.game.on_login = false;
                 self.guide.on_area(self.data, &self.config.guide, &area_id, initial, now);
                 if !initial {
                     let character = self.character().to_string();
                     self.timer.on_area(self.data, &self.config.timer, &area_id, &character, now);
+                    if self.maps.on_area(self.data, &area_id, seed.as_deref(), area_level, now) {
+                        self.maps_dirty_at.get_or_insert(Instant::now());
+                    }
+                } else {
+                    // Recovered from history: only where the player is, no run starts.
+                    self.maps.current = map_id_of(&area_id).filter(|id| self.data.atlas_map(id).is_some());
                 }
                 self.game.area_id = Some(area_id);
                 self.game.area_level = Some(area_level);
@@ -271,11 +287,19 @@ impl Pover {
             LogEvent::Death { initial, .. } => {
                 if !initial {
                     self.guide.on_death(now);
+                    if self.maps.on_death() {
+                        self.maps_dirty_at.get_or_insert(Instant::now());
+                    }
                 }
             }
-            LogEvent::Login { .. } => {
+            LogEvent::Login { initial } => {
                 self.game.on_login = true;
                 self.guide.on_login();
+                if initial {
+                    self.maps.current = None;
+                } else if self.maps.on_login(now) {
+                    self.maps_dirty_at.get_or_insert(Instant::now());
+                }
             }
             LogEvent::Bonus { character, area, text, initial } => self.on_bonus(character, area, &text, initial, now),
             LogEvent::BossDefeated { step_id, initial } => {
@@ -857,6 +881,65 @@ impl Pover {
         cx.notify();
     }
 
+    // ---------------------------------------------------------------- main window pages
+
+    /// Puts text in the clipboard (copy buttons). Runs on a thread: the clipboard can wait on other programs.
+    pub fn copy_text(&mut self, text: String) {
+        self.clip.quiet_until = Some(Instant::now() + Duration::from_millis(600));
+        thread::spawn(move || {
+            if !clipboard::write_text(&text) {
+                log::warn!("could not write the clipboard");
+            }
+        });
+    }
+
+    /// Starred saved searches that the quick menu can paste.
+    pub fn favorite_searches(&self) -> usize {
+        self.config.regex.saved.iter().filter(|s| s.fav && s.variants.iter().any(|v| !v.trim().is_empty())).count()
+    }
+
+    /// In town on a town step: the number of starred searches to remind of (vendor tip), if any.
+    pub fn vendor_tip(&self) -> Option<usize> {
+        let view = self.guide.view(self.data, &self.config.guide);
+        let step = view.current.filter(|_| !view.finished)?;
+        let town_step = step.kind == StepKind::Town || step.area.to_lowercase().contains("town");
+        // Inside one of the step's optional areas the HUD is about that area instead.
+        let here = self.game.area_id.as_deref();
+        let in_optional = here.is_some_and(|a| step.optionals.iter().any(|o| o.area.as_deref() == Some(a)));
+        let favs = self.favorite_searches();
+        (town_step && !in_optional && favs > 0).then_some(favs)
+    }
+
+    /// Writes every campaign run to `Documents\Pover\pover-runs.csv`.
+    pub fn export_runs_csv(&self) -> Result<PathBuf, String> {
+        let dir = shell::documents().ok_or("Documents folder not found")?.join("Pover");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join("pover-runs.csv");
+        let text = self.timer.csv(shell::date_time);
+        std::fs::write(&path, text).map_err(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied => {
+                "The CSV could not be saved. If it is open (in Excel, for example), close it and export again."
+                    .to_string()
+            }
+            _ => e.to_string(),
+        })?;
+        log::info!("runs exported to {}", path.display());
+        Ok(path)
+    }
+
+    pub fn delete_run(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.timer.delete_run(id) {
+            self.mark_state_dirty();
+        }
+        cx.notify();
+    }
+
+    pub fn clear_map_runs(&mut self, cx: &mut Context<Self>) {
+        self.maps.clear();
+        self.maps_dirty_at.get_or_insert(Instant::now());
+        cx.notify();
+    }
+
     // ---------------------------------------------------------------- main window
 
     pub fn show_main(&mut self, over_game: bool, cx: &mut Context<Self>) {
@@ -948,6 +1031,12 @@ impl Pover {
             };
             if let Err(err) = self.state_store.save(&saved) {
                 log::error!("could not save progress: {err}");
+            }
+        }
+        if self.maps_dirty_at.is_some_and(|t| force || now - t > Duration::from_secs(3)) {
+            self.maps_dirty_at = None;
+            if let Err(err) = self.maps_store.save(&self.maps.history) {
+                log::error!("could not save the map runs: {err}");
             }
         }
         if self.config_dirty_at.is_some_and(|t| force || now - t > Duration::from_millis(500)) {

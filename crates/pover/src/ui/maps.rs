@@ -1,0 +1,1212 @@
+//! Maps page: waystone risk and farm profiles (skulls and stars per modifier), the waystone search built from
+//! them, and the endgame map run log read from `Client.txt`.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+};
+use pover_core::atlas::{LEVEL_FILTERS, boss_label, format_mss};
+use pover_core::config::MapInfoConfig;
+use pover_core::data::{GameData, MapModType};
+use pover_core::map::{MAP_PROPS, interest, is_current_mod, short_label, skulls};
+use pover_core::map_profiles::{
+    self as profiles, Farm, FarmTemplate, ProfileKind, Risk, export_farm, export_risk, import_farm, import_risk,
+};
+use pover_core::map_search::{self, SEARCH_LIMIT};
+
+use crate::theme;
+use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, flip};
+use crate::ui::widgets::{
+    button, chip, choice, icon_button, link, panel, primary_button, section_title, stat_card, toggle,
+};
+
+/// Every modifier id the profiles can rate: properties first, then the game's modifiers.
+fn all_ids(data: &GameData) -> Vec<String> {
+    MAP_PROPS.iter().map(|(id, _)| id.to_string()).chain(data.map_mods.iter().map(|m| m.id.clone())).collect()
+}
+
+fn label(data: &GameData, id: &str) -> String {
+    short_label(id).map(str::to_string).unwrap_or_else(|| example(data, id).unwrap_or_else(|| id.to_string()))
+}
+
+/// The game text of a modifier ("Monsters deal #% of Damage as Extra Fire").
+fn example(data: &GameData, id: &str) -> Option<String> {
+    data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.patterns.first()).map(|p| p.join(" / "))
+}
+
+fn kind_of(data: &GameData, id: &str) -> MapModType {
+    if id.starts_with("p-") {
+        return MapModType::Props;
+    }
+    data.map_mods.iter().find(|m| m.id == id).map_or(MapModType::Area, |m| m.kind)
+}
+
+fn kind_label(kind: MapModType) -> &'static str {
+    match kind {
+        MapModType::Props => "Property",
+        MapModType::Player => "Player",
+        MapModType::Monsters => "Monsters",
+        MapModType::Bosses => "Bosses",
+        MapModType::Area => "Area",
+    }
+}
+
+fn skull_color(n: u8) -> u32 {
+    match n {
+        1 => theme::WARN,
+        2 => 0xfb923c,
+        _ => theme::DANGER,
+    }
+}
+
+/// Three skull buttons: clicking the current count clears it.
+fn skull_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
+    div().flex().flex_none().gap(px(1.)).children((1..=3u8).map(|n| {
+        let mod_id = id.to_string();
+        let on = n <= current;
+        div()
+            .id(ElementId::Name(format!("skull:{id}:{n}").into()))
+            .w(px(18.))
+            .flex()
+            .justify_center()
+            .cursor_pointer()
+            .text_size(px(13.))
+            .font_family(theme::FONT_SYMBOL)
+            .text_color(rgb(if on { skull_color(current) } else { theme::RAISED }))
+            .hover(|d| d.text_color(rgb(skull_color(n))))
+            .child("☠")
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.edit_maps(cx, |c| profiles::set_skulls(c, &mod_id, if current == n { 0 } else { n }));
+            }))
+    }))
+}
+
+/// Three star buttons: clicking the current count clears it.
+fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
+    div().flex().flex_none().gap(px(1.)).children((1..=3u8).map(|n| {
+        let mod_id = id.to_string();
+        let on = n <= current;
+        div()
+            .id(ElementId::Name(format!("star:{id}:{n}").into()))
+            .w(px(16.))
+            .flex()
+            .justify_center()
+            .cursor_pointer()
+            .text_size(px(13.))
+            .text_color(rgb(if on { theme::GOLD } else { theme::RAISED }))
+            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .child(if on { "★" } else { "☆" })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.edit_maps(cx, |c| profiles::set_stars(c, &mod_id, if current == n { 0 } else { n }));
+            }))
+    }))
+}
+
+impl MainWindow {
+    /// Changes the waystone settings and saves them.
+    pub(crate) fn edit_maps(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut MapInfoConfig)) {
+        self.state.update(cx, |s, cx| {
+            f(&mut s.config.map_info);
+            s.config_changed(cx);
+        });
+    }
+
+    pub(crate) fn maps_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let tab = self.pages.maps_tab;
+        let tabs = div().flex().gap(px(4.)).children(
+            [(MapsTab::Profiles, "Profiles"), (MapsTab::Search, "Waystone search"), (MapsTab::Runs, "Map runs")]
+                .into_iter()
+                .enumerate()
+                .map(|(n, (t, label))| {
+                    choice(
+                        ("maps-tab", n),
+                        label,
+                        tab == t,
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.maps_tab = t;
+                            this.pages.picker = None;
+                            cx.notify();
+                        }),
+                    )
+                }),
+        );
+        let body: AnyElement = match tab {
+            MapsTab::Profiles => div()
+                .id("maps-body")
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_y_scroll()
+                .child(self.maps_profiles(cx))
+                .into_any_element(),
+            MapsTab::Search => div()
+                .id("maps-body")
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_y_scroll()
+                .child(self.maps_search(cx))
+                .into_any_element(),
+            MapsTab::Runs => self.maps_runs(cx).into_any_element(),
+        };
+        div()
+            .id("maps-page")
+            .size_full()
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Maps"))
+                    .child(tabs),
+            )
+            .child(body)
+    }
+
+    // ------------------------------------------------------------------ profiles
+
+    fn maps_profiles(&mut self, cx: &mut Context<Self>) -> Div {
+        let avoid = self.profile_column(true, cx);
+        let find = self.profile_column(false, cx);
+        let catalog = self.catalog(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .pb(px(30.))
+            .child(div().flex().items_start().gap(px(8.)).child(avoid).child(find))
+            .child(
+                div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                    "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings.",
+                ),
+            )
+            .child(catalog)
+    }
+
+    /// Profile chips, actions and the inline form of one column.
+    fn profile_bar(&mut self, risk: bool, cx: &mut Context<Self>) -> Div {
+        let form = self.pages.profile_form.filter(|(r, _)| *r == risk).map(|(_, f)| f);
+        let key = if risk { "pf-risk" } else { "pf-farm" };
+        let input = form.map(|f| {
+            let placeholder = match f {
+                ProfileForm::Import => "Paste an exported profile here",
+                _ => "Profile name (e.g. My build)",
+            };
+            self.search_input(key, placeholder, cx)
+        });
+        let s = self.state.read(cx);
+        let cfg = &s.config.map_info;
+        let (names, active) = if risk {
+            (profiles::names::<Risk>(cfg), cfg.profile.clone())
+        } else {
+            (profiles::names::<Farm>(cfg), cfg.farm_profile.clone())
+        };
+        let can_delete = names.len() > 1;
+        let del_key = format!("pf-del:{risk}");
+        let del_armed = self.armed(&del_key);
+
+        let chips = div().flex().flex_wrap().gap(px(4.)).children(names.iter().enumerate().map(|(n, name)| {
+            let target = name.clone();
+            choice(
+                ElementId::Name(format!("pf:{risk}:{n}").into()),
+                name.clone(),
+                *name == active,
+                cx.listener(move |this, _, _, cx| {
+                    this.edit_maps(cx, |c| {
+                        if risk {
+                            profiles::switch::<Risk>(c, &target);
+                        } else {
+                            profiles::switch::<Farm>(c, &target);
+                        }
+                    });
+                    this.drop_inputs("min:");
+                    cx.notify();
+                }),
+            )
+        }));
+
+        let open_form = move |f: ProfileForm| {
+            move |this: &mut MainWindow, cx: &mut Context<MainWindow>| {
+                if this.pages.profile_form == Some((risk, f)) {
+                    this.pages.profile_form = None;
+                } else {
+                    this.pages.profile_form = Some((risk, f));
+                    let text = if f == ProfileForm::Rename {
+                        let c = &this.state.read(cx).config.map_info;
+                        if risk { c.profile.clone() } else { c.farm_profile.clone() }
+                    } else {
+                        String::new()
+                    };
+                    this.set_query(key, &text, cx);
+                }
+                cx.notify();
+            }
+        };
+        let (on_new, on_import, on_rename) =
+            (open_form(ProfileForm::New), open_form(ProfileForm::Import), open_form(ProfileForm::Rename));
+        let actions = div()
+            .flex()
+            .gap(px(10.))
+            .child(link(("pf-new", risk as usize), "New", cx.listener(move |this, _, _, cx| on_new(this, cx))))
+            .child(link(("pf-imp", risk as usize), "Import", cx.listener(move |this, _, _, cx| on_import(this, cx))))
+            .child(link(
+                ("pf-exp", risk as usize),
+                "Export",
+                cx.listener(move |this, _, _, cx| {
+                    let c = &this.state.read(cx).config.map_info;
+                    let text = if risk { export_risk(c) } else { export_farm(c) };
+                    this.state.update(cx, |s, _| s.copy_text(text));
+                    this.toast("Profile copied. Paste it wherever you want to share it.", theme::GOOD, cx);
+                }),
+            ))
+            .child(link(("pf-ren", risk as usize), "Rename", cx.listener(move |this, _, _, cx| on_rename(this, cx))))
+            .when(can_delete, |d| {
+                d.child(link(
+                    ("pf-del", risk as usize),
+                    if del_armed { format!("Delete \"{active}\"? Click again") } else { "Delete".into() },
+                    cx.listener(move |this, _, _, cx| {
+                        if this.confirmed(&del_key, cx) {
+                            this.edit_maps(cx, |c| {
+                                if risk {
+                                    let name = c.profile.clone();
+                                    profiles::delete::<Risk>(c, &name);
+                                } else {
+                                    let name = c.farm_profile.clone();
+                                    profiles::delete::<Farm>(c, &name);
+                                }
+                            });
+                            this.drop_inputs("min:");
+                        }
+                    }),
+                ))
+            });
+
+        let mut bar = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(section_title(if risk { "Risk profile" } else { "Farm profile" }))
+                    .child(div().flex_1().child(chips)),
+            )
+            .child(actions);
+
+        if let (Some(f), Some(input)) = (form, input) {
+            let template = self.pages.farm_template;
+            let templates = (!risk && f == ProfileForm::New).then(|| {
+                div().flex().flex_wrap().gap(px(4.)).children(
+                    FarmTemplate::ALL.iter().map(|t| t.label()).chain(["Copy the current profile"]).enumerate().map(
+                        |(n, label)| {
+                            choice(
+                                ("pf-tpl", n),
+                                label,
+                                template == n,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.pages.farm_template = n;
+                                    cx.notify();
+                                }),
+                            )
+                        },
+                    ),
+                )
+            });
+            let ok_label = if f == ProfileForm::Import { "Import" } else { "OK" };
+            bar = bar.child(
+                div()
+                    .p(px(8.))
+                    .rounded(px(4.))
+                    .bg(rgb(theme::BG))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(input)
+                    .children(templates)
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .child(primary_button(
+                                ("pf-ok", risk as usize),
+                                ok_label,
+                                cx.listener(move |this, _, _, cx| this.submit_profile_form(risk, f, cx)),
+                            ))
+                            .child(button(
+                                ("pf-cancel", risk as usize),
+                                "Cancel",
+                                cx.listener(|this, _, _, cx| {
+                                    this.pages.profile_form = None;
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            );
+        }
+        bar
+    }
+
+    fn submit_profile_form(&mut self, risk: bool, form: ProfileForm, cx: &mut Context<Self>) {
+        let text = self.query(if risk { "pf-risk" } else { "pf-farm" }, cx);
+        let template = self.pages.farm_template;
+        let mut outcome: Result<String, &'static str> = Err("");
+        self.edit_maps(cx, |c| {
+            outcome = match form {
+                ProfileForm::New => {
+                    let ok = if risk {
+                        let copy = Risk::take(c);
+                        Risk::put(c, copy.clone());
+                        profiles::create::<Risk>(c, &text, copy)
+                    } else {
+                        let data = match FarmTemplate::ALL.get(template) {
+                            Some(t) => t.profile(),
+                            None => {
+                                let copy = Farm::take(c);
+                                Farm::put(c, copy.clone());
+                                copy
+                            }
+                        };
+                        profiles::create::<Farm>(c, &text, data)
+                    };
+                    if ok { Ok(String::new()) } else { Err("Pick another name: this one is empty or already used.") }
+                }
+                ProfileForm::Rename => {
+                    let ok = if risk {
+                        let old = c.profile.clone();
+                        profiles::rename::<Risk>(c, &old, &text)
+                    } else {
+                        let old = c.farm_profile.clone();
+                        profiles::rename::<Farm>(c, &old, &text)
+                    };
+                    if ok { Ok(String::new()) } else { Err("Pick another name: this one is empty or already used.") }
+                }
+                ProfileForm::Import => {
+                    let name = if risk { import_risk(c, &text) } else { import_farm(c, &text) };
+                    name.map(|n| format!("Profile \"{n}\" imported."))
+                        .ok_or("Invalid text: paste a profile exported by Pover or Guia do Exilado.")
+                }
+            };
+        });
+        match outcome {
+            Ok(msg) => {
+                self.pages.profile_form = None;
+                self.drop_inputs("min:");
+                if !msg.is_empty() {
+                    self.toast(msg, theme::GOOD, cx);
+                }
+            }
+            Err(err) => self.toast(err, theme::WARN, cx),
+        }
+        cx.notify();
+    }
+
+    fn profile_column(&mut self, risk: bool, cx: &mut Context<Self>) -> Div {
+        let bar = self.profile_bar(risk, cx);
+        let picker_open = self.pages.picker == Some(risk);
+        let picker_input = picker_open.then(|| self.search_input("picker", "Search modifier…", cx));
+        let picker_q = self.query("picker", cx).trim().to_lowercase();
+        let legacy = self.pages.catalog_legacy;
+
+        // What the rows need, read before the min inputs are made.
+        let (rows, candidates, farm_name, mins) = {
+            let s = self.state.read(cx);
+            let data = s.data;
+            let cfg = &s.config.map_info;
+            let ids = all_ids(data);
+            let mut rows: Vec<(String, String, u8)> = ids
+                .iter()
+                .filter(|id| id.as_str() != "000" || risk)
+                .map(|id| {
+                    let v = if risk { skulls(pover_core::map::rank(cfg, id)) } else { interest(cfg, id) };
+                    (id.clone(), label(data, id), v)
+                })
+                .filter(|(id, _, v)| *v > 0 && (!risk || !id.starts_with("p-")))
+                .collect();
+            rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            let mut candidates: Vec<(String, String, MapModType)> = if picker_open {
+                ids.iter()
+                    .filter(|id| !(risk && id.starts_with("p-")))
+                    .filter(|id| legacy || is_current_mod(id) || (risk && id.as_str() == "000"))
+                    .filter(|id| !rows.iter().any(|(r, _, _)| r == *id))
+                    .map(|id| (id.clone(), label(data, id), kind_of(data, id)))
+                    .filter(|(_, l, _)| picker_q.is_empty() || l.to_lowercase().contains(&picker_q))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            candidates.sort_by(|a, b| a.1.cmp(&b.1));
+            candidates.truncate(80);
+            (rows, candidates, cfg.farm_profile.clone(), cfg.mins.clone())
+        };
+
+        let mut list = div().flex().flex_col().gap(px(1.));
+        if rows.is_empty() {
+            list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(if risk {
+                "No modifier to avoid. Use Add."
+            } else {
+                "No modifier to find. Use Add."
+            }));
+        }
+        for (id, name, v) in &rows {
+            let min_input = (!risk && id.starts_with("p-")).then(|| {
+                let key = id.trim_start_matches("p-");
+                let initial = mins.get(key).map(|m| m.to_string()).unwrap_or_default();
+                let mod_id = id.clone();
+                self.input(
+                    format!("min:{farm_name}:{id}"),
+                    "—",
+                    &initial,
+                    Box::new(move |s, t| {
+                        let digits: String = t.chars().filter(|c| c.is_ascii_digit()).take(3).collect();
+                        profiles::set_min(&mut s.config.map_info, &mod_id, digits.parse().unwrap_or(0));
+                    }),
+                    cx,
+                )
+            });
+            let remove_id = id.clone();
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(4.))
+                    .py(px(2.))
+                    .rounded(px(3.))
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
+                    .when_some(min_input, |d, input| {
+                        d.child(div().w(px(44.)).font_family(theme::FONT_MONO).child(input))
+                            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child("min %"))
+                    })
+                    .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
+                    .child(icon_button(
+                        ElementId::Name(format!("rm:{risk}:{id}").into()),
+                        "✕",
+                        cx.listener(move |this, _, _, cx| {
+                            this.edit_maps(cx, |c| {
+                                if risk {
+                                    profiles::set_skulls(c, &remove_id, 0);
+                                } else {
+                                    profiles::make_neutral(c, &remove_id);
+                                }
+                            });
+                        }),
+                    )),
+            );
+        }
+
+        let picker = picker_input.map(|input| {
+            let rows = candidates.into_iter().map(|(id, name, kind)| {
+                let add = id.clone();
+                div()
+                    .id(ElementId::Name(format!("pick:{risk}:{id}").into()))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded(px(3.))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name))
+                    .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(kind_label(kind)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit_maps(cx, |c| {
+                            if risk {
+                                profiles::set_skulls(c, &add, 1);
+                            } else {
+                                profiles::set_stars(c, &add, 1);
+                            }
+                        });
+                    }))
+            });
+            let rows: Vec<_> = rows.collect();
+            div()
+                .p(px(6.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::BORDER_HI))
+                .bg(rgb(theme::BG))
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(input)
+                .child(if rows.is_empty() {
+                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child("Nothing found.")
+                } else {
+                    div().child(
+                        div()
+                            .id(ElementId::Name(format!("picker-list:{risk}").into()))
+                            .max_h(px(190.))
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .children(rows),
+                    )
+                })
+        });
+
+        panel()
+            .flex_1()
+            .min_w(px(0.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_SYMBOL)
+                            .text_color(rgb(if risk { theme::DANGER } else { theme::GOLD }))
+                            .child(if risk { "☠" } else { "★" }),
+                    )
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(if risk {
+                        "Avoid modifiers"
+                    } else {
+                        "Find modifiers"
+                    })),
+            )
+            .child(bar)
+            .child(list)
+            .child(div().flex().child(button(
+                ("add", risk as usize),
+                if picker_open { "Done" } else { "+ Add" },
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.picker = if this.pages.picker == Some(risk) { None } else { Some(risk) };
+                    cx.notify();
+                }),
+            )))
+            .children(picker)
+    }
+
+    fn catalog(&mut self, cx: &mut Context<Self>) -> Div {
+        let open = self.pages.catalog_open;
+        let header = div()
+            .id("catalog-h")
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .cursor_pointer()
+            .child(div().text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
+            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child("Full modifier catalog"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.pages.catalog_open = !this.pages.catalog_open;
+                cx.notify();
+            }));
+        if !open {
+            return panel().child(header);
+        }
+        let filter_input = self.search_input("catalog", "Filter modifiers…", cx);
+        let q = self.query("catalog", cx).trim().to_lowercase();
+        let kind = self.pages.catalog_kind;
+        let legacy = self.pages.catalog_legacy;
+        let s = self.state.read(cx);
+        let data = s.data;
+        let cfg = s.config.map_info.clone();
+
+        let kinds = div().flex().flex_wrap().gap(px(4.)).children(
+            [
+                (None, "All"),
+                (Some(MapModType::Props), "Waystone properties"),
+                (Some(MapModType::Player), "Player"),
+                (Some(MapModType::Monsters), "Monsters"),
+                (Some(MapModType::Area), "Area"),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(n, (k, l))| {
+                choice(
+                    ("cat-kind", n),
+                    l,
+                    kind == k,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.catalog_kind = k;
+                        cx.notify();
+                    }),
+                )
+            }),
+        );
+
+        let rows = all_ids(data)
+            .into_iter()
+            .filter(|id| legacy || is_current_mod(id) || id == "000")
+            .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
+            .map(|id| (label(data, &id), example(data, &id), id))
+            .filter(|(l, ex, _)| {
+                q.is_empty()
+                    || l.to_lowercase().contains(&q)
+                    || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
+            })
+            .map(|(l, ex, id)| {
+                let prop = id.starts_with("p-");
+                let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
+                let st = interest(&cfg, &id);
+                let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
+                let (neutral_id, eye_id) = (id.clone(), id.clone());
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(4.))
+                    .py(px(3.))
+                    .border_b_1()
+                    .border_color(rgb(theme::BORDER))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(if hidden { theme::FAINT } else { theme::TEXT }))
+                                    .child(l),
+                            )
+                            .children(
+                                ex.map(|e| div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(e)),
+                            ),
+                    )
+                    .child(div().w(px(58.)).flex_none().child(if prop {
+                        div().text_color(rgb(theme::FAINT)).child("—")
+                    } else {
+                        skull_buttons(&id, sk, cx)
+                    }))
+                    .child(div().w(px(52.)).flex_none().child(if id == "000" {
+                        div().text_color(rgb(theme::FAINT)).child("—")
+                    } else {
+                        star_buttons(&id, st, cx)
+                    }))
+                    .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
+                        d.child(link(
+                            ElementId::Name(format!("neutral:{id}").into()),
+                            "Neutral",
+                            cx.listener(move |this, _, _, cx| {
+                                this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
+                            }),
+                        ))
+                    }))
+                    .child(div().w(px(56.)).flex_none().when(!prop, |d| {
+                        d.child(link(
+                            ElementId::Name(format!("eye:{id}").into()),
+                            if hidden { "◌ Hidden" } else { "◉ Shown" },
+                            cx.listener(move |this, _, _, cx| {
+                                this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
+                            }),
+                        ))
+                    }))
+            })
+            .collect::<Vec<_>>();
+
+        let restore_armed = self.armed("cat-restore");
+        panel()
+            .child(header)
+            .child(div().flex().items_center().gap(px(8.)).child(div().flex_1().child(filter_input)).child(toggle(
+                "cat-legacy",
+                "Modifiers from older versions",
+                legacy,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.catalog_legacy = !this.pages.catalog_legacy;
+                    cx.notify();
+                }),
+            )))
+            .child(kinds)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .px(px(4.))
+                    .text_size(px(10.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(div().flex_1().child("MODIFIER"))
+                    .child(div().w(px(58.)).child("AVOID"))
+                    .child(div().w(px(52.)).child("FIND"))
+                    .child(div().w(px(56.)))
+                    .child(div().w(px(56.)).child("POPUP")),
+            )
+            .children(rows)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                        "Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk.",
+                    ))
+                    .child(button(
+                        "cat-restore",
+                        if restore_armed { "Reset ratings? Click again" } else { "Reset ratings" },
+                        cx.listener(|this, _, _, cx| {
+                            if this.confirmed("cat-restore", cx) {
+                                this.edit_maps(cx, profiles::restore_risk_defaults);
+                            }
+                        }),
+                    )),
+            )
+    }
+
+    // ------------------------------------------------------------------ waystone search
+
+    fn maps_search(&mut self, cx: &mut Context<Self>) -> Div {
+        let st = self.state.clone();
+        let show = self.pages.show_search;
+        let s = self.state.read(cx);
+        let data = s.data;
+        let cfg = s.config.map_info.clone();
+        let o = cfg.search.clone();
+        let result = map_search::build(&cfg, &data.map_mods, data.map_tokens());
+        let avoid = map_search::avoid_ids(&cfg, &data.map_mods);
+        let want = map_search::want_ids(&cfg, &data.map_mods);
+        let names = |ids: &[String]| ids.iter().map(|id| label(data, id)).collect::<Vec<_>>();
+        let name_chips = |ids: &[String], color: u32| {
+            div().flex().flex_wrap().gap(px(4.)).children(names(ids).into_iter().map(move |n| chip(n, color)))
+        };
+        let profile_chips = |risk: bool, cx: &Context<Self>| {
+            let (names, active) = if risk {
+                (profiles::names::<Risk>(&cfg), cfg.profile.clone())
+            } else {
+                (profiles::names::<Farm>(&cfg), cfg.farm_profile.clone())
+            };
+            div().flex().flex_wrap().gap(px(4.)).children(names.into_iter().enumerate().map(|(n, name)| {
+                let on = name == active;
+                choice(
+                    ElementId::Name(format!("sp:{risk}:{n}").into()),
+                    name.clone(),
+                    on,
+                    cx.listener(move |this, _, _, cx| {
+                        this.edit_maps(cx, |c| {
+                            if risk {
+                                profiles::switch::<Risk>(c, &name);
+                            } else {
+                                profiles::switch::<Farm>(c, &name);
+                            }
+                        });
+                        this.drop_inputs("min:");
+                    }),
+                )
+            }))
+        };
+
+        let skull_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
+            choice(
+                ("sk", n as usize),
+                "☠".repeat(n as usize),
+                o.avoid_skulls == n,
+                cx.listener(move |this, _, _, cx| {
+                    this.edit_maps(cx, |c| c.search.avoid_skulls = n);
+                }),
+            )
+            .font_family(theme::FONT_SYMBOL)
+            .text_size(px(14.))
+        }));
+        let star_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
+            choice(
+                ("st", n as usize),
+                "★".repeat(n as usize),
+                o.min_stars == n,
+                cx.listener(move |this, _, _, cx| {
+                    this.edit_maps(cx, |c| c.search.min_stars = n);
+                }),
+            )
+        }));
+        let mode_chips = div()
+            .flex()
+            .gap(px(4.))
+            .child(choice(
+                "mode-any",
+                "At least one wanted modifier",
+                !o.all,
+                cx.listener(|this, _, _, cx| {
+                    this.edit_maps(cx, |c| c.search.all = false);
+                }),
+            ))
+            .child(choice(
+                "mode-all",
+                "All wanted modifiers",
+                o.all,
+                cx.listener(|this, _, _, cx| {
+                    this.edit_maps(cx, |c| c.search.all = true);
+                }),
+            ));
+
+        let avoid_box = panel()
+            .flex_1()
+            .min_w(px(0.))
+            .child(toggle("s-avoid", "Avoid maps", o.avoid, flip(&st, |c| &mut c.map_info.search.avoid)))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Leaves out waystones with modifiers that hurt your build."),
+            )
+            .child(profile_chips(true, cx))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().text_size(px(12.)).child("Exclude from"))
+                    .child(skull_chips),
+            )
+            .child(if avoid.is_empty() {
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::MUTED))
+                    .child("No modifier with that many skulls. Mark them in Profiles.")
+            } else {
+                name_chips(&avoid, theme::DANGER)
+            });
+        let find_box = panel()
+            .flex_1()
+            .min_w(px(0.))
+            .child(toggle("s-find", "Find maps", o.find, flip(&st, |c| &mut c.map_info.search.find)))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Looks for the modifiers that matter to your farm."),
+            )
+            .child(profile_chips(false, cx))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().text_size(px(12.)).child("Minimum interest"))
+                    .child(star_chips),
+            )
+            .child(mode_chips)
+            .child(if want.is_empty() {
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::MUTED))
+                    .child("No modifier with that many stars. Mark them in Profiles.")
+            } else {
+                name_chips(&want, theme::GOLD)
+            });
+
+        let mut summary = Vec::new();
+        if o.avoid {
+            summary.push(format!(
+                "✓ Maps without modifiers of {} skull{} or more.",
+                o.avoid_skulls,
+                if o.avoid_skulls == 1 { "" } else { "s" }
+            ));
+        }
+        if o.find {
+            summary.push(format!(
+                "✓ With {} the modifiers marked with {} star{} or more.",
+                if o.all { "all" } else { "at least one of" },
+                o.min_stars,
+                if o.min_stars == 1 { "" } else { "s" }
+            ));
+        }
+        if summary.is_empty() {
+            summary.push("Turn on at least one criterion above.".into());
+        }
+        let left_out: Vec<String> = names(&result.no_token).into_iter().chain(names(&result.cut)).collect();
+        let len = result.text.chars().count();
+        let text = result.text.clone();
+        let empty = text.is_empty();
+        let result_box = panel()
+            .child(section_title("Search summary"))
+            .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
+            .child(div().flex().child(link(
+                "s-show",
+                if show { "</> Hide the search" } else { "</> See the search" },
+                cx.listener(|this, _, _, cx| {
+                    this.pages.show_search = !this.pages.show_search;
+                    cx.notify();
+                }),
+            )))
+            .when(show, |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .rounded(px(4.))
+                        .bg(rgb(theme::BG))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(if empty { theme::FAINT } else { theme::ACCENT_HI }))
+                        .child(if empty { "Nothing to search yet…".to_string() } else { result.text.clone() }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .text_size(px(11.))
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_color(rgb(if len > SEARCH_LIMIT { theme::DANGER } else { theme::FAINT }))
+                                .child(format!("{len} / {SEARCH_LIMIT}")),
+                        )
+                        .when(!left_out.is_empty(), |d| {
+                            d.child(div().text_color(rgb(theme::WARN)).child(format!(
+                                "Left out (no unique text, or over the limit): {}.",
+                                left_out.join(", ")
+                            )))
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .child("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up."),
+                )
+            })
+            .child(div().flex().child(if empty {
+                button("s-copy", "Copy search", |_, _, _| {}).into_any_element()
+            } else {
+                primary_button(
+                    "s-copy",
+                    "Copy search",
+                    cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+                )
+                .into_any_element()
+            }));
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .pb(px(30.))
+            .child(div().flex().items_start().gap(px(8.)).child(avoid_box).child(find_box))
+            .child(result_box)
+    }
+
+    // ------------------------------------------------------------------ map runs
+
+    fn maps_runs(&mut self, cx: &mut Context<Self>) -> Div {
+        let search = self.search_input("atlas", "Search map or boss…", cx);
+        let q = self.query("atlas", cx).trim().to_lowercase();
+        let follow = self.pages.atlas_follow;
+        let level = self.pages.atlas_level;
+        let clear_armed = self.armed("atlas-clear");
+        let s = self.state.read(cx);
+        let data = s.data;
+        let current = s.maps.current.clone();
+        let selected = (if follow { current.clone() } else { None })
+            .or_else(|| self.pages.atlas_pick.clone())
+            .or_else(|| s.maps.history.runs.last().map(|r| r.map_id.clone()))
+            .or_else(|| data.atlas.first().map(|m| m.id.clone()));
+
+        let list = data
+            .atlas
+            .iter()
+            .filter(|m| {
+                q.is_empty() || m.name.to_lowercase().contains(&q) || m.boss.as_ref().is_some_and(|b| b.contains(&q))
+            })
+            .map(|m| {
+                let id = m.id.clone();
+                let on = selected.as_deref() == Some(m.id.as_str());
+                let here = current.as_deref() == Some(m.id.as_str());
+                let runs = s.maps.stats(&m.id, 0).runs;
+                div()
+                    .id(ElementId::Name(format!("atlas:{}", m.id).into()))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(6.))
+                    .py(px(4.))
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .when(on, |d| {
+                        d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(m.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(m.boss.as_deref().map(boss_label).unwrap_or_else(|| "No fixed boss".into())),
+                            ),
+                    )
+                    .when(here, |d| d.child(chip("You are here", theme::GOOD)))
+                    .when(runs > 0, |d| {
+                        d.child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format!("{runs}")),
+                        )
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.atlas_pick = Some(id.clone());
+                        this.pages.atlas_follow = false;
+                        cx.notify();
+                    }))
+            })
+            .collect::<Vec<_>>();
+
+        let left = div()
+            .w(px(250.))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(search)
+            .child(toggle(
+                "atlas-follow",
+                "Follow the map I am in",
+                follow,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.atlas_follow = !this.pages.atlas_follow;
+                    cx.notify();
+                }),
+            ))
+            .child(
+                div()
+                    .id("atlas-list")
+                    .flex_1()
+                    .min_h(px(0.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .children(list),
+            );
+
+        let map = selected.as_deref().and_then(|id| data.atlas_map(id));
+        let right = match map {
+            None => div().flex_1().text_color(rgb(theme::MUTED)).child("Pick a map on the left.").into_any_element(),
+            Some(m) => {
+                let stats = s.maps.stats(&m.id, level);
+                let recent: Vec<_> = s.maps.recent(&m.id, 8).into_iter().cloned().collect();
+                let level_chips = div().flex().gap(px(4.)).children(LEVEL_FILTERS.iter().enumerate().map(|(n, l)| {
+                    let l = *l;
+                    choice(
+                        ("lvl", n),
+                        if l == 0 { "All".to_string() } else { format!("{l}+") },
+                        level == l,
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.atlas_level = l;
+                            cx.notify();
+                        }),
+                    )
+                }));
+                let cards = div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(stat_card(format!("{}", stats.runs), "Runs", theme::TEXT))
+                    .child(stat_card(
+                        if stats.runs > 0 { format_mss(stats.avg_secs) } else { "—".into() },
+                        "Average time",
+                        theme::TEXT,
+                    ))
+                    .child(stat_card(
+                        if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
+                        "Best time",
+                        theme::GOOD,
+                    ))
+                    .child(stat_card(
+                        if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },
+                        "Runs with a death",
+                        if stats.death_runs > 0 { theme::DANGER } else { theme::TEXT },
+                    ));
+                let recent_list = if recent.is_empty() {
+                    div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                        "Nothing recorded on this map yet. Pover notes time and deaths on its own when you enter the map.",
+                    )
+                } else {
+                    div().flex().flex_col().gap(px(1.)).child(section_title("Latest runs")).children(
+                        recent.into_iter().map(|r| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .px(px(4.))
+                                .py(px(2.))
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(12.))
+                                .child(
+                                    div()
+                                        .w(px(46.))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(crate::win32::shell::day_month(r.at)),
+                                )
+                                .child(
+                                    div().w(px(70.)).text_color(rgb(theme::MUTED)).child(format!("Level {}", r.level)),
+                                )
+                                .child(div().w(px(56.)).child(format_mss(r.secs)))
+                                .when(r.deaths > 0, |d| {
+                                    d.child(
+                                        div()
+                                            .font_family(theme::FONT_SYMBOL)
+                                            .text_color(rgb(theme::DANGER))
+                                            .child(format!("☠ {}", r.deaths)),
+                                    )
+                                })
+                        }),
+                    )
+                };
+                div()
+                    .id("atlas-detail")
+                    .flex_1()
+                    .min_w(px(0.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(section_title("Map"))
+                    .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
+                    .child(div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(match &m.boss {
+                        Some(b) => format!("Boss: {}", boss_label(b)),
+                        None => "No fixed boss".into(),
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .pt(px(6.))
+                            .child(section_title("Your runs"))
+                            .child(div().flex_1())
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child("Area level"))
+                            .child(level_chips),
+                    )
+                    .child(cards)
+                    .child(recent_list)
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                        "Time only counts inside the map, adding up your portal trips. Deaths count while you are inside.",
+                    ))
+                    .when(!s.maps.history.runs.is_empty(), |d| {
+                        d.child(div().flex().child(link(
+                            "atlas-clear",
+                            if clear_armed { "Delete the whole run history? Click again" } else { "Clear run history" },
+                            cx.listener(|this, _, _, cx| {
+                                if this.confirmed("atlas-clear", cx) {
+                                    this.state.update(cx, |s, cx| s.clear_map_runs(cx));
+                                }
+                            }),
+                        )))
+                    })
+                    .into_any_element()
+            }
+        };
+
+        div().flex_1().min_h(px(0.)).flex().gap(px(12.)).child(left).child(right)
+    }
+}

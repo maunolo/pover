@@ -1,0 +1,288 @@
+//! Rewards page: every permanent campaign bonus, where and how to get it, and what you should have by now.
+//! Ticks are the same as on the guide: the log ticks a bonus when the game gives it, and a click ticks it by hand.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    px, rgb, rgba,
+};
+use pover_core::progress::bonus_key;
+use pover_core::rewards::{BonusKind, BonusRow, bonus_rows, search_bonus};
+
+use crate::theme;
+use crate::ui::hud::bonus_color;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_bar, stat_card};
+
+fn kind_label(kind: BonusKind) -> &'static str {
+    match kind {
+        BonusKind::Passive => "Passive",
+        BonusKind::Spirit => "Spirit",
+        BonusKind::Resist => "Resist",
+        BonusKind::Life => "Life",
+        BonusKind::Mana => "Mana",
+        BonusKind::Choice => "Choice",
+        BonusKind::Other => "Other",
+    }
+}
+
+impl MainWindow {
+    pub(crate) fn rewards_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = self.search_input("rewards", "Search a reward or place (e.g. charm, Deshar, act 3)", cx);
+        let query = self.query("rewards", cx);
+        let s = self.state.read(cx);
+        let data = s.data;
+        let view = s.guide.view(data, &s.config.guide);
+        let current = view.current.map(|st| st.id.clone());
+        let rows = bonus_rows(data, current.as_deref(), view.finished);
+        let got: Vec<bool> = rows.iter().map(|r| s.is_checked(&bonus_key(r.bonus))).collect();
+
+        // Totals over every bonus (filters do not change them).
+        let sum = |kind: BonusKind| {
+            rows.iter().zip(&got).filter(|(r, _)| r.kind == kind).fold((0, 0), |(g, t), (r, ok)| {
+                let v = r.bonus.value.unwrap_or(0);
+                (g + if *ok { v } else { 0 }, t + v)
+            })
+        };
+        let (passive, spirit) = (sum(BonusKind::Passive), sum(BonusKind::Spirit));
+        let count = got.iter().filter(|g| **g).count();
+        let pct = if rows.is_empty() { 0. } else { count as f32 * 100. / rows.len() as f32 };
+        let missed = rows.iter().zip(&got).filter(|(r, ok)| r.behind && !**ok).count();
+
+        let stats = div()
+            .flex()
+            .gap(px(8.))
+            .child(stat_card(format!("{}/{}", passive.0, passive.1), "Passive points", theme::GOLD))
+            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), "Spirit", theme::TAG_TOWN))
+            .child(stat_card(format!("{count}/{}", rows.len()), "Bonuses", theme::TEXT))
+            .child(stat_card(
+                format!("{missed}"),
+                "Missed so far",
+                if missed > 0 { theme::WARN } else { theme::FAINT },
+            ));
+
+        // Filters: "act 3" in the search wins over the act chips.
+        let (query_act, _) = rows.first().map(|r| search_bonus(data, r, &query)).unwrap_or((None, true));
+        let p = &self.pages;
+        let act = query_act.unwrap_or(p.rw_act);
+        let searching = !query.trim().is_empty();
+        let acts: Vec<u32> = {
+            let mut a: Vec<u32> = rows.iter().map(|r| r.bonus.act).collect();
+            a.dedup();
+            a
+        };
+        let act_chips = div().flex().gap(px(4.)).children(std::iter::once(0).chain(acts.iter().copied()).map(|a| {
+            choice(("rw-act", a as usize), if a == 0 { "All".into() } else { format!("Act {a}") }, act == a, {
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.rw_act = a;
+                    cx.notify();
+                })
+            })
+        }));
+        let status_chips = div().flex().gap(px(4.)).children(
+            [(0u8, "All"), (1, "Should have by now"), (2, "Still to get")].into_iter().map(|(v, label)| {
+                choice(("rw-st", v as usize), label, p.rw_status == v, {
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.rw_status = v;
+                        cx.notify();
+                    })
+                })
+            }),
+        );
+
+        let visible: Vec<(usize, &BonusRow)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| act == 0 || r.bonus.act == act)
+            .filter(|(_, r)| match p.rw_status {
+                1 => r.behind,
+                2 => !r.behind,
+                _ => true,
+            })
+            .filter(|(_, r)| search_bonus(data, r, &query).1)
+            .collect();
+
+        let mut groups: Vec<Div> = Vec::new();
+        for a in &acts {
+            let in_act: Vec<&(usize, &BonusRow)> = visible.iter().filter(|(_, r)| r.bonus.act == *a).collect();
+            if in_act.is_empty() {
+                continue;
+            }
+            let all_in_act: Vec<usize> = (0..rows.len()).filter(|i| rows[*i].bonus.act == *a).collect();
+            let got_in_act = all_in_act.iter().filter(|i| got[**i]).count();
+            let closed = !searching && p.rw_closed.contains(a);
+            let a = *a;
+            let header = div()
+                .id(("rw-act-h", a as usize))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .py(px(4.))
+                .cursor_pointer()
+                .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(format!("Act {a}")))
+                .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER)))
+                .child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!("{got_in_act}/{}", all_in_act.len())),
+                )
+                .child(div().w(px(14.)).text_color(rgb(theme::FAINT)).child(if closed { "▸" } else { "▾" }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.pages.rw_closed.remove(&a) {
+                        this.pages.rw_closed.insert(a);
+                    }
+                    cx.notify();
+                }));
+            let mut group = div().flex().flex_col().gap(px(2.)).child(header);
+            if !closed {
+                for (i, r) in in_act {
+                    group = group.child(self.reward_row(*i, r, got[*i], cx));
+                }
+            }
+            groups.push(group);
+        }
+
+        let list = if groups.is_empty() {
+            div().py(px(20.)).text_color(rgb(theme::MUTED)).child("Nothing found with this search or filter.")
+        } else {
+            div().flex().flex_col().gap(px(8.)).children(groups)
+        };
+
+        div()
+            .id("rewards-page")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Rewards & permanent bonuses"))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("{:.0}% done", pct)),
+                    ),
+            )
+            .child(stats)
+            .child(progress_bar(pct, theme::ACCENT))
+            .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(search)).when(searching, |d| {
+                d.child(icon_button("rw-clear", "✕", cx.listener(|this, _, _, cx| this.set_query("rewards", "", cx))))
+            }))
+            .child(div().flex().flex_wrap().gap(px(10.)).child(act_chips).child(status_chips))
+            .child(list)
+    }
+
+    fn reward_row(&self, i: usize, r: &BonusRow, got: bool, cx: &Context<Self>) -> Div {
+        let b = r.bonus;
+        let open = self.pages.rw_open.contains(&i);
+        let key = bonus_key(b);
+        let state = self.state.clone();
+        let step_id = r.step.map(|s| s.id.clone());
+        let missed = r.behind && !got;
+        let color = bonus_color(&b.cat);
+        let line = div()
+            .id(("rw-row", i))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(6.))
+            .py(px(4.))
+            .rounded(px(4.))
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .when(r.now, |d| {
+                d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+            })
+            .child(div().w(px(18.)).flex_none().child(check_line(
+                ("rw-check", i),
+                got,
+                "",
+                color,
+                13.,
+                move |_, _, cx| {
+                    cx.stop_propagation();
+                    state.update(cx, |s, cx| s.toggle_check(&key, cx))
+                },
+            )))
+            .child(
+                div()
+                    .w(px(130.))
+                    .flex_none()
+                    .truncate()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(b.place.clone()),
+            )
+            .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if got { theme::MUTED } else { theme::TEXT }))
+                    .child(b.title.clone()),
+            )
+            .when(missed, |d| d.child(chip("Missed?", theme::WARN)))
+            .when(r.now, |d| d.child(chip("Now", theme::ACCENT)))
+            .when_some(step_id.clone(), |d, id| {
+                d.child(icon_button(
+                    ("rw-go", i),
+                    "➜",
+                    cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.go_to_step(&id, cx);
+                    }),
+                ))
+            })
+            .child(div().w(px(14.)).text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.pages.rw_open.remove(&i) {
+                    this.pages.rw_open.insert(i);
+                }
+                cx.notify();
+            }));
+        let mut row = div().flex().flex_col().child(line);
+        if open {
+            let mut details = div()
+                .ml(px(32.))
+                .mb(px(4.))
+                .pl(px(10.))
+                .border_l_1()
+                .border_color(rgb(theme::BORDER_HI))
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .text_size(px(12.))
+                .child(div().text_color(rgb(theme::MUTED)).child(b.how.clone()));
+            for o in &b.options {
+                details = details.child(div().text_color(rgb(theme::TEXT)).child(format!("• {o}")));
+            }
+            if let Some(w) = &b.warn {
+                details = details.child(div().text_color(rgb(theme::WARN)).child(format!("⚠ {w}")));
+            }
+            if let Some(id) = step_id {
+                details = details.child(link(
+                    ("rw-go-link", i),
+                    "Go to this step →",
+                    cx.listener(move |this, _, _, cx| {
+                        this.go_to_step(&id, cx);
+                    }),
+                ));
+            }
+            row = row.child(details);
+        }
+        row
+    }
+}

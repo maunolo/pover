@@ -161,6 +161,84 @@ pub fn check_line(
         .on_click(on_click)
 }
 
+/// A chip that can be picked (filters, profiles, options).
+pub fn choice(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id.into())
+        .h(px(22.))
+        .px(px(8.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
+        .bg(if on { rgba(theme::with_alpha(theme::ACCENT, 0.14)) } else { rgba(theme::with_alpha(theme::PANEL, 1.0)) })
+        .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+        .text_size(px(12.))
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(theme::BORDER_HI)).text_color(rgb(theme::TEXT)))
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// Big number with a label under it.
+pub fn stat_card(value: impl Into<SharedString>, label: impl Into<SharedString>, color: u32) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(18.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(color))
+                .child(value.into()),
+        )
+        .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(label.into()))
+}
+
+/// Text that acts like a link.
+pub fn link(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id.into())
+        .flex_none()
+        .text_size(px(12.))
+        .text_color(rgb(theme::ACCENT))
+        .cursor_pointer()
+        .hover(|d| d.text_color(rgb(theme::ACCENT_HI)).underline())
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// Thin horizontal bar filled to `pct` (0–100).
+pub fn progress_bar(pct: f32, color: u32) -> Div {
+    div()
+        .h(px(4.))
+        .w_full()
+        .rounded(px(2.))
+        .bg(rgb(theme::RAISED))
+        .child(div().h_full().rounded(px(2.)).w(gpui::relative(pct.clamp(0., 100.) / 100.)).bg(rgb(color)))
+}
+
 /// Rounded label with a colored text and a faint background of the same color.
 pub fn chip(text: impl Into<SharedString>, color: u32) -> Div {
     div()
