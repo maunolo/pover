@@ -190,6 +190,9 @@ impl Default for ItemInfoConfig {
 }
 
 /// Waystone check: danger ratings (0–4) and farm interest (0–3) per modifier id, minimum property values.
+///
+/// The active risk profile lives in `ranks` / `hidden` and the active farm profile in `interest` / `mins`; the
+/// other profiles wait in `profiles` / `farm_profiles` (see [`crate::map_profiles`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MapInfoConfig {
@@ -197,21 +200,68 @@ pub struct MapInfoConfig {
     pub ranks: BTreeMap<String, u8>,
     pub hidden: BTreeMap<String, bool>,
     pub interest: BTreeMap<String, u8>,
+    /// Minimum value per property key ("rarity", "quantity"...).
     pub mins: BTreeMap<String, u32>,
+    /// Name of the active risk profile.
+    pub profile: String,
+    pub profiles: BTreeMap<String, RiskProfile>,
+    /// Name of the active farm profile.
+    pub farm_profile: String,
+    pub farm_profiles: BTreeMap<String, FarmProfile>,
+    pub search: MapSearchConfig,
 }
 
 impl Default for MapInfoConfig {
     fn default() -> Self {
+        let farm = crate::map_profiles::FarmTemplate::Currency.profile();
         Self {
             enabled: true,
             ranks: BTreeMap::new(),
             hidden: BTreeMap::new(),
-            interest: [("p-quantity", 3), ("p-rarity", 2), ("p-monsterRarity", 2)]
-                .into_iter()
-                .map(|(k, v)| (k.to_string(), v))
-                .collect(),
-            mins: BTreeMap::new(),
+            interest: farm.interest,
+            mins: farm.mins,
+            profile: crate::map_profiles::DEFAULT_RISK.into(),
+            profiles: BTreeMap::new(),
+            farm_profile: crate::map_profiles::DEFAULT_FARM.into(),
+            farm_profiles: BTreeMap::new(),
+            search: MapSearchConfig::default(),
         }
+    }
+}
+
+/// Danger ratings of a stored risk profile: only the ratings changed from the defaults, and hidden modifiers.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RiskProfile {
+    pub ranks: BTreeMap<String, u8>,
+    pub hidden: BTreeMap<String, bool>,
+}
+
+/// Stars and property minimums of a stored farm profile.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FarmProfile {
+    pub interest: BTreeMap<String, u8>,
+    pub mins: BTreeMap<String, u32>,
+}
+
+/// Options of the waystone search (Maps → Search).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MapSearchConfig {
+    pub avoid: bool,
+    /// Leave out waystones with a modifier of this many skulls or more (1–3).
+    pub avoid_skulls: u8,
+    pub find: bool,
+    /// Look for modifiers with this many stars or more (1–3).
+    pub min_stars: u8,
+    /// Every wanted modifier (instead of at least one).
+    pub all: bool,
+}
+
+impl Default for MapSearchConfig {
+    fn default() -> Self {
+        Self { avoid: true, avoid_skulls: 3, find: true, min_stars: 1, all: false }
     }
 }
 

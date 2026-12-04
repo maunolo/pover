@@ -8,9 +8,10 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db) | MIT |
 | `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb) | MIT |
 | `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI | MIT |
+| `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
 
 Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
-the Guia do Exilado TypeScript code to Rust. The text input widget is adapted from the `input` example of
+the Guia do Exilado TypeScript code to Rust, as are the map run log and the regex library searches. The text input widget is adapted from the `input` example of
 [GPUI](https://github.com/zed-industries/zed) (Apache-2.0).
 
 Path of Exile is a trademark of Grinding Gear Games. This project is not affiliated with GGG.

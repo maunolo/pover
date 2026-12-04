@@ -310,6 +310,63 @@ impl CampaignTimer {
     }
 }
 
+impl CampaignTimer {
+    /// The fastest finished run with the same last act (the record the current run is compared with).
+    pub fn best_run(&self, last_act: u32) -> Option<&TimerRun> {
+        self.state
+            .history
+            .iter()
+            .filter(|r| r.finished && r.last_act.unwrap_or(last_act) == last_act && r.total() > 0.0)
+            .fold(None, |best: Option<&TimerRun>, r| match best {
+                Some(b) if b.total() <= r.total() => Some(b),
+                _ => Some(r),
+            })
+    }
+
+    pub fn delete_run(&mut self, id: &str) -> bool {
+        let before = self.state.history.len();
+        self.state.history.retain(|r| r.id != id);
+        self.state.history.len() != before
+    }
+
+    /// The current run (when not already in the history) followed by the history, newest first.
+    pub fn all_runs(&self) -> Vec<&TimerRun> {
+        let mut out = Vec::new();
+        if let Some(r) = &self.state.run
+            && !self.state.history.iter().any(|h| h.id == r.id)
+        {
+            out.push(r);
+        }
+        out.extend(self.state.history.iter());
+        out
+    }
+
+    /// Every run as a spreadsheet (`;` separated, every cell quoted, UTF-8 with BOM so Excel reads it).
+    pub fn csv(&self, date: impl Fn(u64) -> String) -> String {
+        let cell = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+        let mut lines = Vec::new();
+        let mut head = vec![cell("Date"), cell("Character")];
+        head.extend((1..=CAMPAIGN_ACTS).map(|a| cell(&format!("Act {a}"))));
+        head.extend([cell("Total"), cell("Finished")]);
+        lines.push(head.join(";"));
+        for r in self.all_runs() {
+            let mut row = vec![cell(&date(r.started_at)), cell(r.character.as_deref().unwrap_or(""))];
+            row.extend((0..CAMPAIGN_ACTS as usize).map(|i| {
+                let s = r.acts.get(i).copied().unwrap_or(0.0);
+                cell(&if s > 0.0 { format_seconds(s) } else { String::new() })
+            }));
+            row.extend([cell(&format_seconds(r.total())), cell(if r.finished { "yes" } else { "no" })]);
+            lines.push(row.join(";"));
+        }
+        format!("\u{feff}{}", lines.join("\r\n"))
+    }
+}
+
+/// `-75` → "−01:15", `75` → "+01:15" (a difference to the record).
+pub fn format_signed(diff: f64) -> String {
+    format!("{}{}", if diff < 0.0 { "−" } else { "+" }, format_seconds(diff.abs()))
+}
+
 /// `75` → "01:15"; `3725` → "1:02:05".
 pub fn format_seconds(total: f64) -> String {
     let s = total.max(0.0).floor() as u64;
@@ -400,5 +457,37 @@ mod tests {
     fn formats_times() {
         assert_eq!(format_seconds(75.4), "01:15");
         assert_eq!(format_seconds(3725.0), "1:02:05");
+        assert_eq!(format_signed(-75.0), "−01:15");
+        assert_eq!(format_signed(0.0), "+00:00");
+    }
+
+    #[test]
+    fn record_history_and_csv() {
+        let run = |id: &str, acts: [f64; 4], finished: bool| TimerRun {
+            id: id.into(),
+            started_at: 0,
+            acts: acts.iter().copied().chain([0.0, 0.0]).collect(),
+            finished,
+            character: Some("He\"ro".into()),
+            last_act: Some(4),
+        };
+        let mut t = CampaignTimer::new(TimerState {
+            run: Some(run("now", [100.0, 0.0, 0.0, 0.0], false)),
+            history: vec![
+                run("a", [600.0, 600.0, 600.0, 600.0], true),
+                run("b", [500.0, 500.0, 500.0, 500.0], true),
+                run("c", [10.0, 0.0, 0.0, 0.0], false),
+            ],
+            ..Default::default()
+        });
+        assert_eq!(t.best_run(4).map(|r| r.id.as_str()), Some("b"));
+        assert_eq!(t.all_runs().len(), 4);
+        let csv = t.csv(|_| "today".into());
+        assert!(csv.starts_with('\u{feff}'));
+        let lines: Vec<&str> = csv.trim_start_matches('\u{feff}').split("\r\n").collect();
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[1], r#""today";"He""ro";"01:40";"";"";"";"";"";"01:40";"no""#);
+        assert!(t.delete_run("b"));
+        assert_eq!(t.best_run(4).map(|r| r.id.as_str()), Some("a"));
     }
 }

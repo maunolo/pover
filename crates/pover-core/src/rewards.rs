@@ -166,6 +166,109 @@ pub fn bonus_step<'a>(data: &'a GameData, b: &CampaignBonus) -> Option<&'a Step>
     found.or(act.last().copied())
 }
 
+/// Kind of a bonus on the rewards page (life and mana split the "vitals" category).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BonusKind {
+    Passive,
+    Spirit,
+    Resist,
+    Life,
+    Mana,
+    Choice,
+    Other,
+}
+
+impl BonusKind {
+    pub fn of(b: &CampaignBonus) -> Self {
+        match b.cat {
+            BonusCategory::Passive => Self::Passive,
+            BonusCategory::Spirit => Self::Spirit,
+            BonusCategory::Resist => Self::Resist,
+            BonusCategory::Vitals if b.title.to_lowercase().contains("mana") => Self::Mana,
+            BonusCategory::Vitals => Self::Life,
+            BonusCategory::Choice => Self::Choice,
+            BonusCategory::Other => Self::Other,
+        }
+    }
+
+    /// Hidden words the search also matches.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Passive => "passive points",
+            Self::Spirit => "spirit",
+            Self::Resist => "resistance",
+            Self::Life => "life",
+            Self::Mana => "mana",
+            Self::Choice => "bonus choice",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// A permanent bonus on the rewards page, placed in the campaign.
+#[derive(Debug, Clone)]
+pub struct BonusRow<'a> {
+    pub index: usize,
+    pub bonus: &'a CampaignBonus,
+    pub kind: BonusKind,
+    /// Step the bonus shows on (and that "Go to this step" opens).
+    pub step: Option<&'a Step>,
+    /// Position of `step` in the campaign.
+    pub pos: Option<usize>,
+    /// The guide is past the point where the bonus is taken.
+    pub behind: bool,
+    /// The bonus is on the current step.
+    pub now: bool,
+}
+
+/// Every permanent bonus in campaign order, with where the guide is. A bonus taken in an optional area counts as
+/// "should have" only after the act's last step.
+pub fn bonus_rows<'a>(data: &'a GameData, current: Option<&str>, finished: bool) -> Vec<BonusRow<'a>> {
+    let pos_of = |id: &str| data.steps.iter().position(|s| s.id == id);
+    let cur = current.and_then(pos_of);
+    let mut rows: Vec<BonusRow> = data
+        .bonuses
+        .iter()
+        .enumerate()
+        .map(|(index, b)| {
+            let act: Vec<&Step> = data.steps.iter().filter(|s| s.act == b.act).collect();
+            let area = b.area.as_deref();
+            let own = (!b.at_end).then(|| act.iter().copied().find(|s| Some(s.area.as_str()) == area)).flatten();
+            let side = (!b.at_end && own.is_none() && area.is_some())
+                .then(|| act.iter().copied().find(|s| s.optionals.iter().any(|o| o.area.as_deref() == area)))
+                .flatten();
+            let step = bonus_step(data, b);
+            let done = if side.is_some() { act.last().copied() } else { step };
+            let pos = step.and_then(|s| pos_of(&s.id));
+            let done_pos = done.and_then(|s| pos_of(&s.id));
+            let behind = done_pos.is_some_and(|d| finished || cur.is_some_and(|c| d < c));
+            let now = !behind && step.is_some_and(|s| Some(s.id.as_str()) == current);
+            BonusRow { index, bonus: b, kind: BonusKind::of(b), step, pos, behind, now }
+        })
+        .collect();
+    rows.sort_by_key(|r| (r.pos.map_or(0, |p| p + 1), r.index));
+    rows
+}
+
+/// Rewards page search: every word must appear ("act 3" filters by act). Returns the act asked for, if any, and
+/// whether the bonus matches the words.
+pub fn search_bonus(data: &GameData, row: &BonusRow, query: &str) -> (Option<u32>, bool) {
+    static ACT: LazyLock<Regex> = re!(r"\bact\s*([1-6])\b");
+    let q = query.trim().to_lowercase();
+    let act = ACT.captures(&q).and_then(|c| c[1].parse().ok());
+    let rest = ACT.replace(&q, " ");
+    let b = row.bonus;
+    let mut hay = vec![row.kind.words().to_string(), b.title.clone(), b.place.clone(), b.how.clone()];
+    if let Some(a) = b.area.as_deref() {
+        hay.push(data.area_name(a).to_string());
+    }
+    hay.extend(b.options.iter().cloned());
+    hay.extend(b.warn.iter().cloned());
+    let hay = hay.join(" ").to_lowercase();
+    let ok = rest.split_whitespace().map(|w| if w == "int" { "intelligence" } else { w }).all(|w| hay.contains(w));
+    (act, ok)
+}
+
 /// Permanent bonuses obtainable on this step.
 pub fn bonuses_of<'a>(data: &'a GameData, step: &Step) -> Vec<&'a CampaignBonus> {
     data.bonuses.iter().filter(|b| bonus_step(data, b).is_some_and(|s| s.id == step.id)).collect()
@@ -210,6 +313,30 @@ mod tests {
         assert_eq!(items[1].label, "Uncut Skill Gem · lv. 5");
         let important = parse_items("100 Gold, Uncut Support Gem", true);
         assert_eq!(important.len(), 1);
+    }
+
+    #[test]
+    fn rewards_page_rows() {
+        let d = GameData::load();
+        let rows = bonus_rows(&d, Some("a2-01"), false);
+        assert_eq!(rows.len(), d.bonuses.len());
+        let cold = rows.iter().find(|r| r.bonus.title == "+10% Cold Resistance").unwrap();
+        assert!(cold.behind && !cold.now);
+        let act3 = rows.iter().find(|r| r.bonus.act == 3).unwrap();
+        assert!(!act3.behind);
+        // Campaign order.
+        let acts: Vec<u32> = rows.iter().map(|r| r.bonus.act).collect();
+        assert!(acts.windows(2).all(|w| w[0] <= w[1]));
+        let mana = rows.iter().find(|r| r.bonus.title.contains("Mana")).unwrap();
+        assert_eq!(mana.kind, BonusKind::Mana);
+        assert!(bonus_rows(&d, None, true).iter().all(|r| r.behind));
+
+        let (act, ok) = search_bonus(&d, cold, "act 1 cold");
+        assert_eq!((act, ok), (Some(1), true));
+        assert!(!search_bonus(&d, cold, "spirit").1);
+        assert!(search_bonus(&d, cold, "resistance").1);
+        let tattoo = rows.iter().find(|r| r.bonus.options.iter().any(|o| o.contains("Intelligence"))).unwrap();
+        assert!(search_bonus(&d, tattoo, "int").1);
     }
 
     #[test]

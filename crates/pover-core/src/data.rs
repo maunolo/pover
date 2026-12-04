@@ -1,9 +1,12 @@
 //! Game data bundled with the app (MIT, from Guia do Exilado / Exile-UI, see NOTICE.md):
-//! areas, the campaign guide, permanent campaign bonuses and waystone modifier patterns.
+//! areas, the campaign guide, permanent campaign bonuses, waystone modifier patterns and endgame maps.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
+
+use crate::atlas::AtlasMap;
 
 const AREAS_JSON: &str = include_str!("../../../data/areas.json");
 const GUIDE_JSON: &str = include_str!("../../../data/guide.json");
@@ -11,6 +14,7 @@ const GUIDE_EN_JSON: &str = include_str!("../../../data/en/guide.json");
 const BONUSES_JSON: &str = include_str!("../../../data/campaign-bonuses.json");
 const BONUSES_EN_JSON: &str = include_str!("../../../data/en/campaign-bonuses.json");
 const MAP_MODS_JSON: &str = include_str!("../../../data/map-mods.json");
+const ATLAS_JSON: &str = include_str!("../../../data/atlas-maps.json");
 
 /// Story acts the app knows (1 to 6). Acts with no steps are not shown.
 pub const CAMPAIGN_ACTS: u32 = 6;
@@ -102,6 +106,13 @@ pub struct CampaignBonus {
     pub place: String,
     pub area: Option<String>,
     pub how: String,
+    /// Passive points, spirit or resistance it gives (for the totals).
+    pub value: Option<u32>,
+    /// What the player picks from (choice bonuses).
+    #[serde(default)]
+    pub options: Vec<String>,
+    /// A permanent choice to think about first.
+    pub warn: Option<String>,
     #[serde(rename = "atEnd", default)]
     pub at_end: bool,
 }
@@ -132,6 +143,9 @@ pub struct GameData {
     pub steps: Vec<Step>,
     pub bonuses: Vec<CampaignBonus>,
     pub map_mods: Vec<MapModDef>,
+    /// Endgame maps and their bosses, by name.
+    pub atlas: Vec<AtlasMap>,
+    map_tokens: OnceLock<HashMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -189,11 +203,18 @@ struct BonusesFile {
 struct BonusText {
     title: Option<String>,
     how: Option<String>,
+    options: Option<Vec<String>>,
+    warn: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct MapModsFile {
     mods: Vec<MapModDef>,
+}
+
+#[derive(Deserialize)]
+struct AtlasFile {
+    maps: Vec<AtlasMap>,
 }
 
 impl GameData {
@@ -205,6 +226,8 @@ impl GameData {
         let bonuses: BonusesFile = serde_json::from_str(BONUSES_JSON).expect("data/campaign-bonuses.json");
         let bonuses_en: Vec<BonusText> = serde_json::from_str(BONUSES_EN_JSON).expect("data/en/campaign-bonuses.json");
         let map_mods: MapModsFile = serde_json::from_str(MAP_MODS_JSON).expect("data/map-mods.json");
+        let mut atlas: AtlasFile = serde_json::from_str(ATLAS_JSON).expect("data/atlas-maps.json");
+        atlas.maps.sort_by(|a, b| a.name.cmp(&b.name));
 
         let steps = guide
             .acts
@@ -249,11 +272,35 @@ impl GameData {
                 if let Some(h) = en.how {
                     b.how = h;
                 }
+                if let Some(o) = en.options {
+                    b.options = o;
+                }
+                if en.warn.is_some() {
+                    b.warn = en.warn;
+                }
             }
         }
 
         let area_index = areas.areas.iter().enumerate().map(|(i, a)| (a.id.clone(), i)).collect();
-        Self { areas: areas.areas, area_index, steps, bonuses, map_mods: map_mods.mods }
+        Self {
+            areas: areas.areas,
+            area_index,
+            steps,
+            bonuses,
+            map_mods: map_mods.mods,
+            atlas: atlas.maps,
+            map_tokens: OnceLock::new(),
+        }
+    }
+
+    /// Endgame map by catalog id ("augury").
+    pub fn atlas_map(&self, id: &str) -> Option<&AtlasMap> {
+        self.atlas.iter().find(|m| m.id == id)
+    }
+
+    /// Stash search snippet of each waystone modifier (computed on first use).
+    pub fn map_tokens(&self) -> &HashMap<String, String> {
+        self.map_tokens.get_or_init(|| crate::map_search::mod_tokens(&self.map_mods))
     }
 
     pub fn area(&self, id: &str) -> Option<&Area> {
@@ -316,7 +363,9 @@ mod tests {
         assert!(GameData::is_town("g1_town"));
         assert_eq!(d.last_act(), 4);
         assert!(d.map_mods.iter().any(|m| m.id == "048"));
-        assert!(d.bonuses.iter().any(|b| b.title == "+10% Cold Resistance"));
+        assert!(d.bonuses.iter().any(|b| b.title == "+10% Cold Resistance" && b.value == Some(10)));
+        assert!(d.bonuses.iter().any(|b| b.warn.as_deref() == Some("All three choices are permanent.")));
+        assert_eq!(d.atlas_map("augury").map(|m| m.name.as_str()), Some("Augury"));
         let beira = d.steps.iter().find(|s| s.id == "a1-05").unwrap();
         assert_eq!(beira.optionals[1].text, "Mysterious Camp");
     }

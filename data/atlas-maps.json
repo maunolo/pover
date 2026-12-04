@@ -1,0 +1,490 @@
+{
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken): lista de mapas e chefes. Sem imagens do jogo.",
+ "maps": [
+  {
+   "id": "abyss",
+   "name": "Abyss",
+   "boss": "tor gul"
+  },
+  {
+   "id": "alpineridge",
+   "name": "Alpine Ridge",
+   "boss": "beira + ignagduk"
+  },
+  {
+   "id": "aridplains",
+   "name": "Arid Plains",
+   "boss": "anundr + akthi"
+  },
+  {
+   "id": "augury",
+   "name": "Augury",
+   "boss": "uxmal"
+  },
+  {
+   "id": "azmerianranges",
+   "name": "Azmerian Ranges",
+   "boss": "lythara"
+  },
+  {
+   "id": "backwash",
+   "name": "Backwash",
+   "boss": "queen of filth"
+  },
+  {
+   "id": "bastille",
+   "name": "Bastille",
+   "boss": "oswin"
+  },
+  {
+   "id": "bazaar",
+   "name": "Bazaar",
+   "boss": "viper"
+  },
+  {
+   "id": "bloodwood",
+   "name": "Bloodwood",
+   "boss": "devourer"
+  },
+  {
+   "id": "bloomingfield",
+   "name": "Blooming Field",
+   "boss": "crowbell"
+  },
+  {
+   "id": "bluff",
+   "name": "Bluff",
+   "boss": "uxmal"
+  },
+  {
+   "id": "burialbog",
+   "name": "Burial Bog",
+   "boss": "rootdredge"
+  },
+  {
+   "id": "caldera",
+   "name": "Caldera",
+   "boss": "blind beast"
+  },
+  {
+   "id": "canyon",
+   "name": "Canyon",
+   "boss": "vornas"
+  },
+  {
+   "id": "cenotes",
+   "name": "Cenotes",
+   "boss": null
+  },
+  {
+   "id": "channel",
+   "name": "Channel",
+   "boss": "hask"
+  },
+  {
+   "id": "chasm",
+   "name": "Chasm",
+   "boss": "diamora"
+  },
+  {
+   "id": "cliffside",
+   "name": "Cliffside",
+   "boss": "torvian"
+  },
+  {
+   "id": "sevenwaters",
+   "name": "Confluence",
+   "boss": "kabala"
+  },
+  {
+   "id": "creek",
+   "name": "Creek",
+   "boss": "bloated miller"
+  },
+  {
+   "id": "crimsonshores",
+   "name": "Crimson Shores",
+   "boss": "rattlecage"
+  },
+  {
+   "id": "ritualleagueboss",
+   "name": "Crux of Nothingness",
+   "boss": "ritualboss"
+  },
+  {
+   "id": "crypt",
+   "name": "Crypt",
+   "boss": "candlemass"
+  },
+  {
+   "id": "decay",
+   "name": "Decay",
+   "boss": "rotten druid"
+  },
+  {
+   "id": "deforestation",
+   "name": "Deforestation",
+   "boss": "lythara"
+  },
+  {
+   "id": "derelictmansion",
+   "name": "Derelict Mansion",
+   "boss": "elswyth + wulfric"
+  },
+  {
+   "id": "deserted",
+   "name": "Deserted",
+   "boss": "lord of the pit"
+  },
+  {
+   "id": "excavation",
+   "name": "Digsite",
+   "boss": "benedictus"
+  },
+  {
+   "id": "epitaph",
+   "name": "Epitaph",
+   "boss": "asinia"
+  },
+  {
+   "id": "flotsam",
+   "name": "Flotsam",
+   "boss": "hartlin"
+  },
+  {
+   "id": "forge",
+   "name": "Forge",
+   "boss": "zalmarath"
+  },
+  {
+   "id": "fortress",
+   "name": "Fortress",
+   "boss": "balbala"
+  },
+  {
+   "id": "frozenfalls",
+   "name": "Frozen Falls",
+   "boss": "rakkar"
+  },
+  {
+   "id": "greenhouse",
+   "name": "Greenhouse",
+   "boss": "brambleghast"
+  },
+  {
+   "id": "grimhaven",
+   "name": "Grimhaven",
+   "boss": "asinia"
+  },
+  {
+   "id": "headland",
+   "name": "Headland",
+   "boss": "hask"
+  },
+  {
+   "id": "hiddengrotto",
+   "name": "Hidden Grotto",
+   "boss": "tor gul"
+  },
+  {
+   "id": "hive",
+   "name": "Hive",
+   "boss": "rotten druid"
+  },
+  {
+   "id": "icecave",
+   "name": "Ice Cave",
+   "boss": "yeti"
+  },
+  {
+   "id": "inferno",
+   "name": "Inferno",
+   "boss": null
+  },
+  {
+   "id": "loftysummit",
+   "name": "Lofty Summit",
+   "boss": "blackjaw"
+  },
+  {
+   "id": "losttowers",
+   "name": "Lost Towers",
+   "boss": "chetza"
+  },
+  {
+   "id": "marrow",
+   "name": "Marrow",
+   "boss": "tor gul"
+  },
+  {
+   "id": "mesa",
+   "name": "Mesa",
+   "boss": "karash"
+  },
+  {
+   "id": "mineshaft",
+   "name": "Mineshaft",
+   "boss": "rudja"
+  },
+  {
+   "id": "mire",
+   "name": "Mire",
+   "boss": "beira"
+  },
+  {
+   "id": "vaalfoundry",
+   "name": "Molten Vault",
+   "boss": "mektul"
+  },
+  {
+   "id": "mortuary",
+   "name": "Mortuary",
+   "boss": null
+  },
+  {
+   "id": "necropolis",
+   "name": "Necropolis",
+   "boss": "draven"
+  },
+  {
+   "id": "oasis",
+   "name": "Oasis",
+   "boss": "jamanra"
+  },
+  {
+   "id": "orbalascrossing",
+   "name": "Orbala's Crossing",
+   "boss": "elzarah"
+  },
+  {
+   "id": "ornatechambers",
+   "name": "Ornate Chambers",
+   "boss": "elzarah"
+  },
+  {
+   "id": "outlands",
+   "name": "Outlands",
+   "boss": null
+  },
+  {
+   "id": "overgrown",
+   "name": "Overgrown",
+   "boss": "zicoatl"
+  },
+  {
+   "id": "penitentiary",
+   "name": "Penitentiary",
+   "boss": "executioner"
+  },
+  {
+   "id": "pit",
+   "name": "Pit",
+   "boss": "torvian"
+  },
+  {
+   "id": "plantation",
+   "name": "Plantation",
+   "boss": "wulfric"
+  },
+  {
+   "id": "port",
+   "name": "Port",
+   "boss": "hartlin"
+  },
+  {
+   "id": "precipice",
+   "name": "Precipice",
+   "boss": "vornas"
+  },
+  {
+   "id": "ravine",
+   "name": "Ravine",
+   "boss": "zicoatl"
+  },
+  {
+   "id": "razedfields",
+   "name": "Razed Fields",
+   "boss": "beira + ignagduk"
+  },
+  {
+   "id": "reservoir",
+   "name": "Reservoir",
+   "boss": "rootdredge"
+  },
+  {
+   "id": "riverhold",
+   "name": "Riverhold",
+   "boss": "siora"
+  },
+  {
+   "id": "riverside",
+   "name": "Riverside",
+   "boss": "silverfist"
+  },
+  {
+   "id": "rockpools",
+   "name": "Rockpools",
+   "boss": "krutog"
+  },
+  {
+   "id": "rugosa",
+   "name": "Rugosa",
+   "boss": "diamora"
+  },
+  {
+   "id": "rupture",
+   "name": "Rupture",
+   "boss": "silverfist"
+  },
+  {
+   "id": "rustbowl",
+   "name": "Rustbowl",
+   "boss": "rust king"
+  },
+  {
+   "id": "caverncity",
+   "name": "Sacred Reservoir",
+   "boss": "azmadi"
+  },
+  {
+   "id": "sanctuary",
+   "name": "Sanctuary",
+   "boss": "balbala"
+  },
+  {
+   "id": "sandspit",
+   "name": "Sandspit",
+   "boss": "great white one"
+  },
+  {
+   "id": "savanna",
+   "name": "Savannah",
+   "boss": "hyena"
+  },
+  {
+   "id": "vaalvault",
+   "name": "Sealed Vault",
+   "boss": "zelina + zolin"
+  },
+  {
+   "id": "seepage",
+   "name": "Seepage",
+   "boss": "rotten druid"
+  },
+  {
+   "id": "sinkhole",
+   "name": "Sinkhole",
+   "boss": "yama"
+  },
+  {
+   "id": "swamptower",
+   "name": "Sinking Spire",
+   "boss": "blackjaw2"
+  },
+  {
+   "id": "sinterrift",
+   "name": "Sinter Rift",
+   "boss": "krutog"
+  },
+  {
+   "id": "slash",
+   "name": "Slash",
+   "boss": "crowbell"
+  },
+  {
+   "id": "slick",
+   "name": "Slick",
+   "boss": "rudja"
+  },
+  {
+   "id": "snowfall",
+   "name": "Snowfall",
+   "boss": "siora"
+  },
+  {
+   "id": "spiderwoods",
+   "name": "Spider Woods",
+   "boss": "brambleghast"
+  },
+  {
+   "id": "steamingsprings",
+   "name": "Steaming Springs",
+   "boss": "kabala"
+  },
+  {
+   "id": "steppe",
+   "name": "Steppe",
+   "boss": "rust king"
+  },
+  {
+   "id": "stronghold",
+   "name": "Stronghold",
+   "boss": "the prisoner"
+  },
+  {
+   "id": "sulphuriccaverns",
+   "name": "Sulphuric Caverns",
+   "boss": "lord of the pit + bone colossus"
+  },
+  {
+   "id": "sump",
+   "name": "Sump",
+   "boss": "ignagduk"
+  },
+  {
+   "id": "suntemple",
+   "name": "Sun Temple",
+   "boss": "ketzuli"
+  },
+  {
+   "id": "swarm",
+   "name": "Swarm",
+   "boss": "rattlecage"
+  },
+  {
+   "id": "vaalfactory",
+   "name": "the Assembly",
+   "boss": "zicoatl"
+  },
+  {
+   "id": "monument",
+   "name": "the Monument",
+   "boss": null
+  },
+  {
+   "id": "trenches",
+   "name": "Trenches",
+   "boss": "devourer"
+  },
+  {
+   "id": "vaalcity",
+   "name": "Vaal City",
+   "boss": "viper"
+  },
+  {
+   "id": "vaalvillage",
+   "name": "Vaal Village",
+   "boss": null
+  },
+  {
+   "id": "waywardisle",
+   "name": "Wayward Isle",
+   "boss": "lord of the pit"
+  },
+  {
+   "id": "wetlands",
+   "name": "Wetlands",
+   "boss": "hyena"
+  },
+  {
+   "id": "willow",
+   "name": "Willow",
+   "boss": "lachlann"
+  },
+  {
+   "id": "woodland",
+   "name": "Woodland",
+   "boss": "bloated miller"
+  }
+ ]
+}
