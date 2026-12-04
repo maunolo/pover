@@ -10,6 +10,7 @@ use gpui::{
 };
 use pover_core::config::{ChatMacro, Config, SavedSearch};
 use pover_core::level::{LevelInfo, LevelState};
+use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::timer::{TimerStatus, format_seconds};
 
@@ -18,8 +19,8 @@ use crate::theme;
 use crate::ui::hud::bonus_color;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, chip, highlighted, icon_button, kind_tag, level_color, panel, primary_button, reward_chip, section_title,
-    title_target, toggle,
+    button, check_line, chip, highlighted, icon_button, kind_tag, level_color, panel, primary_button, reward_chip,
+    section_title, title_target, toggle,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -453,21 +454,27 @@ impl MainWindow {
                     ),
             );
             if current {
-                for b in bonuses_of(s.data, st) {
-                    text = text.child(
-                        div().text_size(px(12.)).text_color(rgb(bonus_color(&b.cat))).child(format!("＋ {}", b.title)),
-                    );
+                let check = |id: (&'static str, usize), key: String, label: String, color: u32| {
+                    let state = self.state.clone();
+                    let checked = s.is_checked(&key);
+                    check_line(id, checked, label, color, 12., move |_, _, cx| {
+                        cx.stop_propagation();
+                        state.update(cx, |s, cx| s.toggle_check(&key, cx))
+                    })
+                };
+                for (n, b) in bonuses_of(s.data, st).into_iter().enumerate() {
+                    text = text.child(check(("bonus", n), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
                 }
                 for n in &st.notes {
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!("· {n}")));
                 }
-                for o in &st.optionals {
-                    text = text.child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::FAINT))
-                            .child(format!("+ (optional) {}", o.text)),
-                    );
+                for (n, o) in st.optionals.iter().enumerate() {
+                    text = text.child(check(
+                        ("optional", n),
+                        optional_key(&st.id, n),
+                        format!("(optional) {}", o.text),
+                        theme::MUTED,
+                    ));
                 }
                 let rewards: Vec<_> = rewards_of(s.data, st).into_iter().flat_map(|r| r.items).collect();
                 if !rewards.is_empty() {

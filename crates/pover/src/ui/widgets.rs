@@ -3,7 +3,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
 };
 use pover_core::data::StepKind;
 use pover_core::level::LevelState;
@@ -110,6 +110,54 @@ pub fn toggle(
         .text_color(rgb(theme::TEXT))
         .child(track)
         .child(label.into())
+        .on_click(on_click)
+}
+
+/// A line with a box to tick (a bonus received, an optional done). `size` is the text size; ticked lines fade.
+pub fn check_line(
+    id: impl Into<ElementId>,
+    checked: bool,
+    text: impl Into<SharedString>,
+    color: u32,
+    size: f32,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let line = size * 1.34;
+    let side = (size * 0.85).round();
+    let boxed = div()
+        .flex_none()
+        .mt(px(((line - side) / 2.).floor()))
+        .size(px(side))
+        .rounded(px(2.))
+        .border_1()
+        .border_color(rgb(if checked { theme::GOOD } else { theme::FAINT }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(side * 0.85))
+        .line_height(px(side))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::BG))
+        .when(checked, |d| d.bg(rgb(theme::GOOD)).child("✓"));
+    div()
+        .id(id.into())
+        .flex()
+        .items_start()
+        .gap(px((size * 0.5).round()))
+        .rounded(px(3.))
+        .cursor_pointer()
+        .text_size(px(size))
+        .line_height(px(line))
+        .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.7))))
+        .child(boxed)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_color(rgb(if checked { theme::FAINT } else { color }))
+                .when(checked, |d| d.line_through())
+                .child(text.into()),
+        )
         .on_click(on_click)
 }
 

@@ -7,13 +7,16 @@ use gpui::{
 };
 use pover_core::data::BonusCategory;
 use pover_core::level::LevelInfo;
+use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::timer::{TimerStatus, format_seconds};
 
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::widgets::{chip, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
+use crate::ui::widgets::{
+    check_line, chip, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target,
+};
 
 pub struct Hud {
     slot: Slot,
@@ -116,15 +119,28 @@ impl Render for Hud {
                 let line = |text: String, color: u32| {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
                 };
-                for b in bonuses_of(s.data, step) {
-                    body = body.child(line(format!("＋ {}", b.title), bonus_color(&b.cat)));
+                // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
+                let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
+                    let state = self.state.clone();
+                    let checked = s.is_checked(&key);
+                    check_line(id, checked, text, color, 12. * k, move |_, _, cx| {
+                        state.update(cx, |s, cx| s.toggle_check(&key, cx))
+                    })
+                };
+                for (i, b) in bonuses_of(s.data, step).into_iter().enumerate() {
+                    body = body.child(check(("hud-bonus", i), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
                 }
                 for n in step.notes.iter().take(4) {
                     body = body.child(line(format!("· {n}"), theme::MUTED));
                 }
                 if s.config.guide.show_optionals {
-                    for o in step.optionals.iter().take(3) {
-                        body = body.child(line(format!("+ (optional) {}", o.text), theme::FAINT));
+                    for (i, o) in step.optionals.iter().enumerate().take(3) {
+                        body = body.child(check(
+                            ("hud-opt", i),
+                            optional_key(&step.id, i),
+                            format!("(optional) {}", o.text),
+                            theme::MUTED,
+                        ));
                     }
                 }
                 let rewards: Vec<_> = rewards_of(s.data, step).into_iter().flat_map(|r| r.items).collect();

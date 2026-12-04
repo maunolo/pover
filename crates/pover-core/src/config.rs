@@ -296,12 +296,13 @@ impl Default for WindowConfig {
     }
 }
 
-/// Progress that survives restarts: guide step and campaign timer.
+/// Progress that survives restarts: guide step, what is ticked on it and the campaign timer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SavedState {
     pub guide_step: Option<String>,
     pub guide_finished: bool,
+    pub checks: crate::progress::Checks,
     pub timer: crate::timer::TimerState,
 }
 

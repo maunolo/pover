@@ -127,6 +127,32 @@ impl Guide {
         }
     }
 
+    /// The objective of a step is done inside its area (a boss bonus or dying words in the log). Moves past it when
+    /// it is the current step or a few steps ahead (the player skipped some); finishing an earlier step changes
+    /// nothing. Returns whether the guide moved.
+    pub fn complete(&mut self, data: &GameData, cfg: &GuideConfig, step_id: &str, now: u64) -> bool {
+        if !cfg.auto_advance {
+            return false;
+        }
+        let vis = Self::visible(data, cfg);
+        let Some(pos) = self.position(data, &vis) else {
+            return false;
+        };
+        let Some(k) = vis.iter().position(|&i| data.steps[i].id == step_id) else {
+            return false;
+        };
+        if k < pos || k > pos + SYNC_LOOKAHEAD || (k == pos && self.ended) {
+            return false;
+        }
+        if k + 1 < vis.len() {
+            self.set_position(data, &vis, k + 1, false, now);
+        } else {
+            self.set_position(data, &vis, k, false, now);
+            self.ended = true;
+        }
+        true
+    }
+
     pub fn reset(&mut self, data: &GameData, cfg: &GuideConfig, now: u64) {
         let vis = Self::visible(data, cfg);
         self.set_position(data, &vis, 0, true, now);
@@ -303,6 +329,25 @@ mod tests {
             g.on_area(&d, &cfg, &ahead_area, false, 10_000);
             assert_eq!(g.view(&d, &cfg).current.unwrap().area, ahead_area);
         }
+    }
+
+    #[test]
+    fn completing_a_step_inside_its_area() {
+        let (d, cfg) = setup();
+        let mut g = Guide::new(Some("a1-05".into()), false);
+        g.on_area(&d, &cfg, "g1_2", true, 0);
+        // Beira's bonus: the next step shows while the player is still in Clearfell.
+        assert!(g.complete(&d, &cfg, "a1-05", 10_000));
+        assert_eq!(g.view(&d, &cfg).current.unwrap().id, "a1-06");
+        // Then walking into the next step's area changes nothing.
+        g.on_area(&d, &cfg, "g1_4", false, 20_000);
+        assert_eq!(g.view(&d, &cfg).current.unwrap().id, "a1-06");
+        // Finishing an earlier step again does not move the guide back.
+        assert!(!g.complete(&d, &cfg, "a1-05", 30_000));
+        assert_eq!(g.view(&d, &cfg).current.unwrap().id, "a1-06");
+        // Off when auto-advance is off.
+        let manual = GuideConfig { auto_advance: false, ..cfg.clone() };
+        assert!(!g.complete(&d, &manual, "a1-06", 40_000));
     }
 
     #[test]

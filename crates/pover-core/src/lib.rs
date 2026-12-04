@@ -9,5 +9,6 @@ pub mod level;
 pub mod log;
 pub mod map;
 pub mod paths;
+pub mod progress;
 pub mod rewards;
 pub mod timer;

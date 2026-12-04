@@ -8,6 +8,10 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
 **Campaign**
 - **Step-by-step guide**: every act, with the objective, the destination, permanent bonuses and rewards. It moves
   forward on its own as you change areas (read from `Client.txt`). Use ‹ › to step by hand.
+- **Progress inside an area**: permanent bonuses tick themselves when the game logs them (resistances, spirit,
+  passive points, life...). When a bonus drops from the step's boss, or a boss says its last words (Count Geonor,
+  Jamanra, the Queen of Filth), the step completes on the spot. Click a bonus or an optional to tick it by hand.
+  The game does not log quests or waypoints, so those still move on with the next area.
 - **Campaign HUD** over the game: the current step, the speedrun timer and your level against the area level.
   Drag it by its header; opacity, size and position are in Settings.
 - **Speedrun timer**: total time and time per act, with splits and your best run. It pauses on its own when the game

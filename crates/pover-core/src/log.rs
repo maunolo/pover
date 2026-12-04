@@ -36,6 +36,19 @@ pub enum LogEvent {
     Login {
         initial: bool,
     },
+    /// The character received a permanent bonus ("+10% to [Resistances|Cold Resistance]."). Older game versions
+    /// leave out the character. `area` is where it happened.
+    Bonus {
+        character: Option<String>,
+        area: Option<String>,
+        text: String,
+        initial: bool,
+    },
+    /// A boss said its dying words, which finish this guide step (see [`crate::progress`]).
+    BossDefeated {
+        step_id: String,
+        initial: bool,
+    },
 }
 
 impl LogEvent {
@@ -44,7 +57,9 @@ impl LogEvent {
             LogEvent::Area { initial, .. }
             | LogEvent::Level { initial, .. }
             | LogEvent::Death { initial, .. }
-            | LogEvent::Login { initial } => *initial,
+            | LogEvent::Login { initial }
+            | LogEvent::Bonus { initial, .. }
+            | LogEvent::BossDefeated { initial, .. } => *initial,
         }
     }
 
@@ -53,7 +68,9 @@ impl LogEvent {
             LogEvent::Area { initial, .. }
             | LogEvent::Level { initial, .. }
             | LogEvent::Death { initial, .. }
-            | LogEvent::Login { initial } => *initial = value,
+            | LogEvent::Login { initial }
+            | LogEvent::Bonus { initial, .. }
+            | LogEvent::BossDefeated { initial, .. } => *initial = value,
         }
         self
     }
@@ -64,6 +81,9 @@ static RE_AREA: LazyLock<Regex> =
 static RE_LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\] : (.+?) \(([^)]+)\) is now level (\d+)").unwrap());
 static RE_DEATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\] : (.+?) (?:has been slain|has committed suicide).?$").unwrap());
+static RE_BONUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\] : (?:(\S+) has|You have) received (.+)$").unwrap());
+/// NPC speech: "] Count Geonor: After! All! ..." (system lines have no speaker: "] : ...").
+static RE_SPEECH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\] ([^:\]]+): (.+)$").unwrap());
 static RE_LOGIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)connected to [^ ]*\.login\.|\*{5} LOG FILE OPENING").unwrap());
 
@@ -104,6 +124,20 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     if let Some(m) = RE_DEATH.captures(line) {
         return Some(LogEvent::Death { character: m[1].trim().to_string(), initial: false });
     }
+    if let Some(m) = RE_BONUS.captures(line) {
+        return Some(LogEvent::Bonus {
+            character: m.get(1).map(|c| c.as_str().to_string()),
+            area: None,
+            text: m[2].trim().to_string(),
+            initial: false,
+        });
+    }
+    if let Some(m) = RE_SPEECH.captures(line)
+        && crate::progress::is_tracked_speaker(&m[1])
+    {
+        return crate::progress::boss_defeated(&m[1], &m[2])
+            .map(|step| LogEvent::BossDefeated { step_id: step.to_string(), initial: false });
+    }
     if RE_LOGIN.is_match(line) {
         return Some(LogEvent::Login { initial: false });
     }
@@ -119,11 +153,19 @@ pub struct LogTail {
     partial: Vec<u8>,
     /// Tracked character, lowercase. Empty = any.
     character: String,
+    /// Last area seen, for the bonuses received in it.
+    area: Option<String>,
 }
 
 impl LogTail {
     pub fn new(path: impl Into<PathBuf>, character: &str) -> Self {
-        Self { path: path.into(), offset: None, partial: Vec::new(), character: character.trim().to_lowercase() }
+        Self {
+            path: path.into(),
+            offset: None,
+            partial: Vec::new(),
+            character: character.trim().to_lowercase(),
+            area: None,
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -134,8 +176,27 @@ impl LogTail {
         self.character.is_empty() || character.to_lowercase() == self.character
     }
 
+    /// Whether an event is about another character than the tracked one.
+    fn is_other_character(&self, ev: &LogEvent) -> bool {
+        match ev {
+            LogEvent::Level { character, .. } | LogEvent::Death { character, .. } => !self.is_tracked(character),
+            LogEvent::Bonus { character: Some(c), .. } => !self.is_tracked(c),
+            _ => false,
+        }
+    }
+
+    /// Keeps track of the current area and tags bonuses with it.
+    fn place(&mut self, ev: &mut LogEvent) {
+        match ev {
+            LogEvent::Area { area_id, .. } => self.area = Some(area_id.clone()),
+            LogEvent::Bonus { area, .. } => area.clone_from(&self.area),
+            _ => {}
+        }
+    }
+
     /// Recovers the current state from the end of the file and starts following from there.
-    /// Only the last area, the last level of the tracked character and a trailing login are returned.
+    /// Only the last area, the last level of the tracked character, the bonuses received and a trailing login
+    /// are returned.
     pub fn recover(&mut self) -> io::Result<Vec<LogEvent>> {
         let mut file = File::open(&self.path)?;
         let size = file.metadata()?.len();
@@ -149,26 +210,29 @@ impl LogTail {
         let text = String::from_utf8_lossy(&buf);
         let mut last_area = None;
         let mut last_level = None;
+        let mut bonuses = Vec::new();
         let mut login_after_area = false;
+        self.area = None;
         for line in text.lines() {
-            match parse_line(line) {
-                Some(ev @ LogEvent::Area { .. }) => {
+            let Some(mut ev) = parse_line(line) else { continue };
+            self.place(&mut ev);
+            if self.is_other_character(&ev) {
+                continue;
+            }
+            match ev {
+                LogEvent::Area { .. } => {
                     last_area = Some(ev);
                     login_after_area = false;
                 }
-                Some(LogEvent::Login { .. }) => login_after_area = true,
-                Some(ev @ LogEvent::Level { .. }) => {
-                    if let LogEvent::Level { character, .. } = &ev
-                        && self.is_tracked(character)
-                    {
-                        last_level = Some(ev);
-                    }
-                }
+                LogEvent::Login { .. } => login_after_area = true,
+                LogEvent::Level { .. } => last_level = Some(ev),
+                LogEvent::Bonus { .. } => bonuses.push(ev),
                 _ => {}
             }
         }
         let mut out = Vec::new();
         out.extend(last_level.map(|e| e.with_initial(true)));
+        out.extend(bonuses.into_iter().map(|e| e.with_initial(true)));
         out.extend(last_area.map(|e| e.with_initial(true)));
         // Last thing in the log is a login with no area after it: the player is at character selection.
         if login_after_area {
@@ -211,12 +275,9 @@ impl LogTail {
         };
         let complete: Vec<u8> = self.partial.drain(..=last_nl).collect();
         for line in String::from_utf8_lossy(&complete).lines() {
-            let Some(ev) = parse_line(line) else { continue };
-            let skip = match &ev {
-                LogEvent::Level { character, .. } | LogEvent::Death { character, .. } => !self.is_tracked(character),
-                _ => false,
-            };
-            if !skip {
+            let Some(mut ev) = parse_line(line) else { continue };
+            self.place(&mut ev);
+            if !self.is_other_character(&ev) {
                 out.push(ev);
             }
         }
@@ -271,6 +332,26 @@ mod tests {
     }
 
     #[test]
+    fn parses_bonuses_and_dying_words() {
+        let ev = parse_line("2026/12/01 20:00:00 1 2 [INFO Client 3] : Hero has received +1 [Charm] Slot.");
+        assert_eq!(
+            ev,
+            Some(LogEvent::Bonus {
+                character: Some("Hero".into()),
+                area: None,
+                text: "+1 [Charm] Slot.".into(),
+                initial: false
+            })
+        );
+        let ev = parse_line("x [INFO Client 3] : You have received 2 Passive Skill Points.");
+        assert!(matches!(ev, Some(LogEvent::Bonus { character: None, text, .. }) if text == "2 Passive Skill Points."));
+        let ev = parse_line("x [INFO Client 3] Count Geonor: After! All! I've! Given! You!");
+        assert_eq!(ev, Some(LogEvent::BossDefeated { step_id: "a1-23".into(), initial: false }));
+        assert_eq!(parse_line("x [INFO Client 3] Count Geonor: Easy prey!"), None);
+        assert_eq!(parse_line("x [INFO Client 3] Renly: Here's what I've got."), None);
+    }
+
+    #[test]
     fn campaign_area_ids() {
         assert!(is_campaign_area("g1_town"));
         assert!(is_campaign_area("g4_2"));
@@ -311,6 +392,23 @@ mod tests {
         drop(f);
         let evs = tail.poll().unwrap();
         assert_eq!(evs, vec![LogEvent::Death { character: "Hero".into(), initial: false }]);
+
+        // Bonuses carry the area they were received in; other characters' are left out.
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(f, r#"x Generating level 2 area "g1_2" with seed 3"#).unwrap();
+        writeln!(f, "x] : Other has received +30 to [Spirit|Spirit].").unwrap();
+        writeln!(f, "x] : Hero has received +10% to [Resistances|Cold Resistance].").unwrap();
+        drop(f);
+        let evs = tail.poll().unwrap();
+        assert_eq!(evs.len(), 2);
+        assert!(
+            matches!(&evs[1], LogEvent::Bonus { area: Some(a), character: Some(c), .. } if a == "g1_2" && c == "Hero")
+        );
+
+        // Recovering from history keeps them too.
+        let mut tail = LogTail::new(&path, "hero");
+        let evs = tail.recover().unwrap();
+        assert!(evs.iter().any(|e| matches!(e, LogEvent::Bonus { area: Some(a), initial: true, .. } if a == "g1_2")));
         std::fs::remove_dir_all(&dir).ok();
     }
 }

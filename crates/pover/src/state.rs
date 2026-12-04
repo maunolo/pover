@@ -11,13 +11,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext, Context, Entity, WindowHandle};
 use pover_core::config::{Config, JsonStore, SavedState};
-use pover_core::data::GameData;
+use pover_core::data::{CAMPAIGN_ACTS, GameData};
 use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
 use pover_core::item::{ParsedItem, looks_like_item, parse_item};
 use pover_core::log::{LogEvent, is_campaign_area};
 use pover_core::map::{MapInfo, MapMatcher, Verdict, verdict};
 use pover_core::paths::LogCandidate;
+use pover_core::progress::{self, Checks};
+use pover_core::rewards::bonus_step;
 use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
 
 use crate::hotkeys::{HotkeyAction, Hotkeys};
@@ -142,6 +144,8 @@ pub struct Pover {
     config_store: JsonStore,
     state_store: JsonStore,
     pub guide: Guide,
+    /// Bonuses received and optionals done, per character.
+    pub checks: Checks,
     pub timer: CampaignTimer,
     pub game: GameState,
     pub started: Instant,
@@ -183,6 +187,7 @@ impl Pover {
         Self {
             data,
             guide: Guide::new(saved.guide_step, saved.guide_finished),
+            checks: saved.checks,
             timer: CampaignTimer::new(saved.timer),
             config,
             config_store,
@@ -272,7 +277,60 @@ impl Pover {
                 self.game.on_login = true;
                 self.guide.on_login();
             }
+            LogEvent::Bonus { character, area, text, initial } => self.on_bonus(character, area, &text, initial, now),
+            LogEvent::BossDefeated { step_id, initial } => {
+                if !initial && self.guide.complete(self.data, &self.config.guide, &step_id, now) {
+                    log::info!("guide: boss of {step_id} defeated");
+                    self.mark_state_dirty();
+                }
+            }
         }
+    }
+
+    /// A permanent bonus from the log: tick it, and finish its step when it drops from the step's boss.
+    fn on_bonus(&mut self, character: Option<String>, area: Option<String>, text: &str, initial: bool, now: u64) {
+        if self.game.character.is_none() {
+            self.game.character.clone_from(&character);
+        }
+        let who = character.or_else(|| self.game.character.clone()).unwrap_or_default();
+        // The act the bonus belongs to: where it was received, else (hideout) the act being played.
+        let act = area
+            .as_deref()
+            .and_then(|a| self.data.act_of(a))
+            .filter(|a| *a <= CAMPAIGN_ACTS)
+            .or_else(|| self.guide.view(self.data, &self.config.guide).current.map(|s| s.act));
+        let Some(act) = act else { return };
+        let view = self.guide.view(self.data, &self.config.guide);
+        let ctx = progress::Context { act, area: area.as_deref(), step: view.current.map(|s| s.id.as_str()) };
+        let checks = &self.checks;
+        let Some(hit) = progress::match_bonus(self.data, ctx, text, |k| checks.is_checked(&who, k)) else {
+            return;
+        };
+        let bonus = &self.data.bonuses[hit.index];
+        if self.checks.set(&who, &progress::bonus_key(bonus), true) {
+            log::info!("campaign bonus received: {}", bonus.title);
+            self.mark_state_dirty();
+        }
+        if hit.completes
+            && !initial
+            && let Some(step) = bonus_step(self.data, bonus)
+            && self.guide.complete(self.data, &self.config.guide, &step.id, now)
+        {
+            log::info!("guide: {} done ({})", step.id, bonus.title);
+            self.mark_state_dirty();
+        }
+    }
+
+    /// Ticks or unticks a bonus or optional for the current character (clicked on the HUD or the guide).
+    pub fn toggle_check(&mut self, key: &str, cx: &mut Context<Self>) {
+        let who = self.character().to_string();
+        self.checks.toggle(&who, key);
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn is_checked(&self, key: &str) -> bool {
+        self.checks.is_checked(self.character(), key)
     }
 
     fn on_hotkey(&mut self, action: HotkeyAction, cx: &mut Context<Self>) {
@@ -780,6 +838,8 @@ impl Pover {
 
     pub fn guide_reset(&mut self, cx: &mut Context<Self>) {
         self.guide.reset(self.data, &self.config.guide, now_ms());
+        let who = self.character().to_string();
+        self.checks.clear(&who);
         self.mark_state_dirty();
         cx.notify();
     }
@@ -883,6 +943,7 @@ impl Pover {
             let saved = SavedState {
                 guide_step: self.guide.saved_step().map(str::to_string),
                 guide_finished: self.guide.ended_flag(),
+                checks: self.checks.clone(),
                 timer: self.timer.state.clone(),
             };
             if let Err(err) = self.state_store.save(&saved) {

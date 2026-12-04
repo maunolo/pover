@@ -152,7 +152,7 @@ fn without_bonuses(items: Vec<RewardItem>, bonuses: &[&CampaignBonus]) -> Vec<Re
 
 /// Step that shows a bonus: the one in its area; else the one with the area as an optional, or that leads to it;
 /// otherwise the last step of the act.
-fn bonus_step<'a>(data: &'a GameData, b: &CampaignBonus) -> Option<&'a Step> {
+pub fn bonus_step<'a>(data: &'a GameData, b: &CampaignBonus) -> Option<&'a Step> {
     let act: Vec<&Step> = data.steps.iter().filter(|s| s.act == b.act).collect();
     let area = b.area.as_deref();
     let find = |f: &dyn Fn(&Step) -> bool| act.iter().copied().find(|s| f(s));
