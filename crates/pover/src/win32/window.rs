@@ -197,12 +197,29 @@ pub fn idle_seconds() -> u32 {
 }
 
 /// Opens a link or file with the default program. Only http(s) links and existing paths are accepted.
+///
+/// Runs on its own thread: `ShellExecuteW` pumps window messages while it starts the browser. On the UI thread,
+/// inside a click handler, that ran GPUI tasks while GPUI was borrowed and crashed the app.
 pub fn open_external(target: &str) {
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+
     if !(target.starts_with("https://") || target.starts_with("http://") || std::path::Path::new(target).exists()) {
         log::warn!("refused to open {target:?}");
         return;
     }
-    unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(target), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-    }
+    let target = HSTRING::from(target);
+    std::thread::spawn(move || unsafe {
+        // The shell wants COM on the calling thread (Microsoft's guidance for ShellExecute).
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let result = ShellExecuteW(None, w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        // Values up to 32 are errors.
+        if result.0 as usize <= 32 {
+            log::warn!("could not open a link or folder (error {})", result.0 as usize);
+        }
+        if com {
+            CoUninitialize();
+        }
+    });
 }
