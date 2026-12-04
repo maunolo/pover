@@ -1,0 +1,1311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pover Visual Directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* =========================================================================
+   PAGE CHROME (not part of the app designs)
+   ========================================================================= */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#09090b;color:#c8c8ce;font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+ol,ul{list-style:none;margin:0;padding:0}
+p,h1,h2{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+a{color:inherit;text-decoration:none}
+.page{max-width:1380px;margin:0 auto;padding:56px 10px 96px}
+
+.intro{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:end;padding:0 4px 32px;border-bottom:1px solid #1c1c21}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#76767f}
+.intro h1{margin:10px 0 12px;font-size:36px;line-height:1.12;font-weight:700;color:#f3f3f5}
+.intro p{max-width:760px;color:#9c9ca5;font-size:15px}
+.jump{display:flex;gap:8px;margin-top:20px}
+.jump a{height:32px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px solid #2a2a31;color:#d6d6dc;font-size:13px;font-weight:600}
+.jump a:hover{background:#17171b}
+.legend{display:grid;gap:7px;font-size:13px;color:#8d8d96}
+.legend li{display:flex;gap:10px}
+.legend li span{width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:5px;background:#18181c;border:1px solid #26262c;font-size:11px;font-weight:700;color:#c8c8ce}
+.legend b{color:#d8d8de;font-weight:600}
+
+.dir{margin-top:72px}
+.dir-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:end;margin:0 4px 22px}
+.dir-k{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#76767f}
+.dir-name{margin:8px 0 10px;font-size:46px;line-height:1.04}
+.dir-why{max-width:600px;color:#a4a4ad;font-size:15px}
+.dir-meta{display:flex;flex-direction:column;gap:12px;align-items:flex-end}
+.sws{display:flex;gap:8px}
+.sw{width:76px}
+.sw i{display:block;height:40px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
+.sw b{display:block;margin-top:6px;font-size:11.5px;font-weight:600;color:#d2d2d8;white-space:nowrap}
+.sw code{font:11px/1.3 "Cascadia Mono",Consolas,monospace;color:#85858e}
+.fonts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.fonts span{font-size:12px;color:#a4a4ad;border:1px solid #27272d;border-radius:999px;padding:4px 11px}
+.fonts span b{color:#e6e6ea;font-weight:600}
+
+.scroll{overflow-x:auto;border-radius:14px;box-shadow:0 0 0 1px #1e1e23,0 40px 80px rgba(0,0,0,.5)}
+.canvas{position:relative;width:1360px;height:980px;overflow:hidden;border-radius:14px;isolation:isolate}
+
+.compare{margin:80px 4px 0}
+.compare h2{font-size:22px;color:#f0f0f2;margin-bottom:14px}
+.ctable{width:100%;border-collapse:collapse;font-size:13.5px}
+.ctable th,.ctable td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid #1d1d22}
+.ctable th{font-size:12px;font-weight:600;color:#7d7d86;letter-spacing:.06em;text-transform:uppercase}
+.ctable td:first-child{color:#8d8d96;width:190px}
+.ctable td{color:#d0d0d6}
+.notes{margin-top:24px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px 32px;font-size:13px;color:#8d8d96}
+.notes li{padding-left:14px;position:relative}
+.notes li::before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:50%;background:#44444c}
+
+/* =========================================================================
+   SHARED: icons, fake game scene, cursors
+   ========================================================================= */
+.nw{white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.scene{position:absolute;inset:0;z-index:0;background:
+  radial-gradient(circle 20px at 1192px 292px, rgba(255,240,180,.95), rgba(255,190,80,0)),
+  radial-gradient(circle 80px at 1192px 298px, rgba(255,150,50,.55), rgba(255,120,30,0)),
+  radial-gradient(circle 250px at 1188px 304px, rgba(255,110,30,.24), rgba(255,110,30,0)),
+  radial-gradient(circle 40px at 690px 228px, rgba(225,245,255,.7), rgba(140,200,255,0)),
+  radial-gradient(circle 170px at 690px 232px, rgba(80,160,255,.32), rgba(80,160,255,0)),
+  radial-gradient(ellipse 210px 130px at 990px 830px, rgba(130,210,70,.28), rgba(130,210,70,0)),
+  radial-gradient(ellipse 230px 150px at 230px 110px, rgba(195,210,170,.22), rgba(195,210,170,0)),
+  radial-gradient(ellipse 130px 80px at 390px 175px, rgba(225,205,120,.18), rgba(225,205,120,0)),
+  radial-gradient(circle 280px at 0px 0px, rgba(3,5,3,.85), rgba(3,5,3,0)),
+  radial-gradient(circle 200px at 560px -40px, rgba(3,5,3,.8), rgba(3,5,3,0)),
+  radial-gradient(circle 330px at 1360px 980px, rgba(3,5,3,.85), rgba(3,5,3,0)),
+  radial-gradient(circle 220px at 1420px 600px, rgba(3,5,3,.8), rgba(3,5,3,0)),
+  radial-gradient(circle 250px at -40px 560px, rgba(3,5,3,.8), rgba(3,5,3,0)),
+  radial-gradient(ellipse 300px 120px at 1180px 860px, rgba(112,88,56,.45), rgba(112,88,56,0)),
+  radial-gradient(ellipse 330px 130px at 1010px 600px, rgba(118,92,58,.5), rgba(118,92,58,0)),
+  radial-gradient(ellipse 330px 130px at 820px 420px, rgba(118,92,58,.5), rgba(118,92,58,0)),
+  radial-gradient(ellipse 320px 120px at 600px 300px, rgba(112,88,56,.46), rgba(112,88,56,0)),
+  radial-gradient(ellipse 300px 110px at 360px 200px, rgba(105,84,54,.42), rgba(105,84,54,0)),
+  radial-gradient(ellipse 260px 100px at 140px 90px, rgba(100,80,52,.38), rgba(100,80,52,0)),
+  radial-gradient(ellipse 270px 160px at 760px 120px, rgba(72,100,48,.36), rgba(72,100,48,0)),
+  radial-gradient(ellipse 240px 180px at 1260px 470px, rgba(64,92,44,.32), rgba(64,92,44,0)),
+  radial-gradient(ellipse 220px 140px at 150px 330px, rgba(68,96,46,.34), rgba(68,96,46,0)),
+  radial-gradient(ellipse 300px 200px at 470px 700px, rgba(60,86,42,.30), rgba(60,86,42,0)),
+  linear-gradient(160deg,#262f20 0%,#18201a 45%,#0e130e 100%)}
+.canvas::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 78% 74% at 56% 44%, rgba(0,0,0,0) 55%, rgba(0,0,0,.72) 100%)}
+.hero{position:absolute;z-index:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:radial-gradient(circle, rgba(255,240,210,.9) 0, rgba(255,226,170,.5) 22%, rgba(255,226,170,0) 70%)}
+.mob{position:absolute;z-index:0;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:radial-gradient(circle, rgba(14,8,6,.95) 0, rgba(14,8,6,.9) 26%, rgba(190,45,28,.38) 42%, rgba(190,45,28,0) 70%)}
+.mob::after{content:"";position:absolute;left:16px;top:-2px;width:28px;height:3px;border-radius:1px;background:linear-gradient(90deg,#d23a26 0 64%,#3b0d08 64% 100%)}
+.mob.boss{width:100px;height:100px;margin:-50px 0 0 -50px;background:radial-gradient(circle, rgba(10,12,18,.96) 0, rgba(10,12,18,.9) 24%, rgba(140,190,255,.4) 42%, rgba(140,190,255,0) 72%)}
+.mob.boss::after{left:24px;width:52px;height:4px;top:-4px;background:linear-gradient(90deg,#e0a43a 0 82%,#3b2a08 82% 100%)}
+.mini{position:absolute;z-index:0;right:30px;top:46px}
+.zone{position:absolute;z-index:0;right:32px;top:18px;font:15px/1 Georgia,"Times New Roman",serif;color:#ddd2b6;text-shadow:0 1px 2px #000}
+.gl{position:absolute;z-index:0;padding:3px 8px;font:13px/1.2 Georgia,"Times New Roman",serif;white-space:nowrap;background:rgba(0,0,0,.8);border:1px solid rgba(255,255,255,.18)}
+.gl.way{color:#f0f0f0;border-color:rgba(220,220,220,.55)}
+.gl.rare{color:#ffff77;border-color:rgba(255,255,119,.45)}
+.gl.gem{color:#1fb3ab;border-color:rgba(27,162,155,.6)}
+.gl.orb{color:#aa9e82}
+.gl.gold{color:#e8dca8}
+.mouse{position:absolute;z-index:20;filter:drop-shadow(0 2px 3px rgba(0,0,0,.7))}
+
+/* =========================================================================
+   OPTION A — EMBER CODEX
+   ========================================================================= */
+.A{--hair:#5b4628;--gold:#c9a25e;--gold-hi:#ecca85;--text:#eadfc6;--muted:#ab9b7f;--dim:#7a6c53;--ember:#e0674a;--good:#93c470;--edge:#e6a83e;--bad:#e05a42;--cold:#96c3ec;--rare:#efd77e;
+  --g10:rgba(201,162,94,.10);--g18:rgba(201,162,94,.18);--g28:rgba(201,162,94,.28);--g45:rgba(201,162,94,.45);
+  --display:"Cinzel",Georgia,serif;--sans:"Segoe UI",system-ui,sans-serif;font-family:var(--sans);color:var(--text)}
+.A .grow{flex:1}
+.A .muted{color:var(--muted)}
+.A .cold{color:var(--cold)}
+.A .dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.A .dot.ok{background:var(--good);box-shadow:0 0 6px rgba(147,196,112,.6)}
+.A .dot.edge{background:var(--edge);box-shadow:0 0 6px rgba(230,168,62,.55)}
+.A .ov{position:absolute;z-index:5}
+
+/* window */
+.A .win{position:absolute;left:24px;top:396px;z-index:3;width:880px;height:560px;display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:6px;background:linear-gradient(180deg,#19130e,#0f0c0a);box-shadow:0 0 0 1px #000,0 28px 70px rgba(0,0,0,.75);overflow:hidden}
+.A .frame{position:absolute;inset:3px;border:1px solid rgba(201,162,94,.12);border-radius:4px;pointer-events:none}
+.A .tbar{flex:none;height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;border-bottom:1px solid var(--g18);background:linear-gradient(180deg,rgba(201,162,94,.09),rgba(201,162,94,0))}
+.A .logo{width:20px;height:20px;color:var(--gold)}
+.A .appname{font:600 16px/1 var(--display);color:var(--gold-hi)}
+.A .appsub{padding-left:10px;border-left:1px solid var(--g18);font-size:12px;line-height:14px;color:var(--dim)}
+.A .tb{width:34px;height:28px;display:grid;place-items:center;border-radius:3px;color:var(--muted)}
+.A .tb .ic{width:15px;height:15px}
+.A .tb:hover{background:var(--g10);color:var(--text)}
+.A .tb.close:hover{background:rgba(224,90,66,.22);color:#ffb4a4}
+.A .body{flex:1;display:flex;min-height:0}
+.A .side{width:188px;flex:none;display:flex;flex-direction:column;gap:3px;padding:14px 10px 12px;border-right:1px solid var(--g18);background:linear-gradient(90deg,rgba(0,0,0,.3),rgba(0,0,0,.06))}
+.A .nav{position:relative;height:38px;display:flex;align-items:center;gap:11px;padding:0 12px;border:1px solid transparent;border-radius:3px;font:600 13px/1 var(--display);color:var(--muted)}
+.A .nav .ic{width:17px;height:17px;color:var(--dim)}
+.A .nav:hover{background:var(--g10)}
+.A .nav.on{color:var(--gold-hi);border-color:var(--g28);background:linear-gradient(90deg,rgba(201,162,94,.18),rgba(201,162,94,.02))}
+.A .nav.on .ic{color:var(--gold)}
+.A .nav.on::before{content:"";position:absolute;left:-1px;top:8px;bottom:8px;width:2px;border-radius:1px;background:var(--gold-hi)}
+.A .main{flex:1;min-width:0;display:flex;gap:18px;padding:18px 18px 12px 20px}
+.A .col{flex:1;min-width:0;display:flex;flex-direction:column}
+.A .rcol{width:228px;flex:none;display:flex;flex-direction:column;gap:12px}
+.A .status{flex:none;height:28px;display:flex;align-items:center;gap:8px;padding:0 14px;border-top:1px solid var(--g18);background:rgba(0,0,0,.32);font-size:12px;color:var(--muted)}
+.A .focus{display:flex;align-items:center;gap:6px;color:var(--gold)}
+.A .focus .ic{width:14px;height:14px}
+
+.A .acthead{display:flex;align-items:center;justify-content:space-between;height:34px;margin-bottom:12px}
+.A .tabs{display:flex;align-items:center;gap:6px}
+.A .tab-l{margin-right:4px;font:600 12px/1 var(--display);color:var(--dim)}
+.A .tab{min-width:40px;height:32px;padding:0 10px;display:grid;place-items:center;border:1px solid var(--g18);border-radius:3px;background:rgba(0,0,0,.25);font:600 14px/1 var(--display);color:var(--dim)}
+.A .tab.on{color:var(--gold-hi);border-color:var(--gold);background:linear-gradient(180deg,rgba(201,162,94,.26),rgba(201,162,94,.06));box-shadow:0 0 12px rgba(201,162,94,.18)}
+.A .prog{display:flex;flex-direction:column;align-items:flex-end;gap:7px;font-size:12.5px;color:var(--muted)}
+.A .prog b{color:var(--gold-hi);font-weight:600}
+.A .bar{width:160px;height:4px;border-radius:2px;background:rgba(201,162,94,.12);overflow:hidden}
+.A .bar i{display:block;width:38.7%;height:100%;background:linear-gradient(90deg,#8a6733,#e6c27b)}
+
+.A .steps{position:relative;display:flex;flex-direction:column;gap:4px}
+.A .steps::before{content:"";position:absolute;left:23px;top:24px;bottom:24px;width:1px;background:var(--g28)}
+.A .step{position:relative;display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px 0 9px;border:1px solid transparent;border-radius:3px}
+.A .node{position:relative;z-index:1;width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;border:1px solid var(--g45);background:#17110c;color:var(--gold)}
+.A .node .ic{width:15px;height:15px}
+.A .st{flex:1;min-width:0}
+.A .st-t{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.A .st-a{margin-top:2px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.A .st-r{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:40px}
+.A .st-n{width:16px;text-align:right;font:600 12px/1 var(--display);color:var(--dim)}
+.A .chk{width:15px;height:15px;color:var(--gold)}
+.A .step.done{opacity:.5}
+.A .step.done .st-t{font-weight:500}
+.A .step.cur{min-height:62px;border-color:var(--g45);background:linear-gradient(90deg,rgba(201,162,94,.2),rgba(201,162,94,.03));box-shadow:0 0 22px rgba(201,162,94,.08)}
+.A .step.cur .node{width:30px;height:30px;margin:0 -1px;border-color:#f1d495;background:linear-gradient(180deg,#e9c67f,#a77d3c);color:#1b1108;box-shadow:0 0 12px rgba(233,198,127,.45)}
+.A .step.cur .st-t{font-size:14.5px;color:#fff3dc}
+.A .step.cur .st-n{color:var(--gold-hi)}
+.A .reward{display:inline-flex;align-items:center;gap:5px;color:var(--cold)}
+.A .reward .ic{width:13px;height:13px;color:var(--gold)}
+.A .cur-tag{padding:5px 7px 4px;border:1px solid var(--g45);border-radius:2px;background:rgba(0,0,0,.25);font:700 10px/1 var(--display);color:var(--gold-hi)}
+.A .more{margin-top:8px;display:flex;align-items:center;gap:6px;padding-left:46px;font-size:12px;color:var(--dim)}
+.A .more .ic{width:13px;height:13px}
+
+.A .card{position:relative;padding:13px 15px 14px;border:1px solid var(--g28);border-radius:4px;background:linear-gradient(180deg,#1f1812,#120e0b);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.A .card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+.A .card-t{font:600 13px/1 var(--display);color:var(--gold)}
+.A .state{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--good)}
+.A .t-grid{display:flex;align-items:flex-end;justify-content:space-between}
+.A .t-l{margin-bottom:6px;font:600 10.5px/1 var(--display);color:var(--dim)}
+.A .t-big{font:600 34px/1 var(--sans);font-variant-numeric:tabular-nums;color:#fbf1dc}
+.A .t-mid{font:600 20px/1 var(--sans);font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.A .t-grid .r .t-l{text-align:right}
+.A .btns{display:flex;gap:8px;margin-top:14px}
+.A .btn{flex:1;height:32px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--g45);border-radius:3px;background:linear-gradient(180deg,rgba(201,162,94,.2),rgba(201,162,94,.05));font:600 12px/1 var(--display);color:var(--gold-hi)}
+.A .btn .ic{width:14px;height:14px}
+.A .btn.ghost{border-color:var(--g18);background:rgba(0,0,0,.2);color:var(--muted)}
+.A .btn:hover{border-color:var(--gold)}
+.A .lv-line{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);white-space:nowrap}
+.A .lv-line b{color:var(--edge);font-weight:600}
+.A .lv-badge{padding:3px 6px;border:1px solid rgba(230,168,62,.45);border-radius:2px;background:rgba(230,168,62,.1);font:600 12px/1 var(--sans);color:var(--edge)}
+.A .scale{display:flex;align-items:center;gap:3px;height:12px;margin-top:12px}
+.A .scale i{flex:1;height:6px;border-radius:1px;opacity:.32}
+.A .scale i.good{background:var(--good)}
+.A .scale i.edge{background:var(--edge)}
+.A .scale i.bad{background:var(--bad)}
+.A .scale i.on{height:12px;opacity:1;box-shadow:0 0 8px rgba(230,168,62,.6)}
+.A .scale-l{display:flex;justify-content:space-between;margin-top:6px;font-size:10.5px;color:var(--dim)}
+.A .lv-hint{margin-top:7px;font-size:11.5px;color:var(--muted)}
+.A .tg-row{display:flex;align-items:center;justify-content:space-between;height:28px;font-size:12.5px;color:var(--text)}
+.A .tg{position:relative;width:30px;height:16px;border-radius:8px;border:1px solid var(--g28);background:rgba(201,162,94,.12)}
+.A .tg::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.A .tg.on{border-color:#e6c27b;background:linear-gradient(180deg,#c9a25e,#8f6b35)}
+.A .tg.on::after{left:16px;background:#1b1108}
+
+/* HUD */
+.A .hud{left:24px;top:24px;width:420px;border:1px solid var(--g45);border-radius:5px;background:linear-gradient(180deg,rgba(30,23,16,.94),rgba(13,10,8,.94));box-shadow:0 0 0 1px rgba(0,0,0,.7),0 12px 30px rgba(0,0,0,.55)}
+.A .hud-h{height:32px;display:flex;align-items:center;padding:0 4px 0 8px;border-bottom:1px solid var(--g18);background:linear-gradient(180deg,rgba(201,162,94,.08),rgba(201,162,94,0))}
+.A .grip{width:16px;height:16px;color:var(--dim)}
+.A .hud-t{flex:1;text-align:center;font:600 13px/1 var(--display);color:var(--gold-hi)}
+.A .x{width:26px;height:24px;display:grid;place-items:center;border-radius:3px;color:var(--muted)}
+.A .x .ic{width:14px;height:14px}
+.A .x:hover{background:var(--g10)}
+.A .hud-b{display:flex}
+.A .chev{width:30px;flex:none;display:grid;place-items:center;color:var(--gold)}
+.A .chev:hover{background:var(--g10)}
+.A .chev.l{border-right:1px solid var(--g10)}
+.A .chev.r{border-left:1px solid var(--g10)}
+.A .chev .ic{width:18px;height:18px}
+.A .hud-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;padding:11px 12px 12px}
+.A .ln{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:18px;color:var(--text)}
+.A .ln > .ic{width:15px;height:15px;margin-top:1.5px;color:var(--gold)}
+.A .ln.obj{font-size:15px;line-height:20px}
+.A .ln.obj > .ic{margin-top:2.5px;color:var(--ember)}
+.A .ln.obj b{color:var(--gold-hi);font-weight:600}
+.A .ln.optional{font-size:12.5px;color:var(--muted)}
+.A .ln.optional > .ic{color:var(--dim)}
+.A .ln.optional i{color:var(--dim)}
+.A .hud-f{height:38px;display:flex;align-items:center;gap:10px;padding:0 7px 0 12px;border-top:1px solid var(--g18);background:rgba(0,0,0,.28);font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--text)}
+.A .hud-f .ic{width:14px;height:14px;color:var(--gold)}
+.A .tm{display:flex;align-items:center;gap:6px;font-weight:600}
+.A .sep{width:1px;height:14px;background:var(--g28)}
+.A .lvl{font-weight:600;color:var(--edge)}
+.A .vr{margin-left:auto;height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--g45);border-radius:3px;background:linear-gradient(180deg,rgba(201,162,94,.18),rgba(201,162,94,.04));font:600 11.5px/1 var(--display);color:var(--gold-hi)}
+.A .vr .ic{width:12px;height:12px}
+
+/* popups */
+.A .pop{border:1px solid var(--g45);border-radius:5px;background:linear-gradient(180deg,rgba(31,24,17,.97),rgba(14,11,8,.97));box-shadow:0 0 0 1px rgba(0,0,0,.7),0 16px 40px rgba(0,0,0,.6)}
+.A .ws{left:988px;top:360px;width:340px;padding:14px 16px}
+.A .risk{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 7px;border:1px solid #c4553a;border-radius:3px;background:linear-gradient(180deg,#7d2a19,#561a0f);font:700 11px/1 var(--display);color:#ffd8c8}
+.A .risk .ic{width:14px;height:14px}
+.A .ws-title{display:flex;align-items:center;gap:10px;margin:12px 0}
+.A .ws-name{font:600 18px/1.1 var(--display);color:#fbf1dc}
+.A .corr{padding:4px 7px;border:1px solid rgba(224,90,66,.6);border-radius:2px;background:rgba(150,30,18,.32);font:600 11px/1 var(--sans);color:#ff9b86}
+.A .stats{display:flex;padding:10px 0;border-top:1px solid var(--g18);border-bottom:1px solid var(--g18)}
+.A .stat{flex:1;text-align:center}
+.A .stat + .stat{border-left:1px solid var(--g18)}
+.A .stat b{display:block;font:600 18px/1.15 var(--sans);font-variant-numeric:tabular-nums;color:var(--gold-hi)}
+.A .stat span{display:block;margin-top:3px;font-size:11.5px;color:var(--muted)}
+.A .dg{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#f39a7f}
+.A .dg .ic{width:15px;height:15px;color:var(--ember)}
+.A .dg-t{margin:4px 0 0 23px;font-size:12.5px;line-height:1.5;color:#e2d2bb}
+.A .farm{margin-top:10px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#efcf74}
+.A .farm .ic{width:15px;height:15px}
+.A .showall{margin-top:12px;width:100%;height:30px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--g28);border-radius:3px;background:rgba(0,0,0,.25);font:600 11.5px/1 var(--display);color:var(--gold-hi)}
+.A .showall .ic{width:14px;height:14px}
+.A .showall:hover{border-color:var(--gold)}
+
+.A .item{right:24px;bottom:24px;width:300px;padding:14px}
+.A .it-n{text-align:center;font:600 16px/1.2 var(--display);color:var(--rare)}
+.A .it-b{margin-top:3px;text-align:center;font-size:12.5px;color:var(--muted)}
+.A .orn{display:flex;align-items:center;gap:8px;margin:11px 0 12px;color:var(--gold)}
+.A .orn i{flex:1;height:1px;background:linear-gradient(90deg,rgba(201,162,94,0),rgba(201,162,94,.55))}
+.A .orn i:last-child{background:linear-gradient(90deg,rgba(201,162,94,.55),rgba(201,162,94,0))}
+.A .orn .ic{width:7px;height:7px}
+.A .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.A .tile{height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px solid var(--g28);border-radius:3px;background:linear-gradient(180deg,rgba(201,162,94,.09),rgba(201,162,94,.015));font:600 12px/1 var(--display);color:var(--text)}
+.A .tile .ic{width:20px;height:20px;color:var(--gold)}
+.A .tile:hover{border-color:var(--gold)}
+
+.A .menu{padding:8px}
+.A .rx{left:486px;top:48px;width:300px}
+.A .mc{left:798px;top:48px;width:226px}
+.A .menu-h{display:flex;align-items:center;gap:8px;height:32px;margin-bottom:4px;padding:0 8px 4px;border-bottom:1px solid var(--g18);font:600 13.5px/1 var(--display);color:var(--gold-hi)}
+.A .menu-h .ic{width:15px;height:15px;color:var(--gold)}
+.A .menu-h small{margin-left:auto;font:12px/1 var(--sans);color:var(--dim)}
+.A .row{display:flex;align-items:center;gap:10px;height:34px;padding:0 8px 0 6px;border:1px solid transparent;border-radius:3px;font-size:13px;color:var(--text);white-space:nowrap}
+.A .row + .row{margin-top:2px}
+.A .key{width:22px;height:22px;flex:none;display:grid;place-items:center;border:1px solid var(--g28);border-radius:3px;background:rgba(0,0,0,.3);font:700 12px/1 var(--display);color:var(--gold)}
+.A .row .sub{color:var(--muted)}
+.A .row.sel{border-color:var(--g45);background:linear-gradient(90deg,rgba(201,162,94,.22),rgba(201,162,94,.05))}
+.A .row.sel .key{border-color:var(--gold-hi);background:var(--gold);color:#1b1108}
+.A .enter{margin-left:auto;width:14px;height:14px;color:var(--gold)}
+.A .cmd{margin-left:auto;font:12px/1 Consolas,"Cascadia Mono",monospace;color:var(--dim)}
+.A .menu-f{margin-top:6px;padding:8px 8px 2px;border-top:1px solid var(--g18);font-size:11.5px;color:var(--dim);white-space:nowrap}
+.A .menu-f b{color:var(--muted);font-weight:600}
+
+/* =========================================================================
+   OPTION B — SLATE MINIMAL
+   ========================================================================= */
+.B{--win:#111216;--side:#0d0e11;--s1:#17191d;--s2:#1f2227;--s3:#2b2e35;--bd:rgba(255,255,255,.07);--bd2:rgba(255,255,255,.12);--text:#eceef1;--muted:#9ba1ac;--dim:#656b76;--acc:#2dd4bf;--acc-ink:#03211d;--acc-10:rgba(45,212,191,.10);--acc-35:rgba(45,212,191,.35);--good:#4ade80;--edge:#fbbf24;--bad:#f87171;--gold:#f5c86a;--rare:#f2d675;--cold:#7cc4ff;
+  font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--text)}
+.B .grow{flex:1}
+.B .muted{color:var(--muted)}
+.B .cold{color:var(--cold)}
+.B .dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.B .dot.ok{background:var(--good)}
+.B .dot.edge{background:var(--edge)}
+.B .ov{position:absolute;z-index:5}
+
+.B .win{position:absolute;left:24px;top:396px;z-index:3;width:880px;height:560px;display:flex;flex-direction:column;border:1px solid var(--bd2);border-radius:12px;background:var(--win);box-shadow:0 30px 70px rgba(0,0,0,.6),0 4px 14px rgba(0,0,0,.35);overflow:hidden}
+.B .tbar{flex:none;height:40px;display:flex;align-items:center;gap:10px;padding:0 6px 0 14px;border-bottom:1px solid var(--bd);background:var(--side)}
+.B .logo{width:20px;height:20px;display:grid;place-items:center;border-radius:6px;background:var(--acc);font:700 12px/1 Inter,sans-serif;color:var(--acc-ink)}
+.B .appname{font-size:13px;font-weight:600}
+.B .crumb{font-size:13px;color:var(--dim)}
+.B .tb{width:32px;height:28px;display:grid;place-items:center;border-radius:7px;color:var(--muted)}
+.B .tb .ic{width:15px;height:15px}
+.B .tb:hover{background:var(--s2)}
+.B .tb.close:hover{background:rgba(248,113,113,.16);color:var(--bad)}
+.B .body{flex:1;display:flex;min-height:0}
+.B .side{width:196px;flex:none;display:flex;flex-direction:column;gap:2px;padding:12px 10px;border-right:1px solid var(--bd);background:var(--side)}
+.B .nav{height:36px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.B .nav .ic{width:17px;height:17px;color:var(--dim)}
+.B .nav:hover{background:var(--s1)}
+.B .nav.on{background:var(--s2);color:var(--text)}
+.B .nav.on .ic{color:var(--acc)}
+.B .main{flex:1;min-width:0;display:flex;gap:20px;padding:20px 20px 14px 22px}
+.B .col{flex:1;min-width:0;display:flex;flex-direction:column}
+.B .rcol{width:232px;flex:none;display:flex;flex-direction:column;gap:10px}
+.B .status{flex:none;height:30px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;border-top:1px solid var(--bd);background:var(--side);font-size:12px;color:var(--muted)}
+.B .focus{display:flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:999px;background:var(--acc-10);font-weight:500;color:var(--acc)}
+.B .focus .ic{width:13px;height:13px}
+
+.B .acthead{display:flex;align-items:center;justify-content:space-between;height:32px;margin-bottom:14px}
+.B .seg-wrap{display:flex;align-items:center}
+.B .seg-l{margin-right:10px;font-size:12.5px;color:var(--muted)}
+.B .seg{display:flex;gap:2px;padding:3px;border:1px solid var(--bd);border-radius:9px;background:var(--s1)}
+.B .seg span{min-width:34px;height:26px;padding:0 8px;display:grid;place-items:center;border-radius:6px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.B .seg span.on{background:var(--s3);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.45)}
+.B .prog{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+.B .prog b{color:var(--text);font-weight:600}
+.B .bar{width:72px;height:4px;border-radius:2px;background:var(--s2);overflow:hidden}
+.B .bar i{display:block;width:38.7%;height:100%;border-radius:2px;background:var(--acc)}
+
+.B .steps{display:flex;flex-direction:column;gap:4px}
+.B .step{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px 0 8px;border:1px solid transparent;border-radius:10px}
+.B .kind{width:30px;height:30px;flex:none;display:grid;place-items:center;border:1px solid var(--bd);border-radius:8px;background:var(--s1);color:var(--muted)}
+.B .kind .ic{width:15px;height:15px}
+.B .st{flex:1;min-width:0}
+.B .st-t{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.B .st-a{margin-top:2px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.B .st-r{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:40px}
+.B .st-n{width:18px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.B .chk{width:16px;height:16px;color:var(--acc)}
+.B .step.done{opacity:.45}
+.B .step.cur{min-height:62px;border-color:var(--acc-35);background:var(--acc-10)}
+.B .step.cur .kind{border-color:var(--acc);background:var(--acc);color:var(--acc-ink)}
+.B .step.cur .st-t{font-size:14px;font-weight:600}
+.B .step.cur .st-n{color:var(--acc)}
+.B .now{height:20px;display:inline-flex;align-items:center;padding:0 8px;border-radius:999px;background:rgba(45,212,191,.16);font-size:11.5px;font-weight:600;color:var(--acc)}
+.B .reward{display:inline-flex;align-items:center;gap:5px;color:var(--cold)}
+.B .reward .ic{width:13px;height:13px;color:var(--muted)}
+.B .more{margin-top:8px;display:flex;align-items:center;gap:6px;padding-left:50px;font-size:12px;color:var(--dim)}
+.B .more .ic{width:13px;height:13px}
+
+.B .card{padding:13px 16px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--s1)}
+.B .card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.B .card-t{font-size:13px;font-weight:600}
+.B .pill{height:20px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+.B .pill.ok{background:rgba(74,222,128,.12);color:var(--good)}
+.B .pill.edge{background:rgba(251,191,36,.13);color:var(--edge)}
+.B .pill .dot{width:6px;height:6px}
+.B .t-row{display:flex;align-items:flex-end;justify-content:space-between}
+.B .t-l{margin-bottom:5px;font-size:11.5px;color:var(--muted)}
+.B .t-row .r .t-l{text-align:right}
+.B .t-big{font-size:34px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.B .t-mid{font-size:18px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.B .btns{display:flex;gap:8px;margin-top:14px}
+.B .btn{flex:1;height:32px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;font-size:12.5px;font-weight:600}
+.B .btn .ic{width:14px;height:14px}
+.B .btn.pri{background:var(--acc);color:var(--acc-ink)}
+.B .btn.sec{border:1px solid var(--bd2);background:var(--s2);color:var(--text)}
+.B .lv-line{font-size:13px;color:var(--text);white-space:nowrap}
+.B .lv-line b{font-weight:600;color:var(--edge)}
+.B .scale{display:flex;align-items:center;gap:3px;height:10px;margin-top:12px}
+.B .scale i{flex:1;height:6px;border-radius:3px;opacity:.28}
+.B .scale i.good{background:var(--good)}
+.B .scale i.edge{background:var(--edge)}
+.B .scale i.bad{background:var(--bad)}
+.B .scale i.on{height:10px;opacity:1;box-shadow:0 0 0 2px var(--s1),0 0 0 3px rgba(251,191,36,.55)}
+.B .scale-l{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--dim)}
+.B .lv-hint{margin-top:6px;font-size:11.5px;color:var(--muted)}
+.B .tg-row{display:flex;align-items:center;justify-content:space-between;height:28px;font-size:12.5px;color:#d9dce1}
+.B .tg{position:relative;width:30px;height:18px;border-radius:9px;background:var(--s3)}
+.B .tg::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.B .tg.on{background:var(--acc)}
+.B .tg.on::after{left:14px}
+
+.B .hud{left:24px;top:24px;width:420px;border:1px solid rgba(255,255,255,.10);border-radius:12px;background:rgba(15,16,20,.90);box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.B .hud-h{height:34px;display:flex;align-items:center;gap:6px;padding:0 5px 0 10px}
+.B .grip{width:15px;height:15px;color:var(--dim)}
+.B .hud-t{flex:1;font-size:12.5px;font-weight:500;color:var(--muted)}
+.B .x{width:26px;height:26px;display:grid;place-items:center;border-radius:7px;color:var(--dim)}
+.B .x .ic{width:14px;height:14px}
+.B .x:hover{background:var(--s2);color:var(--text)}
+.B .hud-b{display:flex;align-items:center;gap:6px;padding:0 8px 14px}
+.B .chev{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.06);color:var(--text)}
+.B .chev:hover{background:rgba(255,255,255,.11)}
+.B .chev .ic{width:16px;height:16px}
+.B .hud-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:0 4px}
+.B .ln{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:18px;color:#d6d9de}
+.B .ln > .ic{width:15px;height:15px;margin-top:1.5px;color:var(--muted)}
+.B .ln.obj{margin-bottom:2px;font-size:15px;line-height:21px;font-weight:600;color:var(--text)}
+.B .ln.obj > .ic{margin-top:3px;color:var(--text)}
+.B .ln.obj b{font-weight:600;color:var(--acc)}
+.B .ln.optional{font-size:12.5px;color:var(--muted)}
+.B .ln.optional > .ic{color:var(--dim)}
+.B .ln.optional i{font-style:normal;color:var(--dim)}
+.B .hud-f{height:42px;display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;border-top:1px solid var(--bd);font-size:12.5px;font-variant-numeric:tabular-nums}
+.B .tm{display:flex;align-items:center;gap:6px;font-weight:600}
+.B .tm .ic{width:14px;height:14px;color:var(--muted)}
+.B .sep{width:1px;height:14px;background:var(--bd2)}
+.B .vr{margin-left:auto;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;background:var(--s2);font-size:12.5px;font-weight:500;color:var(--text)}
+.B .vr .ic{width:13px;height:13px;color:var(--muted)}
+.B .vr:hover{background:var(--s3)}
+
+.B .pop{border:1px solid rgba(255,255,255,.10);border-radius:12px;background:rgba(15,16,20,.95);box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.B .ws{left:988px;top:360px;width:340px;padding:16px}
+.B .risk{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:999px;background:rgba(248,113,113,.14);font-size:12px;font-weight:600;color:var(--bad)}
+.B .risk .ic{width:14px;height:14px}
+.B .ws-title{display:flex;align-items:center;gap:10px;margin:12px 0 14px}
+.B .ws-name{font-size:17px;font-weight:600}
+.B .corr{height:22px;display:inline-flex;align-items:center;padding:0 8px;border:1px solid rgba(248,113,113,.35);border-radius:6px;background:rgba(248,113,113,.12);font-size:11.5px;font-weight:600;color:#fca5a5}
+.B .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.B .stat{padding:9px 8px 9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--s1)}
+.B .stat b{display:block;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.B .stat span{display:block;margin-top:2px;font-size:11px;color:var(--muted);white-space:nowrap}
+.B .dg{margin-top:14px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--bad)}
+.B .dg .ic{width:15px;height:15px}
+.B .dg-t{margin:4px 0 0 23px;font-size:12.5px;line-height:1.5;color:#c9ced6}
+.B .farm{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--gold)}
+.B .farm .ic{width:15px;height:15px}
+.B .showall{margin-top:14px;width:100%;height:32px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--bd);border-radius:8px;background:var(--s1);font-size:12.5px;font-weight:500;color:var(--text)}
+.B .showall .ic{width:14px;height:14px;color:var(--muted)}
+.B .showall:hover{background:var(--s2)}
+
+.B .item{right:24px;bottom:24px;width:300px;padding:14px}
+.B .it-n{font-size:15px;font-weight:600;color:var(--rare)}
+.B .it-b{margin-top:1px;font-size:12.5px;color:var(--muted)}
+.B .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.B .tile{height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px solid var(--bd);border-radius:10px;background:var(--s1);font-size:12.5px;font-weight:500}
+.B .tile .ic{width:20px;height:20px;color:var(--acc)}
+.B .tile:hover{background:var(--s2)}
+
+.B .menu{padding:6px}
+.B .rx{left:486px;top:48px;width:300px}
+.B .mc{left:798px;top:48px;width:214px}
+.B .menu-h{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;font-size:13px;font-weight:600}
+.B .menu-h small{margin-left:auto;font-size:12px;font-weight:400;color:var(--dim)}
+.B .row{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px 0 8px;border-radius:8px;font-size:13px;color:#dfe2e6;white-space:nowrap}
+.B .key{width:20px;height:20px;flex:none;display:grid;place-items:center;border:1px solid var(--bd2);border-radius:5px;background:var(--s2);font-size:11.5px;font-weight:600;color:var(--muted)}
+.B .row .sub{color:var(--muted)}
+.B .row.sel{background:var(--s2);color:var(--text)}
+.B .row.sel .key{border-color:var(--acc);background:var(--acc);color:var(--acc-ink)}
+.B .enter{margin-left:auto;width:14px;height:14px;color:var(--muted)}
+.B .cmd{margin-left:auto;font:12px/1 "Cascadia Mono",Consolas,ui-monospace,monospace;color:var(--dim)}
+.B .menu-f{display:flex;align-items:center;gap:6px;margin-top:4px;padding:9px 10px 5px;border-top:1px solid var(--bd);font-size:11.5px;color:var(--dim);white-space:nowrap}
+.B .kb{height:18px;min-width:18px;display:inline-grid;place-items:center;padding:0 5px;border:1px solid var(--bd2);border-radius:4px;background:var(--s2);font-size:10.5px;font-weight:600;color:var(--muted)}
+
+/* =========================================================================
+   OPTION C — SPEEDRUN COMPACT
+   ========================================================================= */
+.C{--panel:rgba(4,4,5,.86);--win:#0a0a0b;--side:#060607;--row:rgba(255,255,255,.04);--row2:rgba(255,255,255,.075);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);--text:#f4f4f5;--muted:#a1a1aa;--dim:#686871;--acc:#e5484d;--acc-hi:#ff7b7f;--acc-soft:rgba(229,72,77,.16);--good:#3dd68c;--edge:#ffb224;--bad:#ff5a5f;--gold:#ffd34d;--cold:#5cc8ff;--rare:#ffe36b;--boss:#ff6b70;--quest:#ffd34d;--travel:#52c7ff;--town:#b794ff;
+  --mono:"JetBrains Mono",Consolas,monospace;--cond:"Bahnschrift SemiCondensed","Bahnschrift","Roboto Condensed","Arial Narrow",sans-serif;font-family:var(--cond);color:var(--text)}
+.C .grow{flex:1}
+.C .muted{color:var(--muted)}
+.C .cold{color:var(--cold)}
+.C .mono{font-family:var(--mono)}
+.C .dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+.C .dot.ok{background:var(--good)}
+.C .dot.edge{background:var(--edge)}
+.C .ov{position:absolute;z-index:5}
+
+.C .win{position:absolute;left:24px;top:436px;z-index:3;width:880px;height:520px;display:flex;flex-direction:column;border:1px solid #26262a;border-radius:6px;background:var(--win);box-shadow:0 26px 60px rgba(0,0,0,.7);overflow:hidden}
+.C .tbar{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding-left:12px;border-bottom:1px solid var(--line);background:var(--side)}
+.C .logo{width:16px;height:16px;display:grid;place-items:center;border-radius:3px;background:var(--acc);font:800 10px/1 var(--mono);color:#fff}
+.C .appname{font-size:14px;font-weight:700}
+.C .ver{font:500 11px/1 var(--mono);color:var(--dim)}
+.C .tb{width:40px;height:32px;display:grid;place-items:center;color:var(--muted)}
+.C .tb .ic{width:14px;height:14px}
+.C .tb:hover{background:var(--row2)}
+.C .tb.close:hover{background:var(--acc);color:#fff}
+.C .body{flex:1;display:flex;min-height:0}
+.C .side{width:148px;flex:none;display:flex;flex-direction:column;gap:1px;padding:8px 6px;border-right:1px solid var(--line);background:var(--side)}
+.C .nav{position:relative;height:32px;display:flex;align-items:center;gap:9px;padding:0 10px;border-radius:4px;font-size:14px;font-weight:600;color:var(--muted)}
+.C .nav .ic{width:15px;height:15px;color:var(--dim)}
+.C .nav:hover{background:var(--row)}
+.C .nav.on{background:var(--acc-soft);color:var(--text)}
+.C .nav.on .ic{color:var(--acc-hi)}
+.C .nav.on::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:1px;background:var(--acc)}
+.C .main{flex:1;min-width:0;display:flex;gap:14px;padding:12px 14px 10px}
+.C .col{flex:1;min-width:0;display:flex;flex-direction:column}
+.C .rcol{width:220px;flex:none;display:flex;flex-direction:column;gap:8px}
+.C .status{flex:none;height:24px;display:flex;align-items:center;gap:7px;padding:0 10px;border-top:1px solid var(--line);background:var(--side);font:500 11px/1 var(--mono);color:var(--muted)}
+.C .focus{display:flex;align-items:center;gap:6px;color:var(--good)}
+.C .focus .ic{width:12px;height:12px}
+
+.C .acthead{display:flex;align-items:center;gap:5px;height:26px}
+.C .tab-l{margin-right:3px;font-size:11.5px;font-weight:700;color:var(--dim)}
+.C .tab{min-width:32px;height:24px;display:grid;place-items:center;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--row);font:600 12px/1 var(--mono);color:var(--muted)}
+.C .tab.on{border-color:var(--acc);background:var(--acc);color:#fff}
+.C .prog{margin-left:auto;font-size:13px;color:var(--muted)}
+.C .prog b{font:700 13px/1 var(--mono);color:var(--text)}
+.C .ticks{display:flex;gap:2px;margin:9px 0 10px}
+.C .ticks i{flex:1;height:5px;border-radius:1px;background:#1f1f23}
+.C .ticks i.d{background:#55555c}
+.C .ticks i.c{background:var(--acc)}
+
+.C .thead,.C .tr{display:grid;grid-template-columns:22px 70px minmax(0,1fr) 44px;column-gap:10px;align-items:center;padding:0 8px}
+.C .thead{height:22px;border-bottom:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--dim)}
+.C .thead span:last-child{text-align:right}
+.C .tr{position:relative;min-height:32px;border-bottom:1px solid rgba(255,255,255,.045)}
+.C .tr .n{font:500 11.5px/1 var(--mono);color:var(--dim)}
+.C .tr .n .ic{width:13px;height:13px;stroke-width:2.4;color:var(--good)}
+.C .tag{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px 0 5px;border-radius:3px;font-size:10.5px;font-weight:700;line-height:1}
+.C .tag .ic{width:11px;height:11px;stroke-width:2.2}
+.C .t-boss{background:rgba(255,107,112,.14);color:var(--boss)}
+.C .t-quest{background:rgba(255,211,77,.11);color:var(--quest)}
+.C .t-travel{background:rgba(82,199,255,.12);color:var(--travel)}
+.C .t-town{background:rgba(183,148,255,.13);color:var(--town)}
+.C .tt{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:13.5px;font-weight:500;white-space:nowrap}
+.C .tt .a{overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:400;color:var(--dim)}
+.C .sg{text-align:right;font:500 12px/1 var(--mono);color:var(--muted)}
+.C .tr.done{opacity:.55}
+.C .tr.up .sg{color:var(--dim)}
+.C .tr.cur{padding-top:8px;padding-bottom:9px;border-bottom-color:transparent;border-radius:4px;background:var(--acc-soft)}
+.C .tr.cur::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;border-radius:1px;background:var(--acc)}
+.C .tr.cur .n{font-weight:700;color:var(--acc-hi)}
+.C .tr.cur .tt{font-size:14px;font-weight:700}
+.C .tr.cur .tt .a{color:var(--muted)}
+.C .tr.cur .sg{font-weight:700;color:var(--acc-hi)}
+.C .det{grid-column:3 / 5;display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.C .det div{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.C .det .ic{width:12px;height:12px}
+.C .det i{font-style:normal;color:var(--dim)}
+.C .more{display:flex;align-items:center;gap:6px;height:28px;padding-left:40px;font:500 11px/1 var(--mono);color:var(--dim)}
+.C .more .ic{width:12px;height:12px}
+
+.C .card{padding:10px 12px 11px;border:1px solid var(--line);border-radius:6px;background:#0f0f11}
+.C .card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11px;font-weight:700;color:var(--dim)}
+.C .state{display:flex;align-items:center;gap:5px;color:var(--good)}
+.C .t-big{font:700 40px/1 var(--mono);color:var(--text)}
+.C .t-cap{margin-top:3px;font-size:11px;font-weight:700;color:var(--dim)}
+.C .t-sub{display:flex;align-items:baseline;justify-content:space-between;margin-top:9px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;font-weight:700;color:var(--dim)}
+.C .t-sub b{font:600 17px/1 var(--mono);color:var(--muted)}
+.C .btns{display:flex;gap:6px;margin-top:10px}
+.C .btn{flex:1;height:28px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:4px;font-size:13px;font-weight:700}
+.C .btn .ic{width:13px;height:13px}
+.C .btn.pri{background:var(--acc);color:#fff}
+.C .btn.sec{border:1px solid var(--line2);background:var(--row2);color:var(--text)}
+.C .lv-line{font-size:13.5px;font-weight:600;white-space:nowrap}
+.C .lv-line b{color:var(--edge)}
+.C .scale{display:grid;grid-template-columns:repeat(9,1fr);gap:2px;margin-top:9px}
+.C .scale i{height:17px;display:grid;place-items:center;border-radius:2px;font:700 9.5px/1 var(--mono);font-style:normal;color:rgba(0,0,0,.8);opacity:.3}
+.C .scale i.good{background:var(--good)}
+.C .scale i.edge{background:var(--edge)}
+.C .scale i.bad{background:var(--bad)}
+.C .scale i.on{opacity:1;box-shadow:0 0 0 1px #0f0f11,0 0 0 2px #fff}
+.C .lv-hint{margin-top:7px;font:500 10.5px/1.3 var(--mono);color:var(--dim)}
+.C .tg-row{display:flex;align-items:center;justify-content:space-between;height:24px;font-size:13px;color:#dcdce0}
+.C .tg{position:relative;width:26px;height:14px;border-radius:3px;background:#2a2a2f}
+.C .tg::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:2px;background:var(--muted)}
+.C .tg.on{background:var(--acc)}
+.C .tg.on::after{left:14px;background:#fff}
+
+.C .hud{left:24px;top:24px;width:364px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);box-shadow:0 10px 26px rgba(0,0,0,.55)}
+.C .hud-h{height:26px;display:flex;align-items:center;gap:6px;padding:0 2px 0 6px;border-bottom:1px solid var(--line)}
+.C .grip{width:14px;height:14px;color:var(--dim)}
+.C .hud-t{flex:1;font-size:12.5px;font-weight:700;color:var(--muted)}
+.C .hud-t b{color:var(--text)}
+.C .step-of{font:500 11px/1 var(--mono);color:var(--dim)}
+.C .x{width:24px;height:22px;display:grid;place-items:center;border-radius:3px;color:var(--muted)}
+.C .x .ic{width:13px;height:13px}
+.C .x:hover{background:var(--row2)}
+.C .hud-b{display:flex}
+.C .chev{width:22px;flex:none;display:grid;place-items:center;color:var(--muted)}
+.C .chev:hover{background:var(--row2);color:var(--text)}
+.C .chev .ic{width:15px;height:15px}
+.C .hud-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding:7px 4px 8px}
+.C .ln{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:17px;color:#e4e4e7}
+.C .ln > .ic{width:13px;height:13px;margin-top:2px;color:var(--muted)}
+.C .ln.obj{font-size:14.5px;line-height:19px;font-weight:600;color:var(--text)}
+.C .ln.obj > .ic{margin-top:3px;color:var(--acc-hi)}
+.C .ln.obj b{font-weight:700;color:var(--acc-hi)}
+.C .ln.optional{font-size:12.5px;color:var(--muted)}
+.C .ln.optional > .ic{color:var(--dim)}
+.C .ln.optional i{font-style:normal;color:var(--dim)}
+.C .hud-f{height:28px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px;border-top:1px solid var(--line);font:600 12px/1 var(--mono);color:var(--text)}
+.C .hud-f .ic{width:12px;height:12px;color:var(--muted)}
+.C .hud-f .lb{font:700 11.5px/1 var(--cond);color:var(--dim)}
+.C .tm{display:flex;align-items:center;gap:5px}
+.C .sep{width:1px;height:12px;background:var(--line2)}
+.C .lvl{color:var(--edge)}
+.C .vr{margin-left:auto;height:20px;display:flex;align-items:center;gap:4px;padding:0 7px;border:1px solid rgba(229,72,77,.5);border-radius:3px;background:var(--acc-soft);font:700 11.5px/1 var(--cond);color:#ffb3b5}
+.C .vr .ic{width:11px;height:11px;color:#ffb3b5}
+
+.C .pop{border:1px solid var(--line2);border-radius:6px;background:rgba(4,4,5,.92);box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.C .ws{left:988px;top:360px;width:312px;padding:10px}
+.C .ws-top{display:flex;align-items:center;gap:8px}
+.C .risk{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px 0 5px;border-radius:3px;background:var(--acc);font-size:11.5px;font-weight:700;color:#fff}
+.C .risk .ic{width:12px;height:12px}
+.C .ws-name{font-size:14.5px;font-weight:700}
+.C .corr{margin-left:auto;height:18px;display:inline-flex;align-items:center;padding:0 6px;border:1px solid rgba(229,72,77,.75);border-radius:3px;font-size:11px;font-weight:700;color:var(--acc-hi)}
+.C .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:9px}
+.C .stat{padding:6px 7px;border-radius:4px;background:var(--row)}
+.C .stat b{display:block;font:700 15px/1.1 var(--mono);color:var(--text)}
+.C .stat span{display:block;margin-top:3px;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.C .dg{margin-top:9px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--acc-hi)}
+.C .dg .ic{width:13px;height:13px}
+.C .dg-t{margin:3px 0 0 19px;font-size:12.5px;line-height:1.4;color:#d4d4d8}
+.C .farm{margin-top:7px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--gold)}
+.C .farm .ic{width:13px;height:13px}
+.C .showall{margin-top:9px;width:100%;height:26px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);border-radius:4px;background:var(--row);font-size:12.5px;font-weight:600;color:var(--muted)}
+.C .showall .ic{width:13px;height:13px}
+.C .showall:hover{background:var(--row2);color:var(--text)}
+
+.C .item{right:24px;bottom:24px;width:288px;padding:8px}
+.C .it-h{display:flex;align-items:baseline;gap:8px;padding:2px 4px 8px}
+.C .it-n{font-size:14.5px;font-weight:700;color:var(--rare)}
+.C .it-b{font-size:12.5px;color:var(--muted)}
+.C .tiles{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.C .tile{height:44px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--row);font-size:13px;font-weight:600;white-space:nowrap}
+.C .tile .ic{width:16px;height:16px;color:var(--acc-hi)}
+.C .tile:hover{background:var(--row2)}
+
+.C .menu{padding:4px}
+.C .rx{left:486px;top:48px;width:280px}
+.C .mc{left:776px;top:48px;width:196px}
+.C .menu-h{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.C .menu-h small{margin-left:auto;font:500 11px/1 var(--mono);color:var(--dim)}
+.C .row{position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 6px;border-radius:4px;font-size:13.5px;font-weight:500;color:#e4e4e7;white-space:nowrap}
+.C .key{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:3px;background:var(--row2);font:700 11px/1 var(--mono);color:var(--muted)}
+.C .row .sub{color:var(--dim)}
+.C .row.sel{background:var(--acc-soft);color:#fff}
+.C .row.sel::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--acc)}
+.C .row.sel .key{background:var(--acc);color:#fff}
+.C .enter{margin-left:auto;width:13px;height:13px;color:var(--acc-hi)}
+.C .cmd{margin-left:auto;font:500 11.5px/1 var(--mono);color:var(--dim)}
+.C .menu-f{margin-top:3px;padding:7px 8px 4px;border-top:1px solid var(--line);font:500 10.5px/1 var(--mono);color:var(--dim);white-space:nowrap}
+</style>
+</head>
+<body>
+
+<!-- Icon sprite: single-color line icons (GPUI svg() tints these with one color) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+<symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-8 8c0 2.7 1.3 4.6 3 5.7V20a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3.3c1.7-1.1 3-3 3-5.7a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.5" r="1.6" fill="currentColor"/><circle cx="15" cy="11.5" r="1.6" fill="currentColor"/><path d="M10.5 21v-2.5M13.5 21v-2.5"/></symbol>
+<symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3l8 9-8 9-8-9z"/><path d="M12 9l2.6 3-2.6 3-2.6-3z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M8.5 18.5H16a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7.5"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+<symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+<symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+<symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12.5h12"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4.5" rx="1"/><path d="M5.5 12.5V20h13v-7.5M12 8v12"/><path d="M12 8C10.5 4.8 7 4.6 7 6.6 7 8 9.5 8 12 8zM12 8c1.5-3.2 5-3.4 5-1.4C17 8 14.5 8 12 8z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.5-6.5-11a6.5 6.5 0 0 1 13 0c0 5.5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.8M9.5 2.5h5M12 2.5V6M18.3 7.2l1.4-1.4"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0-2 2z"/><path d="M5 19a2 2 0 0 0 2 2h12v-4"/><path d="M9 7.5h6"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-hammer" viewBox="0 0 24 24"><path d="M13.7 3.9l6.4 6.4-2.8 2.8-6.4-6.4z"/><path d="M14.1 9.9L4.5 19.5"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></symbol>
+<symbol id="i-regex" viewBox="0 0 24 24"><path d="M17 3v10M12.7 5.5l8.6 5M12.7 10.5l8.6-5"/><rect x="3" y="15" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol>
+<symbol id="i-arrow-ur" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+<symbol id="i-enter" viewBox="0 0 24 24"><path d="M19 5v6.5a3 3 0 0 1-3 3H5.5"/><path d="M9 10.5l-4 4 4 4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+<symbol id="i-orn" viewBox="0 0 24 24"><path d="M12 2l10 10-10 10L2 12z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-cursor" viewBox="0 0 28 32"><path d="M2 2v21l5.6-5.2 3.7 8.6 3.6-1.5-3.6-8.4H19z" fill="#f2ece2" stroke="#16110c" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+</defs>
+</svg>
+
+<div class="page">
+
+<header class="intro">
+  <div>
+    <div class="eyebrow">Pover · Path of Exile 2 companion overlay</div>
+    <h1>Three visual directions for Pover</h1>
+    <p>Each direction shows the same screens with the same data, placed over a stand-in game scene (1360×980). The app parts only use things GPUI can draw: solid fills, two-stop linear gradients, borders, corner radii, box shadows, opacity, text and single-color SVG icons. The forest, fire and loot labels are only there to check that the overlays stay readable over a busy scene.</p>
+    <nav class="jump"><a href="#opt-a">A · Ember Codex</a><a href="#opt-b">B · Slate Minimal</a><a href="#opt-c">C · Speedrun Compact</a></nav>
+  </div>
+  <ol class="legend">
+    <li><span>1</span><div><b>Main window</b>, bottom-left (Campaign page)</div></li>
+    <li><span>2</span><div><b>Campaign HUD</b>, top-left</div></li>
+    <li><span>3</span><div><b>Waystone check</b>, right, at the cursor</div></li>
+    <li><span>4</span><div><b>Item popup</b>, bottom-right corner</div></li>
+    <li><span>5</span><div><b>Quick regex</b>, top, at the second cursor</div></li>
+    <li><span>6</span><div><b>Chat macros</b>, next to the regex menu</div></li>
+  </ol>
+</header>
+
+<!-- =====================================================================
+     OPTION A — EMBER CODEX
+     ===================================================================== -->
+<section class="dir" id="opt-a">
+  <div class="dir-head">
+    <div>
+      <div class="dir-k">Option A</div>
+      <h2 class="dir-name" style="font-family:Cinzel,Georgia,serif;font-weight:600;color:#ecca85">Ember Codex</h2>
+      <p class="dir-why">Feels like part of the game itself: warm near-black panels, aged-gold 1px lines and parchment text, so Pover reads like an in-game codex and not a third-party tool.</p>
+    </div>
+    <div class="dir-meta">
+      <div class="sws">
+        <div class="sw"><i style="background:#0f0c0a"></i><b>Base</b><code>#0F0C0A</code></div>
+        <div class="sw"><i style="background:#1f1812"></i><b>Panel</b><code>#1F1812</code></div>
+        <div class="sw"><i style="background:#5b4628"></i><b>Hairline</b><code>#5B4628</code></div>
+        <div class="sw"><i style="background:#c9a25e"></i><b>Aged gold</b><code>#C9A25E</code></div>
+        <div class="sw"><i style="background:#eadfc6"></i><b>Parchment</b><code>#EADFC6</code></div>
+        <div class="sw"><i style="background:#e0674a"></i><b>Ember</b><code>#E0674A</code></div>
+        <div class="sw"><i style="background:#93c470"></i><b>Good</b><code>#93C470</code></div>
+        <div class="sw"><i style="background:#e6a83e"></i><b>Edge</b><code>#E6A83E</code></div>
+      </div>
+      <div class="fonts"><span><b>Cinzel</b> · headings, labels, buttons</span><span><b>Segoe UI</b> · body, numbers</span><span><b>Consolas</b> · chat commands</span></div>
+    </div>
+  </div>
+
+  <div class="scroll"><div class="canvas A">
+    <!-- game stand-in -->
+    <div class="scene"></div>
+    <div class="hero" style="left:770px;top:372px"></div>
+    <div class="mob" style="left:1104px;top:254px"></div>
+    <div class="mob" style="left:1268px;top:330px"></div>
+    <div class="mob" style="left:1146px;top:420px"></div>
+    <div class="mob" style="left:1296px;top:470px"></div>
+    <div class="mob boss" style="left:1236px;top:214px"></div>
+    <svg class="mini" width="230" height="190" viewBox="0 0 230 190"><g fill="none" stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".5"><path d="M8 182L40 160 58 166 92 132 120 138 138 104 170 92 196 58 222 40"/><path d="M92 132L84 100 100 70 96 44"/><path d="M138 104L160 122 188 128"/><path d="M170 92L176 66 160 40"/></g><circle cx="120" cy="138" r="3.5" fill="#ffd27a"/><path d="M196 50l6 10h-12z" fill="#ff6a5a" opacity=".9"/></svg>
+    <div class="zone">Clearfell</div>
+    <div class="gl orb" style="left:92px;top:262px">Orb of Transmutation</div>
+    <div class="gl gold" style="left:290px;top:306px">214 Gold</div>
+    <div class="gl gem" style="left:560px;top:366px">Uncut Support Gem</div>
+    <div class="gl way" style="left:846px;top:334px">Waystone (Tier 15)</div>
+    <div class="gl rare" style="left:912px;top:700px">Expert Shortbow</div>
+    <svg class="mouse" style="left:468px;top:32px" width="28" height="32"><use href="#i-cursor"/></svg>
+    <svg class="mouse" style="left:960px;top:342px" width="28" height="32"><use href="#i-cursor"/></svg>
+
+    <!-- 1. Main window -->
+    <div class="win">
+      <div class="frame"></div>
+      <div class="tbar">
+        <svg class="logo" viewBox="0 0 24 24"><path d="M12 2.5l8.5 9.5-8.5 9.5L3.5 12z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 7.5l4 4.5-4 4.5-4-4.5z" fill="currentColor"/></svg>
+        <span class="appname">Pover</span>
+        <span class="appsub">Path of Exile 2 companion</span>
+        <span class="grow"></span>
+        <button class="tb" title="Minimize"><svg class="ic"><use href="#i-min"/></svg></button>
+        <button class="tb close" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="body">
+        <nav class="side">
+          <a class="nav on"><svg class="ic"><use href="#i-map"/></svg>Campaign</a>
+          <a class="nav"><svg class="ic"><use href="#i-regex"/></svg>Regex</a>
+          <a class="nav"><svg class="ic"><use href="#i-kbd"/></svg>Macros</a>
+          <span class="grow"></span>
+          <a class="nav"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+        </nav>
+        <div class="main">
+          <div class="col">
+            <div class="acthead">
+              <div class="tabs"><span class="tab-l">Act</span><span class="tab on">I</span><span class="tab">II</span><span class="tab">III</span><span class="tab">IV</span></div>
+              <div class="prog"><span><b>12</b> of 31 steps</span><div class="bar"><i></i></div></div>
+            </div>
+            <ol class="steps">
+              <li class="step done"><span class="node"><svg class="ic"><use href="#i-house"/></svg></span><div class="st"><div class="st-t">Talk to Renly</div><div class="st-a">Clearfell Encampment</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">10</span></div></li>
+              <li class="step done"><span class="node"><svg class="ic"><use href="#i-route"/></svg></span><div class="st"><div class="st-t">Enter Clearfell</div><div class="st-a">Clearfell</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">11</span></div></li>
+              <li class="step done"><span class="node"><svg class="ic"><use href="#i-diamond"/></svg></span><div class="st"><div class="st-t">Find the Rotten Pack's den</div><div class="st-a">Clearfell</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">12</span></div></li>
+              <li class="step cur"><span class="node"><svg class="ic"><use href="#i-skull"/></svg></span><div class="st"><div class="st-t">Defeat Beira of the Rotten Pack</div><div class="st-a">Clearfell <span>·</span> <span class="reward"><svg class="ic"><use href="#i-gift"/></svg>+10% Cold Resistance</span></div></div><div class="st-r"><span class="cur-tag">Current</span><span class="st-n">13</span></div></li>
+              <li class="step"><span class="node"><svg class="ic"><use href="#i-route"/></svg></span><div class="st"><div class="st-t">Travel to The Grelwood</div><div class="st-a">Clearfell → The Grelwood</div></div><div class="st-r"><span class="st-n">14</span></div></li>
+              <li class="step"><span class="node"><svg class="ic"><use href="#i-diamond"/></svg></span><div class="st"><div class="st-t">Find the Witch Hut</div><div class="st-a">The Grelwood</div></div><div class="st-r"><span class="st-n">15</span></div></li>
+              <li class="step"><span class="node"><svg class="ic"><use href="#i-skull"/></svg></span><div class="st"><div class="st-t">Defeat the Brambleghast</div><div class="st-a">The Grelwood</div></div><div class="st-r"><span class="st-n">16</span></div></li>
+            </ol>
+            <div class="more">15 more steps in Act 1 <svg class="ic"><use href="#i-chev-d"/></svg></div>
+          </div>
+          <aside class="rcol">
+            <div class="card">
+              <div class="card-h"><span class="card-t">Timer</span><span class="state"><i class="dot ok"></i>Running</span></div>
+              <div class="t-grid">
+                <div><div class="t-l">Total</div><div class="t-big">12:34</div></div>
+                <div class="r"><div class="t-l">Act</div><div class="t-mid">03:21</div></div>
+              </div>
+              <div class="btns"><button class="btn"><svg class="ic"><use href="#i-pause"/></svg>Pause</button><button class="btn ghost"><svg class="ic"><use href="#i-reset"/></svg>Reset</button></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><span class="card-t">Area level</span><span class="lv-badge">+2</span></div>
+              <div class="lv-line"><i class="dot edge"></i><span>Lv. 4 · Area 2 · <b>On the edge</b></span></div>
+              <div class="scale"><i class="bad"></i><i class="edge"></i><i class="good"></i><i class="good"></i><i class="good"></i><i class="good"></i><i class="edge on"></i><i class="edge"></i><i class="bad"></i></div>
+              <div class="scale-l"><span>Under</span><span>Good</span><span>Over</span></div>
+              <div class="lv-hint">XP penalty beyond +3 levels</div>
+            </div>
+            <div class="card">
+              <div class="card-h" style="margin-bottom:4px"><span class="card-t">Overlay</span></div>
+              <div class="tg-row"><span>Campaign HUD</span><i class="tg on"></i></div>
+              <div class="tg-row"><span>Auto-advance from log</span><i class="tg on"></i></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <div class="status">
+        <i class="dot ok"></i><span>Client.txt · Following your game</span>
+        <span class="grow"></span>
+        <span class="focus"><svg class="ic"><use href="#i-focus"/></svg>Game focused</span>
+      </div>
+    </div>
+
+    <!-- 2. Campaign HUD -->
+    <div class="ov hud">
+      <div class="hud-h">
+        <svg class="ic grip"><use href="#i-grip"/></svg>
+        <div class="hud-t">Act 1 · Clearfell</div>
+        <button class="x" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="hud-b">
+        <button class="chev l" title="Previous step"><svg class="ic"><use href="#i-chev-l"/></svg></button>
+        <div class="hud-c">
+          <div class="ln obj"><svg class="ic"><use href="#i-skull"/></svg><span>Defeat <b>Beira of the Rotten Pack</b></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-gift"/></svg><span>+10% <span class="cold">Cold Resistance</span></span></div>
+          <div class="ln optional"><svg class="ic"><use href="#i-plus"/></svg><span><i>(optional)</i> The Devourer (Mud Burrow) · <span class="nw">Uncut Support Gem</span></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-pin"/></svg><span><span class="muted">Destination ·</span> The Grelwood</span></div>
+        </div>
+        <button class="chev r" title="Next step"><svg class="ic"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="hud-f">
+        <span class="tm"><svg class="ic"><use href="#i-timer"/></svg>12:34</span>
+        <i class="sep"></i>
+        <span><span class="muted">Act</span> 03:21</span>
+        <i class="sep"></i>
+        <span class="lvl">Lv. 4 (+2)</span>
+        <button class="vr">View route <svg class="ic"><use href="#i-arrow-ur"/></svg></button>
+      </div>
+    </div>
+
+    <!-- 3. Waystone check -->
+    <div class="ov pop ws">
+      <span class="risk"><svg class="ic"><use href="#i-skull"/></svg>High risk</span>
+      <div class="ws-title"><span class="ws-name">Waystone Tier 15</span><span class="corr">Corrupted</span></div>
+      <div class="stats">
+        <div class="stat"><b>+45%</b><span>Rarity</span></div>
+        <div class="stat"><b>+30%</b><span>Rare monsters</span></div>
+        <div class="stat"><b>+120%</b><span>Waystones</span></div>
+      </div>
+      <div class="dg"><svg class="ic"><use href="#i-skull"/></svg>2 dangerous modifiers</div>
+      <div class="dg-t">Monsters have 30% chance to Poison • Players are Cursed with Temporal Chains</div>
+      <div class="farm"><svg class="ic"><use href="#i-star"/></svg>2 farm criteria met</div>
+      <button class="showall">Show all modifiers <svg class="ic"><use href="#i-chev-d"/></svg></button>
+    </div>
+
+    <!-- 4. Item popup -->
+    <div class="ov pop item">
+      <div class="it-n">Grim Bane</div>
+      <div class="it-b">Expert Shortbow</div>
+      <div class="orn"><i></i><svg class="ic"><use href="#i-orn"/></svg><i></i></div>
+      <div class="tiles">
+        <button class="tile"><svg class="ic"><use href="#i-book"/></svg>Wiki</button>
+        <button class="tile"><svg class="ic"><use href="#i-db"/></svg>PoE2DB</button>
+        <button class="tile"><svg class="ic"><use href="#i-sliders"/></svg>Modifiers</button>
+        <button class="tile"><svg class="ic"><use href="#i-hammer"/></svg>Craft of Exile</button>
+      </div>
+    </div>
+
+    <!-- 5. Quick regex -->
+    <div class="ov pop menu rx">
+      <div class="menu-h"><svg class="ic"><use href="#i-regex"/></svg>Favorite RegEx<small>5 saved</small></div>
+      <div class="row sel"><span class="key">1</span>Boots with movement speed<svg class="ic enter"><use href="#i-enter"/></svg></div>
+      <div class="row"><span class="key">2</span>Elemental resistances <span class="sub">(2 searches)</span></div>
+      <div class="row"><span class="key">3</span>Maximum life</div>
+      <div class="row"><span class="key">4</span>+ level of skills</div>
+      <div class="row"><span class="key">5</span>Waystones T15+</div>
+      <div class="menu-f"><b>1–9</b> select · <b>↑↓</b> <b>Enter</b> · <b>Esc</b> close</div>
+    </div>
+
+    <!-- 6. Chat macros -->
+    <div class="ov pop menu mc">
+      <div class="menu-h"><svg class="ic"><use href="#i-kbd"/></svg>Macros</div>
+      <div class="row"><span class="key">1</span>Hideout<span class="cmd">/hideout</span></div>
+      <div class="row"><span class="key">2</span>Exit<span class="cmd">/exit</span></div>
+      <div class="row"><span class="key">3</span>Do not disturb<span class="cmd">/dnd</span></div>
+      <div class="row"><span class="key">4</span>AFK<span class="cmd">/afk</span></div>
+      <div class="row"><span class="key">5</span>Played<span class="cmd">/played</span></div>
+      <div class="row"><span class="key">6</span>Deaths<span class="cmd">/deaths</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- =====================================================================
+     OPTION B — SLATE MINIMAL
+     ===================================================================== -->
+<section class="dir" id="opt-b">
+  <div class="dir-head">
+    <div>
+      <div class="dir-k">Option B</div>
+      <h2 class="dir-name" style="font-family:Inter,'Segoe UI',sans-serif;font-weight:600;color:#eceef1">Slate Minimal</h2>
+      <p class="dir-why">A quiet, modern tool: neutral slate surfaces, one teal accent, roomy spacing and soft shadows, so the overlays stay out of the way and the text does the work.</p>
+    </div>
+    <div class="dir-meta">
+      <div class="sws">
+        <div class="sw"><i style="background:#0d0e11"></i><b>Base</b><code>#0D0E11</code></div>
+        <div class="sw"><i style="background:#17191d"></i><b>Surface</b><code>#17191D</code></div>
+        <div class="sw"><i style="background:#2b2e35"></i><b>Raised</b><code>#2B2E35</code></div>
+        <div class="sw"><i style="background:#eceef1"></i><b>Text</b><code>#ECEEF1</code></div>
+        <div class="sw"><i style="background:#9ba1ac"></i><b>Muted</b><code>#9BA1AC</code></div>
+        <div class="sw"><i style="background:#2dd4bf"></i><b>Teal</b><code>#2DD4BF</code></div>
+        <div class="sw"><i style="background:#4ade80"></i><b>Good</b><code>#4ADE80</code></div>
+        <div class="sw"><i style="background:#fbbf24"></i><b>Edge</b><code>#FBBF24</code></div>
+      </div>
+      <div class="fonts"><span><b>Inter</b> · everything</span><span><b>Cascadia Mono</b> · chat commands</span><span>Radii 8–12px</span></div>
+    </div>
+  </div>
+
+  <div class="scroll"><div class="canvas B">
+    <div class="scene"></div>
+    <div class="hero" style="left:770px;top:372px"></div>
+    <div class="mob" style="left:1104px;top:254px"></div>
+    <div class="mob" style="left:1268px;top:330px"></div>
+    <div class="mob" style="left:1146px;top:420px"></div>
+    <div class="mob" style="left:1296px;top:470px"></div>
+    <div class="mob boss" style="left:1236px;top:214px"></div>
+    <svg class="mini" width="230" height="190" viewBox="0 0 230 190"><g fill="none" stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".5"><path d="M8 182L40 160 58 166 92 132 120 138 138 104 170 92 196 58 222 40"/><path d="M92 132L84 100 100 70 96 44"/><path d="M138 104L160 122 188 128"/><path d="M170 92L176 66 160 40"/></g><circle cx="120" cy="138" r="3.5" fill="#ffd27a"/><path d="M196 50l6 10h-12z" fill="#ff6a5a" opacity=".9"/></svg>
+    <div class="zone">Clearfell</div>
+    <div class="gl orb" style="left:92px;top:262px">Orb of Transmutation</div>
+    <div class="gl gold" style="left:290px;top:306px">214 Gold</div>
+    <div class="gl gem" style="left:560px;top:366px">Uncut Support Gem</div>
+    <div class="gl way" style="left:846px;top:334px">Waystone (Tier 15)</div>
+    <div class="gl rare" style="left:912px;top:706px">Expert Shortbow</div>
+    <svg class="mouse" style="left:468px;top:32px" width="28" height="32"><use href="#i-cursor"/></svg>
+    <svg class="mouse" style="left:960px;top:342px" width="28" height="32"><use href="#i-cursor"/></svg>
+
+    <!-- 1. Main window -->
+    <div class="win">
+      <div class="tbar">
+        <span class="logo">P</span>
+        <span class="appname">Pover</span>
+        <span class="crumb">/ Campaign</span>
+        <span class="grow"></span>
+        <button class="tb" title="Minimize"><svg class="ic"><use href="#i-min"/></svg></button>
+        <button class="tb close" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="body">
+        <nav class="side">
+          <a class="nav on"><svg class="ic"><use href="#i-map"/></svg>Campaign</a>
+          <a class="nav"><svg class="ic"><use href="#i-regex"/></svg>Regex</a>
+          <a class="nav"><svg class="ic"><use href="#i-kbd"/></svg>Macros</a>
+          <span class="grow"></span>
+          <a class="nav"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+        </nav>
+        <div class="main">
+          <div class="col">
+            <div class="acthead">
+              <div class="seg-wrap"><span class="seg-l">Act</span><div class="seg"><span class="on">I</span><span>II</span><span>III</span><span>IV</span></div></div>
+              <div class="prog"><span><b>12</b> of 31 steps</span><div class="bar"><i></i></div></div>
+            </div>
+            <ol class="steps">
+              <li class="step done"><span class="kind"><svg class="ic"><use href="#i-house"/></svg></span><div class="st"><div class="st-t">Talk to Renly</div><div class="st-a">Clearfell Encampment</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">10</span></div></li>
+              <li class="step done"><span class="kind"><svg class="ic"><use href="#i-route"/></svg></span><div class="st"><div class="st-t">Enter Clearfell</div><div class="st-a">Clearfell</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">11</span></div></li>
+              <li class="step done"><span class="kind"><svg class="ic"><use href="#i-diamond"/></svg></span><div class="st"><div class="st-t">Find the Rotten Pack's den</div><div class="st-a">Clearfell</div></div><div class="st-r"><svg class="ic chk"><use href="#i-check"/></svg><span class="st-n">12</span></div></li>
+              <li class="step cur"><span class="kind"><svg class="ic"><use href="#i-skull"/></svg></span><div class="st"><div class="st-t">Defeat Beira of the Rotten Pack</div><div class="st-a">Clearfell <span>·</span> <span class="reward"><svg class="ic"><use href="#i-gift"/></svg>+10% Cold Resistance</span></div></div><div class="st-r"><span class="now">Current</span><span class="st-n">13</span></div></li>
+              <li class="step"><span class="kind"><svg class="ic"><use href="#i-route"/></svg></span><div class="st"><div class="st-t">Travel to The Grelwood</div><div class="st-a">Clearfell → The Grelwood</div></div><div class="st-r"><span class="st-n">14</span></div></li>
+              <li class="step"><span class="kind"><svg class="ic"><use href="#i-diamond"/></svg></span><div class="st"><div class="st-t">Find the Witch Hut</div><div class="st-a">The Grelwood</div></div><div class="st-r"><span class="st-n">15</span></div></li>
+              <li class="step"><span class="kind"><svg class="ic"><use href="#i-skull"/></svg></span><div class="st"><div class="st-t">Defeat the Brambleghast</div><div class="st-a">The Grelwood</div></div><div class="st-r"><span class="st-n">16</span></div></li>
+            </ol>
+            <div class="more">15 more steps in Act 1 <svg class="ic"><use href="#i-chev-d"/></svg></div>
+          </div>
+          <aside class="rcol">
+            <div class="card">
+              <div class="card-h"><span class="card-t">Timer</span><span class="pill ok"><i class="dot ok"></i>Running</span></div>
+              <div class="t-row">
+                <div><div class="t-l">Total</div><div class="t-big">12:34</div></div>
+                <div class="r"><div class="t-l">Act</div><div class="t-mid">03:21</div></div>
+              </div>
+              <div class="btns"><button class="btn pri"><svg class="ic"><use href="#i-pause"/></svg>Pause</button><button class="btn sec"><svg class="ic"><use href="#i-reset"/></svg>Reset</button></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><span class="card-t">Area level</span><span class="pill edge">+2</span></div>
+              <div class="lv-line">Lv. 4 · Area 2 · <b>On the edge</b></div>
+              <div class="scale"><i class="bad"></i><i class="edge"></i><i class="good"></i><i class="good"></i><i class="good"></i><i class="good"></i><i class="edge on"></i><i class="edge"></i><i class="bad"></i></div>
+              <div class="scale-l"><span>Under</span><span>Good</span><span>Over</span></div>
+              <div class="lv-hint">XP penalty beyond +3 levels</div>
+            </div>
+            <div class="card">
+              <div class="card-h" style="margin-bottom:4px"><span class="card-t">Overlay</span></div>
+              <div class="tg-row"><span>Campaign HUD</span><i class="tg on"></i></div>
+              <div class="tg-row"><span>Auto-advance from log</span><i class="tg on"></i></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <div class="status">
+        <i class="dot ok"></i><span>Client.txt · Following your game</span>
+        <span class="grow"></span>
+        <span class="focus"><svg class="ic"><use href="#i-focus"/></svg>Game focused</span>
+      </div>
+    </div>
+
+    <!-- 2. Campaign HUD -->
+    <div class="ov hud">
+      <div class="hud-h">
+        <svg class="ic grip"><use href="#i-grip"/></svg>
+        <div class="hud-t">Act 1 · Clearfell</div>
+        <button class="x" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="hud-b">
+        <button class="chev" title="Previous step"><svg class="ic"><use href="#i-chev-l"/></svg></button>
+        <div class="hud-c">
+          <div class="ln obj"><svg class="ic"><use href="#i-skull"/></svg><span>Defeat <b>Beira of the Rotten Pack</b></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-gift"/></svg><span>+10% <span class="cold">Cold Resistance</span></span></div>
+          <div class="ln optional"><svg class="ic"><use href="#i-plus"/></svg><span><i>(optional)</i> The Devourer (Mud Burrow) · <span class="nw">Uncut Support Gem</span></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-pin"/></svg><span><span class="muted">Destination ·</span> The Grelwood</span></div>
+        </div>
+        <button class="chev" title="Next step"><svg class="ic"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="hud-f">
+        <span class="tm"><svg class="ic"><use href="#i-timer"/></svg>12:34</span>
+        <i class="sep"></i>
+        <span><span class="muted">Act</span> 03:21</span>
+        <i class="sep"></i>
+        <span class="pill edge">Lv. 4 (+2)</span>
+        <button class="vr">View route <svg class="ic"><use href="#i-arrow-ur"/></svg></button>
+      </div>
+    </div>
+
+    <!-- 3. Waystone check -->
+    <div class="ov pop ws">
+      <span class="risk"><svg class="ic"><use href="#i-skull"/></svg>High risk</span>
+      <div class="ws-title"><span class="ws-name">Waystone Tier 15</span><span class="corr">Corrupted</span></div>
+      <div class="stats">
+        <div class="stat"><b>+45%</b><span>Rarity</span></div>
+        <div class="stat"><b>+30%</b><span>Rare monsters</span></div>
+        <div class="stat"><b>+120%</b><span>Waystones</span></div>
+      </div>
+      <div class="dg"><svg class="ic"><use href="#i-skull"/></svg>2 dangerous modifiers</div>
+      <div class="dg-t">Monsters have 30% chance to Poison • Players are Cursed with Temporal Chains</div>
+      <div class="farm"><svg class="ic"><use href="#i-star"/></svg>2 farm criteria met</div>
+      <button class="showall">Show all modifiers <svg class="ic"><use href="#i-chev-d"/></svg></button>
+    </div>
+
+    <!-- 4. Item popup -->
+    <div class="ov pop item">
+      <div class="it-n">Grim Bane</div>
+      <div class="it-b">Expert Shortbow</div>
+      <div class="tiles">
+        <button class="tile"><svg class="ic"><use href="#i-book"/></svg>Wiki</button>
+        <button class="tile"><svg class="ic"><use href="#i-db"/></svg>PoE2DB</button>
+        <button class="tile"><svg class="ic"><use href="#i-sliders"/></svg>Modifiers</button>
+        <button class="tile"><svg class="ic"><use href="#i-hammer"/></svg>Craft of Exile</button>
+      </div>
+    </div>
+
+    <!-- 5. Quick regex -->
+    <div class="ov pop menu rx">
+      <div class="menu-h">Favorite RegEx<small>5 saved</small></div>
+      <div class="row sel"><span class="key">1</span>Boots with movement speed<svg class="ic enter"><use href="#i-enter"/></svg></div>
+      <div class="row"><span class="key">2</span>Elemental resistances <span class="sub">(2 searches)</span></div>
+      <div class="row"><span class="key">3</span>Maximum life</div>
+      <div class="row"><span class="key">4</span>+ level of skills</div>
+      <div class="row"><span class="key">5</span>Waystones T15+</div>
+      <div class="menu-f"><span class="kb">1–9</span>select<span>·</span><span class="kb">↑↓</span><span class="kb">Enter</span><span>·</span><span class="kb">Esc</span>close</div>
+    </div>
+
+    <!-- 6. Chat macros -->
+    <div class="ov pop menu mc">
+      <div class="menu-h">Macros</div>
+      <div class="row"><span class="key">1</span>Hideout<span class="cmd">/hideout</span></div>
+      <div class="row"><span class="key">2</span>Exit<span class="cmd">/exit</span></div>
+      <div class="row"><span class="key">3</span>Do not disturb<span class="cmd">/dnd</span></div>
+      <div class="row"><span class="key">4</span>AFK<span class="cmd">/afk</span></div>
+      <div class="row"><span class="key">5</span>Played<span class="cmd">/played</span></div>
+      <div class="row"><span class="key">6</span>Deaths<span class="cmd">/deaths</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- =====================================================================
+     OPTION C — SPEEDRUN COMPACT
+     ===================================================================== -->
+<section class="dir" id="opt-c">
+  <div class="dir-head">
+    <div>
+      <div class="dir-k">Option C</div>
+      <h2 class="dir-name" style="font-family:'JetBrains Mono',Consolas,monospace;font-weight:800;color:#f4f4f5">Speedrun <span style="color:#e5484d">Compact</span></h2>
+      <p class="dir-why">Built like a LiveSplit layout: black panels, Vaal-crimson accent, monospace timers and colored kind tags, so the most information fits in the smallest overlays.</p>
+    </div>
+    <div class="dir-meta">
+      <div class="sws">
+        <div class="sw"><i style="background:#060607"></i><b>Base</b><code>#060607</code></div>
+        <div class="sw"><i style="background:#0f0f11"></i><b>Panel</b><code>#0F0F11</code></div>
+        <div class="sw"><i style="background:#f4f4f5"></i><b>Text</b><code>#F4F4F5</code></div>
+        <div class="sw"><i style="background:#e5484d"></i><b>Vaal crimson</b><code>#E5484D</code></div>
+        <div class="sw"><i style="background:#52c7ff"></i><b>Travel tag</b><code>#52C7FF</code></div>
+        <div class="sw"><i style="background:#b794ff"></i><b>Town tag</b><code>#B794FF</code></div>
+        <div class="sw"><i style="background:#3dd68c"></i><b>Good</b><code>#3DD68C</code></div>
+        <div class="sw"><i style="background:#ffb224"></i><b>Edge</b><code>#FFB224</code></div>
+      </div>
+      <div class="fonts"><span><b>JetBrains Mono</b> · numbers, keys, commands</span><span><b>Bahnschrift SemiCondensed</b> · labels (Windows system font)</span></div>
+    </div>
+  </div>
+
+  <div class="scroll"><div class="canvas C">
+    <div class="scene"></div>
+    <div class="hero" style="left:770px;top:372px"></div>
+    <div class="mob" style="left:1104px;top:254px"></div>
+    <div class="mob" style="left:1268px;top:330px"></div>
+    <div class="mob" style="left:1146px;top:420px"></div>
+    <div class="mob" style="left:1296px;top:470px"></div>
+    <div class="mob boss" style="left:1236px;top:214px"></div>
+    <svg class="mini" width="230" height="190" viewBox="0 0 230 190"><g fill="none" stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".5"><path d="M8 182L40 160 58 166 92 132 120 138 138 104 170 92 196 58 222 40"/><path d="M92 132L84 100 100 70 96 44"/><path d="M138 104L160 122 188 128"/><path d="M170 92L176 66 160 40"/></g><circle cx="120" cy="138" r="3.5" fill="#ffd27a"/><path d="M196 50l6 10h-12z" fill="#ff6a5a" opacity=".9"/></svg>
+    <div class="zone">Clearfell</div>
+    <div class="gl orb" style="left:92px;top:262px">Orb of Transmutation</div>
+    <div class="gl gold" style="left:290px;top:306px">214 Gold</div>
+    <div class="gl gem" style="left:560px;top:366px">Uncut Support Gem</div>
+    <div class="gl way" style="left:846px;top:334px">Waystone (Tier 15)</div>
+    <div class="gl rare" style="left:1060px;top:640px">Expert Shortbow</div>
+    <svg class="mouse" style="left:468px;top:32px" width="28" height="32"><use href="#i-cursor"/></svg>
+    <svg class="mouse" style="left:960px;top:342px" width="28" height="32"><use href="#i-cursor"/></svg>
+
+    <!-- 1. Main window -->
+    <div class="win">
+      <div class="tbar">
+        <span class="logo">P</span>
+        <span class="appname">POVER</span>
+        <span class="ver">v0.1</span>
+        <span class="grow"></span>
+        <button class="tb" title="Minimize"><svg class="ic"><use href="#i-min"/></svg></button>
+        <button class="tb close" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="body">
+        <nav class="side">
+          <a class="nav on"><svg class="ic"><use href="#i-map"/></svg>Campaign</a>
+          <a class="nav"><svg class="ic"><use href="#i-regex"/></svg>Regex</a>
+          <a class="nav"><svg class="ic"><use href="#i-kbd"/></svg>Macros</a>
+          <span class="grow"></span>
+          <a class="nav"><svg class="ic"><use href="#i-gear"/></svg>Settings</a>
+        </nav>
+        <div class="main">
+          <div class="col">
+            <div class="acthead">
+              <span class="tab-l">ACT</span><span class="tab on">I</span><span class="tab">II</span><span class="tab">III</span><span class="tab">IV</span>
+              <span class="prog"><b>12</b> of <b>31</b> steps</span>
+            </div>
+            <div class="ticks"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="thead"><span>#</span><span>KIND</span><span>STEP · AREA</span><span>SEG</span></div>
+            <div class="tr done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span><span><span class="tag t-town"><svg class="ic"><use href="#i-house"/></svg>TOWN</span></span><span class="tt">Talk to Renly<span class="a">Clearfell Encampment</span></span><span class="sg">0:38</span></div>
+            <div class="tr done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span><span><span class="tag t-travel"><svg class="ic"><use href="#i-route"/></svg>TRAVEL</span></span><span class="tt">Enter Clearfell<span class="a">Clearfell</span></span><span class="sg">0:12</span></div>
+            <div class="tr done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span><span><span class="tag t-quest"><svg class="ic"><use href="#i-diamond"/></svg>QUEST</span></span><span class="tt">Find the Rotten Pack's den<span class="a">Clearfell</span></span><span class="sg">1:46</span></div>
+            <div class="tr cur">
+              <span class="n">13</span><span><span class="tag t-boss"><svg class="ic"><use href="#i-skull"/></svg>BOSS</span></span><span class="tt">Defeat Beira of the Rotten Pack<span class="a">Clearfell</span></span><span class="sg">0:47</span>
+              <div class="det">
+                <div><svg class="ic"><use href="#i-gift"/></svg>+10% <span class="cold">Cold Resistance</span></div>
+                <div><svg class="ic"><use href="#i-plus"/></svg><span><i>(optional)</i> The Devourer (Mud Burrow) · <span class="nw">Uncut Support Gem</span></span></div>
+                <div><svg class="ic"><use href="#i-pin"/></svg>Destination · The Grelwood</div>
+              </div>
+            </div>
+            <div class="tr up"><span class="n">14</span><span><span class="tag t-travel"><svg class="ic"><use href="#i-route"/></svg>TRAVEL</span></span><span class="tt">Travel to The Grelwood<span class="a">The Grelwood</span></span><span class="sg">—</span></div>
+            <div class="tr up"><span class="n">15</span><span><span class="tag t-quest"><svg class="ic"><use href="#i-diamond"/></svg>QUEST</span></span><span class="tt">Find the Witch Hut<span class="a">The Grelwood</span></span><span class="sg">—</span></div>
+            <div class="tr up"><span class="n">16</span><span><span class="tag t-boss"><svg class="ic"><use href="#i-skull"/></svg>BOSS</span></span><span class="tt">Defeat the Brambleghast<span class="a">The Grelwood</span></span><span class="sg">—</span></div>
+            <div class="more">+15 more steps in Act 1 <svg class="ic"><use href="#i-chev-d"/></svg></div>
+          </div>
+          <aside class="rcol">
+            <div class="card">
+              <div class="card-h"><span>TIMER</span><span class="state"><i class="dot ok"></i>RUNNING</span></div>
+              <div class="t-big">12:34</div>
+              <div class="t-cap">TOTAL</div>
+              <div class="t-sub"><span>ACT</span><b>03:21</b></div>
+              <div class="btns"><button class="btn pri"><svg class="ic"><use href="#i-pause"/></svg>Pause</button><button class="btn sec"><svg class="ic"><use href="#i-reset"/></svg>Reset</button></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><span>AREA LEVEL</span><span class="mono" style="color:#ffb224">+2</span></div>
+              <div class="lv-line">Lv. 4 · Area 2 · <b>On the edge</b></div>
+              <div class="scale"><i class="bad">−4</i><i class="edge">−3</i><i class="good">−2</i><i class="good">−1</i><i class="good">0</i><i class="good">+1</i><i class="edge on">+2</i><i class="edge">+3</i><i class="bad">+4</i></div>
+              <div class="lv-hint">XP penalty beyond +3</div>
+            </div>
+            <div class="card">
+              <div class="card-h" style="margin-bottom:2px"><span>OVERLAY</span></div>
+              <div class="tg-row"><span>Campaign HUD</span><i class="tg on"></i></div>
+              <div class="tg-row"><span>Auto-advance from log</span><i class="tg on"></i></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <div class="status">
+        <i class="dot ok"></i><span>Client.txt · Following your game</span>
+        <span class="grow"></span>
+        <span class="focus"><svg class="ic"><use href="#i-focus"/></svg>Game focused</span>
+      </div>
+    </div>
+
+    <!-- 2. Campaign HUD -->
+    <div class="ov hud">
+      <div class="hud-h">
+        <svg class="ic grip"><use href="#i-grip"/></svg>
+        <div class="hud-t"><b>Act 1</b> · Clearfell</div>
+        <span class="step-of">13/31</span>
+        <button class="x" title="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="hud-b">
+        <button class="chev" title="Previous step"><svg class="ic"><use href="#i-chev-l"/></svg></button>
+        <div class="hud-c">
+          <div class="ln obj"><svg class="ic"><use href="#i-skull"/></svg><span>Defeat <b>Beira of the Rotten Pack</b></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-gift"/></svg><span>+10% <span class="cold">Cold Resistance</span></span></div>
+          <div class="ln optional"><svg class="ic"><use href="#i-plus"/></svg><span><i>(optional)</i> The Devourer (Mud Burrow) · <span class="nw">Uncut Support Gem</span></span></div>
+          <div class="ln"><svg class="ic"><use href="#i-pin"/></svg><span><span class="muted">Destination ·</span> The Grelwood</span></div>
+        </div>
+        <button class="chev" title="Next step"><svg class="ic"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="hud-f">
+        <span class="tm"><svg class="ic"><use href="#i-timer"/></svg>12:34</span>
+        <i class="sep"></i>
+        <span><span class="lb">Act</span> 03:21</span>
+        <i class="sep"></i>
+        <span class="lvl">Lv. 4 (+2)</span>
+        <button class="vr">View route <svg class="ic"><use href="#i-arrow-ur"/></svg></button>
+      </div>
+    </div>
+
+    <!-- 3. Waystone check -->
+    <div class="ov pop ws">
+      <div class="ws-top">
+        <span class="risk"><svg class="ic"><use href="#i-skull"/></svg>High risk</span>
+        <span class="ws-name">Waystone Tier 15</span>
+        <span class="corr">Corrupted</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>+45%</b><span>Rarity</span></div>
+        <div class="stat"><b>+30%</b><span>Rare monsters</span></div>
+        <div class="stat"><b>+120%</b><span>Waystones</span></div>
+      </div>
+      <div class="dg"><svg class="ic"><use href="#i-skull"/></svg>2 dangerous modifiers</div>
+      <div class="dg-t">Monsters have 30% chance to Poison • Players are Cursed with Temporal Chains</div>
+      <div class="farm"><svg class="ic"><use href="#i-star"/></svg>2 farm criteria met</div>
+      <button class="showall">Show all modifiers <svg class="ic"><use href="#i-chev-d"/></svg></button>
+    </div>
+
+    <!-- 4. Item popup -->
+    <div class="ov pop item">
+      <div class="it-h"><span class="it-n">Grim Bane</span><span class="it-b">Expert Shortbow</span></div>
+      <div class="tiles">
+        <button class="tile"><svg class="ic"><use href="#i-book"/></svg>Wiki</button>
+        <button class="tile"><svg class="ic"><use href="#i-db"/></svg>PoE2DB</button>
+        <button class="tile"><svg class="ic"><use href="#i-sliders"/></svg>Modifiers</button>
+        <button class="tile"><svg class="ic"><use href="#i-hammer"/></svg>Craft of Exile</button>
+      </div>
+    </div>
+
+    <!-- 5. Quick regex -->
+    <div class="ov pop menu rx">
+      <div class="menu-h">Favorite RegEx<small>5</small></div>
+      <div class="row sel"><span class="key">1</span>Boots with movement speed<svg class="ic enter"><use href="#i-enter"/></svg></div>
+      <div class="row"><span class="key">2</span>Elemental resistances <span class="sub">(2 searches)</span></div>
+      <div class="row"><span class="key">3</span>Maximum life</div>
+      <div class="row"><span class="key">4</span>+ level of skills</div>
+      <div class="row"><span class="key">5</span>Waystones T15+</div>
+      <div class="menu-f">1–9 select · ↑↓ Enter · Esc close</div>
+    </div>
+
+    <!-- 6. Chat macros -->
+    <div class="ov pop menu mc">
+      <div class="menu-h">Macros<small>6</small></div>
+      <div class="row"><span class="key">1</span>Hideout<span class="cmd">/hideout</span></div>
+      <div class="row"><span class="key">2</span>Exit<span class="cmd">/exit</span></div>
+      <div class="row"><span class="key">3</span>Do not disturb<span class="cmd">/dnd</span></div>
+      <div class="row"><span class="key">4</span>AFK<span class="cmd">/afk</span></div>
+      <div class="row"><span class="key">5</span>Played<span class="cmd">/played</span></div>
+      <div class="row"><span class="key">6</span>Deaths<span class="cmd">/deaths</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- =====================================================================
+     COMPARISON
+     ===================================================================== -->
+<section class="compare">
+  <h2>At a glance</h2>
+  <table class="ctable">
+    <thead><tr><th></th><th>A · Ember Codex</th><th>B · Slate Minimal</th><th>C · Speedrun Compact</th></tr></thead>
+    <tbody>
+      <tr><td>Personality</td><td>Feels like part of the game, ornate but restrained</td><td>Neutral, modern desktop tool</td><td>Competitive, data-first</td></tr>
+      <tr><td>HUD footprint</td><td>420 px wide, tallest framing</td><td>420 px wide, most air</td><td>364 px wide, about 30% less area</td></tr>
+      <tr><td>Panel opacity</td><td>94–97%, warm gradient</td><td>90–95%, flat slate</td><td>86–92%, flat black</td></tr>
+      <tr><td>Accent use</td><td>Gold on everything that's active</td><td>Teal only for the current item and main actions</td><td>Crimson for current and danger, colored tags by step kind</td></tr>
+      <tr><td>GPUI effort</td><td>Medium: double 1px frames, many 2-stop gradients, embed Cinzel</td><td>Low: flat fills, one embedded font</td><td>Low: flat fills, embed JetBrains Mono, Bahnschrift comes with Windows</td></tr>
+      <tr><td>Watch out for</td><td>Cinzel is hard to read below ~12px, so keep it to labels</td><td>Can feel generic next to the game</td><td>Crimson accent sits close to the "danger" red</td></tr>
+    </tbody>
+  </table>
+  <ul class="notes">
+    <li>No backdrop blur anywhere: overlays use high-opacity fills instead, which GPUI can draw.</li>
+    <li>Every gradient in the app UI is a two-stop linear gradient. The radial gradients are only in the fake game scene.</li>
+    <li>The "inner glow" in A is a top-down two-stop gradient plus an inset 1px frame, not an inset shadow.</li>
+    <li>No letter-spacing and no transforms in the app UI. Uppercase labels in C are written in uppercase directly.</li>
+    <li>Icons are single-color strokes, so they can be tinted the same way GPUI's <code>svg()</code> tints icons.</li>
+    <li>Level colors mean the same thing in all three: green = good, amber = on the edge, red = under- or over-leveled.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>
