@@ -20,6 +20,8 @@ pub struct Config {
     pub map_info: MapInfoConfig,
     pub regex: RegexConfig,
     pub window: WindowConfig,
+    pub trade: TradeConfig,
+    pub economy: EconomyConfig,
 }
 
 impl Default for Config {
@@ -35,6 +37,8 @@ impl Default for Config {
             map_info: MapInfoConfig::default(),
             regex: RegexConfig::default(),
             window: WindowConfig::default(),
+            trade: TradeConfig::default(),
+            economy: EconomyConfig::default(),
         }
     }
 }
@@ -129,6 +133,10 @@ pub struct Hotkeys {
     pub hideout: String,
     pub macro_menu: String,
     pub regex_menu: String,
+    /// Copies the item under the cursor and prices it; the window closes when the mouse moves away.
+    pub price_check: String,
+    /// Same, but the window stays until closed.
+    pub price_check_locked: String,
 }
 
 impl Default for Hotkeys {
@@ -142,6 +150,8 @@ impl Default for Hotkeys {
             hideout: "F5".into(),
             macro_menu: "F3".into(),
             regex_menu: "F6".into(),
+            price_check: "Ctrl+D".into(),
+            price_check_locked: "Ctrl+Alt+D".into(),
         }
     }
 }
@@ -431,4 +441,38 @@ mod tests {
         assert_eq!(fallback, Config::default());
         std::fs::remove_dir_all(&dir).ok();
     }
+}
+
+/// Price check on the official trade site.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TradeConfig {
+    pub enabled: bool,
+    /// Trade league; empty = the current challenge league.
+    pub league: String,
+    pub status: crate::trade::ListingStatus,
+    /// Modifier filters start at this percent below the item's own roll.
+    pub spread: u32,
+    /// What bulk items are priced in on the exchange ("exalted", "divine", "chaos").
+    pub exchange_currency: String,
+}
+
+impl Default for TradeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            league: String::new(),
+            status: crate::trade::ListingStatus::default(),
+            spread: 10,
+            exchange_currency: "exalted".into(),
+        }
+    }
+}
+
+/// poe.ninja price tables.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EconomyConfig {
+    /// Starred item ids ("divine", "lesser-desert-rune").
+    pub favorites: Vec<String>,
 }

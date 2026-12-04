@@ -26,6 +26,15 @@ pub struct ItemMod {
     pub tags: Option<String>,
     /// Lines as shown in game: ranges reduced to the rolled value ("45(40-49)%" → "45%").
     pub lines: Vec<String>,
+    /// Header said "Fractured ..." / "Desecrated ..." (advanced copy only).
+    pub fractured: bool,
+    pub desecrated: bool,
+}
+
+impl ItemMod {
+    fn new(kind: ModKind) -> Self {
+        Self { kind, name: None, tier: None, tags: None, lines: Vec::new(), fractured: false, desecrated: false }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -37,6 +46,8 @@ pub struct ParsedItem {
     pub item_level: Option<u32>,
     pub quality: Option<u32>,
     pub level_req: Option<u32>,
+    /// Augment sockets ("Sockets: S S").
+    pub sockets: u32,
     pub properties: Vec<(String, String)>,
     pub mods: Vec<ItemMod>,
     pub corrupted: bool,
@@ -192,7 +203,11 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             }
             continue;
         }
-        if first.starts_with("Sockets: ") || first.starts_with("Note: ") {
+        if let Some(rest) = first.strip_prefix("Sockets: ") {
+            item.sockets = rest.split_whitespace().count() as u32;
+            continue;
+        }
+        if first.starts_with("Note: ") {
             continue;
         }
 
@@ -202,36 +217,27 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             let mut cur: Option<usize> = None;
             for l in sec {
                 if let Some(m) = ENHANCEMENT.captures(l) {
-                    item.mods.push(ItemMod {
-                        kind: ModKind::Enchant,
-                        name: None,
-                        tier: None,
-                        tags: m.get(2).map(|t| t.as_str().into()),
-                        lines: vec![],
-                    });
+                    item.mods
+                        .push(ItemMod { tags: m.get(2).map(|t| t.as_str().into()), ..ItemMod::new(ModKind::Enchant) });
                     cur = Some(item.mods.len() - 1);
                     continue;
                 }
                 if let Some(h) = HEADER.captures(l) {
+                    let words = h.get(1).map_or("", |m| m.as_str()).to_lowercase();
                     item.mods.push(ItemMod {
-                        kind: header_kind(h.get(1).map_or("", |m| m.as_str())),
                         name: h.get(2).map(|m| m.as_str().into()),
                         tier: h.get(3).and_then(|m| m.as_str().parse().ok()),
                         tags: h.get(4).map(|m| m.as_str().into()),
-                        lines: vec![],
+                        fractured: words.contains("fractured"),
+                        desecrated: words.contains("desecrated"),
+                        ..ItemMod::new(header_kind(&words))
                     });
                     cur = Some(item.mods.len() - 1);
                     continue;
                 }
                 if l.starts_with('{') && l.ends_with('}') {
                     // Header format we do not know: keeps its text out of the previous modifier.
-                    item.mods.push(ItemMod {
-                        kind: ModKind::Explicit,
-                        name: None,
-                        tier: None,
-                        tags: None,
-                        lines: vec![],
-                    });
+                    item.mods.push(ItemMod::new(ModKind::Explicit));
                     cur = Some(item.mods.len() - 1);
                     continue;
                 }
@@ -239,13 +245,7 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                     continue; // explanatory game text
                 }
                 let idx = *cur.get_or_insert_with(|| {
-                    item.mods.push(ItemMod {
-                        kind: ModKind::Explicit,
-                        name: None,
-                        tier: None,
-                        tags: None,
-                        lines: vec![],
-                    });
+                    item.mods.push(ItemMod::new(ModKind::Explicit));
                     item.mods.len() - 1
                 });
                 let (clean, _) = clean_suffix(l.trim_end_matches(" — Unscalable Value"));
@@ -278,13 +278,7 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
             for l in sec {
                 let (clean, kind) = clean_suffix(l);
                 let default = if item.rarity == "Unique" { ModKind::Unique } else { ModKind::Explicit };
-                item.mods.push(ItemMod {
-                    kind: kind.unwrap_or(default),
-                    name: None,
-                    tier: None,
-                    tags: None,
-                    lines: vec![shown_line(&clean)],
-                });
+                item.mods.push(ItemMod { lines: vec![shown_line(&clean)], ..ItemMod::new(kind.unwrap_or(default)) });
             }
         }
     }
@@ -347,7 +341,8 @@ pub fn modifiers_page(item: &ParsedItem) -> String {
     if attrs.is_empty() { cls.to_string() } else { format!("{cls}_{}", attrs.join("_")) }
 }
 
-fn encode(s: &str) -> String {
+/// Percent-encodes everything but unreserved URL characters.
+pub fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.bytes() {
         match b {

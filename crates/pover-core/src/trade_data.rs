@@ -1,0 +1,446 @@
+//! Trade site reference data (`/api/trade2/data/*`): leagues, stat ids, unique items and bulk exchange items,
+//! and the matching of item modifier lines to trade stat ids.
+//!
+//! A line matches a stat when both read the same once numbers become `#`: "+23 to maximum Life" and
+//! "# to maximum Life". Weapons and armour prefer the "(Local)" stat, and "reduced" falls back to "increased"
+//! with the value negated, as the trade site lists only one of the two.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Wrapped<T> {
+    result: Vec<T>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct League {
+    pub id: String,
+    #[serde(default)]
+    pub realm: String,
+}
+
+#[derive(Deserialize)]
+struct RawStatGroup {
+    id: String,
+    entries: Vec<RawStat>,
+}
+
+#[derive(Deserialize)]
+struct RawStat {
+    id: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct RawItemGroup {
+    id: String,
+    entries: Vec<RawItem>,
+}
+
+#[derive(Deserialize)]
+struct RawItem {
+    #[serde(rename = "type")]
+    base: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    disc: Option<String>,
+    #[serde(default)]
+    flags: RawFlags,
+}
+
+#[derive(Default, Deserialize)]
+struct RawFlags {
+    #[serde(default)]
+    unique: bool,
+}
+
+#[derive(Deserialize)]
+struct RawStaticGroup {
+    id: String,
+    entries: Vec<RawStatic>,
+}
+
+#[derive(Deserialize)]
+struct RawStatic {
+    id: String,
+    text: String,
+    #[serde(default)]
+    image: Option<String>,
+}
+
+/// One searchable stat ("explicit.stat_3299347043", "# to maximum Life").
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stat {
+    pub id: String,
+    pub text: String,
+    /// Group on the trade site: "explicit", "implicit", "rune", "pseudo"...
+    pub domain: String,
+    /// The text has a `#`: filters can carry a min and max.
+    pub has_value: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unique {
+    pub name: String,
+    pub base: String,
+    pub legacy: bool,
+}
+
+/// An item sold in bulk on the exchange (currency, runes, fragments...).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExchangeItem {
+    pub id: String,
+    pub text: String,
+    /// "Currency", "Runes", "Fragments"...
+    pub group: String,
+    pub image: Option<String>,
+}
+
+/// A modifier line matched to a trade stat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatMatch {
+    pub stat: Stat,
+    /// The value to filter on: the rolled number, the average for "Adds # to #", negated for "reduced".
+    pub value: Option<f64>,
+}
+
+pub struct TradeData {
+    pub leagues: Vec<League>,
+    stats: Vec<Stat>,
+    /// (domain, template) → stat.
+    by_text: HashMap<(String, String), usize>,
+    by_id: HashMap<String, usize>,
+    pub uniques: Vec<Unique>,
+    pub exchange: Vec<ExchangeItem>,
+    exchange_by_text: HashMap<String, usize>,
+}
+
+static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").unwrap());
+
+/// Line with numbers as `#`, lowercased, signs and spaces normalized: the key both sides are compared on.
+pub fn template(text: &str) -> String {
+    let t = NUMBER.replace_all(text, "#");
+    t.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ").replace("+#", "#").to_lowercase())
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Numbers in a line, signs kept.
+pub fn numbers(text: &str) -> Vec<f64> {
+    NUMBER.find_iter(text).filter_map(|m| m.as_str().parse().ok()).collect()
+}
+
+/// "increased" ↔ "reduced", "more" ↔ "less": the trade site often lists only one wording.
+fn flipped(template: &str) -> Option<String> {
+    const PAIRS: [(&str, &str); 4] =
+        [(" increased ", " reduced "), (" reduced ", " increased "), (" more ", " less "), (" less ", " more ")];
+    let padded = format!(" {template} ");
+    PAIRS.iter().find(|(a, _)| padded.contains(a)).map(|(a, b)| padded.replacen(a, b, 1).trim().to_string())
+}
+
+impl TradeData {
+    /// Builds the data from the four JSON answers of the trade site.
+    pub fn from_json(leagues: &str, stats: &str, items: &str, statics: &str) -> Result<Self, String> {
+        let leagues: Wrapped<League> = serde_json::from_str(leagues).map_err(|e| format!("leagues: {e}"))?;
+        let groups: Wrapped<RawStatGroup> = serde_json::from_str(stats).map_err(|e| format!("stats: {e}"))?;
+        let items: Wrapped<RawItemGroup> = serde_json::from_str(items).map_err(|e| format!("items: {e}"))?;
+        let statics: Wrapped<RawStaticGroup> = serde_json::from_str(statics).map_err(|e| format!("static: {e}"))?;
+
+        let mut data = TradeData {
+            leagues: leagues.result.into_iter().filter(|l| l.realm.is_empty() || l.realm == "poe2").collect(),
+            stats: Vec::new(),
+            by_text: HashMap::new(),
+            by_id: HashMap::new(),
+            uniques: Vec::new(),
+            exchange: Vec::new(),
+            exchange_by_text: HashMap::new(),
+        };
+        for group in groups.result {
+            for e in group.entries {
+                let stat = Stat { has_value: e.text.contains('#'), id: e.id, text: e.text, domain: group.id.clone() };
+                let key = (group.id.clone(), template(&stat.text));
+                data.by_text.entry(key).or_insert(data.stats.len());
+                data.by_id.entry(stat.id.clone()).or_insert(data.stats.len());
+                data.stats.push(stat);
+            }
+        }
+        for group in items.result {
+            let _ = group.id;
+            for e in group.entries.into_iter().filter(|e| e.flags.unique) {
+                if let Some(name) = e.name {
+                    data.uniques.push(Unique { name, base: e.base, legacy: e.disc.as_deref() == Some("legacy") });
+                }
+            }
+        }
+        for group in statics.result {
+            for e in group.entries.into_iter().filter(|e| e.id != "sep") {
+                data.exchange_by_text.entry(e.text.to_lowercase()).or_insert(data.exchange.len());
+                data.exchange.push(ExchangeItem { id: e.id, text: e.text, group: group.id.clone(), image: e.image });
+            }
+        }
+        if data.stats.is_empty() {
+            return Err("the trade site sent no stats".into());
+        }
+        Ok(data)
+    }
+
+    pub fn stat_text(&self, id: &str) -> Option<&str> {
+        self.by_id.get(id).map(|i| self.stats[*i].text.as_str())
+    }
+
+    pub fn stat_by_text(&self, domain: &str, text: &str) -> Option<&Stat> {
+        self.by_text.get(&(domain.to_string(), template(text))).map(|i| &self.stats[*i])
+    }
+
+    fn lookup(&self, domain: &str, template: &str, prefer_local: bool) -> Option<&Stat> {
+        let get = |t: &str| self.by_text.get(&(domain.to_string(), t.to_string())).map(|i| &self.stats[*i]);
+        let local = format!("{template} (local)");
+        if prefer_local { get(&local).or_else(|| get(template)) } else { get(template).or_else(|| get(&local)) }
+    }
+
+    /// Matches one modifier text (one line, or several joined with `\n`) in the first domain that has it.
+    pub fn match_text(&self, text: &str, domains: &[&str], prefer_local: bool) -> Option<StatMatch> {
+        let values = numbers(text);
+        let tpl = template(text);
+        if tpl.is_empty() {
+            return None;
+        }
+        let candidates = std::iter::once((tpl.clone(), 1.0)).chain(flipped(&tpl).map(|t| (t, -1.0)));
+        for (t, sign) in candidates {
+            for domain in domains {
+                let Some(stat) = self.lookup(domain, &t, prefer_local) else {
+                    continue;
+                };
+                let value = if !stat.has_value || values.is_empty() {
+                    None
+                } else if t.starts_with("adds # to #") && values.len() >= 2 {
+                    Some((values[0] + values[1]) / 2.0)
+                } else {
+                    Some(values[0] * sign)
+                };
+                return Some(StatMatch { stat: stat.clone(), value });
+            }
+        }
+        None
+    }
+
+    /// Matches the lines of one modifier: as a whole first (multi-line stats), else line by line.
+    /// Returns each line (or the joined lines) with its match.
+    pub fn match_lines(
+        &self,
+        lines: &[String],
+        domains: &[&str],
+        prefer_local: bool,
+    ) -> Vec<(String, Option<StatMatch>)> {
+        if lines.len() > 1 {
+            let joined = lines.join("\n");
+            if let Some(m) = self.match_text(&joined, domains, prefer_local) {
+                return vec![(joined, Some(m))];
+            }
+        }
+        lines.iter().map(|l| (l.clone(), self.match_text(l, domains, prefer_local))).collect()
+    }
+
+    pub fn uniques_for_base(&self, base: &str) -> Vec<&Unique> {
+        let mut out: Vec<&Unique> = self.uniques.iter().filter(|u| u.base == base && !u.legacy).collect();
+        out.dedup_by(|a, b| a.name == b.name);
+        out
+    }
+
+    pub fn exchange_by_text(&self, text: &str) -> Option<&ExchangeItem> {
+        self.exchange_by_text.get(&text.trim().to_lowercase()).map(|i| &self.exchange[*i])
+    }
+
+    pub fn exchange_by_id(&self, id: &str) -> Option<&ExchangeItem> {
+        self.exchange.iter().find(|e| e.id == id)
+    }
+}
+
+/// The league to use when the player did not pick one: the newest challenge league that poe.ninja follows,
+/// else the newest softcore trade league, else Standard.
+pub fn pick_league(leagues: &[League], ninja_indexed: &[String]) -> String {
+    let softcore = |id: &str| {
+        let l = id.to_lowercase();
+        !l.starts_with("hc ") && !l.contains("hardcore") && !l.contains("ssf") && l != "standard"
+    };
+    leagues
+        .iter()
+        .find(|l| softcore(&l.id) && ninja_indexed.iter().any(|n| n == &l.id))
+        .or_else(|| leagues.iter().find(|l| softcore(&l.id)))
+        .map(|l| l.id.clone())
+        .unwrap_or_else(|| "Standard".into())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub const LEAGUES: &str = r##"{"result":[{"id":"Forbidden Rites","realm":"poe2","text":"Forbidden Rites"},
+        {"id":"Runes of Aldur","realm":"poe2"},{"id":"HC Runes of Aldur","realm":"poe2"},{"id":"Standard","realm":"poe2"}]}"##;
+    pub const STATS: &str = r##"{"result":[
+        {"id":"pseudo","label":"Pseudo","entries":[
+            {"id":"pseudo.pseudo_total_elemental_resistance","text":"+#% total Elemental Resistance","type":"pseudo"},
+            {"id":"pseudo.pseudo_total_chaos_resistance","text":"+#% total to Chaos Resistance","type":"pseudo"},
+            {"id":"pseudo.pseudo_total_life","text":"+# total maximum Life","type":"pseudo"}]},
+        {"id":"explicit","label":"Explicit","entries":[
+            {"id":"explicit.stat_3299347043","text":"# to maximum Life","type":"explicit"},
+            {"id":"explicit.stat_4220027924","text":"#% to Cold Resistance","type":"explicit"},
+            {"id":"explicit.stat_3372524247","text":"#% to Fire Resistance","type":"explicit"},
+            {"id":"explicit.stat_2901986750","text":"#% to all Elemental Resistances","type":"explicit"},
+            {"id":"explicit.stat_2923486259","text":"#% to Chaos Resistance","type":"explicit"},
+            {"id":"explicit.stat_1509134228","text":"#% increased Physical Damage","type":"explicit"},
+            {"id":"explicit.stat_1940865751","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
+            {"id":"explicit.stat_3032590688","text":"Adds # to # Physical Damage to Attacks","type":"explicit"},
+            {"id":"explicit.stat_210067635","text":"#% increased Attack Speed (Local)","type":"explicit"},
+            {"id":"explicit.stat_681332047","text":"#% increased Attack Speed","type":"explicit"},
+            {"id":"explicit.stat_2891184298","text":"#% increased Cast Speed","type":"explicit"},
+            {"id":"explicit.stat_3484657501","text":"# to Armour (Local)","type":"explicit"},
+            {"id":"explicit.stat_809229260","text":"# to Armour","type":"explicit"},
+            {"id":"explicit.stat_2250533757","text":"#% increased Movement Speed","type":"explicit"},
+            {"id":"explicit.stat_1","text":"#% increased Mana Regeneration Rate","type":"explicit"},
+            {"id":"explicit.stat_2","text":"Grants 1 additional Skill Slot","type":"explicit"}]},
+        {"id":"implicit","label":"Implicit","entries":[
+            {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
+            {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"}]},
+        {"id":"rune","label":"Augment","entries":[
+            {"id":"rune.stat_3372524247","text":"#% to Fire Resistance","type":"augment"}]}]}"##;
+    pub const ITEMS: &str = r##"{"result":[{"id":"accessory","label":"Accessories","entries":[
+        {"type":"Gold Ring"},
+        {"type":"Gold Ring","text":"Andvarius Gold Ring","name":"Andvarius","flags":{"unique":true}},
+        {"type":"Gold Ring","text":"Old Gold Ring (Legacy)","name":"Old","disc":"legacy","flags":{"unique":true}}]}]}"##;
+    pub const STATIC: &str = r##"{"result":[{"id":"Currency","label":"Currency","entries":[
+        {"id":"exalted","text":"Exalted Orb","image":"/x.png"},{"id":"divine","text":"Divine Orb"}]},
+        {"id":"UncutGems","label":"Uncut Gems","entries":[{"id":"sep","text":"Uncut Skill Gems"},
+        {"id":"uncut-skill-gem-19","text":"Uncut Skill Gem (Level 19)"}]}]}"##;
+
+    pub fn data() -> TradeData {
+        TradeData::from_json(LEAGUES, STATS, ITEMS, STATIC).unwrap()
+    }
+
+    #[test]
+    fn templates_and_numbers() {
+        assert_eq!(template("+23 to maximum Life"), "# to maximum life");
+        assert_eq!(template("Adds 5 to 10 Physical Damage"), "adds # to # physical damage");
+        assert_eq!(template("+#% total Elemental Resistance"), "#% total elemental resistance");
+        assert_eq!(numbers("Adds 5 to 10.5 Physical Damage"), vec![5.0, 10.5]);
+        assert_eq!(numbers("-10% to Fire Resistance"), vec![-10.0]);
+    }
+
+    #[test]
+    fn matches_lines_to_stats() {
+        let d = data();
+        let ex = ["explicit"];
+        let m = d.match_text("+45 to maximum Life", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3299347043", Some(45.0)));
+        // Weapons take the local stat, other items the global one.
+        let m = d.match_text("Adds 10 to 20 Physical Damage", &ex, true).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1940865751", Some(15.0)));
+        let m = d.match_text("12% increased Attack Speed", &ex, false).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_681332047");
+        let m = d.match_text("12% increased Attack Speed", &ex, true).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_210067635");
+        // Only the local version exists: found even without the preference.
+        let m = d.match_text("+40 to Armour", &ex, true).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_3484657501");
+        // "reduced" searches the "increased" stat with a negative value.
+        let m = d.match_text("10% reduced Mana Regeneration Rate", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1", Some(-10.0)));
+        // A stat without a number in its text carries no value.
+        let m = d.match_text("Grants 1 additional Skill Slot", &ex, false).unwrap();
+        assert_eq!(m.value, None);
+        assert!(d.match_text("Something unknown 5", &ex, false).is_none());
+        // Domains are tried in order.
+        let m = d.match_text("+20 to maximum Life", &["implicit", "explicit"], false).unwrap();
+        assert_eq!(m.stat.domain, "implicit");
+    }
+
+    #[test]
+    fn reference_lists() {
+        let d = data();
+        assert_eq!(d.leagues.len(), 4);
+        assert_eq!(d.uniques_for_base("Gold Ring").len(), 1);
+        assert_eq!(d.exchange_by_text("exalted orb").unwrap().id, "exalted");
+        assert_eq!(d.exchange_by_text("Uncut Skill Gem (Level 19)").unwrap().group, "UncutGems");
+        assert!(d.exchange_by_text("Uncut Skill Gems").is_none());
+        let indexed = vec!["Runes of Aldur".to_string()];
+        assert_eq!(pick_league(&d.leagues, &indexed), "Runes of Aldur");
+        assert_eq!(pick_league(&d.leagues, &[]), "Forbidden Rites");
+        assert_eq!(pick_league(&[], &[]), "Standard");
+    }
+}
+
+/// Checks the matcher against a real data dump: `POVER_TRADE_DATA=<folder with leagues/stats/items/static.json>
+/// cargo test -p pover-core real_data -- --ignored --nocapture`.
+#[cfg(test)]
+mod real_data {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn real_data() {
+        let dir = std::env::var("POVER_TRADE_DATA").expect("POVER_TRADE_DATA");
+        let read = |f: &str| std::fs::read_to_string(format!("{dir}/{f}.json")).unwrap();
+        let d = TradeData::from_json(&read("leagues"), &read("stats"), &read("items"), &read("static")).unwrap();
+        let lines = [
+            ("+102 to maximum Life", false),
+            ("+30% to Cold Resistance", false),
+            ("+8% to all Elemental Resistances", false),
+            ("+12% to Chaos Resistance", false),
+            ("23% increased Cast Speed", false),
+            ("+15 to Dexterity", false),
+            ("+25 to Strength", false),
+            ("+18 to Intelligence", false),
+            ("+50 to maximum Mana", false),
+            ("35% increased Movement Speed", true),
+            ("+45 to maximum Energy Shield", true),
+            ("45% increased Physical Damage", true),
+            ("Adds 10 to 20 Physical Damage", true),
+            ("Adds 5 to 9 Fire Damage to Attacks", false),
+            ("+2 to Level of all Projectile Skills", false),
+            ("+1 to Level of all Minion Skills", false),
+            ("+2 to Level of all Spell Skills", false),
+            ("+65 to Accuracy Rating", true),
+            ("Gain 12% of Damage as Extra Fire Damage", false),
+            ("Leeches 6% of Physical Damage as Life", true),
+            ("15% increased Rarity of Items found", false),
+            ("+25 to Spirit", false),
+            ("+40% to Critical Damage Bonus", false),
+            ("+1.5% to Critical Hit Chance", true),
+            ("30% increased Spell Damage", false),
+            ("20% increased Armour", true),
+            ("+100 to Armour", true),
+            ("+50 to Evasion Rating", true),
+            ("12% increased Attack Speed", true),
+            ("10% reduced Attribute Requirements", true),
+            ("Recover 3% of maximum Life on Kill", false),
+            ("Gain 3 Life per Enemy Killed", false),
+            ("8% increased maximum Life", false),
+            ("+20 to all Attributes", false),
+            ("10% increased Global Defences", false),
+            ("+1 to Maximum Endurance Charges", false),
+        ];
+        let mut missing = 0;
+        for (l, local) in lines {
+            match d.match_text(l, &["explicit"], local) {
+                Some(m) => println!("ok   {l:45} -> {} [{}] {:?}", m.stat.id, m.stat.text, m.value),
+                None => {
+                    missing += 1;
+                    println!("MISS {l}");
+                }
+            }
+        }
+        println!(
+            "{missing} missing, {} leagues, {} uniques, {} exchange items",
+            d.leagues.len(),
+            d.uniques.len(),
+            d.exchange.len()
+        );
+    }
+}
