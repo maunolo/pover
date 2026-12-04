@@ -37,8 +37,8 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
   attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
   Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
-  it to set it to the item's value or clear it. A fractured line has a switch to price the item as if that line were
-  a normal modifier (on items without a fractured line). Pick the rarity, the base or the whole category, how far
+  it to set it to the item's value or clear it. A fractured line, or a desecrated one that can also roll normally (not the
+  Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal modifier. Pick the rarity, the base or the whole category, how far
   below the item's rolls the filters start, and search again. No typing, so the game keeps the keyboard.
   Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
   one chat message). "Trade site" opens the same search in your browser.

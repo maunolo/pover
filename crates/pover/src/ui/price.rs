@@ -400,28 +400,25 @@ fn item_line(i: usize, f: &Filter, st: &Entity<Pover>) -> Stateful<Div> {
     if f.group == FilterGroup::Crafted {
         tags.push(tag("crafted", theme::GOLD).into_any_element());
     }
-    if f.group == FilterGroup::Desecrated {
-        tags.push(tag("desecrated", theme::TAG_TOWN).into_any_element());
-    }
-    if f.group == FilterGroup::Fractured {
-        let fractured = mod_colors(f).0;
-        if f.unfractured.is_some() {
-            // Fractured, or priced as if the line were a normal modifier.
+    if let Some(state) = f.state() {
+        let color = mod_colors(f).0;
+        if f.normal.is_some() {
+            // Fractured (desecrated), or priced as if the line were a normal modifier.
             let (label, color) =
-                if f.as_fractured { ("fractured ⇄", fractured) } else { ("not fractured ⇄", theme::INFO) };
+                if f.as_normal { (format!("not {state} ⇄"), theme::INFO) } else { (format!("{state} ⇄"), color) };
             tags.push(
                 tag(label, color)
-                    .id(("pc-frac", i))
+                    .id(("pc-state", i))
                     .cursor_pointer()
                     .hover(move |d| d.bg(rgba(theme::with_alpha(color, 0.28))))
                     .on_click(edit_line(st, i, |f| {
-                        f.as_fractured = !f.as_fractured;
+                        f.as_normal = !f.as_normal;
                         f.enabled = true;
                     }))
                     .into_any_element(),
             );
         } else {
-            tags.push(tag("fractured", fractured).into_any_element());
+            tags.push(tag(state, color).into_any_element());
         }
     }
     if let Some(by) = f.covered_by {

@@ -305,12 +305,16 @@ pub(crate) mod tests {
             {"id":"explicit.stat_809229260","text":"# to Armour","type":"explicit"},
             {"id":"explicit.stat_2250533757","text":"#% increased Movement Speed","type":"explicit"},
             {"id":"explicit.stat_1","text":"#% increased Mana Regeneration Rate","type":"explicit"},
-            {"id":"explicit.stat_2","text":"Grants 1 additional Skill Slot","type":"explicit"}]},
+            {"id":"explicit.stat_2","text":"Grants 1 additional Skill Slot","type":"explicit"},
+            {"id":"explicit.stat_77","text":"#% to Cold and Chaos Resistances","type":"explicit"}]},
         {"id":"implicit","label":"Implicit","entries":[
             {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
             {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"}]},
         {"id":"fractured","label":"Fractured","entries":[
             {"id":"fractured.stat_3299347043","text":"# to maximum Life","type":"fractured"}]},
+        {"id":"desecrated","label":"Desecrated","entries":[
+            {"id":"desecrated.stat_3299347043","text":"# to maximum Life","type":"desecrated"},
+            {"id":"desecrated.stat_77","text":"#% to Cold and Chaos Resistances","type":"desecrated"}]},
         {"id":"rune","label":"Augment","entries":[
             {"id":"rune.stat_3372524247","text":"#% to Fire Resistance","type":"augment"}]}]}"##;
     pub const ITEMS: &str = r##"{"result":[{"id":"accessory","label":"Accessories","entries":[
