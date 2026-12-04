@@ -3,8 +3,9 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
+    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::ninja::value_label;
 use pover_core::trade::{
@@ -19,7 +20,7 @@ use crate::ui::item::rarity_color;
 use crate::ui::widgets::{button, chip, choice, icon_button, link, primary_button};
 use crate::win32::window::open_external;
 
-const WIDTH: f32 = 440.;
+const WIDTH: f32 = 480.;
 
 pub struct PricePopup {
     slot: Slot,
@@ -143,6 +144,9 @@ fn header(p: &PriceCheck, st: &Entity<Pover>, league: String) -> Div {
                 .gap(px(6.))
                 .child(small(sub.join(" · "), theme::FAINT))
                 .when(item.corrupted, |d| d.child(chip("Corrupted", theme::DANGER).text_size(px(10.))))
+                .when_some(item.forged.clone(), |d, by| {
+                    d.child(chip(format!("Forged: {by}"), theme::GOLD).text_size(px(10.)))
+                })
                 .child(chip(league, theme::INFO).text_size(px(10.))),
         );
     div()
@@ -212,6 +216,59 @@ fn phase_line(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Option<Div
     Some(line)
 }
 
+/// Changes filter `i` of the open check.
+fn edit_filter(state: &Entity<Pover>, i: usize, f: impl Fn(&mut Filter) + 'static) -> OnClick {
+    edit(state, move |p| {
+        if let Some(filter) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) {
+            f(filter);
+        }
+    })
+}
+
+/// A min or max: the mouse wheel moves it, a click sets it to the item's value or clears it.
+fn bound_cell(i: usize, max: bool, f: &Filter, st: &Entity<Pover>) -> impl IntoElement {
+    let value = if max { f.max } else { f.min };
+    let wheel = st.clone();
+    div()
+        .id(ElementId::Name(format!("pc-{}-{i}", if max { "max" } else { "min" }).into()))
+        .w(px(46.))
+        .h(px(20.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(if value.is_some() && f.enabled { theme::BORDER_HI } else { theme::BORDER }))
+        .bg(rgb(theme::PANEL))
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(theme::ACCENT_DIM)))
+        .font_family(theme::FONT_MONO)
+        .text_size(px(11.))
+        .text_color(rgb(match value {
+            Some(_) if f.enabled => theme::TEXT,
+            Some(_) => theme::MUTED,
+            None => theme::FAINT,
+        }))
+        .child(value.map(format_number).unwrap_or_else(|| if max { "max".into() } else { "min".into() }))
+        .on_click(edit_filter(st, i, move |f| f.flip_bound(max)))
+        .on_scroll_wheel(move |ev: &ScrollWheelEvent, _: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            let y = ev.delta.pixel_delta(px(20.)).y;
+            if y == px(0.) {
+                return;
+            }
+            let steps = if y > px(0.) { 1.0 } else { -1.0 };
+            wheel.update(cx, |s, cx| {
+                s.price_edit(cx, |p| {
+                    if let Some(f) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) {
+                        f.nudge(max, steps);
+                    }
+                })
+            });
+        })
+}
+
 fn filter_row(i: usize, f: &Filter, st: &Entity<Pover>) -> Div {
     let on = f.enabled;
     let check = div()
@@ -229,11 +286,7 @@ fn filter_row(i: usize, f: &Filter, st: &Entity<Pover>) -> Div {
         .text_size(px(10.))
         .cursor_pointer()
         .child(if on { "✓" } else { "" })
-        .on_click(edit(st, move |p| {
-            if let Some(f) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) {
-                f.enabled = !f.enabled;
-            }
-        }));
+        .on_click(edit_filter(st, i, |f| f.enabled = !f.enabled));
     let tag = f.group.label();
     let mut row = div()
         .flex()
@@ -246,6 +299,7 @@ fn filter_row(i: usize, f: &Filter, st: &Entity<Pover>) -> Div {
                 FilterGroup::Pseudo => theme::ACCENT,
                 FilterGroup::Property => theme::INFO,
                 FilterGroup::Implicit | FilterGroup::Rune => theme::MUTED,
+                FilterGroup::Crafted => theme::GOLD,
                 _ => theme::TAG_TOWN,
             };
             d.child(chip(tag, color).text_size(px(9.)).flex_none())
@@ -260,31 +314,16 @@ fn filter_row(i: usize, f: &Filter, st: &Entity<Pover>) -> Div {
                 .child(f.label.clone()),
         )
         .when_some(f.tier, |d, t| d.child(small(format!("T{t}"), theme::FAINT)));
-    if f.value.is_some() || f.min.is_some() {
-        let bump = move |dir: f64| {
-            move |p: &mut PriceCheck| {
-                if let Some(f) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) {
-                    let step = f.step();
-                    let base = f.min.or(f.value).unwrap_or(0.0);
-                    let next = ((base + dir * step) * 10.0).round() / 10.0;
-                    f.min = (next > 0.0).then_some(next);
-                    f.enabled = true;
-                }
-            }
-        };
+    if f.value.is_some() || f.min.is_some() || f.max.is_some() {
+        // − / + move the bound that matters: the min, or the max when lower is better.
+        let main_max = f.lower_better;
         row = row
-            .child(icon_button(("pc-minus", i), "−", edit(st, bump(-1.0))))
-            .child(
-                div()
-                    .w(px(44.))
-                    .flex()
-                    .justify_center()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .text_color(rgb(if on { theme::TEXT } else { theme::FAINT }))
-                    .child(f.min.map(format_number).unwrap_or_else(|| "any".into())),
-            )
-            .child(icon_button(("pc-plus", i), "+", edit(st, bump(1.0))));
+            .child(icon_button(("pc-minus", i), "−", edit_filter(st, i, move |f| f.nudge(main_max, -1.0))))
+            .child(icon_button(("pc-plus", i), "+", edit_filter(st, i, move |f| f.nudge(main_max, 1.0))))
+            .child(bound_cell(i, false, f, st))
+            .child(bound_cell(i, true, f, st));
+    } else {
+        row = row.child(div().w(px(140.)).flex_none());
     }
     row
 }
@@ -350,6 +389,41 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 p.status = all[(i + 1) % all.len()];
             }),
         ));
+    if q.name.is_none() && q.rarity.is_some_and(|r| r != "unique") {
+        let rarity = match q.rarity {
+            Some("rare") => "Rare only",
+            Some("magic") => "Magic only",
+            Some("normal") => "Normal only",
+            _ => "Any rarity",
+        };
+        opts = opts.child(choice(
+            "pc-rarity",
+            rarity,
+            q.rarity != Some("nonunique"),
+            edit(st, |p| {
+                if let Some(q) = &mut p.query {
+                    q.rarity = Some(match q.rarity {
+                        Some("nonunique") => "rare",
+                        Some("rare") => "magic",
+                        Some("magic") => "normal",
+                        _ => "nonunique",
+                    });
+                }
+            }),
+        ));
+    }
+    for (t_i, t) in q.toggles.iter().enumerate() {
+        opts = opts.child(choice(
+            ("pc-toggle", t_i),
+            t.label,
+            t.enabled,
+            edit(st, move |p| {
+                if let Some(t) = p.query.as_mut().and_then(|q| q.toggles.get_mut(t_i)) {
+                    t.enabled = !t.enabled;
+                }
+            }),
+        ));
+    }
     view = view.child(opts);
 
     if q.unique_choices.len() > 1 {
@@ -390,14 +464,54 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .flex()
             .items_center()
             .gap(px(4.))
-            .child(small("Min from the item's rolls", theme::FAINT).mr(px(4.)))
+            .child(small("From the item's rolls", theme::FAINT).mr(px(4.)))
             .children(spreads),
     );
-    let rows: Vec<Div> = q.filters.iter().enumerate().map(|(i, f)| filter_row(i, f, st)).collect();
-    if !rows.is_empty() {
-        view = view.child(
-            div().id("pc-filters").max_h(px(230.)).overflow_y_scroll().flex().flex_col().gap(px(1.)).children(rows),
+    let mut rows: Vec<Div> =
+        q.filters.iter().enumerate().filter(|(_, f)| !f.covered).map(|(i, f)| filter_row(i, f, st)).collect();
+    let covered = q.filters.iter().filter(|f| f.covered).count();
+    if covered > 0 {
+        let label = if p.show_covered {
+            "Hide the modifiers counted above ⌃".to_string()
+        } else {
+            format!("{covered} modifiers counted in DPS, crit or speed above ⌄")
+        };
+        rows.push(
+            div().child(
+                div()
+                    .id("pc-covered")
+                    .py(px(2.))
+                    .cursor_pointer()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::MUTED))
+                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .child(label)
+                    .on_click(act(st, |s, cx| {
+                        if let Some(p) = &mut s.price {
+                            p.show_covered = !p.show_covered;
+                        }
+                        cx.notify();
+                    })),
+            ),
         );
+        if p.show_covered {
+            rows.extend(q.filters.iter().enumerate().filter(|(_, f)| f.covered).map(|(i, f)| filter_row(i, f, st)));
+        }
+    }
+    if !rows.is_empty() {
+        view = view
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(small("Scroll over a number to change it; click it to set or clear.", theme::FAINT).flex_1())
+                    .child(small("min", theme::FAINT).w(px(46.)).flex().justify_center())
+                    .child(small("max", theme::FAINT).w(px(46.)).flex().justify_center()),
+            )
+            .child(
+                div().id("pc-filters").max_h(px(340.)).overflow_y_scroll().flex().flex_col().gap(px(1.)).children(rows),
+            );
     }
     if !q.unmatched.is_empty() {
         view = view.child(
@@ -442,13 +556,14 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 Confidence::Medium => theme::WARN,
                 Confidence::Low => theme::FAINT,
             };
+            // Exalted orbs per divine orb.
             let div_rate = market.divine_value("exalted").map(|v| 1.0 / v);
-            let value = match div_rate {
-                Some(rate) if e.value >= rate => {
-                    format!("≈ {} div", format_number(e.value / rate))
-                }
-                _ => format!("≈ {} ex", format_number(e.value)),
+            let money = |ex: f64| match div_rate {
+                Some(rate) if ex >= rate => format!("{} div", format_number(ex / rate)),
+                _ => format!("{} ex", format_number(ex)),
             };
+            let value = format!("≈ {}", money(e.value));
+            let range = (e.high > e.low).then(|| format!("{} – {}", money(e.low), money(e.high)));
             summary = summary
                 .child(
                     div()
@@ -458,7 +573,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .text_color(rgb(theme::GOLD))
                         .child(value),
                 )
-                .child(small(e.confidence.label(), color));
+                .child(small(e.confidence.label(), color))
+                .children(range.map(|r| small(r, theme::FAINT)));
         } else if r.total == 0 {
             summary = summary.child(small("Nothing listed with these filters: try fewer or lower ones.", theme::WARN));
         }

@@ -132,6 +132,8 @@ pub struct PriceCheck {
     pub dirty: bool,
     /// Listing whose modifiers are shown.
     pub expanded: Option<String>,
+    /// Modifiers already counted by a property filter are listed.
+    pub show_covered: bool,
     /// The league searched last (for the trade site link).
     pub league: String,
     generation: u64,
@@ -280,6 +282,7 @@ impl Pover {
             loading_more: false,
             dirty: false,
             expanded: None,
+            show_covered: false,
             league: String::new(),
             generation: 0,
         });

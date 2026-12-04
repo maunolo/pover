@@ -31,9 +31,15 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
 
 **Prices**
 - **Price check** (Ctrl+D over an item): Pover copies the item (one Ctrl+Alt+C) and searches the official trade
-  site at once. Rares are searched by category with their main modifiers, resistance and life totals, and weapon DPS
-  or armour defences; uniques by name; currency, runes, omens and other bulk items on the currency exchange. Tick
-  filters on or off, nudge their minimums, choose how far below the item's rolls they start, and search again.
+  site at once. Rares are searched by category with their main modifiers, resistance and life totals, and the
+  item's own numbers: physical and elemental DPS, critical hit chance, attack speed, reload time, armour, evasion,
+  energy shield, quality, sockets, item and required level. Local modifiers those numbers already count are folded
+  away. Crafted modifiers, augments (and the augment that forged the item), open prefixes and suffixes, and states
+  such as mirrored or fractured get their own filters. Uniques are searched by name; currency, runes, omens and other
+  bulk items on the currency exchange.
+- Tick filters on or off, set a min and a max (scroll over a number, or click it to set or clear it), pick the rarity,
+  choose how far below the item's rolls the filters start, and search again. No typing, so the game keeps the
+  keyboard.
   You get the cheapest listings, an estimate with its confidence, and a Whisper button (one click, one chat
   message). "Open on the trade site" opens the same search in your browser.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.

@@ -29,11 +29,22 @@ pub struct ItemMod {
     /// Header said "Fractured ..." / "Desecrated ..." (advanced copy only).
     pub fractured: bool,
     pub desecrated: bool,
+    /// Added by crafting (shown as "C" in game, "(crafted)" or a "Crafted" header when copied).
+    pub crafted: bool,
 }
 
 impl ItemMod {
     fn new(kind: ModKind) -> Self {
-        Self { kind, name: None, tier: None, tags: None, lines: Vec::new(), fractured: false, desecrated: false }
+        Self {
+            kind,
+            name: None,
+            tier: None,
+            tags: None,
+            lines: Vec::new(),
+            fractured: false,
+            desecrated: false,
+            crafted: false,
+        }
     }
 }
 
@@ -54,6 +65,8 @@ pub struct ParsedItem {
     pub unidentified: bool,
     pub mirrored: bool,
     pub sanctified: bool,
+    /// The augment that forged the item ("Forged by the Ire of Aldur" → "Ire of Aldur").
+    pub forged: Option<String>,
     /// Copied with Ctrl+Alt+C (modifier headers present).
     pub advanced: bool,
 }
@@ -92,7 +105,8 @@ static SUFFIX_TAG: LazyLock<Regex> =
 static REQ_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(Level|Str|Dex|Int|Strength|Dexterity|Intelligence): (\d+)").unwrap());
 static REQ_LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level (\d+)").unwrap());
-static BASIC_MOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d|\(implicit\)|\(rune\)|\(enchant\)").unwrap());
+static BASIC_MOD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\d|\((implicit|rune|enchant|crafted|desecrated|fractured)\)$").unwrap());
 
 fn header_kind(words: &str) -> ModKind {
     let w = words.to_lowercase();
@@ -115,19 +129,22 @@ fn header_kind(words: &str) -> ModKind {
     }
 }
 
-/// Strips the "(implicit)"-style tag of a basic copy line and tells its kind.
-fn clean_suffix(line: &str) -> (String, Option<ModKind>) {
+/// Strips the "(implicit)"-style tag of a copied line and returns it ("implicit", "crafted"...).
+fn clean_suffix(line: &str) -> (String, Option<String>) {
     let Some(m) = SUFFIX_TAG.captures(line) else {
         return (line.to_string(), None);
     };
-    let kind = match m[1].to_lowercase().as_str() {
+    (line[..m.get(0).unwrap().start()].to_string(), Some(m[1].to_lowercase()))
+}
+
+fn tag_kind(tag: &str) -> ModKind {
+    match tag {
         "implicit" => ModKind::Implicit,
         "rune" => ModKind::Rune,
         "enchant" => ModKind::Enchant,
         "desecrated" => ModKind::Desecrated,
         _ => ModKind::Explicit,
-    };
-    (line[..m.get(0).unwrap().start()].to_string(), Some(kind))
+    }
 }
 
 fn shown_line(line: &str) -> String {
@@ -169,6 +186,19 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
 
     let mut after_item_level = false;
     for sec in sections.iter().skip(1) {
+        // "Forged by the Ire of Aldur": a note above the augment lines, not a modifier.
+        let mut sec = sec.clone();
+        sec.retain(|l| match l.strip_prefix("Forged by ") {
+            Some(by) => {
+                item.forged = Some(by.trim_start_matches("the ").to_string());
+                false
+            }
+            None => true,
+        });
+        let sec = &sec;
+        if sec.is_empty() {
+            continue;
+        }
         let first = sec[0];
         if sec.len() == 1 {
             let flag = match first {
@@ -230,6 +260,7 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                         tags: h.get(4).map(|m| m.as_str().into()),
                         fractured: words.contains("fractured"),
                         desecrated: words.contains("desecrated"),
+                        crafted: words.contains("crafted"),
                         ..ItemMod::new(header_kind(&words))
                     });
                     cur = Some(item.mods.len() - 1);
@@ -248,8 +279,15 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                     item.mods.push(ItemMod::new(ModKind::Explicit));
                     item.mods.len() - 1
                 });
-                let (clean, _) = clean_suffix(l.trim_end_matches(" — Unscalable Value"));
-                item.mods[idx].lines.push(shown_line(&clean));
+                let (clean, tag) = clean_suffix(l.trim_end_matches(" — Unscalable Value"));
+                let m = &mut item.mods[idx];
+                match tag.as_deref() {
+                    Some("crafted") => m.crafted = true,
+                    Some("fractured") => m.fractured = true,
+                    Some("desecrated") => m.desecrated = true,
+                    _ => {}
+                }
+                m.lines.push(shown_line(&clean));
             }
             continue;
         }
@@ -276,9 +314,16 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         // Basic Ctrl+C: modifier lines without headers.
         if sec.iter().all(|l| BASIC_MOD.is_match(l)) {
             for l in sec {
-                let (clean, kind) = clean_suffix(l);
+                let (clean, tag) = clean_suffix(l);
                 let default = if item.rarity == "Unique" { ModKind::Unique } else { ModKind::Explicit };
-                item.mods.push(ItemMod { lines: vec![shown_line(&clean)], ..ItemMod::new(kind.unwrap_or(default)) });
+                let kind = tag.as_deref().map_or(default, tag_kind);
+                item.mods.push(ItemMod {
+                    lines: vec![shown_line(&clean)],
+                    crafted: tag.as_deref() == Some("crafted"),
+                    fractured: tag.as_deref() == Some("fractured"),
+                    desecrated: tag.as_deref() == Some("desecrated"),
+                    ..ItemMod::new(kind)
+                });
             }
         }
     }
