@@ -71,7 +71,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
   value, plus a minimum item level and a maximum required level. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
   that still looks for each type's own modifiers, to paste once at a vendor. Copy it, or save the searches as one
-  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu.
+  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu. Types announced for
+  the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may change at
+  launch.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
 
@@ -131,7 +133,7 @@ Debug builds only:
   `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
-  `library`, `builder`, `builder-joined`, `macros`, `economy`, `settings`.
+  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
@@ -160,6 +162,11 @@ cargo test -p pover-core item_search
 The script reads poe2db's modifier pages and the trade site's stat and item lists (public pages, one request every
 1.5 s). It prints item classes it does not know yet (add them to `TYPES` in the script) and texts the trade site does
 not have. `cargo test -p pover-core print_snippets -- --ignored --nocapture` lists every snippet to look over.
+
+Item classes with no base on the trade site yet (in the game files, not released) are skipped, except the ones in
+`UPCOMING` in the script, which are announced for the next league: they are kept and shown as "(new)" in the
+builder. After the league starts, run the script again: their modifiers are checked against the trade site and the
+"(new)" mark goes away on its own.
 
 ## Layout
 

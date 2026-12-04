@@ -92,6 +92,8 @@ struct TypeRaw {
     essence: Vec<String>,
     #[serde(default)]
     other: Vec<String>,
+    #[serde(default)]
+    upcoming: bool,
 }
 
 /// Where a modifier comes from.
@@ -226,6 +228,9 @@ pub struct ItemType {
     pub terms: Vec<String>,
     /// Groups first, then the most searched, then alphabetical.
     pub mods: Vec<ItemMod>,
+    /// Announced for the next league and not on the trade site yet: its modifiers come from the game files
+    /// and may change at launch.
+    pub upcoming: bool,
     /// Every line an item of this type can show, simplified ([`simplify`]); the modifiers come first.
     lines: Vec<String>,
     tokens: OnceLock<Vec<String>>,
@@ -324,6 +329,7 @@ impl ItemCatalog {
                     class: t.class,
                     terms,
                     mods,
+                    upcoming: t.upcoming,
                     lines,
                     tokens: OnceLock::new(),
                     min_shapes: OnceLock::new(),
@@ -860,6 +866,9 @@ mod tests {
         assert!(boots.mods.iter().any(|m| m.text == "#% increased Movement Speed" && m.group == ModGroup::Speed));
         assert_eq!(c.get("jewels").unwrap().terms, ["s: je", "!time-lost"]);
         assert_eq!(c.get("timelost").unwrap().terms, ["time-lost"]);
+        let traps = c.get("traps").unwrap();
+        assert!(traps.upcoming && traps.group == "Weapons" && !boots.upcoming);
+        assert!(traps.mods.iter().any(|m| m.text == "+# to Level of all Trap Skill Gems"));
         assert_eq!(ModGroup::of("+#% to Fire Resistance"), ModGroup::Resistances);
         assert_eq!(ModGroup::of("Allies in your Presence have #% increased Attack Speed"), ModGroup::Minions);
         assert_eq!(ModGroup::of("Leech #% of Physical Attack Damage as Life"), ModGroup::Life);

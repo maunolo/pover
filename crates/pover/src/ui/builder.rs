@@ -297,7 +297,8 @@ impl MainWindow {
                 let chips = catalog().types.iter().filter(|t| &t.group == g).map(|t| {
                     let on = b.types.contains(&t.id);
                     let n = b.picked(&t.id).len();
-                    let label = if on && n > 0 { format!("{} · {n}", t.name) } else { t.name.clone() };
+                    let name = if t.upcoming { format!("{} (new)", t.name) } else { t.name.clone() };
+                    let label = if on && n > 0 { format!("{name} · {n}") } else { name };
                     let id = t.id.clone();
                     choice(
                         ElementId::Name(format!("bt:{}", t.id).into()),
@@ -396,6 +397,7 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(section_title(format!("Modifiers on {}", t.name)))
+                    .when(t.upcoming, |d| d.child(chip("next league", theme::WARN)))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -404,6 +406,12 @@ impl MainWindow {
                             .child(format!("{} picked", picked.len())),
                     ),
             )
+            .when(t.upcoming, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(format!(
+                    "{} come with the next league. These modifiers are from the game files and may change at launch.",
+                    t.name
+                )))
+            })
             .when(multi, |d| d.child(tabs))
             .child(filter)
             .child(list)

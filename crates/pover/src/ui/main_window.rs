@@ -289,7 +289,7 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "regex-import" | "library" | "builder" | "builder-joined" => Tab::Regex,
+            "regex" | "regex-import" | "library" | "builder" | "builder-joined" | "builder-traps" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "settings" => Tab::Settings,
@@ -300,12 +300,18 @@ impl MainWindow {
         }
         self.pages.regex_view = match page {
             "library" => RegexView::Library,
-            "builder" | "builder-joined" => RegexView::Builder,
+            "builder" | "builder-joined" | "builder-traps" => RegexView::Builder,
             _ => RegexView::Mine,
         };
         self.pages.regex_import = page == "regex-import";
         if page.starts_with("builder") {
             self.builder_demo(page == "builder-joined", cx);
+        }
+        if page == "builder-traps" {
+            let b = &mut self.pages.builder;
+            b.toggle_type("traps");
+            b.toggle_mod("traps", "#% increased Trap Damage");
+            b.toggle_mod("traps", "+# to Level of all Trap Skill Gems");
         }
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {

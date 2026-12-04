@@ -13,7 +13,8 @@ What it does:
    other line an item of that class can show (implicits, corruptions, runes and soul cores, properties, base names):
    the search snippets, computed by the app, must not match those.
 3. Skips classes with no base on the trade site (in the game files, not in the game yet). They join on their own
-   once released.
+   once released. Classes in UPCOMING are kept anyway (announced for the next league) and marked "upcoming", which
+   the builder shows; the mark goes away on the first run after their release.
 4. Checks the texts against the trade site stat list and prints the ones it does not know. Most are another
    wording of a value ("Loads # additional bolts" for "Loads an additional bolt"); a new league can rename stats.
 5. Prints item classes it has no name and group for: add them to TYPES below (they still work, under "Other").
@@ -81,6 +82,9 @@ TYPES = [
     ("Mana Flasks", "manaflasks", "Mana Flasks", "Jewels & flasks"),
     ("Charms", "charms", "Charms", "Jewels & flasks"),
 ]
+
+# Item classes kept before the trade site has their bases: announced for the next league.
+UPCOMING = {"Traps"}
 
 # Every other item class the game has, so a type's "Item Class" snippet is told apart from them. Classes found on
 # poe2db are added on their own.
@@ -234,9 +238,12 @@ def main():
     out_types, decimals, report = [], set(), []
     for cls in sorted(found, key=lambda c: (known.get(c, (len(TYPES),))[0], c)):
         t = found[cls]
-        if not t["bases"] & trade_bases:
+        upcoming = not t["bases"] & trade_bases
+        if upcoming and cls not in UPCOMING:
             report.append(f"skipped {cls}: no base on the trade site (not released?)")
             continue
+        if upcoming:
+            report.append(f"kept {cls} before its release (UPCOMING): its modifiers may change at launch")
         if cls not in known:
             report.append(f"NEW item class {cls!r}: listed under Other; add it to TYPES")
         _, tid, name, group = known.get(cls, (0, re.sub(r"[^a-z0-9]+", "", cls.lower()), cls, "Other"))
@@ -257,6 +264,8 @@ def main():
             entry["not"] = "time-lost"
         if cls == "Time-Lost Jewels":
             entry["base"] = "time-lost"
+        if upcoming:
+            entry["upcoming"] = True
         entry["mods"] = sorted(m for m, s in mods.items() if s == "n")
         entry["desecrated"] = sorted(m for m, s in mods.items() if s == "d")
         entry["essence"] = sorted(m for m, s in mods.items() if s == "e")
