@@ -97,6 +97,8 @@ impl MainWindow {
         input
     }
 
+    /// Switches page (debug demo).
+    #[cfg(debug_assertions)]
     pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         cx.notify();

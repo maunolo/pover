@@ -693,6 +693,7 @@ impl Pover {
     }
 
     /// Opens a quick menu at the cursor (debug demo).
+    #[cfg(debug_assertions)]
     pub fn open_menu(&mut self, kind: MenuKind, cx: &mut Context<Self>) {
         if self.menu.as_ref().is_none_or(|m| m.kind != kind) {
             self.toggle_menu(kind, cx);
