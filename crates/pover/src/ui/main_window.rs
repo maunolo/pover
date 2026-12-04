@@ -19,6 +19,7 @@ use pover_core::timer::{TimerStatus, format_seconds};
 
 use crate::state::Pover;
 use crate::theme;
+use crate::ui::builder::BuilderState;
 use crate::ui::economy::EcoSort;
 use crate::ui::hud::bonus_color;
 use crate::ui::text_input::{InputEvent, TextInput};
@@ -54,6 +55,14 @@ pub enum ProfileForm {
     Rename,
 }
 
+/// View of the Regex tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RegexView {
+    Mine,
+    Library,
+    Builder,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibFilter {
     Favorites,
@@ -82,8 +91,9 @@ pub(crate) struct Pages {
     pub atlas_pick: Option<String>,
     pub atlas_follow: bool,
     pub atlas_level: u32,
-    pub library: bool,
+    pub regex_view: RegexView,
     pub lib_filter: Option<LibFilter>,
+    pub builder: BuilderState,
     /// Destructive button waiting for its second click.
     pub confirm: Option<String>,
     /// Economy: category chip (a poe.ninja type, or favorites), picked item, sort.
@@ -110,8 +120,9 @@ impl Default for Pages {
             atlas_pick: None,
             atlas_follow: true,
             atlas_level: 0,
-            library: false,
+            regex_view: RegexView::Mine,
             lib_filter: None,
+            builder: BuilderState::default(),
             confirm: None,
             eco_cat: "Currency".into(),
             eco_pick: None,
@@ -273,7 +284,7 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "library" => Tab::Regex,
+            "regex" | "library" | "builder" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "settings" => Tab::Settings,
@@ -282,7 +293,14 @@ impl MainWindow {
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
         }
-        self.pages.library = page == "library";
+        self.pages.regex_view = match page {
+            "library" => RegexView::Library,
+            "builder" => RegexView::Builder,
+            _ => RegexView::Mine,
+        };
+        if page == "builder" {
+            self.builder_demo(cx);
+        }
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {
             "maps-search" => MapsTab::Search,
@@ -722,7 +740,7 @@ impl MainWindow {
                                 cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.tab = Tab::Regex;
-                                    this.pages.library = false;
+                                    this.pages.regex_view = RegexView::Mine;
                                     cx.notify();
                                 }),
                             )),
@@ -964,32 +982,28 @@ impl MainWindow {
 
 impl MainWindow {
     fn regex_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let library = self.pages.library;
-        let switch = |on: bool, cx: &mut Context<Self>| {
+        let view = self.pages.regex_view;
+        let switch = |cx: &mut Context<Self>| {
+            let tab = |id: &'static str, label: &'static str, to: RegexView, cx: &mut Context<Self>| {
+                choice(
+                    id,
+                    label,
+                    view == to,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.regex_view = to;
+                        cx.notify();
+                    }),
+                )
+            };
             div()
                 .flex()
                 .gap(px(4.))
-                .child(choice(
-                    "rx-mine",
-                    "My searches",
-                    !on,
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.library = false;
-                        cx.notify();
-                    }),
-                ))
-                .child(choice(
-                    "rx-lib",
-                    "Library",
-                    on,
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.library = true;
-                        cx.notify();
-                    }),
-                ))
+                .child(tab("rx-mine", "My searches", RegexView::Mine, cx))
+                .child(tab("rx-lib", "Library", RegexView::Library, cx))
+                .child(tab("rx-build", "Builder", RegexView::Builder, cx))
         };
-        if library {
-            let view = self.library_view(cx);
+        if view != RegexView::Mine {
+            let body = if view == RegexView::Library { self.library_view(cx) } else { self.builder_view(cx) };
             return div()
                 .id("regex-page")
                 .size_full()
@@ -998,10 +1012,10 @@ impl MainWindow {
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .child(div().flex().items_center().child(switch(true, cx)))
-                .child(view);
+                .child(div().flex().items_center().child(switch(cx)))
+                .child(body);
         }
-        let switch = switch(false, cx);
+        let switch = switch(cx);
         let s = self.state.read(cx);
         let searches: Vec<SavedSearch> = s.config.regex.saved.clone();
         let q = s.config.regex.quick.clone();

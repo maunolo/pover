@@ -60,6 +60,9 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
   search into the stash or vendor search.
 - **Regex library** (Regex → Library): ready-made searches for movement speed, resistances, weapon types and more.
   Copy one, or star it to add it to your saved searches and the quick menu.
+- **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
+  value. Each type gets its own search (the game allows 250 characters): copy it, or save the searches as one saved
+  search (a variant per type) or one per type, ready for the quick menu.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
 
@@ -113,8 +116,8 @@ Debug builds only:
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
   `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
-  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `macros`,
-  `economy`, `settings`.
+  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `builder`,
+  `macros`, `economy`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
@@ -126,13 +129,29 @@ All builds:
 - Settings → Window → streaming title (`window.gameTitle`) makes any window whose title contains that text count as
   the game. It is meant for streaming clients such as GeForce NOW, and also lets you test with Notepad.
 
+## Before each league launch
+
+The regex builder's item types and modifiers live in `data/item-mods.json`. Rebuild it when a league or a big patch
+adds item types or modifiers, then run the tests, which check that every search snippet still matches only its own
+modifier:
+
+```
+python tools/gen_item_mods.py
+cargo test -p pover-core item_search
+```
+
+The script reads poe2db's modifier pages and the trade site's stat and item lists (public pages, one request every
+1.5 s). It prints item classes it does not know yet (add them to `TYPES` in the script) and texts the trade site does
+not have. `cargo test -p pover-core print_snippets -- --ignored --nocapture` lists every snippet to look over.
+
 ## Layout
 
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
-  profiles, waystone search, map runs, regex library, price check queries, trade site and poe.ninja answers, rate
-  limits, settings).
+  profiles, waystone search, map runs, regex library and builder snippets, price check queries, trade site and
+  poe.ninja answers, rate limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
+- `tools/gen_item_mods.py`: rebuilds `data/item-mods.json` (see above).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
 
 ## License

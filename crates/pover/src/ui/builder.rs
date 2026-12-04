@@ -1,0 +1,578 @@
+//! Regex builder: pick item types, then the modifiers to look for on each. Every type gets its own search, ready to
+//! copy or to keep as a saved search (snippets from `pover_core::item_search`).
+
+use std::collections::HashMap;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
+};
+use pover_core::config::SavedSearch;
+use pover_core::item_search::{ItemType, ModPick, ModSource, TypeSearch, catalog, saved_search};
+use pover_core::map_search::SEARCH_LIMIT;
+
+use crate::theme;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
+
+/// What the builder holds while the window lives. Not saved: Save turns it into saved searches.
+#[derive(Debug, Default)]
+pub(crate) struct BuilderState {
+    /// Picked item types, in catalog order.
+    pub types: Vec<String>,
+    /// Type whose modifiers are listed.
+    pub active: Option<String>,
+    /// Picked modifiers of each type, in pick order.
+    pub picks: HashMap<String, Vec<String>>,
+    /// Every modifier must be on the item (one term each), instead of any one of them.
+    pub all: bool,
+}
+
+impl BuilderState {
+    pub fn toggle_type(&mut self, id: &str) {
+        if let Some(i) = self.types.iter().position(|t| t == id) {
+            self.types.remove(i);
+            if self.active.as_deref() == Some(id) {
+                self.active = self.types.first().cloned();
+            }
+        } else {
+            self.types.push(id.to_string());
+            self.types.sort_by_key(|t| catalog().types.iter().position(|c| &c.id == t));
+            self.active = Some(id.to_string());
+        }
+    }
+
+    pub fn toggle_mod(&mut self, type_id: &str, text: &str) {
+        let list = self.picks.entry(type_id.to_string()).or_default();
+        match list.iter().position(|t| t == text) {
+            Some(i) => {
+                list.remove(i);
+            }
+            None => list.push(text.to_string()),
+        }
+    }
+
+    /// Adds a modifier to every picked type that can roll it. Returns how many types got it.
+    pub fn add_everywhere(&mut self, text: &str) -> usize {
+        let mut added = 0;
+        for id in &self.types {
+            let list = self.picks.entry(id.clone()).or_default();
+            if catalog().get(id).is_some_and(|t| t.index_of(text).is_some()) && !list.iter().any(|t| t == text) {
+                list.push(text.to_string());
+                added += 1;
+            }
+        }
+        added
+    }
+
+    /// Picked modifiers of a type.
+    pub fn picked(&self, type_id: &str) -> &[String] {
+        self.picks.get(type_id).map(Vec::as_slice).unwrap_or_default()
+    }
+}
+
+/// Key of the minimum input of a picked modifier.
+fn min_key(type_id: &str, text: &str) -> String {
+    format!("bmin:{type_id}:{text}")
+}
+
+/// A modifier with a box to tick. Unlike the campaign check lines, a ticked one stands out instead of fading.
+fn pick_line(
+    id: impl Into<ElementId>,
+    on: bool,
+    text: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let boxed = div()
+        .flex_none()
+        .size(px(11.))
+        .rounded(px(2.))
+        .border_1()
+        .border_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(9.))
+        .line_height(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::BG))
+        .when(on, |d| d.bg(rgb(theme::ACCENT)).child("✓"));
+    div()
+        .id(id.into())
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .px(px(2.))
+        .rounded(px(3.))
+        .cursor_pointer()
+        .text_size(px(12.))
+        .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.7))))
+        .child(boxed)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                .child(text.into()),
+        )
+        .on_click(on_click)
+}
+
+/// Name of the saved search: the typed one, else the types ("Boots, Rings").
+fn save_name(typed: &str, types: &[&str]) -> String {
+    match typed.trim() {
+        "" if types.len() <= 3 => types.join(", "),
+        "" => "Custom search".into(),
+        t => t.to_string(),
+    }
+}
+
+impl MainWindow {
+    /// Debug demo: boots and rings with a few modifiers and a minimum.
+    #[cfg(debug_assertions)]
+    pub(crate) fn builder_demo(&mut self, cx: &mut Context<Self>) {
+        let mut b = BuilderState::default();
+        b.toggle_type("rings");
+        b.toggle_type("boots");
+        let res = ["+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"];
+        for text in ["+# to maximum Life", "#% increased Movement Speed"].into_iter().chain(res) {
+            b.toggle_mod("boots", text);
+        }
+        for text in ["+# to maximum Life", "#% increased Rarity of Items found"].into_iter().chain(res) {
+            b.toggle_mod("rings", text);
+        }
+        self.pages.builder = b;
+        for (key, min) in
+            [(min_key("boots", "+# to maximum Life"), "80"), (min_key("boots", "#% increased Movement Speed"), "25")]
+        {
+            self.search_input(&key, "min", cx);
+            self.set_query(&key, min, cx);
+        }
+    }
+
+    /// Minimum typed for a picked modifier (none when empty or 0).
+    fn builder_min(&self, type_id: &str, text: &str, cx: &App) -> Option<u32> {
+        self.query(&min_key(type_id, text), cx).trim().parse().ok().filter(|n| *n > 0)
+    }
+
+    /// The search of every picked type.
+    fn builder_searches(&self, cx: &App) -> Vec<(&'static ItemType, TypeSearch)> {
+        let b = &self.pages.builder;
+        b.types
+            .iter()
+            .filter_map(|id| catalog().get(id))
+            .map(|t| {
+                let picks: Vec<ModPick> = b
+                    .picked(&t.id)
+                    .iter()
+                    .map(|text| ModPick { text: text.clone(), min: self.builder_min(&t.id, text, cx) })
+                    .collect();
+                (t, t.search(&picks, b.all))
+            })
+            .collect()
+    }
+
+    /// Saves the searches: one saved search with a variant per type, or one per type (`each`).
+    fn builder_save(&mut self, each: bool, cx: &mut Context<Self>) {
+        let searches = self.builder_searches(cx);
+        if searches.is_empty() {
+            return;
+        }
+        let typed = self.query("builder-name", cx);
+        let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+        let new: Vec<SavedSearch> = if each {
+            searches
+                .iter()
+                .map(|(t, s)| {
+                    let name = if typed.trim().is_empty() {
+                        t.name.clone()
+                    } else {
+                        format!("{} · {}", typed.trim(), t.name)
+                    };
+                    saved_search(&name, vec![s.text.clone()])
+                })
+                .collect()
+        } else {
+            vec![saved_search(&save_name(&typed, &names), searches.iter().map(|(_, s)| s.text.clone()).collect())]
+        };
+        let n = new.len();
+        self.state.update(cx, |s, cx| {
+            for (k, x) in new.into_iter().enumerate() {
+                s.config.regex.saved.insert(k, x);
+            }
+            s.config_changed(cx);
+        });
+        let msg =
+            if n == 1 { "Saved to My searches.".to_string() } else { format!("Saved {n} searches to My searches.") };
+        self.toast(msg, theme::GOOD, cx);
+    }
+
+    pub(crate) fn builder_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let types_panel = self.builder_types(cx);
+        let mut view = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                "Pick item types, then the modifiers to look for on each. Every type gets its own search: copy it and \
+                 paste it in the stash or vendor search (Ctrl+F, Ctrl+V), or save them.",
+            ))
+            .child(types_panel);
+        if self.pages.builder.types.is_empty() {
+            return view.child(
+                div()
+                    .py(px(12.))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::FAINT))
+                    .child("Pick one or more item types above."),
+            );
+        }
+        let mods = self.builder_mods(cx);
+        let results = self.builder_results(cx);
+        view = view.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(8.))
+                .child(div().flex_1().min_w(px(340.)).child(mods))
+                .child(div().w(px(330.)).flex_none().child(results)),
+        );
+        view
+    }
+
+    /// Item type chips by group.
+    fn builder_types(&mut self, cx: &mut Context<Self>) -> Div {
+        let b = &self.pages.builder;
+        let rows: Vec<Div> = catalog()
+            .groups
+            .iter()
+            .map(|g| {
+                let chips = catalog().types.iter().filter(|t| &t.group == g).map(|t| {
+                    let on = b.types.contains(&t.id);
+                    let n = b.picked(&t.id).len();
+                    let label = if on && n > 0 { format!("{} · {n}", t.name) } else { t.name.clone() };
+                    let id = t.id.clone();
+                    choice(
+                        ElementId::Name(format!("bt:{}", t.id).into()),
+                        label,
+                        on,
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.builder.toggle_type(&id);
+                            cx.notify();
+                        }),
+                    )
+                });
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .w(px(100.))
+                            .flex_none()
+                            .pt(px(4.))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(g.clone()),
+                    )
+                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
+            })
+            .collect();
+        let any = !b.types.is_empty();
+        panel()
+            .child(div().flex().items_center().child(div().flex_1().child(section_title("Item types"))).when(
+                any,
+                |d| {
+                    d.child(link(
+                        "bld-clear",
+                        "Clear all",
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.builder = BuilderState::default();
+                            cx.notify();
+                        }),
+                    ))
+                },
+            ))
+            .children(rows)
+    }
+
+    /// Modifier list of the type being edited, with the type tabs and a filter.
+    fn builder_mods(&mut self, cx: &mut Context<Self>) -> Div {
+        let filter = self.search_input("builder", "Filter modifiers…", cx);
+        let q = self.query("builder", cx).trim().to_lowercase();
+        let b = &self.pages.builder;
+        let Some(t) = b.active.as_deref().and_then(|id| catalog().get(id)) else {
+            return panel();
+        };
+        let multi = b.types.len() > 1;
+        let tabs =
+            div().flex().flex_wrap().gap(px(4.)).children(b.types.iter().filter_map(|id| catalog().get(id)).map(|x| {
+                let id = x.id.clone();
+                choice(
+                    ElementId::Name(format!("btab:{}", x.id).into()),
+                    x.name.clone(),
+                    x.id == t.id,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.builder.active = Some(id.clone());
+                        cx.notify();
+                    }),
+                )
+            }));
+        let picked: Vec<String> = b.picked(&t.id).to_vec();
+
+        let mut list = div().flex().flex_col().gap(px(1.));
+        let mut group = None;
+        let mut shown = 0;
+        for (i, m) in t.mods.iter().enumerate() {
+            if !q.is_empty() && !m.text.to_lowercase().contains(&q) && !m.group.label().to_lowercase().contains(&q) {
+                continue;
+            }
+            if group != Some(m.group) {
+                group = Some(m.group);
+                list = list.child(section_title(m.group.label()).pt(px(6.)));
+            }
+            shown += 1;
+            let on = picked.contains(&m.text);
+            list = list.child(self.builder_row(t, i, on, multi, cx));
+        }
+        if shown == 0 {
+            list = list
+                .child(div().py(px(8.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child("No modifier matches."));
+        }
+
+        panel()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(section_title(format!("Modifiers on {}", t.name)))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("{} picked", picked.len())),
+                    ),
+            )
+            .when(multi, |d| d.child(tabs))
+            .child(filter)
+            .child(list)
+    }
+
+    /// One modifier: tick to pick; picked ones get a minimum (whole numbers), "all types" and their snippet.
+    fn builder_row(&mut self, t: &'static ItemType, i: usize, on: bool, multi: bool, cx: &mut Context<Self>) -> Div {
+        let m = &t.mods[i];
+        let (tid, text) = (t.id.clone(), m.text.clone());
+        let check = pick_line(
+            ElementId::Name(format!("bm:{}:{i}", t.id).into()),
+            on,
+            m.text.clone(),
+            cx.listener(move |this, _, _, cx| {
+                this.pages.builder.toggle_mod(&tid, &text);
+                cx.notify();
+            }),
+        );
+        let mut row =
+            div().flex().items_center().gap(px(6.)).min_h(px(22.)).child(div().flex_1().min_w(px(0.)).child(check));
+        row = match m.source {
+            ModSource::Desecrated => row.child(chip("desecrated", theme::TAG_TOWN)),
+            ModSource::Essence => row.child(chip("essence", theme::INFO)),
+            ModSource::Normal => row,
+        };
+        if !on {
+            return row;
+        }
+        // The part that goes in the search (with the minimum when one is set).
+        let term = self
+            .builder_min(&t.id, &m.text, cx)
+            .and_then(|n| t.min_token(i, n))
+            .unwrap_or_else(|| t.token(i).unwrap_or_default().to_string());
+        if t.min_token(i, 1).is_some() {
+            let input = self.search_input(&min_key(&t.id, &m.text), "min", cx);
+            row = row.child(div().w(px(64.)).flex_none().child(input));
+        }
+        if multi {
+            let text = m.text.clone();
+            row = row.child(link(
+                ElementId::Name(format!("ball:{}:{i}", t.id).into()),
+                "All types",
+                cx.listener(move |this, _, _, cx| {
+                    let n = this.pages.builder.add_everywhere(&text);
+                    let msg = match n {
+                        0 => "Already on every picked type that can roll it.".to_string(),
+                        1 => "Added to 1 more type.".to_string(),
+                        n => format!("Added to {n} more types."),
+                    };
+                    this.toast(msg, if n == 0 { theme::MUTED } else { theme::GOOD }, cx);
+                    cx.notify();
+                }),
+            ));
+        }
+        row.child(
+            div()
+                .flex_none()
+                .max_w(px(150.))
+                .truncate()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(10.))
+                .text_color(rgb(theme::FAINT))
+                .child(term),
+        )
+    }
+
+    /// The search of each picked type, any/all switch and saving.
+    fn builder_results(&mut self, cx: &mut Context<Self>) -> Div {
+        let name_input = self.search_input("builder-name", "Name (optional)", cx);
+        let all = self.pages.builder.all;
+        let searches = self.builder_searches(cx);
+        let mode = div()
+            .flex()
+            .gap(px(4.))
+            .child(choice(
+                "bld-any",
+                "Any modifier",
+                !all,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.builder.all = false;
+                    cx.notify();
+                }),
+            ))
+            .child(choice(
+                "bld-all",
+                "All modifiers",
+                all,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.builder.all = true;
+                    cx.notify();
+                }),
+            ));
+        let cards = searches.iter().map(|(t, s)| {
+            let text = s.text.clone();
+            let len = s.len();
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .p(px(8.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(if s.too_long() { theme::DANGER } else { theme::BORDER }))
+                .bg(rgb(theme::PANEL_HI))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(t.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.))
+                                .text_color(rgb(if s.too_long() { theme::DANGER } else { theme::FAINT }))
+                                .child(format!("{len}/{SEARCH_LIMIT}")),
+                        )
+                        .child(button(
+                            ElementId::Name(format!("bcopy:{}", t.id).into()),
+                            "Copy",
+                            cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+                        )),
+                )
+                .child(
+                    div()
+                        .px(px(6.))
+                        .py(px(4.))
+                        .rounded(px(3.))
+                        .bg(rgb(theme::BG))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::ACCENT_HI))
+                        .child(s.text.clone()),
+                )
+                .when(s.mods == 0, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("No modifiers picked: this finds every {}.", t.name.to_lowercase())),
+                    )
+                })
+                .when(s.too_long(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::DANGER))
+                            .child("Too long for the game's search box: pick fewer modifiers."),
+                    )
+                })
+        });
+        panel()
+            .child(div().flex().items_center().child(div().flex_1().child(section_title("Searches"))).child(mode))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(if all {
+                "Items with every picked modifier."
+            } else {
+                "Items with at least one picked modifier."
+            }))
+            .children(cards)
+            .child(
+                div().flex().items_center().gap(px(6.)).child(div().flex_1().child(name_input)).child(primary_button(
+                    "bld-save",
+                    "Save",
+                    cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                )),
+            )
+            .when(searches.len() > 1, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                                "Save keeps one search with a variant per type. Or save a search for each type:",
+                            ),
+                        )
+                        .child(button(
+                            "bld-save-each",
+                            "Save each",
+                            cx.listener(|this, _, _, cx| this.builder_save(true, cx)),
+                        )),
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_types_and_modifiers() {
+        let mut b = BuilderState::default();
+        b.toggle_type("rings");
+        b.toggle_type("boots");
+        // Catalog order, the last picked is the one edited.
+        assert_eq!(b.types, ["boots", "rings"]);
+        assert_eq!(b.active.as_deref(), Some("boots"));
+        b.toggle_mod("boots", "+# to maximum Life");
+        b.toggle_mod("boots", "#% increased Movement Speed");
+        b.toggle_mod("boots", "#% increased Movement Speed");
+        assert_eq!(b.picked("boots"), ["+# to maximum Life"]);
+        // Rings roll life too; movement speed is boots only.
+        assert_eq!(b.add_everywhere("+# to maximum Life"), 1);
+        assert_eq!(b.add_everywhere("+# to maximum Life"), 0);
+        // Back on boots only.
+        assert_eq!(b.add_everywhere("#% increased Movement Speed"), 1);
+        assert_eq!(b.picked("boots"), ["+# to maximum Life", "#% increased Movement Speed"]);
+        assert_eq!(b.picked("rings"), ["+# to maximum Life"]);
+        b.toggle_type("boots");
+        assert_eq!(b.active.as_deref(), Some("rings"));
+        assert_eq!(save_name("", &["Boots", "Rings"]), "Boots, Rings");
+        assert_eq!(save_name("", &["A", "B", "C", "D"]), "Custom search");
+        assert_eq!(save_name(" Mine ", &["A"]), "Mine");
+    }
+}

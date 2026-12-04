@@ -113,9 +113,9 @@ pub fn mod_tokens(defs: &[MapModDef]) -> HashMap<String, String> {
     out
 }
 
-/// Regex for "a number ≥ n" (1–199): `45` → `(4[5-9]|[5-9]\d|\d{3})`.
+/// Regex for "a number ≥ n" (1–999): `45` → `(4[5-9]|[5-9]\d|\d{3})`.
 pub fn at_least_num(n: u32) -> String {
-    let n = n.clamp(1, 199);
+    let n = n.clamp(1, 999);
     let mut parts: Vec<String> = Vec::new();
     if n < 100 {
         let (t, u) = (n / 10, n % 10);
@@ -133,7 +133,7 @@ pub fn at_least_num(n: u32) -> String {
             }
         }
         parts.push(r"\d{3}".into());
-    } else {
+    } else if n < 200 {
         let r = n - 100;
         let (t, u) = (r / 10, r % 10);
         parts.push(match u {
@@ -145,6 +145,20 @@ pub fn at_least_num(n: u32) -> String {
             parts.push(if t + 1 == 9 { r"19\d".into() } else { format!(r"1[{}-9]\d", t + 1) });
         }
         parts.push(r"[2-9]\d\d".into());
+    } else {
+        let (h, t, u) = (n / 100, n / 10 % 10, n % 10);
+        parts.push(match u {
+            0 => format!(r"{h}{t}\d"),
+            9 => format!("{h}{t}9"),
+            _ => format!("{h}{t}[{u}-9]"),
+        });
+        if t < 9 {
+            parts.push(if t + 1 == 9 { format!(r"{h}9\d") } else { format!(r"{h}[{}-9]\d", t + 1) });
+        }
+        if h < 9 {
+            parts.push(if h + 1 == 9 { r"9\d\d".into() } else { format!(r"[{}-9]\d\d", h + 1) });
+        }
+        parts.push(r"\d{4}".into());
     }
     if parts.len() == 1 { parts.remove(0) } else { format!("({})", parts.join("|")) }
 }
@@ -272,11 +286,15 @@ mod tests {
             (99, r"(99|\d{3})"),
             (100, r"(10\d|1[1-9]\d|[2-9]\d\d)"),
             (199, r"(199|[2-9]\d\d)"),
+            (200, r"(20\d|2[1-9]\d|[3-9]\d\d|\d{4})"),
+            (385, r"(38[5-9]|39\d|[4-9]\d\d|\d{4})"),
+            (999, r"(999|\d{4})"),
         ];
         for (n, want) in cases {
             assert_eq!(at_least_num(n), want, "n = {n}");
             let re = regex::Regex::new(&format!("^{}$", at_least_num(n))).unwrap();
-            for v in 1..400u32 {
+            // Below 200 the regex stops at three digits.
+            for v in 1..if n < 200 { 1000 } else { 1200u32 } {
                 assert_eq!(re.is_match(&v.to_string()), v >= n, "{v} vs {n}");
             }
         }
