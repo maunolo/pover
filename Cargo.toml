@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/pover-core", "crates/pover"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+pover-core = { path = "crates/pover-core" }
+anyhow = "1"
+log = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+# Line tables are enough for backtraces and keep link times down with gpui.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Dependencies (gpui above all) are painfully slow unoptimized; our own code stays debuggable.
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

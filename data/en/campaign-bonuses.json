@@ -1,0 +1,110 @@
+[
+ {
+  "title": "+10% Cold Resistance",
+  "how": "Defeat Beira of the Rotten Pack and use the Head of the Winter Wolf."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Defeat The Crowbell and use the Book of Specialisation."
+ },
+ {
+  "title": "+30 Spirit",
+  "how": "Do the three rituals in the area and the final ritual. Defeat The King in the Mists and use the Gembloom Skull. He also drops a level 4 Uncut Spirit Gem."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Take Una's Lute from the hut, hand it to Una in Clearfell Encampment and use the Book of Specialisation."
+ },
+ {
+  "title": "+20 Maximum Life",
+  "how": "On the first floor, interact with the Psalm of Madness. Defeat Candlemass, the Living Rite and use Candlemass' Essence."
+ },
+ {
+  "title": "Salvage Bench",
+  "how": "Take the Smithing Tools and hand them to Renly in Clearfell Encampment."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Defeat Kabala, Constrictor Queen and use the Book of Specialisation. While there, grab the Kabala Clan Relic, which drops from enemies in the area. It can also drop in The Lost City."
+ },
+ {
+  "title": "Sun Clan Relic",
+  "how": "Kill Sun Clan enemies until the relic drops. Take both relics to the altar in the Valley of the Titans."
+ },
+ {
+  "title": "+1 Charm Slot and Charm bonus",
+  "how": "Place the Kabala Clan Relic and the Sun Clan Relic on the altar near the waypoint. You get +1 Charm Slot and choose one of the effects below. You can swap the effect by going back to the altar."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Take the Final Letter from the Fallen Dekhara, at the base of one of the funeral towers. Hand the letter to Shambrin at the Ardura Caravan and use the Book of Specialisation."
+ },
+ {
+  "title": "+10% Lightning Resistance",
+  "how": "Interact with the Sisters of Garukhan shrine to receive the bonus."
+ },
+ {
+  "title": "Lesser Jeweller's Orb",
+  "how": "Find the Orok Campfire and open the Basket to get the guaranteed Orb."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Defeat Mighty Silverfist and use the Book of Specialisation."
+ },
+ {
+  "title": "Permanent potion of your choice",
+  "how": "Take the Corpse-snake Venom from the corpse in the Den of the Serpent Priestess. Hand it to Servi in Ziggurat Encampment, pick a potion and use it.",
+  "warn": "The choice is permanent. Check what your build needs before choosing."
+ },
+ {
+  "title": "+10% Fire Resistance",
+  "how": "Use a Small Soul Core to open The Oubliette. Defeat Blackjaw, the Remnant and use The Flame Core."
+ },
+ {
+  "title": "+30 Spirit",
+  "how": "Defeat Ignagduk, the Bog Witch and use the Gemrot Skull. She also drops a level 10 Uncut Spirit Gem."
+ },
+ {
+  "title": "Reforging Bench",
+  "how": "Defeat Mektul, the Forgemaster and hand The Hammer of Kamasa to Oswald in Ziggurat Encampment."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Take the Sacrificial Heart from enemies in Utzaal or Aggorat. At the Blood Sacrifice altar, take the Sacrificial Dagger, place the heart on the altar and interact to sacrifice it."
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Defeat Omniphobia, Fear Manifest in the Dark Mists quest. Talk to Tujen in Kingsmarch and use the Mist-shrouded Tome."
+ },
+ {
+  "title": "5% increased maximum Mana",
+  "how": "Pass the three trials and pay your respects to Navali in the Silent Hall. You also receive a Greater Mind Rune."
+ },
+ {
+  "title": "3 permanent tattoos",
+  "how": "Complete the three trials. In each one, take the Blank Tattoo to the Totem of Hinekora, choose a bonus and use the tattoo.",
+  "warn": "All three choices are permanent.",
+  "options": [
+   "Tawhoa: +5 Dexterity or +5% Lightning Resistance",
+   "Tasalio: +5 Intelligence or +5% Cold Resistance",
+   "Ngamahu: +5 Strength or +5% Fire Resistance"
+  ]
+ },
+ {
+  "title": "+2 passive points",
+  "how": "Trial of the Ancestors: defeat Yama The White in Halls of the Dead and take the Silver Coin. Go through the portal, talk to Navali, receive the Tattoo of Hinekora and use it."
+ },
+ {
+  "title": "Flask bonus of your choice",
+  "how": "Use the Chapel Key to open The Chapel. At the Goddess of Justice, choose a bonus. You can swap it by going back to the statue."
+ },
+ {
+  "title": "Defense bonus of your choice",
+  "how": "Defeat The Great White One and hand the Shark Fin to Kaimana in Ngakanu or Kingsmarch, depending on your progress. Choose a Lesson and use it.",
+  "warn": "The Lesson choice is permanent.",
+  "options": [
+   "Kaom's Lesson: 30% increased Global Armour, Evasion and Energy Shield",
+   "Rakiata's Lesson: 15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating and 12% faster start of Energy Shield Recharge"
+  ]
+ }
+]

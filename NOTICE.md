@@ -1,0 +1,68 @@
+# Third-party notices
+
+Pover reuses data files from other open-source projects. They live in `data/` and are embedded in the binary.
+
+| File | Source | License |
+|---|---|---|
+| `data/guide.json`, `data/en/guide.json` | [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) campaign guide | MIT |
+| `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db) | MIT |
+| `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb) | MIT |
+| `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI | MIT |
+
+Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
+the Guia do Exilado TypeScript code to Rust. The text input widget is adapted from the `input` example of
+[GPUI](https://github.com/zed-industries/zed) (Apache-2.0).
+
+Path of Exile is a trademark of Grinding Gear Games. This project is not affiliated with GGG.
+
+## Guia do Exilado (MIT)
+
+```
+MIT License
+
+Copyright (c) 2026 Guia do Exilado contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Exile-UI (MIT)
+
+```
+MIT License
+
+Copyright (c) 2022 Lailloken
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

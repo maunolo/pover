@@ -1,0 +1,323 @@
+//! Game data bundled with the app (MIT, from Guia do Exilado / Exile-UI, see NOTICE.md):
+//! areas, the campaign guide, permanent campaign bonuses and waystone modifier patterns.
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+
+const AREAS_JSON: &str = include_str!("../../../data/areas.json");
+const GUIDE_JSON: &str = include_str!("../../../data/guide.json");
+const GUIDE_EN_JSON: &str = include_str!("../../../data/en/guide.json");
+const BONUSES_JSON: &str = include_str!("../../../data/campaign-bonuses.json");
+const BONUSES_EN_JSON: &str = include_str!("../../../data/en/campaign-bonuses.json");
+const MAP_MODS_JSON: &str = include_str!("../../../data/map-mods.json");
+
+/// Story acts the app knows (1 to 6). Acts with no steps are not shown.
+pub const CAMPAIGN_ACTS: u32 = 6;
+/// Act number of the endgame town in the area data.
+pub const ENDGAME_ACT: u32 = 8;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Area {
+    pub id: String,
+    pub act: u32,
+    pub name: String,
+    #[serde(default)]
+    pub town: bool,
+    /// Monster level range (some areas have half levels, e.g. 16.5).
+    #[serde(rename = "levelMin")]
+    pub level_min: Option<f32>,
+    #[serde(rename = "levelMax")]
+    pub level_max: Option<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepKind {
+    Boss,
+    Quest,
+    Travel,
+    Optional,
+    Town,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepTag {
+    Optional,
+    Leaguestart,
+    Twink,
+}
+
+/// Official quest reward (item names in English, as in game: "100 Gold, Uncut Support Gem").
+#[derive(Debug, Clone, Deserialize)]
+pub struct QuestReward {
+    pub quest: String,
+    pub items: String,
+    pub from: Option<String>,
+}
+
+/// Optional content shown under the main objective (not a separate step).
+#[derive(Debug, Clone)]
+pub struct GuideOptional {
+    pub text: String,
+    pub items: Option<String>,
+    pub reward: Option<QuestReward>,
+    /// Its own area: when the player enters it, the HUD shows this optional instead of the main objective.
+    pub area: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Step {
+    pub id: String,
+    pub act: u32,
+    pub area: String,
+    pub kind: StepKind,
+    pub title: String,
+    pub target: Option<String>,
+    pub notes: Vec<String>,
+    pub optionals: Vec<GuideOptional>,
+    pub rewards: Vec<QuestReward>,
+    pub tags: Vec<StepTag>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BonusCategory {
+    Resist,
+    Spirit,
+    Passive,
+    Vitals,
+    Choice,
+    Other,
+}
+
+/// Permanent campaign bonus (resistances, passive points, spirit...).
+#[derive(Debug, Clone, Deserialize)]
+pub struct CampaignBonus {
+    pub act: u32,
+    pub cat: BonusCategory,
+    pub title: String,
+    #[serde(rename = "where")]
+    pub place: String,
+    pub area: Option<String>,
+    pub how: String,
+    #[serde(rename = "atEnd", default)]
+    pub at_end: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MapModType {
+    Props,
+    Player,
+    Monsters,
+    Bosses,
+    Area,
+}
+
+/// A waystone modifier: one or more alternative patterns, each a set of lines that must all appear.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MapModDef {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: MapModType,
+    pub patterns: Vec<Vec<String>>,
+}
+
+pub struct GameData {
+    pub areas: Vec<Area>,
+    area_index: HashMap<String, usize>,
+    /// All campaign steps in order (English text), before any filtering by settings.
+    pub steps: Vec<Step>,
+    pub bonuses: Vec<CampaignBonus>,
+    pub map_mods: Vec<MapModDef>,
+}
+
+#[derive(Deserialize)]
+struct AreasFile {
+    areas: Vec<Area>,
+}
+
+#[derive(Deserialize)]
+struct GuideFile {
+    acts: Vec<GuideActRaw>,
+}
+
+#[derive(Deserialize)]
+struct GuideActRaw {
+    act: u32,
+    steps: Vec<GuideStepRaw>,
+}
+
+#[derive(Deserialize)]
+struct GuideStepRaw {
+    id: String,
+    area: String,
+    kind: StepKind,
+    title: String,
+    target: Option<String>,
+    #[serde(default)]
+    notes: Vec<String>,
+    #[serde(default)]
+    optionals: Vec<OptionalRaw>,
+    #[serde(default)]
+    rewards: Vec<QuestReward>,
+    #[serde(default)]
+    tags: Vec<StepTag>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OptionalRaw {
+    Text(String),
+    Full { text: String, en: Option<String>, items: Option<String>, reward: Option<QuestReward>, area: Option<String> },
+}
+
+#[derive(Deserialize, Default)]
+struct StepText {
+    title: Option<String>,
+    notes: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct BonusesFile {
+    bonuses: Vec<CampaignBonus>,
+}
+
+#[derive(Deserialize, Default)]
+struct BonusText {
+    title: Option<String>,
+    how: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct MapModsFile {
+    mods: Vec<MapModDef>,
+}
+
+impl GameData {
+    /// Loads the bundled data. The JSON is part of the binary, so a parse error is a build bug.
+    pub fn load() -> Self {
+        let areas: AreasFile = serde_json::from_str(AREAS_JSON).expect("data/areas.json");
+        let guide: GuideFile = serde_json::from_str(GUIDE_JSON).expect("data/guide.json");
+        let guide_en: HashMap<String, StepText> = serde_json::from_str(GUIDE_EN_JSON).expect("data/en/guide.json");
+        let bonuses: BonusesFile = serde_json::from_str(BONUSES_JSON).expect("data/campaign-bonuses.json");
+        let bonuses_en: Vec<BonusText> = serde_json::from_str(BONUSES_EN_JSON).expect("data/en/campaign-bonuses.json");
+        let map_mods: MapModsFile = serde_json::from_str(MAP_MODS_JSON).expect("data/map-mods.json");
+
+        let steps = guide
+            .acts
+            .into_iter()
+            .flat_map(|act| {
+                let n = act.act;
+                act.steps.into_iter().map(move |s| (n, s))
+            })
+            .map(|(act, s)| {
+                let en = guide_en.get(&s.id);
+                Step {
+                    act,
+                    title: en.and_then(|t| t.title.clone()).unwrap_or(s.title),
+                    notes: en.and_then(|t| t.notes.clone()).unwrap_or(s.notes),
+                    optionals: s
+                        .optionals
+                        .into_iter()
+                        .map(|o| match o {
+                            OptionalRaw::Text(text) => GuideOptional { text, items: None, reward: None, area: None },
+                            OptionalRaw::Full { text, en, items, reward, area } => {
+                                GuideOptional { text: en.unwrap_or(text), items, reward, area }
+                            }
+                        })
+                        .collect(),
+                    id: s.id,
+                    area: s.area,
+                    kind: s.kind,
+                    target: s.target,
+                    rewards: s.rewards,
+                    tags: s.tags,
+                }
+            })
+            .collect();
+
+        // The English file overrides the text of each bonus by position (only when the lists line up).
+        let mut bonuses = bonuses.bonuses;
+        if bonuses_en.len() == bonuses.len() {
+            for (b, en) in bonuses.iter_mut().zip(bonuses_en) {
+                if let Some(t) = en.title {
+                    b.title = t;
+                }
+                if let Some(h) = en.how {
+                    b.how = h;
+                }
+            }
+        }
+
+        let area_index = areas.areas.iter().enumerate().map(|(i, a)| (a.id.clone(), i)).collect();
+        Self { areas: areas.areas, area_index, steps, bonuses, map_mods: map_mods.mods }
+    }
+
+    pub fn area(&self, id: &str) -> Option<&Area> {
+        self.area_index.get(&id.to_lowercase()).map(|&i| &self.areas[i])
+    }
+
+    /// English area name, or the id itself when the area is unknown.
+    pub fn area_name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.area(id).map(|a| a.name.as_str()).unwrap_or(id)
+    }
+
+    /// Act (1..6) of an area; 8 = endgame. Unknown areas of later acts are read from the id (`g5_`, `g6_`).
+    pub fn act_of(&self, area_id: &str) -> Option<u32> {
+        if let Some(a) = self.area(area_id) {
+            return Some(a.act);
+        }
+        let id = area_id.strip_prefix("c_").unwrap_or(area_id);
+        let b = id.as_bytes();
+        (b.len() > 2 && b[0] == b'g' && b[1].is_ascii_digit() && b[2] == b'_').then(|| (b[1] - b'0') as u32)
+    }
+
+    pub fn is_town(area_id: &str) -> bool {
+        area_id.ends_with("_town") || area_id.starts_with("hideout")
+    }
+
+    pub fn is_hideout(area_id: &str) -> bool {
+        area_id.to_lowercase().starts_with("hideout")
+    }
+
+    /// Last act that has guide steps (the timer ends the campaign there).
+    pub fn last_act(&self) -> u32 {
+        self.steps.iter().map(|s| s.act).max().unwrap_or(CAMPAIGN_ACTS).clamp(1, CAMPAIGN_ACTS)
+    }
+
+    /// Recommended level range for an area ("12" or "12–14").
+    pub fn recommended_level(&self, area_id: &str) -> Option<String> {
+        let a = self.area(area_id)?;
+        let min = a.level_min?;
+        Some(match a.level_max {
+            Some(max) if max != min => format!("{min}–{max}"),
+            _ => format!("{min}"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_bundled_data_in_english() {
+        let d = GameData::load();
+        assert!(d.steps.len() > 50);
+        assert_eq!(d.steps[0].id, "a1-01");
+        assert_eq!(d.steps[0].title, "Defeat The Bloated Miller");
+        assert_eq!(d.area_name("g1_1"), "The Riverbank");
+        assert_eq!(d.act_of("g1_town"), Some(1));
+        assert_eq!(d.act_of("g6_3"), Some(6));
+        assert_eq!(d.act_of("hideoutfelled"), None);
+        assert!(GameData::is_town("g1_town"));
+        assert_eq!(d.last_act(), 4);
+        assert!(d.map_mods.iter().any(|m| m.id == "048"));
+        assert!(d.bonuses.iter().any(|b| b.title == "+10% Cold Resistance"));
+        let beira = d.steps.iter().find(|s| s.id == "a1-05").unwrap();
+        assert_eq!(beira.optionals[1].text, "Mysterious Camp");
+    }
+}

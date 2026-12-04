@@ -1,0 +1,361 @@
+//! Settings and saved progress, stored as JSON next to each other in the app data folder.
+//! Every struct uses `#[serde(default)]`, so files from older versions (missing fields) still load.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Config {
+    pub log: LogConfig,
+    pub guide: GuideConfig,
+    pub timer: TimerConfig,
+    pub hud: HudConfig,
+    pub hotkeys: Hotkeys,
+    pub macros: Vec<ChatMacro>,
+    pub item_info: ItemInfoConfig,
+    pub map_info: MapInfoConfig,
+    pub regex: RegexConfig,
+    pub window: WindowConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            log: LogConfig::default(),
+            guide: GuideConfig::default(),
+            timer: TimerConfig::default(),
+            hud: HudConfig::default(),
+            hotkeys: Hotkeys::default(),
+            macros: default_macros(),
+            item_info: ItemInfoConfig::default(),
+            map_info: MapInfoConfig::default(),
+            regex: RegexConfig::default(),
+            window: WindowConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LogConfig {
+    /// Chosen by hand; `None` = find it automatically.
+    pub file: Option<PathBuf>,
+    /// Tracked character; empty = the last one that levelled up.
+    pub character: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GuideConfig {
+    pub league_start: bool,
+    pub show_optionals: bool,
+    pub auto_advance: bool,
+}
+
+impl Default for GuideConfig {
+    fn default() -> Self {
+        Self { league_start: true, show_optionals: true, auto_advance: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TimerConfig {
+    pub enabled: bool,
+    /// Starts when the character enters The Riverbank.
+    pub auto_start: bool,
+    pub pause_on_focus_loss: bool,
+    pub pause_afk: bool,
+    pub afk_seconds: u32,
+    pub pause_in_hideout: bool,
+}
+
+impl Default for TimerConfig {
+    fn default() -> Self {
+        Self { enabled: true, auto_start: true, pause_on_focus_loss: true, pause_afk: true, afk_seconds: 10, pause_in_hideout: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HudConfig {
+    pub enabled: bool,
+    /// Only shown while the game is focused.
+    pub only_with_game: bool,
+    pub opacity: f32,
+    pub show_timers: bool,
+    /// Hidden in the atlas, hideout and endgame.
+    pub hide_outside_campaign: bool,
+    /// Size multiplier on top of the automatic resolution scale.
+    pub scale: f32,
+    /// Top-left corner in screen pixels; `None` = default spot.
+    pub position: Option<(i32, i32)>,
+}
+
+impl Default for HudConfig {
+    fn default() -> Self {
+        Self { enabled: true, only_with_game: true, opacity: 0.94, show_timers: true, hide_outside_campaign: true, scale: 1.0, position: None }
+    }
+}
+
+/// Hotkeys as accelerator text ("F6", "Ctrl+Alt+D", "Capslock"); empty = off. See [`crate::hotkey`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Hotkeys {
+    pub prev: String,
+    pub next: String,
+    pub pause: String,
+    pub toggle_hud: String,
+    pub omnikey: String,
+    pub hideout: String,
+    pub macro_menu: String,
+    pub regex_menu: String,
+}
+
+impl Default for Hotkeys {
+    fn default() -> Self {
+        Self {
+            prev: String::new(),
+            next: String::new(),
+            pause: String::new(),
+            toggle_hud: String::new(),
+            omnikey: "Capslock".into(),
+            hideout: "F5".into(),
+            macro_menu: "F3".into(),
+            regex_menu: "F6".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ChatMacro {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+}
+
+impl Default for ChatMacro {
+    fn default() -> Self {
+        Self { id: new_id(), label: String::new(), command: String::new() }
+    }
+}
+
+fn default_macros() -> Vec<ChatMacro> {
+    [
+        ("m-hideout", "Hideout", "/hideout"),
+        ("m-exit", "Character select", "/exit"),
+        ("m-dnd", "Do not disturb", "/dnd"),
+        ("m-afk", "AFK", "/afk"),
+        ("m-played", "Time played", "/played"),
+        ("m-deaths", "Deaths", "/deaths"),
+    ]
+    .into_iter()
+    .map(|(id, label, command)| ChatMacro { id: id.into(), label: label.into(), command: command.into() })
+    .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ItemInfoConfig {
+    /// Show the item popup when an item is copied in game.
+    pub enabled: bool,
+    /// The omnikey sends one Ctrl+Alt+C per press.
+    pub omnikey: bool,
+}
+
+impl Default for ItemInfoConfig {
+    fn default() -> Self {
+        Self { enabled: true, omnikey: true }
+    }
+}
+
+/// Waystone check: danger ratings (0–4) and farm interest (0–3) per modifier id, minimum property values.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MapInfoConfig {
+    pub enabled: bool,
+    pub ranks: BTreeMap<String, u8>,
+    pub hidden: BTreeMap<String, bool>,
+    pub interest: BTreeMap<String, u8>,
+    pub mins: BTreeMap<String, u32>,
+}
+
+impl Default for MapInfoConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ranks: BTreeMap::new(),
+            hidden: BTreeMap::new(),
+            interest: [("p-quantity", 3), ("p-rarity", 2), ("p-monsterRarity", 2)].into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            mins: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedSearch {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    /// One or more search strings (the quick menu pastes the first; shift picks the others).
+    pub variants: Vec<String>,
+    /// Favorites appear first and are the ones in the quick menu.
+    pub fav: bool,
+}
+
+impl Default for SavedSearch {
+    fn default() -> Self {
+        Self { id: new_id(), name: String::new(), category: "Vendor".into(), variants: Vec::new(), fav: false }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RegexConfig {
+    pub saved: Vec<SavedSearch>,
+    pub quick: QuickRegexConfig,
+}
+
+impl Default for RegexConfig {
+    fn default() -> Self {
+        let seed = |id: &str, name: &str, variants: &[&str]| SavedSearch {
+            id: id.into(),
+            name: name.into(),
+            category: "Vendor".into(),
+            variants: variants.iter().map(|v| v.to_string()).collect(),
+            fav: true,
+        };
+        Self {
+            saved: vec![
+                seed("seed-ms", "Boots with movement speed", &[r#""movement speed""#]),
+                seed("seed-res", "Elemental resistances", &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#]),
+                seed("seed-life", "Maximum life", &[r#""to maximum life""#]),
+                seed("seed-lvl", "+ level of gems", &[r#""level of all""#]),
+            ],
+            quick: QuickRegexConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuickRegexConfig {
+    pub only_favorites: bool,
+    pub close_after: bool,
+    pub remember: bool,
+    pub last_id: Option<String>,
+}
+
+impl Default for QuickRegexConfig {
+    fn default() -> Self {
+        Self { only_favorites: true, close_after: true, remember: true, last_id: None }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WindowConfig {
+    /// Holding ESC in game opens the main window over it.
+    pub esc_menu: bool,
+    pub start_minimized: bool,
+    /// Extra text that counts as the game window title (GeForce NOW and other streaming clients).
+    pub game_title: String,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self { esc_menu: true, start_minimized: false, game_title: String::new() }
+    }
+}
+
+/// Progress that survives restarts: guide step and campaign timer.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SavedState {
+    pub guide_step: Option<String>,
+    pub guide_finished: bool,
+    pub timer: crate::timer::TimerState,
+}
+
+/// Unique-enough id for user-created entries.
+pub fn new_id() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!("{now:x}{:x}", COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
+/// JSON file in the app data folder. Writes go to a temp file first, so a crash never leaves half a file.
+pub struct JsonStore {
+    path: PathBuf,
+}
+
+impl JsonStore {
+    pub fn new(dir: &Path, name: &str) -> Self {
+        Self { path: dir.join(format!("{name}.json")) }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Missing file = defaults. A broken file is kept aside (`.broken.json`) and defaults are used.
+    pub fn load<T: DeserializeOwned + Default>(&self) -> T {
+        let Ok(text) = std::fs::read_to_string(&self.path) else {
+            return T::default();
+        };
+        match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(err) => {
+                log::warn!("{} is not valid ({err}); starting from defaults", self.path.display());
+                let _ = std::fs::rename(&self.path, self.path.with_extension("broken.json"));
+                T::default()
+            }
+        }
+    }
+
+    pub fn save<T: Serialize>(&self, value: &T) -> io::Result<()> {
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = self.path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(value).map_err(io::Error::other)?)?;
+        std::fs::rename(&tmp, &self.path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_files_fill_missing_fields() {
+        let cfg: Config = serde_json::from_str(r#"{"hud":{"opacity":0.5},"hotkeys":{"regexMenu":"F7"}}"#).unwrap();
+        assert_eq!(cfg.hud.opacity, 0.5);
+        assert!(cfg.hud.enabled);
+        assert_eq!(cfg.hotkeys.regex_menu, "F7");
+        assert_eq!(cfg.hotkeys.omnikey, "Capslock");
+        assert_eq!(cfg.macros.len(), 6);
+    }
+
+    #[test]
+    fn store_round_trip() {
+        let dir = std::env::temp_dir().join(format!("pover-store-test-{}", std::process::id()));
+        let store = JsonStore::new(&dir, "config");
+        let mut cfg = Config::default();
+        cfg.log.character = "Hero".into();
+        store.save(&cfg).unwrap();
+        let back: Config = store.load();
+        assert_eq!(back, cfg);
+        std::fs::write(store.path(), "{ not json").unwrap();
+        let fallback: Config = store.load();
+        assert_eq!(fallback, Config::default());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

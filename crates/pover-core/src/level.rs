@@ -1,0 +1,83 @@
+//! Over/under-level indicator: character level against area level, both from the log.
+//! Same safe range Exile-UI uses for PoE2: 3 + level/16.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LevelState {
+    /// Not enough data (town, no level seen yet).
+    None,
+    Ok,
+    /// On the edge of the safe range.
+    Edge,
+    Warn,
+    Danger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelInfo {
+    pub char_level: Option<u32>,
+    /// `None` in towns and hideouts.
+    pub area_level: Option<u32>,
+    pub state: LevelState,
+    /// Character minus area level.
+    pub diff: Option<i32>,
+}
+
+impl LevelInfo {
+    pub fn new(char_level: Option<u32>, area_level: Option<u32>) -> Self {
+        let diff = char_level.zip(area_level).map(|(c, a)| c as i32 - a as i32);
+        let state = match (diff, char_level) {
+            (Some(d), Some(c)) => level_state(d, c),
+            _ => LevelState::None,
+        };
+        Self { char_level, area_level, state, diff }
+    }
+
+    /// "+2", "-1" or "0".
+    pub fn diff_label(&self) -> String {
+        match self.diff {
+            Some(d) if d > 0 => format!("+{d}"),
+            Some(d) => d.to_string(),
+            None => String::new(),
+        }
+    }
+
+    pub fn state_label(&self) -> &'static str {
+        match self.state {
+            LevelState::None => "No level data",
+            LevelState::Ok => "Good level",
+            LevelState::Edge => "On the edge",
+            _ if self.diff.unwrap_or(0) > 0 => "Above the area level",
+            _ => "Below the area level",
+        }
+    }
+}
+
+fn level_state(diff: i32, char_level: u32) -> LevelState {
+    if diff > 0 {
+        return if diff == 1 { LevelState::Warn } else { LevelState::Danger };
+    }
+    let gap = 3 + (char_level / 16) as i32 - diff.abs();
+    match gap {
+        g if g > 0 => LevelState::Ok,
+        0 => LevelState::Edge,
+        -1 => LevelState::Warn,
+        _ => LevelState::Danger,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn states() {
+        assert_eq!(LevelInfo::new(Some(10), Some(10)).state, LevelState::Ok);
+        assert_eq!(LevelInfo::new(Some(10), Some(13)).state, LevelState::Edge);
+        assert_eq!(LevelInfo::new(Some(10), Some(14)).state, LevelState::Warn);
+        assert_eq!(LevelInfo::new(Some(10), Some(16)).state, LevelState::Danger);
+        assert_eq!(LevelInfo::new(Some(11), Some(10)).state, LevelState::Warn);
+        assert_eq!(LevelInfo::new(Some(13), Some(10)).state, LevelState::Danger);
+        assert_eq!(LevelInfo::new(Some(10), None).state, LevelState::None);
+        assert_eq!(LevelInfo::new(Some(12), Some(10)).diff_label(), "+2");
+    }
+}

@@ -1,0 +1,505 @@
+{
+ "_source": "Derivado do Exile-UI (MIT, (c) 2022 Lailloken) — dados originais de Path of Building e poedb.",
+ "areas": [
+  {
+   "id": "g1_1",
+   "act": 1,
+   "name": "The Riverbank"
+  },
+  {
+   "id": "g1_town",
+   "act": 1,
+   "name": "Clearfell Encampment",
+   "town": true
+  },
+  {
+   "id": "g1_2",
+   "act": 1,
+   "name": "Clearfell",
+   "levelMin": 2,
+   "levelMax": 2
+  },
+  {
+   "id": "g1_3",
+   "act": 1,
+   "name": "Mud Burrow"
+  },
+  {
+   "id": "g1_4",
+   "act": 1,
+   "name": "The Grelwood",
+   "levelMin": 2,
+   "levelMax": 2
+  },
+  {
+   "id": "g1_5",
+   "act": 1,
+   "name": "The Red Vale",
+   "levelMin": 2,
+   "levelMax": 4
+  },
+  {
+   "id": "g1_6",
+   "act": 1,
+   "name": "The Grim Tangle",
+   "levelMin": 4,
+   "levelMax": 5
+  },
+  {
+   "id": "g1_7",
+   "act": 1,
+   "name": "Cemetery of the Eternals",
+   "levelMin": 5,
+   "levelMax": 6
+  },
+  {
+   "id": "g1_8",
+   "act": 1,
+   "name": "Mausoleum of the Praetor",
+   "levelMin": 7,
+   "levelMax": 7
+  },
+  {
+   "id": "g1_9",
+   "act": 1,
+   "name": "Tomb of the Consort",
+   "levelMin": 6,
+   "levelMax": 7
+  },
+  {
+   "id": "g1_10",
+   "act": 1,
+   "name": "Root Hollow"
+  },
+  {
+   "id": "g1_11",
+   "act": 1,
+   "name": "Hunting Grounds",
+   "levelMin": 7,
+   "levelMax": 8
+  },
+  {
+   "id": "g1_12",
+   "act": 1,
+   "name": "Freythorn",
+   "levelMin": 9,
+   "levelMax": 10
+  },
+  {
+   "id": "g1_13_1",
+   "act": 1,
+   "name": "Ogham Farmlands",
+   "levelMin": 8,
+   "levelMax": 9
+  },
+  {
+   "id": "g1_13_2",
+   "act": 1,
+   "name": "Ogham Village",
+   "levelMin": 10,
+   "levelMax": 11
+  },
+  {
+   "id": "g1_14",
+   "act": 1,
+   "name": "Manor Ramparts",
+   "levelMin": 11,
+   "levelMax": 12
+  },
+  {
+   "id": "g1_15",
+   "act": 1,
+   "name": "Ogham Manor",
+   "levelMin": 12,
+   "levelMax": 13
+  },
+  {
+   "id": "g2_1",
+   "act": 2,
+   "name": "Vastiri Outskirts",
+   "levelMin": 13,
+   "levelMax": 14
+  },
+  {
+   "id": "g2_town",
+   "act": 2,
+   "name": "Ardura Caravan",
+   "town": true
+  },
+  {
+   "id": "g2_2",
+   "act": 2,
+   "name": "Traitor's Passage",
+   "levelMin": 16.5,
+   "levelMax": 17.5
+  },
+  {
+   "id": "g2_3a",
+   "act": 2,
+   "name": "Halani Gates"
+  },
+  {
+   "id": "g2_3",
+   "act": 2,
+   "name": "Halani Gates",
+   "levelMin": 17.5,
+   "levelMax": 18.5
+  },
+  {
+   "id": "g2_4_1",
+   "act": 2,
+   "name": "Keth",
+   "levelMin": 18.5,
+   "levelMax": 19
+  },
+  {
+   "id": "g2_4_2",
+   "act": 2,
+   "name": "Lost City",
+   "levelMin": 19,
+   "levelMax": 20
+  },
+  {
+   "id": "g2_4_3",
+   "act": 2,
+   "name": "Buried Shrines",
+   "levelMin": 20,
+   "levelMax": 21
+  },
+  {
+   "id": "g2_5_1",
+   "act": 2,
+   "name": "Mastodon Badlands",
+   "levelMin": 21,
+   "levelMax": 21.5
+  },
+  {
+   "id": "g2_5_2",
+   "act": 2,
+   "name": "Bone Pits",
+   "levelMin": 21.5,
+   "levelMax": 22.5
+  },
+  {
+   "id": "g2_6",
+   "act": 2,
+   "name": "Valley of the Titans",
+   "levelMin": 22.5,
+   "levelMax": 23.5
+  },
+  {
+   "id": "g2_7",
+   "act": 2,
+   "name": "Titan Grotto",
+   "levelMin": 23.5,
+   "levelMax": 24
+  },
+  {
+   "id": "g2_8",
+   "act": 2,
+   "name": "Deshar",
+   "levelMin": 24,
+   "levelMax": 25
+  },
+  {
+   "id": "g2_9_1",
+   "act": 2,
+   "name": "Path of Mourning",
+   "levelMin": 25,
+   "levelMax": 26
+  },
+  {
+   "id": "g2_9_2",
+   "act": 2,
+   "name": "Spires of Deshar",
+   "levelMin": 26,
+   "levelMax": 27
+  },
+  {
+   "id": "g2_10_1",
+   "act": 2,
+   "name": "Mawdun Quarry",
+   "levelMin": 14,
+   "levelMax": 15.5
+  },
+  {
+   "id": "g2_10_2",
+   "act": 2,
+   "name": "Mawdun Mine",
+   "levelMin": 15.5,
+   "levelMax": 16.5
+  },
+  {
+   "id": "g2_12",
+   "act": 2,
+   "name": "The Dreadnought",
+   "levelMin": 27,
+   "levelMax": 28.5
+  },
+  {
+   "id": "g2_13",
+   "act": 2,
+   "name": "Trial of the Sekhemas"
+  },
+  {
+   "id": "g3_1",
+   "act": 3,
+   "name": "Sandswept Marsh",
+   "levelMin": 28.5,
+   "levelMax": 29
+  },
+  {
+   "id": "g3_town",
+   "act": 3,
+   "name": "Ziggurat Encampment",
+   "town": true
+  },
+  {
+   "id": "g3_2_1",
+   "act": 3,
+   "name": "Infested Barrens",
+   "levelMin": 31,
+   "levelMax": 32
+  },
+  {
+   "id": "g3_2_2",
+   "act": 3,
+   "name": "Matlan Waterways",
+   "levelMin": 34,
+   "levelMax": 35
+  },
+  {
+   "id": "g3_4",
+   "act": 3,
+   "name": "Venom Crypts",
+   "levelMin": 30,
+   "levelMax": 31
+  },
+  {
+   "id": "g3_3",
+   "act": 3,
+   "name": "Jungle Ruins",
+   "levelMin": 29,
+   "levelMax": 30
+  },
+  {
+   "id": "g3_5",
+   "act": 3,
+   "name": "Chimeral Wetlands",
+   "levelMin": 32,
+   "levelMax": 33
+  },
+  {
+   "id": "g3_6_1",
+   "act": 3,
+   "name": "Jiquani's Machinarium",
+   "levelMin": 33,
+   "levelMax": 33
+  },
+  {
+   "id": "g3_6_2",
+   "act": 3,
+   "name": "Jiquani's Sanctum",
+   "levelMin": 33,
+   "levelMax": 34
+  },
+  {
+   "id": "g3_7",
+   "act": 3,
+   "name": "Azak Bog",
+   "levelMin": 35,
+   "levelMax": 36
+  },
+  {
+   "id": "g3_8",
+   "act": 3,
+   "name": "Drowned City",
+   "levelMin": 36,
+   "levelMax": 36
+  },
+  {
+   "id": "g3_9",
+   "act": 3,
+   "name": "Molten Vault",
+   "levelMin": 37,
+   "levelMax": 37
+  },
+  {
+   "id": "g3_10_airlock",
+   "act": 3,
+   "name": "Temple of Chaos"
+  },
+  {
+   "id": "g3_11",
+   "act": 3,
+   "name": "Apex of Filth",
+   "levelMin": 36,
+   "levelMax": 37
+  },
+  {
+   "id": "g3_12",
+   "act": 3,
+   "name": "Temple of Kopec",
+   "levelMin": 37,
+   "levelMax": 38
+  },
+  {
+   "id": "g3_14",
+   "act": 3,
+   "name": "Utzaal",
+   "levelMin": 38,
+   "levelMax": 39
+  },
+  {
+   "id": "g3_16",
+   "act": 3,
+   "name": "Aggorat",
+   "levelMin": 39,
+   "levelMax": 40
+  },
+  {
+   "id": "g3_17",
+   "act": 3,
+   "name": "Black Chambers",
+   "levelMin": 40,
+   "levelMax": 41
+  },
+  {
+   "id": "g4_town",
+   "act": 4,
+   "name": "Kingsmarch",
+   "town": true
+  },
+  {
+   "id": "g4_1_1",
+   "act": 4,
+   "name": "Isle of Kin",
+   "levelMin": 41,
+   "levelMax": 41.5
+  },
+  {
+   "id": "g4_1_2",
+   "act": 4,
+   "name": "Volcanic Warrens",
+   "levelMin": 41.5,
+   "levelMax": 42
+  },
+  {
+   "id": "g4_2_1",
+   "act": 4,
+   "name": "Kedge Bay",
+   "levelMin": 42,
+   "levelMax": 42.5
+  },
+  {
+   "id": "g4_2_2",
+   "act": 4,
+   "name": "Journey's End",
+   "levelMin": 42.5,
+   "levelMax": 43
+  },
+  {
+   "id": "g4_3_1",
+   "act": 4,
+   "name": "Whakapanu Island",
+   "levelMin": 43,
+   "levelMax": 43
+  },
+  {
+   "id": "g4_3_2",
+   "act": 4,
+   "name": "Singing Caverns",
+   "levelMin": 43,
+   "levelMax": 43
+  },
+  {
+   "id": "g4_4_1",
+   "act": 4,
+   "name": "Eye of Hinekora",
+   "levelMin": 45,
+   "levelMax": 46
+  },
+  {
+   "id": "g4_4_2",
+   "act": 4,
+   "name": "Halls of the Dead",
+   "levelMin": 46,
+   "levelMax": 47
+  },
+  {
+   "id": "g4_4_3",
+   "act": 4,
+   "name": "Trial of the Ancestors"
+  },
+  {
+   "id": "g4_5_1",
+   "act": 4,
+   "name": "Abandoned Prison",
+   "levelMin": 43,
+   "levelMax": 44
+  },
+  {
+   "id": "g4_5_2",
+   "act": 4,
+   "name": "Solitary Confinement",
+   "levelMin": 44,
+   "levelMax": 44
+  },
+  {
+   "id": "g4_7",
+   "act": 4,
+   "name": "Shrike Island",
+   "levelMin": 44,
+   "levelMax": 45
+  },
+  {
+   "id": "g4_8a",
+   "act": 4,
+   "name": "Arastas"
+  },
+  {
+   "id": "g4_8b",
+   "act": 4,
+   "name": "Arastas",
+   "levelMin": 47,
+   "levelMax": 47
+  },
+  {
+   "id": "g4_10",
+   "act": 4,
+   "name": "The Excavation",
+   "levelMin": 47,
+   "levelMax": 48
+  },
+  {
+   "id": "g4_11_1a",
+   "act": 4,
+   "name": "Ngakanu"
+  },
+  {
+   "id": "g4_11_1b",
+   "act": 4,
+   "name": "Ngakanu",
+   "levelMin": 48,
+   "levelMax": 48
+  },
+  {
+   "id": "g4_11_2",
+   "act": 4,
+   "name": "Heart of the Tribe",
+   "levelMin": 49,
+   "levelMax": 49
+  },
+  {
+   "id": "g4_13",
+   "act": 4,
+   "name": "Plunder's Point"
+  },
+  {
+   "id": "g_endgame_town",
+   "act": 8,
+   "name": "Ziggurat Refuge",
+   "town": true
+  }
+ ]
+}

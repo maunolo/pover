@@ -1,0 +1,13 @@
+//! Game logic for Pover, kept free of UI and OS calls so it can be tested on its own.
+
+pub mod config;
+pub mod data;
+pub mod guide;
+pub mod hotkey;
+pub mod item;
+pub mod level;
+pub mod log;
+pub mod map;
+pub mod paths;
+pub mod rewards;
+pub mod timer;

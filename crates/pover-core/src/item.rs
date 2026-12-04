@@ -1,0 +1,405 @@
+//! Reads the text PoE2 puts in the clipboard when an item is copied.
+//! - Ctrl+C: basic text.
+//! - Ctrl+Alt+C: advanced text, with `{ Prefix Modifier "Name" (Tier: N) — Tags }` headers and `45(40-49)` ranges.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModKind {
+    Prefix,
+    Suffix,
+    Implicit,
+    Unique,
+    Rune,
+    Enchant,
+    Desecrated,
+    Explicit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemMod {
+    pub kind: ModKind,
+    pub name: Option<String>,
+    pub tier: Option<u32>,
+    pub tags: Option<String>,
+    /// Lines as shown in game: ranges reduced to the rolled value ("45(40-49)%" → "45%").
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ParsedItem {
+    pub item_class: String,
+    pub rarity: String,
+    pub name: String,
+    pub base: String,
+    pub item_level: Option<u32>,
+    pub quality: Option<u32>,
+    pub level_req: Option<u32>,
+    pub properties: Vec<(String, String)>,
+    pub mods: Vec<ItemMod>,
+    pub corrupted: bool,
+    pub unidentified: bool,
+    pub mirrored: bool,
+    pub sanctified: bool,
+    /// Copied with Ctrl+Alt+C (modifier headers present).
+    pub advanced: bool,
+}
+
+impl ParsedItem {
+    pub fn property(&self, label: &str) -> Option<&str> {
+        self.properties.iter().find(|(l, _)| l == label).map(|(_, v)| v.as_str())
+    }
+
+    pub fn is_waystone(&self) -> bool {
+        let w = |s: &str| s.to_lowercase().contains("waystone");
+        w(&self.item_class) || w(&self.base)
+    }
+
+    /// Name used to look the item up: the unique name, or the base.
+    pub fn lookup_name(&self) -> &str {
+        if self.rarity == "Unique" || self.base.is_empty() { &self.name } else { &self.base }
+    }
+}
+
+/// Quick check that a text is an item copied in game.
+pub fn looks_like_item(text: &str) -> bool {
+    text.lines().any(|l| l.starts_with("Item Class: ")) && text.lines().any(|l| l.starts_with("Rarity: "))
+}
+
+static HEADER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]+)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$"#).unwrap()
+});
+static ENHANCEMENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$").unwrap());
+static RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
+static LEGACY_RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)").unwrap());
+static SUFFIX_TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$").unwrap());
+static REQ_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(Level|Str|Dex|Int|Strength|Dexterity|Intelligence): (\d+)").unwrap());
+static REQ_LEVEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Level (\d+)").unwrap());
+static BASIC_MOD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d|\(implicit\)|\(rune\)|\(enchant\)").unwrap());
+
+fn header_kind(words: &str) -> ModKind {
+    let w = words.to_lowercase();
+    if w.contains("prefix") {
+        ModKind::Prefix
+    } else if w.contains("suffix") {
+        ModKind::Suffix
+    } else if w.contains("implicit") {
+        ModKind::Implicit
+    } else if w.contains("unique") {
+        ModKind::Unique
+    } else if w.contains("rune") {
+        ModKind::Rune
+    } else if w.contains("enchant") {
+        ModKind::Enchant
+    } else if w.contains("desecrated") {
+        ModKind::Desecrated
+    } else {
+        ModKind::Explicit
+    }
+}
+
+/// Strips the "(implicit)"-style tag of a basic copy line and tells its kind.
+fn clean_suffix(line: &str) -> (String, Option<ModKind>) {
+    let Some(m) = SUFFIX_TAG.captures(line) else { return (line.to_string(), None) };
+    let kind = match m[1].to_lowercase().as_str() {
+        "implicit" => ModKind::Implicit,
+        "rune" => ModKind::Rune,
+        "enchant" => ModKind::Enchant,
+        "desecrated" => ModKind::Desecrated,
+        _ => ModKind::Explicit,
+    };
+    (line[..m.get(0).unwrap().start()].to_string(), Some(kind))
+}
+
+fn shown_line(line: &str) -> String {
+    let line = LEGACY_RANGE.replace_all(line, "");
+    RANGE.replace_all(&line, "$1").into_owned()
+}
+
+pub fn parse_item(raw: &str) -> Option<ParsedItem> {
+    let text = raw.replace('\r', "");
+    let text = text.trim();
+    if !text.lines().any(|l| l.starts_with("Item Class: ")) {
+        return None;
+    }
+    let mut sections: Vec<Vec<&str>> = vec![Vec::new()];
+    for line in text.lines() {
+        let l = line.trim();
+        if l == "--------" {
+            sections.push(Vec::new());
+        } else {
+            sections.last_mut().unwrap().push(l);
+        }
+    }
+    sections.retain(|s| !s.is_empty());
+
+    let head = sections.first().cloned().unwrap_or_default();
+    let get = |k: &str| {
+        let prefix = format!("{k}: ");
+        head.iter().find_map(|l| l.strip_prefix(prefix.as_str())).unwrap_or("").to_string()
+    };
+    let names: Vec<&str> = head.iter().copied().filter(|l| !l.starts_with("Item Class: ") && !l.starts_with("Rarity: ")).collect();
+    let mut item = ParsedItem {
+        item_class: get("Item Class"),
+        rarity: get("Rarity"),
+        name: names.first().copied().unwrap_or("").to_string(),
+        base: names.get(1).copied().unwrap_or("").to_string(),
+        ..Default::default()
+    };
+
+    let mut after_item_level = false;
+    for sec in sections.iter().skip(1) {
+        let first = sec[0];
+        if sec.len() == 1 {
+            let flag = match first {
+                "Corrupted" | "Twice Corrupted" => Some(&mut item.corrupted),
+                "Unidentified" => Some(&mut item.unidentified),
+                "Mirrored" => Some(&mut item.mirrored),
+                "Sanctified" => Some(&mut item.sanctified),
+                _ => None,
+            };
+            if let Some(f) = flag {
+                *f = true;
+                continue;
+            }
+        }
+        if let Some(lv) = first.strip_prefix("Item Level: ") {
+            item.item_level = lv.trim().parse().ok();
+            after_item_level = true;
+            continue;
+        }
+        if let Some(rest) = first.strip_prefix("Requires: ") {
+            // PoE2 single line: "Requires: Level 55, 30 Str, 20 Int"
+            item.level_req = REQ_LEVEL.captures(rest).and_then(|c| c[1].parse().ok());
+            continue;
+        }
+        if first == "Requirements:" || first.starts_with("Requires ") {
+            for l in &sec[1..] {
+                if let Some(m) = REQ_LINE.captures(l)
+                    && &m[1] == "Level"
+                {
+                    item.level_req = m[2].parse().ok();
+                }
+            }
+            continue;
+        }
+        if first.starts_with("Sockets: ") || first.starts_with("Note: ") {
+            continue;
+        }
+
+        // Advanced modifier section (Ctrl+Alt+C).
+        if sec.iter().any(|l| l.starts_with('{')) {
+            item.advanced = true;
+            let mut cur: Option<usize> = None;
+            for l in sec {
+                if let Some(m) = ENHANCEMENT.captures(l) {
+                    item.mods.push(ItemMod { kind: ModKind::Enchant, name: None, tier: None, tags: m.get(2).map(|t| t.as_str().into()), lines: vec![] });
+                    cur = Some(item.mods.len() - 1);
+                    continue;
+                }
+                if let Some(h) = HEADER.captures(l) {
+                    item.mods.push(ItemMod {
+                        kind: header_kind(h.get(1).map_or("", |m| m.as_str())),
+                        name: h.get(2).map(|m| m.as_str().into()),
+                        tier: h.get(3).and_then(|m| m.as_str().parse().ok()),
+                        tags: h.get(4).map(|m| m.as_str().into()),
+                        lines: vec![],
+                    });
+                    cur = Some(item.mods.len() - 1);
+                    continue;
+                }
+                if l.starts_with('{') && l.ends_with('}') {
+                    // Header format we do not know: keeps its text out of the previous modifier.
+                    item.mods.push(ItemMod { kind: ModKind::Explicit, name: None, tier: None, tags: None, lines: vec![] });
+                    cur = Some(item.mods.len() - 1);
+                    continue;
+                }
+                if l.starts_with('(') && l.ends_with(')') {
+                    continue; // explanatory game text
+                }
+                let idx = *cur.get_or_insert_with(|| {
+                    item.mods.push(ItemMod { kind: ModKind::Explicit, name: None, tier: None, tags: None, lines: vec![] });
+                    item.mods.len() - 1
+                });
+                let (clean, _) = clean_suffix(l.trim_end_matches(" — Unscalable Value"));
+                item.mods[idx].lines.push(shown_line(&clean));
+            }
+            continue;
+        }
+
+        // Properties (before Item Level): "Armour: 120 (augmented)".
+        if !after_item_level {
+            for l in sec {
+                let Some((label, value)) = l.split_once(':') else { continue };
+                let value = value.trim().replace(" (augmented)", "").replace(" (unmet)", "");
+                if value.is_empty() {
+                    continue;
+                }
+                if label == "Quality" {
+                    item.quality = value.chars().filter(char::is_ascii_digit).collect::<String>().parse().ok();
+                } else {
+                    item.properties.push((label.to_string(), value));
+                }
+            }
+            continue;
+        }
+
+        // Basic Ctrl+C: modifier lines without headers.
+        if sec.iter().all(|l| BASIC_MOD.is_match(l)) {
+            for l in sec {
+                let (clean, kind) = clean_suffix(l);
+                let default = if item.rarity == "Unique" { ModKind::Unique } else { ModKind::Explicit };
+                item.mods.push(ItemMod { kind: kind.unwrap_or(default), name: None, tier: None, tags: None, lines: vec![shown_line(&clean)] });
+            }
+        }
+    }
+
+    if item.rarity == "Magic" && item.base.is_empty() {
+        item.base = magic_base(&item);
+    }
+    Some(item)
+}
+
+/// A magic item has a single name line ("Prefix Base of Suffix"): strip the affix names.
+fn magic_base(item: &ParsedItem) -> String {
+    let mut base = item.name.clone();
+    for m in &item.mods {
+        let Some(name) = &m.name else { continue };
+        if m.kind == ModKind::Prefix
+            && let Some(rest) = base.strip_prefix(&format!("{name} "))
+        {
+            base = rest.to_string();
+        }
+        if m.kind == ModKind::Suffix
+            && let Some(rest) = base.strip_suffix(&format!(" {name}"))
+        {
+            base = rest.to_string();
+        }
+    }
+    base.trim().to_string()
+}
+
+static TABLET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Tablet\b").unwrap());
+static RELIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Relic\b").unwrap());
+static JEWEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(Time-Lost )?\b(Ruby|Emerald|Sapphire|Diamond)\b").unwrap());
+
+/// poe2db page that lists the modifiers for this item: "Body_Armours_dex", "Bows", "Overseer Tablet"...
+pub fn modifiers_page(item: &ParsedItem) -> String {
+    let cls = item.item_class.trim();
+    if cls.is_empty() {
+        return String::new();
+    }
+    let source = if item.base.is_empty() { &item.name } else { &item.base };
+    let pattern = match cls {
+        "Tablet" | "Tablets" => Some(&*TABLET),
+        "Relic" | "Relics" => Some(&*RELIC),
+        "Jewel" | "Jewels" => Some(&*JEWEL),
+        _ => None,
+    };
+    if let Some(m) = pattern.and_then(|re| re.find(source)) {
+        return m.as_str().to_string();
+    }
+    if !matches!(cls, "Body Armours" | "Helmets" | "Gloves" | "Boots" | "Shields") {
+        return cls.to_string();
+    }
+    let has = |p: &str| item.properties.iter().any(|(l, _)| l.starts_with(p));
+    let attrs: Vec<&str> = [("Armour", "str"), ("Evasion", "dex"), ("Energy Shield", "int")]
+        .into_iter()
+        .filter(|(p, _)| has(p))
+        .map(|(_, a)| a)
+        .collect();
+    if attrs.is_empty() { cls.to_string() } else { format!("{cls}_{}", attrs.join("_")) }
+}
+
+fn encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+pub fn wiki_url(page: &str) -> String {
+    format!("https://www.poe2wiki.net/index.php?search={}", encode(page))
+}
+
+pub fn poe2db_url(page: &str) -> String {
+    format!("https://poe2db.tw/us/{}", encode(&page.replace(' ', "_")))
+}
+
+/// Craft of Exile with the item imported. Items the character cannot use carry a warning that breaks the import.
+pub fn craft_of_exile_url(raw: &str) -> String {
+    static CANNOT_USE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-{8}\nYou cannot use this item[^\n]*\n?").unwrap());
+    let clean = raw.replace("\r\n", "\n");
+    let clean = CANNOT_USE.replace_all(&clean, "");
+    let base = "https://www.craftofexile.com/?game=poe2";
+    if !looks_like_item(&clean) || clean.len() > 20_000 { base.to_string() } else { format!("{base}&eimport={}", encode(clean.trim())) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BOW: &str = "Item Class: Bows
+Rarity: Rare
+Grim Bane
+Expert Shortbow
+--------
+Physical Damage: 40-80
+Critical Hit Chance: 5.00%
+--------
+Requires: Level 55, 30 Dex
+--------
+Item Level: 70
+--------
+{ Prefix Modifier \"Tempered\" (Tier: 2) — Damage, Physical, Attack }
+45(40-49)% increased Physical Damage
+{ Suffix Modifier \"of Skill\" (Tier: 4) — Attack, Speed }
+12(11-13)% increased Attack Speed
+--------
+Corrupted";
+
+    #[test]
+    fn parses_advanced_copy() {
+        let it = parse_item(BOW).unwrap();
+        assert_eq!(it.item_class, "Bows");
+        assert_eq!(it.rarity, "Rare");
+        assert_eq!(it.name, "Grim Bane");
+        assert_eq!(it.base, "Expert Shortbow");
+        assert_eq!(it.item_level, Some(70));
+        assert_eq!(it.level_req, Some(55));
+        assert!(it.advanced && it.corrupted);
+        assert_eq!(it.mods.len(), 2);
+        assert_eq!(it.mods[0].kind, ModKind::Prefix);
+        assert_eq!(it.mods[0].tier, Some(2));
+        assert_eq!(it.mods[0].lines, vec!["45% increased Physical Damage"]);
+        assert_eq!(it.property("Physical Damage"), Some("40-80"));
+        assert_eq!(modifiers_page(&it), "Bows");
+        assert_eq!(it.lookup_name(), "Expert Shortbow");
+    }
+
+    #[test]
+    fn parses_basic_copy_and_defence_pages() {
+        let text = "Item Class: Body Armours\nRarity: Magic\nSturdy Leather Vest of the Fox\n--------\nEvasion Rating: 120 (augmented)\n--------\nItem Level: 30\n--------\n+15 to Dexterity\n12% increased Evasion Rating";
+        let it = parse_item(text).unwrap();
+        assert_eq!(it.mods.len(), 2);
+        assert!(!it.advanced);
+        assert_eq!(it.property("Evasion Rating"), Some("120"));
+        assert_eq!(modifiers_page(&it), "Body Armours_dex");
+    }
+
+    #[test]
+    fn rejects_non_items_and_builds_urls() {
+        assert!(parse_item("hello").is_none());
+        assert!(looks_like_item(BOW));
+        assert_eq!(poe2db_url("Expert Shortbow"), "https://poe2db.tw/us/Expert_Shortbow");
+        assert!(craft_of_exile_url(BOW).starts_with("https://www.craftofexile.com/?game=poe2&eimport=Item%20Class"));
+    }
+}

@@ -1,0 +1,862 @@
+{
+ "_source": "Padrões de modificadores de mapa derivados do Exile-UI (MIT, (c) 2022 Lailloken).",
+ "mods": [
+  {
+   "id": "000",
+   "type": "area",
+   "patterns": []
+  },
+  {
+   "id": "001",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Quantity of Items found in this Area"
+    ]
+   ]
+  },
+  {
+   "id": "002",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Rarity of Items found in this Area"
+    ]
+   ]
+  },
+  {
+   "id": "003",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Gold found in this Area"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Ouro encontrado nesta área aumentado em #%"
+    ]
+   ]
+  },
+  {
+   "id": "004",
+   "type": "player",
+   "patterns": [
+    [
+     "# increased Experience gain"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Ganho de experiência aumentado em #%"
+    ]
+   ]
+  },
+  {
+   "id": "005",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# increased Pack size"
+    ]
+   ]
+  },
+  {
+   "id": "006",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# increased number of Monster Packs"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Quantidade de grupos de monstros aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "007",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased amount of Chests"
+    ]
+   ]
+  },
+  {
+   "id": "008",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# increased Magic Monsters"
+    ]
+   ]
+  },
+  {
+   "id": "010",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased amount of Magic Chests"
+    ],
+    [
+     "area contains # additional magic chests"
+    ]
+   ]
+  },
+  {
+   "id": "011",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased amount of Rare Chests"
+    ],
+    [
+     "area contains # additional rare chests"
+    ]
+   ]
+  },
+  {
+   "id": "012",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# increased Magic Pack Size"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Tamanho de grupos mágicos aumentado em #%"
+    ]
+   ]
+  },
+  {
+   "id": "013",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Rare Monsters have # additional Modifier"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros raros têm # modificador adicional"
+    ]
+   ]
+  },
+  {
+   "id": "014",
+   "type": "area",
+   "patterns": [
+    [
+     "Area contains an additional Shrine"
+    ]
+   ]
+  },
+  {
+   "id": "015",
+   "type": "area",
+   "patterns": [
+    [
+     "Area contains an additional Strongbox"
+    ]
+   ]
+  },
+  {
+   "id": "016",
+   "type": "area",
+   "patterns": [
+    [
+     "Area contains an additional Essence"
+    ]
+   ]
+  },
+  {
+   "id": "017",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Undead"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Mortos-vivos adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "018",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Beasts"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Feras adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "019",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Ezomyte Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Ezomytas adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "020",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Faridun Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Faridunianos adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "021",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Vaal Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Vaal adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "022",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Iron Guards"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Guardas de Ferro adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "023",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Plagued Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Empestados adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "024",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Transcended Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Transcendentais adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "025",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Area contains # additional packs of Bramble Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área contém # grupos de Monstros Espinhosos adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "026",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters deal # of Damage as Extra Fire"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de fogo adicional"
+    ]
+   ]
+  },
+  {
+   "id": "027",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters deal # of Damage as Extra Cold"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de frio adicional"
+    ]
+   ]
+  },
+  {
+   "id": "028",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters deal # of Damage as Extra Lightning"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano elétrico adicional"
+    ]
+   ]
+  },
+  {
+   "id": "029",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# increased Monster Damage"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Dano de monstro aumentado em #%"
+    ]
+   ]
+  },
+  {
+   "id": "030",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Attack, Cast and Movement Speed"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a velocidade de ataque, de conjuração e de movimento aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "031",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Critical Hit Chance",
+     "Monsters have # Critical Damage Bonus"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm uma chance de golpe crítico aumentada em #%",
+     "#% ao bônus de dano crítico de monstros"
+    ]
+   ]
+  },
+  {
+   "id": "032",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# more Monster Life"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "+#% de vida de monstro"
+    ]
+   ]
+  },
+  {
+   "id": "033",
+   "type": "monsters",
+   "patterns": [
+    [
+     "# Monster Elemental Resistances"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "+#% de resistências elementais para monstros"
+    ]
+   ]
+  },
+  {
+   "id": "034",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters are Armoured"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros são blindados"
+    ]
+   ]
+  },
+  {
+   "id": "035",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters are Evasive"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros são evasivos"
+    ]
+   ]
+  },
+  {
+   "id": "036",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters gain # of Maximum Life as Extra Maximum Energy Shield"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros ganham #% de vida máxima como escudo de energia máximo adicional"
+    ]
+   ]
+  },
+  {
+   "id": "037",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # chance to Poison on Hit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm uma chance de envenenar ao atingir"
+    ]
+   ]
+  },
+  {
+   "id": "038",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # chance to inflict Bleeding on Hit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm #% de chance de infligir sangramento ao atingir"
+    ]
+   ]
+  },
+  {
+   "id": "039",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Ailment Threshold",
+     "Monsters have # increased Stun Threshold"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a resistência-limite a afecções aumentada em #%",
+     "Monstros têm a resistência-limite a atordoamento aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "040",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters Break Armour equal to # of Physical Damage dealt"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros quebram a armadura equivalente a #% do dano físico causado"
+    ]
+   ]
+  },
+  {
+   "id": "041",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Accuracy Rating"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a precisão aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "042",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters deal # of Damage as Extra Chaos"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros causam #% do dano como dano de caos adicional"
+    ]
+   ]
+  },
+  {
+   "id": "043",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Stun Buildup"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm o acúmulo de atordoamento aumentado em #%"
+    ]
+   ]
+  },
+  {
+   "id": "044",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Elemental Ailment Application"
+    ],
+    [
+     "Monster have # increased Elemental Ailment Application"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a aplicação de afecção elemental aumentada em #%"
+    ],
+    [
+     "Monstros têm a aplicação de afecção elemental aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "045",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters fire # additional Projectiles"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros disparam # projéteis adicionais"
+    ]
+   ]
+  },
+  {
+   "id": "046",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # increased Area of Effect"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm a área de efeito aumentada em #%"
+    ]
+   ]
+  },
+  {
+   "id": "047",
+   "type": "player",
+   "patterns": [
+    [
+     "Players are periodically Cursed with Enfeeble"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com Enfraquecimento"
+    ]
+   ]
+  },
+  {
+   "id": "048",
+   "type": "player",
+   "patterns": [
+    [
+     "Players are periodically Cursed with Temporal Chains"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com Grilhões Temporais"
+    ]
+   ]
+  },
+  {
+   "id": "049",
+   "type": "player",
+   "patterns": [
+    [
+     "Players are periodically Cursed with Elemental Weakness"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores são periodicamente amaldiçoados com fraqueza elemental"
+    ]
+   ]
+  },
+  {
+   "id": "050",
+   "type": "area",
+   "patterns": [
+    [
+     "Area has patches of Ignited Ground"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão incendiado"
+    ]
+   ]
+  },
+  {
+   "id": "051",
+   "type": "area",
+   "patterns": [
+    [
+     "Area has patches of Chilled Ground"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão congelado"
+    ]
+   ]
+  },
+  {
+   "id": "052",
+   "type": "area",
+   "patterns": [
+    [
+     "Area has patches of Shocked Ground"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Área tem trechos de chão eletrificado"
+    ]
+   ]
+  },
+  {
+   "id": "053",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monster Damage Penetrates # Elemental Resistances"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Dano dos monstros ignora #% das resistências elementais"
+    ]
+   ]
+  },
+  {
+   "id": "054",
+   "type": "player",
+   "patterns": [
+    [
+     "# maximum Player Resistances"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "#% de resistências máximas do jogador"
+    ]
+   ]
+  },
+  {
+   "id": "055",
+   "type": "player",
+   "patterns": [
+    [
+     "Players gain # reduced Flask Charges"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores ganham #% menos cargas de frasco"
+    ]
+   ]
+  },
+  {
+   "id": "056",
+   "type": "player",
+   "patterns": [
+    [
+     "Players have # less Recovery Rate of Life and Energy Shield"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores têm -#% de recuperação de vida e de escudo de energia"
+    ]
+   ]
+  },
+  {
+   "id": "057",
+   "type": "player",
+   "patterns": [
+    [
+     "Players have # less Cooldown Recovery Rate"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores têm -#% de velocidade de recarga"
+    ]
+   ]
+  },
+  {
+   "id": "058",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters take # reduced Extra Damage from Critical Hits"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros sofrem dano adicional de golpes críticos reduzido em #"
+    ]
+   ]
+  },
+  {
+   "id": "059",
+   "type": "player",
+   "patterns": [
+    [
+     "less effect of Curses on Monsters"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "-#% de efeito de maldições em monstros"
+    ]
+   ]
+  },
+  {
+   "id": "060",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Monsters have # chance to steal Power, Frenzy and Endurance charges on Hit"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Monstros têm #% de chance de roubar cargas de frenesi, poder e tolerância ao atingir"
+    ]
+   ]
+  },
+  {
+   "id": "201",
+   "type": "player",
+   "patterns": [
+    [
+     "Players in Area are # Delirious"
+    ]
+   ],
+   "ptPatterns": [
+    [
+     "Jogadores na área são #% delirantes"
+    ]
+   ]
+  },
+  {
+   "id": "202",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Waystones found in Area"
+    ]
+   ]
+  },
+  {
+   "id": "203",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Precursor Tablets found in Area"
+    ]
+   ]
+  },
+  {
+   "id": "204",
+   "type": "area",
+   "patterns": [
+    [
+     "# increased Stack size of Simulacrum Splinters found in Area"
+    ]
+   ]
+  },
+  {
+   "id": "205",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Rare Monsters have a # chance to have an additional Modifier"
+    ]
+   ]
+  },
+  {
+   "id": "206",
+   "type": "monsters",
+   "patterns": [
+    [
+     "Unique Monsters have # additional Modifier"
+    ]
+   ]
+  }
+ ],
+ "_sourcePt": "ptPatterns: texto em português dos modificadores, do site de trade br.pathofexile.com (mesmos ids do inglês)."
+}

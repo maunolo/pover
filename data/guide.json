@@ -1,0 +1,1000 @@
+{
+  "meta": {
+    "name": "Guia do Exilado — Campanha PoE2",
+    "version": "0.2.0",
+    "license": "MIT",
+    "authors": [
+      "Guia do Exilado"
+    ],
+    "note": "Guia escrito do zero para este projeto. Rota conferida com as áreas e missões do poe2db; revisões da comunidade são bem-vindas."
+  },
+  "acts": [
+    {
+      "act": 1,
+      "steps": [
+        {
+          "id": "a1-01",
+          "area": "g1_1",
+          "kind": "boss",
+          "title": "Derrote The Bloated Miller",
+          "target": "g1_town",
+          "notes": [
+            "Siga a margem do rio até o moinho."
+          ]
+        },
+        {
+          "id": "a1-02",
+          "area": "g1_town",
+          "kind": "quest",
+          "title": "Fale com Renly e saia para Clearfell",
+          "target": "g1_2",
+          "notes": [
+            "Aproveite que está na cidade e veja o que há no(s) vendedor(es)."
+          ],
+          "rewards": [
+            {
+              "quest": "Reaching Clearfell",
+              "items": "Uncut Skill Gem (Level 1)",
+              "from": "Renly"
+            }
+          ]
+        },
+        {
+          "id": "a1-05",
+          "area": "g1_2",
+          "kind": "boss",
+          "title": "Derrote Beira of the Rotten Pack",
+          "target": "g1_4",
+          "notes": [
+            "Ative o waypoint de Clearfell no caminho."
+          ],
+          "optionals": [
+            {
+              "text": "The Devourer (Mud Burrow)",
+              "reward": {
+                "quest": "Treacherous Ground",
+                "items": "100 Gold, Uncut Support Gem",
+                "from": "Renly"
+              },
+              "en": "The Devourer (Mud Burrow)",
+              "area": "g1_3"
+            },
+            {
+              "text": "Acampamento misterioso",
+              "en": "Mysterious Camp",
+              "items": "Uncut Skill Gem"
+            }
+          ],
+          "rewards": [
+            {
+              "quest": "Beira",
+              "items": "+10% Cold Resistance",
+              "from": "Beira"
+            }
+          ]
+        },
+        {
+          "id": "a1-06",
+          "area": "g1_4",
+          "kind": "travel",
+          "title": "Ative o waypoint e siga o rio até The Red Vale",
+          "target": "g1_5",
+          "notes": [
+            "Anote a entrada de The Grim Tangle (cogumelos brilhantes) para depois."
+          ],
+          "optionals": [
+            {
+              "text": "The Brambleghast (arena)",
+              "en": "The Brambleghast (arena)",
+              "items": "Uncut Skill Gem"
+            },
+            {
+              "text": "Cabana da bruxa",
+              "en": "Witch's Hut",
+              "items": "Flasks, Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a1-07",
+          "area": "g1_5",
+          "kind": "quest",
+          "title": "Destrua os 3 obeliscos e pegue as runas",
+          "target": "g1_town",
+          "notes": [
+            "The Rust King guarda o último obelisco.",
+            "Volte à cidade por portal."
+          ],
+          "optionals": [
+            {
+              "text": "Arsenal (Refined Arms)",
+              "en": "Refined Arms",
+              "items": "Weapons"
+            }
+          ]
+        },
+        {
+          "id": "a1-08",
+          "area": "g1_town",
+          "kind": "quest",
+          "title": "Entregue as runas a Renly",
+          "target": "g1_4",
+          "notes": [
+            "Use o waypoint para The Grelwood."
+          ],
+          "rewards": [
+            {
+              "quest": "Secrets in the Dark",
+              "items": "Runed Spikes",
+              "from": "Renly"
+            }
+          ]
+        },
+        {
+          "id": "a1-09",
+          "area": "g1_4",
+          "kind": "quest",
+          "title": "Quebre os 3 selos rúnicos na árvore antiga",
+          "target": "g1_town",
+          "notes": [
+            "Volte por portal e fale com Una."
+          ]
+        },
+        {
+          "id": "a1-10",
+          "area": "g1_town",
+          "kind": "quest",
+          "title": "Fale com Una",
+          "target": "g1_6",
+          "notes": [
+            "Waypoint para The Grim Tangle."
+          ]
+        },
+        {
+          "id": "a1-11",
+          "area": "g1_6",
+          "kind": "travel",
+          "title": "Atravesse The Grim Tangle",
+          "target": "g1_7",
+          "optionals": [
+            {
+              "text": "The Rotten Druid",
+              "en": "The Rotten Druid",
+              "items": "Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a1-12",
+          "area": "g1_7",
+          "kind": "travel",
+          "title": "Ative o waypoint e entre no Tomb of the Consort",
+          "target": "g1_9",
+          "optionals": [
+            {
+              "text": "Ruína antiga (borda do mapa)",
+              "en": "Ancient Ruin (map edge)",
+              "items": "Ring"
+            }
+          ]
+        },
+        {
+          "id": "a1-13",
+          "area": "g1_9",
+          "kind": "boss",
+          "title": "Derrote Asinia e pegue a primeira chave",
+          "target": "g1_7",
+          "optionals": [
+            {
+              "text": "Tesouro do túmulo",
+              "en": "Tomb treasure",
+              "items": "Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a1-14",
+          "area": "g1_7",
+          "kind": "travel",
+          "title": "Entre no Mausoleum of the Praetor",
+          "target": "g1_8"
+        },
+        {
+          "id": "a1-15",
+          "area": "g1_8",
+          "kind": "boss",
+          "title": "Derrote Draven e pegue a segunda chave",
+          "target": "g1_7",
+          "optionals": [
+            {
+              "text": "Riquezas esquecidas",
+              "en": "Forgotten Riches",
+              "items": "Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a1-16",
+          "area": "g1_7",
+          "kind": "boss",
+          "title": "Abra o portão e derrote Lachlann",
+          "target": "g1_town",
+          "notes": [
+            "Ele deixa um anel de recompensa.",
+            "Volte à cidade e fale com Una."
+          ],
+          "rewards": [
+            {
+              "quest": "Sorrow Among Stones",
+              "items": "Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a1-17",
+          "area": "g1_town",
+          "kind": "quest",
+          "title": "Fale com Una e vá para Hunting Grounds",
+          "target": "g1_11"
+        },
+        {
+          "id": "a1-18",
+          "area": "g1_11",
+          "kind": "boss",
+          "title": "Derrote The Crowbell e siga para Freythorn",
+          "target": "g1_12",
+          "notes": [
+            "Ative o waypoint e anote a entrada de Ogham Farmlands."
+          ],
+          "optionals": [
+            {
+              "text": "Ritual extra",
+              "en": "Extra ritual",
+              "items": "Uncut Skill Gem"
+            }
+          ],
+          "rewards": [
+            {
+              "quest": "The Trail of Corruption",
+              "items": "Uncut Skill Gem Level 5"
+            }
+          ]
+        },
+        {
+          "id": "a1-19",
+          "area": "g1_12",
+          "kind": "boss",
+          "title": "Complete os rituais e derrote The King in the Mists",
+          "target": "g1_13_1",
+          "notes": [
+            "Cada ritual concluído aponta para o próximo.",
+            "Use o waypoint para Ogham Farmlands."
+          ],
+          "rewards": [
+            {
+              "quest": "Ominous Altars",
+              "items": "Ruby Charm"
+            },
+            {
+              "quest": "The King in the Mists",
+              "items": "+30 Spirit",
+              "from": "The King in the Mists"
+            }
+          ]
+        },
+        {
+          "id": "a1-20",
+          "area": "g1_13_1",
+          "kind": "quest",
+          "title": "Encontre o alaúde de Una e siga para Ogham Village",
+          "target": "g1_13_2",
+          "notes": [
+            "As estradas levam até a casa com o alaúde."
+          ],
+          "optionals": [
+            {
+              "text": "Crop Circle",
+              "en": "Crop Circle",
+              "items": "Uncut Skill Gem"
+            }
+          ],
+          "rewards": [
+            {
+              "quest": "The Lost Lute",
+              "items": "Book of Specialisation, 2 Passive Skill Points, 2 Passive Respec Points",
+              "from": "Una"
+            }
+          ]
+        },
+        {
+          "id": "a1-21",
+          "area": "g1_13_2",
+          "kind": "boss",
+          "title": "Derrote The Executioner",
+          "target": "g1_14",
+          "notes": [
+            "Pegue o waypoint da vila."
+          ]
+        },
+        {
+          "id": "a1-22",
+          "area": "g1_14",
+          "kind": "travel",
+          "title": "Atravesse as muralhas até Ogham Manor",
+          "target": "g1_15"
+        },
+        {
+          "id": "a1-23",
+          "area": "g1_15",
+          "kind": "boss",
+          "title": "Derrote Candlemass e o Count Geonor",
+          "target": "g2_1",
+          "notes": [
+            "Fim do Ato 1. Fale com os NPCs e embarque para o Ato 2."
+          ],
+          "rewards": [
+            {
+              "quest": "The Mad Wolf of Ogham",
+              "items": "Uncut Support Gem"
+            },
+            {
+              "quest": "Candlemass",
+              "items": "+20 Maximum Life",
+              "from": "Candlemass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "act": 2,
+      "steps": [
+        {
+          "id": "a2-01",
+          "area": "g2_1",
+          "kind": "boss",
+          "title": "Atravesse Vastiri Outskirts e derrote Rathbreaker",
+          "target": "g2_town",
+          "optionals": [
+            {
+              "text": "Raided Camp",
+              "en": "Raided Camp",
+              "items": "Uncut Support Gem"
+            }
+          ]
+        },
+        {
+          "id": "a2-02",
+          "area": "g2_town",
+          "kind": "quest",
+          "title": "Fale com Zarka e siga para Mawdun Quarry",
+          "target": "g2_10_1",
+          "notes": [
+            "Use o mapa da caravana para viajar."
+          ],
+          "rewards": [
+            {
+              "quest": "Earning Passage",
+              "items": "200 Gold, Uncut Skill Gem Level 5",
+              "from": "Zarka"
+            }
+          ]
+        },
+        {
+          "id": "a2-03",
+          "area": "g2_10_1",
+          "kind": "travel",
+          "title": "Atravesse a pedreira até Mawdun Mine",
+          "target": "g2_10_2"
+        },
+        {
+          "id": "a2-04",
+          "area": "g2_10_2",
+          "kind": "boss",
+          "title": "Derrote Rudja, the Dread Engineer",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-05",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Traitor's Passage",
+          "target": "g2_2"
+        },
+        {
+          "id": "a2-06",
+          "area": "g2_2",
+          "kind": "boss",
+          "title": "Derrote Balbala, the Traitor",
+          "target": "g2_town",
+          "notes": [
+            "Pegue o waypoint ao final."
+          ]
+        },
+        {
+          "id": "a2-07",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Halani Gates",
+          "target": "g2_3"
+        },
+        {
+          "id": "a2-08",
+          "area": "g2_3",
+          "kind": "boss",
+          "title": "Atravesse Halani Gates e enfrente Jamanra",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-09",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Keth",
+          "target": "g2_4_1"
+        },
+        {
+          "id": "a2-10",
+          "area": "g2_4_1",
+          "kind": "boss",
+          "title": "Derrote Kabala, Constrictor Queen",
+          "target": "g2_4_2",
+          "rewards": [
+            {
+              "quest": "Kabala",
+              "items": "2 Weapon Set Passive Skill Points",
+              "from": "Kabala"
+            }
+          ]
+        },
+        {
+          "id": "a2-11",
+          "area": "g2_4_2",
+          "kind": "travel",
+          "title": "Atravesse Lost City até Buried Shrines",
+          "target": "g2_4_3"
+        },
+        {
+          "id": "a2-12",
+          "area": "g2_4_3",
+          "kind": "boss",
+          "title": "Derrote Azarian e pegue a Essence of Water",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-13",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Mastodon Badlands",
+          "target": "g2_5_1",
+          "rewards": [
+            {
+              "quest": "The City of Seven Waters",
+              "items": "400 Gold, Uncut Support Gem",
+              "from": "Zarka"
+            }
+          ]
+        },
+        {
+          "id": "a2-14",
+          "area": "g2_5_1",
+          "kind": "travel",
+          "title": "Atravesse até The Bone Pits",
+          "target": "g2_5_2"
+        },
+        {
+          "id": "a2-15",
+          "area": "g2_5_2",
+          "kind": "boss",
+          "title": "Derrote Iktab e Ekbab e pegue o relicário",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-16",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Valley of the Titans",
+          "target": "g2_6",
+          "rewards": [
+            {
+              "quest": "A Theft of Ivory",
+              "items": "400 Gold, Uncut Support Gem",
+              "from": "Zarka"
+            }
+          ]
+        },
+        {
+          "id": "a2-17",
+          "area": "g2_6",
+          "kind": "travel",
+          "title": "Ative o relicário e entre na Titan Grotto",
+          "target": "g2_7",
+          "optionals": [
+            {
+              "text": "Túmulo",
+              "en": "Tomb",
+              "items": "Uncut Spirit Gem"
+            }
+          ]
+        },
+        {
+          "id": "a2-18",
+          "area": "g2_7",
+          "kind": "boss",
+          "title": "Derrote Zalmarath, the Colossus",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-19",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Viaje para Deshar",
+          "target": "g2_8",
+          "rewards": [
+            {
+              "quest": "A Crown of Stone",
+              "items": "400 Gold, Uncut Support Gem",
+              "from": "Zarka"
+            },
+            {
+              "quest": "The Trail of Corruption",
+              "items": "Uncut Skill Gem Level 7, The Horn of the Vastiri",
+              "from": "Zarka"
+            }
+          ]
+        },
+        {
+          "id": "a2-20",
+          "area": "g2_8",
+          "kind": "quest",
+          "title": "Encontre a carta final e siga o Path of Mourning",
+          "target": "g2_9_1"
+        },
+        {
+          "id": "a2-21",
+          "area": "g2_9_1",
+          "kind": "travel",
+          "title": "Suba até Spires of Deshar",
+          "target": "g2_9_2"
+        },
+        {
+          "id": "a2-22",
+          "area": "g2_9_2",
+          "kind": "boss",
+          "title": "Derrote Tor Gul, the Defiler",
+          "target": "g2_town"
+        },
+        {
+          "id": "a2-23",
+          "area": "g2_town",
+          "kind": "travel",
+          "title": "Prepare-se e vá para The Dreadnought",
+          "target": "g2_12"
+        },
+        {
+          "id": "a2-24",
+          "area": "g2_12",
+          "kind": "boss",
+          "title": "Derrote Jamanra, the Abomination",
+          "target": "g3_1",
+          "notes": [
+            "Fim do Ato 2."
+          ]
+        }
+      ]
+    },
+    {
+      "act": 3,
+      "steps": [
+        {
+          "id": "a3-01",
+          "area": "g3_1",
+          "kind": "travel",
+          "title": "Atravesse Sandswept Marsh",
+          "target": "g3_town",
+          "optionals": [
+            {
+              "text": "Rootdredge (arena)",
+              "en": "Rootdredge (arena)",
+              "items": "Uncut Skill Gem"
+            },
+            {
+              "text": "Árvore do pântano",
+              "en": "Marsh tree",
+              "items": "Ring"
+            }
+          ]
+        },
+        {
+          "id": "a3-02",
+          "area": "g3_town",
+          "kind": "quest",
+          "title": "Fale com Alva e siga para Jungle Ruins",
+          "target": "g3_3"
+        },
+        {
+          "id": "a3-03",
+          "area": "g3_3",
+          "kind": "boss",
+          "title": "Derrote Mighty Silverfist",
+          "target": "g3_2_1",
+          "optionals": [
+            {
+              "text": "Venom Crypts: entregue o veneno",
+              "reward": {
+                "quest": "The Slithering Dead",
+                "items": "Venom Draught of Stone, Artificer's Orb"
+              },
+              "en": "Venom Crypts: hand in the venom",
+              "area": "g3_4"
+            }
+          ],
+          "rewards": [
+            {
+              "quest": "Mighty Silverfist",
+              "items": "2 Weapon Set Passive Skill Points",
+              "from": "Mighty Silverfist"
+            }
+          ]
+        },
+        {
+          "id": "a3-05",
+          "area": "g3_2_1",
+          "kind": "travel",
+          "title": "Atravesse Infested Barrens até Chimeral Wetlands",
+          "target": "g3_5",
+          "notes": [
+            "Anote a entrada de Jiquani's Machinarium."
+          ]
+        },
+        {
+          "id": "a3-06",
+          "area": "g3_5",
+          "kind": "boss",
+          "title": "Derrote Xyclucian, the Chimera",
+          "target": "g3_6_1"
+        },
+        {
+          "id": "a3-07",
+          "area": "g3_6_1",
+          "kind": "boss",
+          "title": "Derrote Blackjaw e pegue os Small Soul Cores",
+          "target": "g3_6_2",
+          "rewards": [
+            {
+              "quest": "Blackjaw",
+              "items": "+10% Fire Resistance",
+              "from": "Blackjaw"
+            }
+          ]
+        },
+        {
+          "id": "a3-08",
+          "area": "g3_6_2",
+          "kind": "boss",
+          "title": "Derrote Zicoatl e pegue o medalhão",
+          "target": "g3_town"
+        },
+        {
+          "id": "a3-11",
+          "area": "g3_town",
+          "kind": "travel",
+          "title": "Viaje para Matlan Waterways",
+          "target": "g3_2_2"
+        },
+        {
+          "id": "a3-12",
+          "area": "g3_2_2",
+          "kind": "quest",
+          "title": "Abra as comportas e siga para Drowned City",
+          "target": "g3_8",
+          "optionals": [
+            {
+              "text": "Ignagduk, the Bog Witch (Azak Bog)",
+              "reward": {
+                "quest": "Tribal Vengeance",
+                "items": "Thawing Charm"
+              },
+              "en": "Ignagduk, the Bog Witch (Azak Bog)",
+              "area": "g3_7",
+              "items": "+30 Spirit"
+            }
+          ]
+        },
+        {
+          "id": "a3-13",
+          "area": "g3_8",
+          "kind": "travel",
+          "title": "Encontre a entrada de Apex of Filth",
+          "target": "g3_11",
+          "optionals": [
+            {
+              "text": "Mektul (Molten Vault)",
+              "en": "Mektul (Molten Vault)",
+              "area": "g3_9"
+            }
+          ]
+        },
+        {
+          "id": "a3-14",
+          "area": "g3_11",
+          "kind": "boss",
+          "title": "Derrote The Queen of Filth",
+          "target": "g3_8"
+        },
+        {
+          "id": "a3-15",
+          "area": "g3_8",
+          "kind": "travel",
+          "title": "Siga para Temple of Kopec",
+          "target": "g3_12"
+        },
+        {
+          "id": "a3-16",
+          "area": "g3_12",
+          "kind": "boss",
+          "title": "Derrote Ketzuli, High Priest of the Sun",
+          "target": "g3_14"
+        },
+        {
+          "id": "a3-17",
+          "area": "g3_14",
+          "kind": "boss",
+          "title": "Derrote Viper Napuatzi em Utzaal",
+          "target": "g3_16",
+          "optionals": [
+            {
+              "text": "Tesouros de Utzaal (missão opcional)",
+              "reward": {
+                "quest": "Treasures of Utzaal",
+                "items": "1000 Gold, Uncut Skill Gem Level 11, Artificer's Orb"
+              },
+              "en": "Treasures of Utzaal (optional quest)"
+            }
+          ]
+        },
+        {
+          "id": "a3-18",
+          "area": "g3_16",
+          "kind": "travel",
+          "title": "Atravesse Aggorat até Black Chambers",
+          "target": "g3_17"
+        },
+        {
+          "id": "a3-19",
+          "area": "g3_17",
+          "kind": "boss",
+          "title": "Derrote Doryani",
+          "target": "g4_town",
+          "notes": [
+            "Fim do Ato 3."
+          ],
+          "rewards": [
+            {
+              "quest": "Legacy of the Vaal",
+              "items": "Waystone (Tier 1)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "act": 4,
+      "steps": [
+        {
+          "id": "a4-01",
+          "area": "g4_town",
+          "kind": "quest",
+          "title": "Explore Kingsmarch e pegue o barco para Isle of Kin",
+          "target": "g4_1_1",
+          "rewards": [
+            {
+              "quest": "The Search",
+              "items": "Boat Charter"
+            }
+          ]
+        },
+        {
+          "id": "a4-02",
+          "area": "g4_1_1",
+          "kind": "travel",
+          "title": "Atravesse Isle of Kin até Volcanic Warrens",
+          "target": "g4_1_2"
+        },
+        {
+          "id": "a4-03",
+          "area": "g4_1_2",
+          "kind": "boss",
+          "title": "Conclua Volcanic Warrens",
+          "target": "g4_town"
+        },
+        {
+          "id": "a4-04",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Kedge Bay",
+          "target": "g4_2_1"
+        },
+        {
+          "id": "a4-05",
+          "area": "g4_2_1",
+          "kind": "travel",
+          "title": "Atravesse Kedge Bay até Journey's End",
+          "target": "g4_2_2"
+        },
+        {
+          "id": "a4-06",
+          "area": "g4_2_2",
+          "kind": "boss",
+          "title": "Conclua Journey's End",
+          "target": "g4_town",
+          "rewards": [
+            {
+              "quest": "Omniphobia",
+              "items": "2 Weapon Set Passive Skill Points",
+              "from": "Omniphobia"
+            }
+          ]
+        },
+        {
+          "id": "a4-07",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Whakapanu Island",
+          "target": "g4_3_1"
+        },
+        {
+          "id": "a4-08",
+          "area": "g4_3_1",
+          "kind": "travel",
+          "title": "Atravesse até Singing Caverns",
+          "target": "g4_3_2"
+        },
+        {
+          "id": "a4-09",
+          "area": "g4_3_2",
+          "kind": "boss",
+          "title": "Conclua Singing Caverns",
+          "target": "g4_town",
+          "optionals": [
+            {
+              "text": "Missão de Whakapanu Island",
+              "reward": {
+                "quest": "Whakapanu Island",
+                "items": "Uncut Skill Gem Level 12"
+              },
+              "en": "Whakapanu Island quest"
+            }
+          ]
+        },
+        {
+          "id": "a4-10",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Abandoned Prison",
+          "target": "g4_5_1"
+        },
+        {
+          "id": "a4-11",
+          "area": "g4_5_1",
+          "kind": "travel",
+          "title": "Atravesse até Solitary Confinement",
+          "target": "g4_5_2"
+        },
+        {
+          "id": "a4-12",
+          "area": "g4_5_2",
+          "kind": "boss",
+          "title": "Conclua Solitary Confinement",
+          "target": "g4_town",
+          "optionals": [
+            {
+              "text": "Missão da Abandoned Prison",
+              "reward": {
+                "quest": "Abandoned Prison",
+                "items": "Amber Amulet, Uncut Skill Gem Level 12"
+              },
+              "en": "Abandoned Prison quest"
+            }
+          ]
+        },
+        {
+          "id": "a4-13",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Shrike Island",
+          "target": "g4_7"
+        },
+        {
+          "id": "a4-14",
+          "area": "g4_7",
+          "kind": "boss",
+          "title": "Conclua Shrike Island",
+          "target": "g4_town",
+          "rewards": [
+            {
+              "quest": "Shrike Island",
+              "items": "Ruby Ring, Uncut Skill Gem Level 12"
+            }
+          ]
+        },
+        {
+          "id": "a4-15",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Eye of Hinekora",
+          "target": "g4_4_1"
+        },
+        {
+          "id": "a4-16",
+          "area": "g4_4_1",
+          "kind": "travel",
+          "title": "Atravesse até Halls of the Dead",
+          "target": "g4_4_2"
+        },
+        {
+          "id": "a4-17",
+          "area": "g4_4_2",
+          "kind": "boss",
+          "title": "Conclua Halls of the Dead",
+          "target": "g4_town"
+        },
+        {
+          "id": "a4-18",
+          "area": "g4_town",
+          "kind": "travel",
+          "title": "Navegue para Arastas",
+          "target": "g4_8b"
+        },
+        {
+          "id": "a4-19",
+          "area": "g4_8b",
+          "kind": "travel",
+          "title": "Atravesse Arastas até The Excavation",
+          "target": "g4_10"
+        },
+        {
+          "id": "a4-20",
+          "area": "g4_10",
+          "kind": "travel",
+          "title": "Atravesse a escavação até Ngakanu",
+          "target": "g4_11_1b"
+        },
+        {
+          "id": "a4-21",
+          "area": "g4_11_1b",
+          "kind": "travel",
+          "title": "Atravesse Ngakanu até Heart of the Tribe",
+          "target": "g4_11_2"
+        },
+        {
+          "id": "a4-22",
+          "area": "g4_11_2",
+          "kind": "boss",
+          "title": "Conclua Heart of the Tribe",
+          "notes": [
+            "Fim do Ato 4. Os Atos 5 e 6 entram no guia assim que os dados deles saírem."
+          ],
+          "rewards": [
+            {
+              "quest": "Dark Mists",
+              "items": "Mist-shrouded Tome, 7500 Gold, Uncut Skill Gem Level 13"
+            },
+            {
+              "quest": "Siege of Oriath",
+              "items": "Book of Specialisation",
+              "from": "Siege of Oriath"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "act": 5,
+      "steps": []
+    },
+    {
+      "act": 6,
+      "steps": []
+    }
+  ]
+}
