@@ -15,7 +15,7 @@ use crate::overlay;
 use crate::state::{self, AppEvent, LogControl, Pover};
 use crate::ui::hud::Hud;
 use crate::ui::item::ItemPopup;
-use crate::ui::main_window::{self, MainWindow};
+use crate::ui::main_window::MainWindow;
 use crate::ui::menu::QuickMenu;
 use crate::ui::text_input;
 use crate::win32::window as native;
@@ -33,7 +33,6 @@ pub fn config_dir() -> PathBuf {
 
 pub fn run(cx: &mut App) {
     text_input::bind_keys(cx);
-    main_window::bind_keys(cx);
 
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<AppEvent>();
     let data: &'static GameData = Box::leak(Box::new(GameData::load()));

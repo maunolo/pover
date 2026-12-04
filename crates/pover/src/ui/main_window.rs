@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, WindowControlArea, actions, div, px, rgb, rgba,
+    InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::config::{ChatMacro, Config, SavedSearch};
 use pover_core::level::{LevelInfo, LevelState};
@@ -21,12 +21,6 @@ use crate::ui::widgets::{
     button, chip, highlighted, icon_button, kind_tag, level_color, panel, primary_button, reward_chip, section_title,
     title_target, toggle,
 };
-
-actions!(pover, [HideWindow]);
-
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("escape", HideWindow, Some("MainWindow"))]);
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -110,8 +104,23 @@ impl MainWindow {
         }
     }
 
-    fn hide_window(&mut self, _: &HideWindow, _: &mut Window, cx: &mut Context<Self>) {
-        self.state.update(cx, |s, cx| s.hide_main(true, cx));
+    /// ESC closes the window, but only a press that started here, and only once it is released. A key binding
+    /// would also fire for the repeats of the ESC still held to open the window, which closed it right away;
+    /// closing on release also keeps the rest of the press away from the game.
+    fn on_key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() && !ev.is_held {
+            self.state.update(cx, |s, _| s.windows.esc_armed = true);
+        }
+    }
+
+    fn on_key_up(&mut self, ev: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if ev.keystroke.key == "escape" {
+            self.state.update(cx, |s, cx| {
+                if std::mem::take(&mut s.windows.esc_armed) {
+                    s.hide_main(true, cx);
+                }
+            });
+        }
     }
 }
 
@@ -301,7 +310,8 @@ impl Render for MainWindow {
             .id("main")
             .key_context("MainWindow")
             .track_focus(&self.focus)
-            .on_action(cx.listener(Self::hide_window))
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(cx.listener(Self::on_key_up))
             .size_full()
             .flex()
             .flex_col()

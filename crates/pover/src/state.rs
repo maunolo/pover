@@ -123,6 +123,8 @@ pub struct Windows {
     pub main_hwnd: isize,
     /// The main window was opened over the game (hold ESC): it is topmost and hides when the game is back.
     pub main_over_game: bool,
+    /// ESC went down in the main window: it closes when that ESC is released.
+    pub esc_armed: bool,
     pub hud: Option<Slot>,
     pub item: Option<Slot>,
     pub menu: Option<Slot>,
@@ -803,6 +805,7 @@ impl Pover {
         };
         let hwnd = self.windows.main_hwnd;
         self.windows.main_over_game = over_game;
+        self.windows.esc_armed = false;
         // Native calls run as tasks (never inside a GPUI update). GPUI restores the first placement and takes
         // the foreground in a task of its own: show first, then activate, then place.
         cx.foreground_executor().spawn(async move { native::show_normal(hwnd) }).detach();
