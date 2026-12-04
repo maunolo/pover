@@ -9,6 +9,7 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb) | MIT |
 | `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI | MIT |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
+| `data/item-mods.json` | Modifier texts per item class from [poe2db](https://poe2db.tw/us/Modifiers), checked against the trade site's stat list; built by `tools/gen_item_mods.py` | Game text © Grinding Gear Games |
 
 Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
 the Guia do Exilado TypeScript code to Rust, as are the map run log and the regex library searches. The text input widget is adapted from the `input` example of

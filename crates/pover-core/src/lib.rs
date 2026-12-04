@@ -6,6 +6,7 @@ pub mod data;
 pub mod guide;
 pub mod hotkey;
 pub mod item;
+pub mod item_search;
 pub mod level;
 pub mod log;
 pub mod map;
