@@ -1,0 +1,129 @@
+//! Startup: state, background threads, overlays, main window, tray, and the event and tick loops.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::StreamExt;
+use gpui::{App, AppContext, Bounds, Entity, TitlebarOptions, WindowBounds, WindowHandle, WindowKind, WindowOptions, px, size};
+use pover_core::data::GameData;
+
+use crate::hotkeys::Hotkeys;
+use crate::overlay;
+use crate::state::{self, AppEvent, LogControl, Pover};
+use crate::ui::hud::Hud;
+use crate::ui::item::ItemPopup;
+use crate::ui::main_window::{self, MainWindow};
+use crate::ui::menu::QuickMenu;
+use crate::ui::text_input;
+use crate::win32::window as native;
+use crate::{instance, tray, watchers};
+
+const TICK: Duration = Duration::from_millis(200);
+
+/// `%APPDATA%\pover`: settings, progress and the log file.
+pub fn config_dir() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir())
+        .join("pover")
+}
+
+pub fn run(cx: &mut App) {
+    text_input::bind_keys(cx);
+    main_window::bind_keys(cx);
+
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<AppEvent>();
+    let data: &'static GameData = Box::leak(Box::new(GameData::load()));
+    let log_ctl = Arc::new(Mutex::new(LogControl::default()));
+    let hotkey_tx = tx.clone();
+    let hotkeys = Hotkeys::spawn(move |action| {
+        let _ = hotkey_tx.unbounded_send(AppEvent::Hotkey(action));
+    });
+    let state = state::install(cx, Pover::new(data, config_dir(), hotkeys, log_ctl.clone()));
+
+    watchers::spawn_log_reader(log_ctl, tx.clone());
+    instance::listen(tx.clone());
+    tray::install(tx.clone());
+
+    let hud = {
+        let st = state.clone();
+        overlay::open(cx, true, move |slot, _, cx| Hud::new(slot, st, cx))
+    };
+    let item = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| ItemPopup::new(slot, st, cx))
+    };
+    let menu = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| QuickMenu::new(slot, st, cx))
+    };
+    let show = !state.read(cx).config.window.start_minimized;
+    let main = open_main(cx, &state, show);
+    state.update(cx, |s, _| {
+        s.windows.hud = hud;
+        s.windows.item = item;
+        s.windows.menu = menu;
+        if let Some((handle, hwnd)) = main {
+            s.windows.main = Some(handle);
+            s.windows.main_hwnd = hwnd;
+        }
+    });
+
+    let pump = state.clone();
+    cx.spawn(async move |cx| {
+        while let Some(event) = rx.next().await {
+            if pump.update(cx, |s, cx| s.handle(event, cx)).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+
+    #[cfg(debug_assertions)]
+    if let Ok(what) = std::env::var("POVER_DEMO") {
+        crate::demo::run(&state, &what, cx);
+    }
+
+    let ticker = state.clone();
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(TICK).await;
+            if ticker.update(cx, |s, cx| s.tick(cx)).is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+fn open_main(cx: &mut App, state: &Entity<Pover>, show: bool) -> Option<(WindowHandle<MainWindow>, isize)> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(880.), px(560.)), cx))),
+        titlebar: Some(TitlebarOptions { title: Some("Pover".into()), appears_transparent: true, traffic_light_position: None }),
+        focus: show,
+        show,
+        kind: WindowKind::Normal,
+        is_movable: true,
+        is_resizable: true,
+        is_minimizable: true,
+        window_min_size: Some(size(px(720.), px(460.))),
+        app_id: Some("pover".into()),
+        ..Default::default()
+    };
+    let st = state.clone();
+    let handle = cx
+        .open_window(options, move |window, cx| {
+            let view = cx.new(|cx| MainWindow::new(st.clone(), window, cx));
+            // Closing only hides: the overlays keep working and the tray brings the window back.
+            window.on_window_should_close(cx, move |_, cx| {
+                st.update(cx, |s, cx| s.hide_main(false, cx));
+                false
+            });
+            view
+        })
+        .inspect_err(|err| log::error!("could not open the main window: {err:#}"))
+        .ok()?;
+    let hwnd = handle.update(cx, |_, window, _| native::hwnd_of(window)).ok().flatten()?;
+    Some((handle, hwnd))
+}

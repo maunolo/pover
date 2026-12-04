@@ -1,0 +1,359 @@
+//! Item popup beside the cursor after a copy in game: quick links for any item, and a verdict for waystones.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
+};
+use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
+use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, Verdict, skulls};
+
+use crate::overlay::{self, Slot};
+use crate::state::Pover;
+use crate::theme;
+use crate::ui::widgets::chip;
+use crate::win32::window::open_external;
+
+pub struct ItemPopup {
+    slot: Slot,
+    state: Entity<Pover>,
+    /// "Show all modifiers" is open (for the item it was opened on).
+    expanded: Option<String>,
+    _observe: Subscription,
+}
+
+impl ItemPopup {
+    pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self { slot, state, expanded: None, _observe: observe }
+    }
+}
+
+pub fn rarity_color(rarity: &str) -> u32 {
+    match rarity {
+        "Magic" => 0x8ea8ff,
+        "Rare" => 0xf2d675,
+        "Unique" => 0xe8a15a,
+        "Currency" | "Gem" => 0x7cd6c8,
+        _ => theme::TEXT,
+    }
+}
+
+fn risk_color(risk: RiskLevel) -> u32 {
+    match risk {
+        RiskLevel::Good => theme::GOOD,
+        RiskLevel::Low => theme::INFO,
+        RiskLevel::Medium => theme::WARN,
+        RiskLevel::High => theme::DANGER,
+    }
+}
+
+/// Craft of Exile takes the whole item in the URL; past ~1900 characters the shell may cut it, so a small local
+/// page redirects instead.
+fn open_craft_of_exile(raw: &str) {
+    let url = craft_of_exile_url(raw);
+    if url.len() <= 1900 {
+        open_external(&url);
+        return;
+    }
+    let file = std::env::temp_dir().join("pover-craft-of-exile.html");
+    let html = format!(
+        "<!doctype html><meta charset=utf-8><title>Craft of Exile</title><script>location.replace({});</script>",
+        serde_json::to_string(&url).unwrap_or_default()
+    );
+    match std::fs::write(&file, html) {
+        Ok(()) => open_external(&file.to_string_lossy()),
+        Err(err) => log::warn!("could not write the Craft of Exile redirect: {err}"),
+    }
+}
+
+fn tile(id: &'static str, glyph: &'static str, label: &'static str, enabled: bool, on_click: impl Fn() + 'static) -> impl IntoElement {
+    div()
+        .id(id)
+        .h(px(30.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(if enabled { theme::TEXT } else { theme::FAINT }))
+        .child(div().text_color(rgb(theme::MUTED)).child(glyph))
+        .child(label)
+        .when(enabled, |d| {
+            d.cursor_pointer()
+                .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
+                .on_click(move |_, _, _| on_click())
+        })
+}
+
+fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
+    let color = match ok {
+        Some(true) => theme::GOOD,
+        Some(false) => theme::MUTED,
+        None => theme::TEXT,
+    };
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .overflow_hidden()
+        .px(px(8.))
+        .py(px(5.))
+        .rounded(px(4.))
+        .bg(rgb(theme::PANEL_HI))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(color))
+                .child(value),
+        )
+        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(label))
+}
+
+/// Short label for a waystone property (the popup is narrow).
+fn short_prop(prop: &str) -> &str {
+    let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
+    match label {
+        "Item Rarity" => "Rarity",
+        "Item Quantity" => "Quantity",
+        "Monster Pack Size" | "Pack Size" => "Pack size",
+        "Monster Rarity" => "Rare monsters",
+        "Waystone Drop Chance" => "Waystones",
+        "Monster Effectiveness" => "Effectiveness",
+        other => other,
+    }
+}
+
+fn mod_line(hit: &MapModHit, color: u32) -> Div {
+    let marks = "☠".repeat(skulls(hit.rank) as usize);
+    let text = if hit.value.is_empty() { hit.label.clone() } else { format!("{} ({})", hit.label, hit.value) };
+    div()
+        .flex()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .when(!marks.is_empty(), |d| d.child(div().flex_none().text_color(rgb(theme::DANGER)).child(marks)))
+        .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
+}
+
+fn waystone(
+    info: &MapInfo,
+    v: &Verdict,
+    expanded: bool,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let title = match info.tier {
+        Some(t) => format!("Waystone Tier {t}"),
+        None => info.name.clone(),
+    };
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .px(px(6.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(3.))
+                        .bg(rgb(risk_color(v.risk)))
+                        .text_color(rgb(theme::BG))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(v.risk.title()),
+                )
+                .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .when(info.corrupted, |d| {
+                    d.child(
+                        div()
+                            .px(px(5.))
+                            .h(px(17.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(rgba(theme::with_alpha(theme::DANGER, 0.6)))
+                            .text_color(rgb(theme::DANGER))
+                            .text_size(px(10.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Corrupted"),
+                    )
+                }),
+        );
+    if !info.summary.is_empty() {
+        card = card.child(div().flex().gap(px(4.)).children(info.summary.iter().take(3).map(|st| {
+            stat_box(st.value.clone(), short_prop(&st.prop).to_string(), st.ok)
+        })));
+    }
+    if !v.key.is_empty() {
+        card = card
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::DANGER))
+                    .child(format!("☠ {} dangerous modifier{}", v.key.len(), if v.key.len() == 1 { "" } else { "s" })),
+            )
+            .children(v.key.iter().map(|h| mod_line(h, theme::TEXT)));
+    }
+    if v.farm_hits > 0 || !v.wanted.is_empty() {
+        card = card
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::GOLD))
+                    .child(format!("★ {} farm criteria met", v.farm_hits)),
+            )
+            .children(v.wanted.iter().map(|h| mod_line(h, theme::GOLD)));
+    }
+    let more = v.rest.len() + info.unknown.len();
+    if more > 0 {
+        if expanded {
+            card = card
+                .children(v.rest.iter().map(|h| mod_line(h, theme::MUTED)))
+                .children(info.unknown.iter().map(|l| {
+                    div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(format!("? {l}"))
+                }));
+        }
+        card = card.child(
+            div()
+                .id("ws-more")
+                .h(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::BORDER))
+                .bg(rgb(theme::PANEL))
+                .text_size(px(11.))
+                .text_color(rgb(theme::MUTED))
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+                .child(if expanded { "Hide modifiers ⌃".to_string() } else { format!("Show all modifiers ({more}) ⌄") })
+                .on_click(toggle),
+        );
+    }
+    card
+}
+
+fn links(item: &ParsedItem, raw: &str) -> Div {
+    let page = item.lookup_name().to_string();
+    let mods = modifiers_page(item);
+    let raw = raw.to_string();
+    let (p1, p2) = (page.clone(), page);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .child(
+            div()
+                .flex()
+                .gap(px(4.))
+                .child(div().flex_1().child(tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)))))
+                .child(div().flex_1().child(tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2))))),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(px(4.))
+                .child(div().flex_1().child(tile("t-mods", "≡", "Modifiers", !mods.is_empty(), {
+                    let mods = mods.clone();
+                    move || open_external(&poe2db_url(&mods))
+                })))
+                .child(div().flex_1().child(tile("t-coe", "⚒", "Craft of Exile", true, move || open_craft_of_exile(&raw)))),
+        )
+}
+
+impl Render for ItemPopup {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let toggle = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+            let raw = this.state.read(cx).item.as_ref().map(|c| c.raw.clone());
+            this.expanded = if this.expanded == raw { None } else { raw };
+            cx.notify();
+        });
+        let s = self.state.read(cx);
+        let Some(card) = &s.item else {
+            return overlay::fit(&self.slot, div().size(px(1.)));
+        };
+        let item = &card.item;
+        let expanded = self.expanded.as_deref() == Some(card.raw.as_str());
+
+        let name_color = rarity_color(&item.rarity);
+        let mut sub: Vec<String> = Vec::new();
+        if !item.item_class.is_empty() {
+            sub.push(item.item_class.clone());
+        }
+        if let Some(l) = item.item_level {
+            sub.push(format!("iLvl {l}"));
+        }
+        if let Some(q) = item.quality {
+            sub.push(format!("Q {q}%"));
+        }
+        let header = div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(name_color))
+                            .child(SharedString::from(item.name.clone())),
+                    )
+                    .when(!item.base.is_empty() && item.base != item.name, |d| {
+                        d.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(SharedString::from(item.base.clone())))
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(sub.join(" · "))
+                    .when(item.unidentified, |d| d.child(chip("Unidentified", theme::WARN)))
+                    .when(item.corrupted && !item.is_waystone(), |d| d.child(chip("Corrupted", theme::DANGER)))
+                    .when(item.mirrored, |d| d.child(chip("Mirrored", theme::INFO))),
+            );
+
+        let content = div()
+            .w(px(320.))
+            .p(px(10.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_HI))
+            .bg(rgba(theme::with_alpha(theme::BG, 0.96)))
+            .font_family(theme::FONT_UI)
+            .text_color(rgb(theme::TEXT))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .map(|d| match &card.map {
+                Some((info, v)) => d.child(waystone(info, v, expanded, toggle)),
+                None => d.child(header),
+            })
+            .child(links(item, &card.raw));
+        overlay::fit(&self.slot, content)
+    }
+}
+

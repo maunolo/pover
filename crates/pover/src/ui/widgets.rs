@@ -1,0 +1,275 @@
+//! Small building blocks shared by the windows: buttons, chips, toggles, section titles.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
+};
+use pover_core::data::StepKind;
+use pover_core::level::LevelState;
+use pover_core::rewards::{RewardIcon, RewardItem};
+
+use crate::theme;
+
+/// Plain text button.
+pub fn button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .px_2()
+        .h(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL_HI))
+        .text_color(rgb(theme::TEXT))
+        .text_size(px(12.))
+        .cursor_pointer()
+        .hover(|s| s.border_color(rgb(theme::BORDER_HI)).bg(rgb(theme::RAISED)))
+        .active(|s| s.bg(rgb(theme::BG)))
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// Button that stands out (main action of a panel).
+pub fn primary_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .px_3()
+        .h(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .bg(rgb(theme::ACCENT))
+        .text_color(rgb(theme::ACCENT_INK))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(theme::ACCENT_HI)))
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// Small square icon-like button with a text glyph.
+pub fn icon_button(
+    id: impl Into<ElementId>,
+    glyph: &'static str,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id.into())
+        .size(px(22.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_sm()
+        .text_color(rgb(theme::MUTED))
+        .text_size(px(12.))
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+        .child(glyph)
+        .on_click(on_click)
+}
+
+/// On/off switch with a label.
+pub fn toggle(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let track = div()
+        .w(px(28.))
+        .h(px(16.))
+        .flex_none()
+        .rounded_full()
+        .p(px(2.))
+        .flex()
+        .when(on, |d| d.justify_end())
+        .bg(rgb(if on { theme::ACCENT } else { theme::RAISED }))
+        .child(div().size(px(12.)).rounded_full().bg(rgb(if on { 0xffffff } else { theme::MUTED })));
+    div()
+        .id(id.into())
+        .flex()
+        .items_center()
+        .gap_2()
+        .py_1()
+        .cursor_pointer()
+        .text_size(px(13.))
+        .text_color(rgb(theme::TEXT))
+        .child(track)
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// Rounded label with a colored text and a faint background of the same color.
+pub fn chip(text: impl Into<SharedString>, color: u32) -> Div {
+    div()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded(px(3.))
+        .bg(rgba(theme::with_alpha(color, 0.14)))
+        .text_color(rgb(color))
+        .text_size(px(11.))
+        .child(text.into())
+}
+
+/// Uppercase section title.
+pub fn section_title(text: impl Into<SharedString>) -> Div {
+    let text: SharedString = text.into();
+    div()
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::FAINT))
+        .child(SharedString::from(text.to_uppercase()))
+}
+
+/// Bordered panel.
+pub fn panel() -> Div {
+    div()
+        .flex_none()
+        .p(px(10.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .flex()
+        .flex_col()
+        .gap_2()
+}
+
+/// Step kind tag: "BOSS", "QUEST", ... in the kind's color.
+pub fn kind_tag(kind: &StepKind) -> Div {
+    let (label, color) = match kind {
+        StepKind::Boss => ("BOSS", theme::TAG_BOSS),
+        StepKind::Quest => ("QUEST", theme::TAG_QUEST),
+        StepKind::Travel => ("TRAVEL", theme::TAG_TRAVEL),
+        StepKind::Optional => ("OPTIONAL", theme::MUTED),
+        StepKind::Town => ("TOWN", theme::TAG_TOWN),
+    };
+    chip(label, color).font_weight(FontWeight::SEMIBOLD).text_size(px(10.))
+}
+
+/// Text with one part in the accent color (the target of a guide step).
+pub fn highlighted(text: &str, target: Option<std::ops::Range<usize>>) -> StyledText {
+    let styled = StyledText::new(SharedString::from(text.to_string()));
+    match target {
+        Some(range) if range.end <= text.len() && range.start < range.end => styled.with_highlights([(
+            range,
+            HighlightStyle { color: Some(rgb(theme::ACCENT).into()), font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() },
+        )]),
+        _ => styled,
+    }
+}
+
+const TITLE_VERBS: [&str; 11] = [
+    "Open the gate and defeat",
+    "Complete the rituals and defeat",
+    "Defeat",
+    "Cross to",
+    "Cross",
+    "Travel to",
+    "Sail to",
+    "Head to",
+    "Enter the",
+    "Climb to",
+    "Complete",
+];
+
+/// The part of a step title to highlight: the explicit target, or what follows the verb up to " and ", " to "
+/// or " in " (but not " in the ...").
+pub fn title_target(title: &str, target: Option<&str>) -> Option<std::ops::Range<usize>> {
+    if let Some(t) = target.filter(|t| !t.is_empty())
+        && let Some(i) = title.find(t)
+    {
+        return Some(i..i + t.len());
+    }
+    let verb = TITLE_VERBS.iter().find(|v| title.starts_with(**v) && title[v.len()..].starts_with(char::is_whitespace))?;
+    let start = verb.len() + (title[verb.len()..].len() - title[verb.len()..].trim_start().len());
+    let after = &title[start..];
+    let mut cut = after.len();
+    for pat in [" and ", " to "] {
+        if let Some(i) = after.find(pat) {
+            cut = cut.min(i);
+        }
+    }
+    let mut from = 0;
+    while let Some(i) = after[from..].find(" in ") {
+        let j = from + i;
+        if !after[j + 4..].starts_with("the ") {
+            cut = cut.min(j);
+            break;
+        }
+        from = j + 4;
+    }
+    (cut > 0).then(|| start..start + cut)
+}
+
+/// Color for a level state.
+pub fn level_color(state: &LevelState) -> u32 {
+    match state {
+        LevelState::None => theme::MUTED,
+        LevelState::Ok => theme::GOOD,
+        LevelState::Edge => theme::WARN,
+        LevelState::Warn => 0xfb923c,
+        LevelState::Danger => theme::DANGER,
+    }
+}
+
+/// Short tag and color for a reward kind.
+pub fn reward_style(icon: RewardIcon) -> (&'static str, u32) {
+    match icon {
+        RewardIcon::SkillGem => ("Skill", 0x6fb7d8),
+        RewardIcon::SupportGem => ("Support", 0x7fb56a),
+        RewardIcon::SpiritGem => ("Spirit", 0xb48ad8),
+        RewardIcon::Gold => ("Gold", 0xd8b84a),
+        RewardIcon::Book => ("Book", 0xd8a24a),
+        RewardIcon::Passive => ("Passive", 0xd2a54f),
+        RewardIcon::Charm => ("Charm", 0x8fc7b0),
+        RewardIcon::Rune => ("Rune", 0x9ab0c8),
+        RewardIcon::Ring => ("Ring", 0xc8a0d8),
+        RewardIcon::Amulet => ("Amulet", 0xd8a0a0),
+        RewardIcon::Orb => ("Orb", 0xc8c8c8),
+        RewardIcon::Waystone => ("Waystone", 0xa0b8d8),
+        RewardIcon::Flask => ("Flask", 0xd88a6a),
+        RewardIcon::Potion => ("Potion", 0xd86a8a),
+        RewardIcon::Relic => ("Relic", 0xd8c86a),
+        RewardIcon::Tool => ("Tool", 0xa8a8a8),
+    }
+}
+
+/// Reward as a chip: "Skill · Uncut Skill Gem (Level 3)".
+pub fn reward_chip(r: &RewardItem) -> Div {
+    let (_, color) = reward_style(r.icon);
+    chip(r.label.clone(), color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title_target;
+
+    fn hl(t: &str) -> Option<&str> {
+        title_target(t, None).map(|r| &t[r])
+    }
+
+    #[test]
+    fn finds_the_target_after_the_verb() {
+        assert_eq!(hl("Defeat Geonor and take the gem"), Some("Geonor"));
+        assert_eq!(hl("Travel to The Grelwood"), Some("The Grelwood"));
+        assert_eq!(hl("Enter the Mud Burrow"), Some("Mud Burrow"));
+        assert_eq!(hl("Head to Clearfell in the north"), Some("Clearfell in the north"));
+        assert_eq!(hl("Head to Clearfell in Ogham"), Some("Clearfell"));
+        assert_eq!(hl("Collect the reward"), None);
+    }
+}

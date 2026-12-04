@@ -1,0 +1,137 @@
+//! Quick menus at the cursor: saved regex searches (F6) and chat macros (F3). Pick with 1–9, arrows + Enter
+//! (searches) or a click. The game keeps focus the whole time.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Window, div, px, rgb, rgba,
+};
+
+use crate::overlay::{self, Slot};
+use crate::state::{MenuKind, Pover};
+use crate::theme;
+
+pub struct QuickMenu {
+    slot: Slot,
+    state: Entity<Pover>,
+    _observe: Subscription,
+}
+
+impl QuickMenu {
+    pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self { slot, state, _observe: observe }
+    }
+}
+
+impl Render for QuickMenu {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = self.state.read(cx);
+        let Some(menu) = &s.menu else {
+            return overlay::fit(&self.slot, div().size(px(1.)));
+        };
+        let kind = menu.kind;
+        let entries = s.menu_entries(kind);
+        let title = match kind {
+            MenuKind::Macros => "Macros",
+            MenuKind::Regex if s.config.regex.quick.only_favorites => "Favorite RegEx",
+            MenuKind::Regex => "RegEx",
+        };
+        let rows = entries.iter().enumerate().map(|(i, e)| {
+            let selected = kind == MenuKind::Regex && i == menu.selected;
+            let state = self.state.clone();
+            div()
+                .id(("menu-row", i))
+                .h(px(28.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .when(selected, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.14))))
+                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .child(
+                    div()
+                        .size(px(18.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(3.))
+                        .bg(rgb(if selected { theme::ACCENT } else { theme::RAISED }))
+                        .text_color(rgb(if selected { theme::ACCENT_INK } else { theme::MUTED }))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{}", i + 1)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .overflow_hidden()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(e.label.clone()),
+                )
+                .child(match kind {
+                    MenuKind::Macros => div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .child(e.detail.clone()),
+                    MenuKind::Regex => div()
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::ACCENT))
+                        .child(if selected { "↵" } else { "" }),
+                })
+                .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
+        });
+        let hint = match kind {
+            MenuKind::Macros => "1-9 send · Esc close",
+            MenuKind::Regex => "1-9 select · ↑↓ Enter · Esc close",
+        };
+        let content = div()
+            .w(px(if kind == MenuKind::Regex { 280. } else { 200. }))
+            .p(px(4.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_HI))
+            .bg(rgba(theme::with_alpha(theme::BG, 0.96)))
+            .font_family(theme::FONT_UI)
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .child(
+                div()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::MUTED)).child(title))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("{}", entries.len())),
+                    ),
+            )
+            .children(rows)
+            .child(
+                div()
+                    .mt(px(3.))
+                    .pt(px(4.))
+                    .px(px(6.))
+                    .pb(px(2.))
+                    .border_t_1()
+                    .border_color(rgb(theme::BORDER))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(10.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(hint),
+            );
+        overlay::fit(&self.slot, content)
+    }
+}

@@ -1,0 +1,217 @@
+//! Campaign HUD: the current guide step, the level indicator and the speedrun timer, over the game.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription,
+    Window, WindowControlArea, div, px, rgb, rgba,
+};
+use pover_core::data::BonusCategory;
+use pover_core::level::LevelInfo;
+use pover_core::rewards::{bonuses_of, rewards_of};
+use pover_core::timer::{TimerStatus, format_seconds};
+
+use crate::overlay::{self, Slot};
+use crate::state::Pover;
+use crate::theme;
+use crate::ui::widgets::{chip, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
+
+pub struct Hud {
+    slot: Slot,
+    state: Entity<Pover>,
+    _observe: Subscription,
+}
+
+impl Hud {
+    pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self { slot, state, _observe: observe }
+    }
+}
+
+pub fn bonus_color(cat: &BonusCategory) -> u32 {
+    match cat {
+        BonusCategory::Resist => theme::INFO,
+        BonusCategory::Spirit => theme::TAG_TOWN,
+        BonusCategory::Passive => theme::GOLD,
+        BonusCategory::Vitals => theme::GOOD,
+        BonusCategory::Choice | BonusCategory::Other => theme::TEXT,
+    }
+}
+
+impl Render for Hud {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = self.state.read(cx);
+        let k = s.config.hud.scale.clamp(0.7, 1.6);
+        let alpha = s.config.hud.opacity.clamp(0.3, 1.0);
+        let sz = |v: f32| px(v * k);
+
+        let area_id = s.game.area_id.clone().unwrap_or_default();
+        let area_name = s.data.area_name(&area_id).to_string();
+        let act = s.data.act_of(&area_id).filter(|a| *a <= s.data.last_act());
+        let level = LevelInfo::new(s.game.char_level, s.game.area_level);
+        let view = s.guide.view(s.data, &s.config.guide);
+
+        let (prev, next, hide) = (self.state.clone(), self.state.clone(), self.state.clone());
+        let header = div()
+            .h(sz(26.))
+            .px(sz(8.))
+            .flex()
+            .items_center()
+            .gap(sz(6.))
+            .border_b_1()
+            .border_color(rgb(theme::BORDER))
+            .child(
+                div()
+                    .id("hud-drag")
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .gap(sz(6.))
+                    .overflow_hidden()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(div().text_color(rgb(theme::FAINT)).text_size(sz(11.)).child("⋮⋮"))
+                    .children(act.map(|a| {
+                        div().text_size(sz(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::TEXT)).child(format!("Act {a}"))
+                    }))
+                    .child(div().text_size(sz(12.)).text_color(rgb(theme::MUTED)).child(if act.is_some() {
+                        format!("· {area_name}")
+                    } else {
+                        area_name
+                    })),
+            )
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(sz(10.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(format!("{}/{}", (view.index + 1).min(view.total), view.total)),
+            )
+            .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
+            .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
+            .child(icon_button("hud-hide", "×", move |_, _, cx| {
+                hide.update(cx, |s, cx| {
+                    s.hud_hidden = true;
+                    cx.notify();
+                })
+            }));
+
+        let mut body = div().px(sz(10.)).py(sz(8.)).flex().flex_col().gap(sz(4.));
+        match view.current {
+            Some(step) if !view.finished => {
+                let range = title_target(&step.title, step.target.as_deref());
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(sz(6.))
+                        .child(kind_tag(&step.kind).flex_none().mt(sz(1.)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(sz(14.))
+                                .line_height(sz(18.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(highlighted(&step.title, range)),
+                        ),
+                );
+                let line = |text: String, color: u32| {
+                    div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
+                };
+                for b in bonuses_of(s.data, step) {
+                    body = body.child(line(format!("＋ {}", b.title), bonus_color(&b.cat)));
+                }
+                for n in step.notes.iter().take(4) {
+                    body = body.child(line(format!("· {n}"), theme::MUTED));
+                }
+                if s.config.guide.show_optionals {
+                    for o in step.optionals.iter().take(3) {
+                        body = body.child(line(format!("+ (optional) {}", o.text), theme::FAINT));
+                    }
+                }
+                let rewards: Vec<_> = rewards_of(s.data, step).into_iter().flat_map(|r| r.items).collect();
+                if !rewards.is_empty() {
+                    body = body.child(div().pt(sz(2.)).flex().flex_wrap().gap_1().children(rewards.iter().map(reward_chip)));
+                }
+            }
+            _ => {
+                body = body.child(
+                    div()
+                        .text_size(sz(13.))
+                        .text_color(rgb(theme::GOOD))
+                        .child(if view.finished { "Campaign complete" } else { "No guide step for this area" }),
+                );
+            }
+        }
+
+        let show_timer = s.config.hud.show_timers && s.config.timer.enabled;
+        let env = s.timer_env();
+        let status = s.timer.status(&s.config.timer, &env);
+        let reason = s.timer.pause_reason(&s.config.timer, &env);
+        let footer = div()
+            .h(sz(28.))
+            .px(sz(8.))
+            .flex()
+            .items_center()
+            .gap(sz(8.))
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .font_family(theme::FONT_MONO)
+            .text_size(sz(12.))
+            .when(show_timer, |d| {
+                let running = status == TimerStatus::Running;
+                d.child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(if running { theme::TEXT } else { theme::MUTED }))
+                        .child(format!("⏱ {}", format_seconds(s.timer.total_seconds()))),
+                )
+                .when(s.timer.state.run.is_some(), |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .gap(sz(4.))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::FAINT)).child("Act"))
+                            .child(
+                                div()
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format_seconds(s.timer.act_seconds(s.data.last_act()))),
+                            ),
+                    )
+                })
+            })
+            .when(level.char_level.is_some(), |d| {
+                let text = match level.area_level {
+                    Some(_) => format!("Lv. {} ({})", level.char_level.unwrap_or(0), level.diff_label()),
+                    None => format!("Lv. {}", level.char_level.unwrap_or(0)),
+                };
+                d.child(div().text_color(rgb(level_color(&level.state))).child(text))
+            })
+            .child(div().flex_1())
+            .when(show_timer, |d| {
+                let label = match (status, reason) {
+                    (TimerStatus::Running, _) => None,
+                    (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::WARN)),
+                    (TimerStatus::Paused, None) => Some(("Paused".into(), theme::WARN)),
+                    (TimerStatus::Finished, _) => Some(("Finished".into(), theme::ACCENT)),
+                    (TimerStatus::Idle, _) => Some(("Not started".into(), theme::FAINT)),
+                };
+                d.children(label.map(|(t, c)| chip(t, c).font_family(theme::FONT_UI)))
+            });
+
+        let content = div()
+            .w(sz(364.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgba(theme::with_alpha(theme::BORDER_HI, alpha)))
+            .bg(rgba(theme::with_alpha(theme::BG, alpha)))
+            .font_family(theme::FONT_UI)
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(body)
+            .child(footer);
+        overlay::fit(&self.slot, content)
+    }
+}

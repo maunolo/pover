@@ -1,0 +1,290 @@
+//! Settings page of the main window.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, px, rgb,
+};
+use pover_core::config::{Config, Hotkeys};
+use pover_core::hotkey::Accelerator;
+
+use crate::state::Pover;
+use crate::theme;
+use crate::ui::main_window::{MainWindow, chip_ok, flip};
+use crate::ui::widgets::{button, icon_button, panel, section_title, toggle};
+use crate::win32::window::open_external;
+
+/// "− value +" control for a number setting.
+fn stepper(
+    id: &'static str,
+    label: &'static str,
+    value: String,
+    minus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    plus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .py(px(2.))
+        .child(div().flex_1().text_size(px(13.)).child(label))
+        .child(icon_button(ElementId::Name(format!("{id}-").into()), "−", minus))
+        .child(div().w(px(48.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value))
+        .child(icon_button(ElementId::Name(format!("{id}+").into()), "+", plus))
+}
+
+/// Click handler that changes a number setting by `delta`, clamped.
+fn nudge(
+    state: &Entity<Pover>,
+    field: fn(&mut Config) -> &mut f32,
+    delta: f32,
+    min: f32,
+    max: f32,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let state = state.clone();
+    move |_, _, cx| {
+        state.update(cx, |s, cx| {
+            let v = field(&mut s.config);
+            *v = ((*v + delta) * 100.0).round().clamp(min * 100.0, max * 100.0) / 100.0;
+            s.config_changed(cx);
+        })
+    }
+}
+
+fn row(label: &'static str, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(div().w(px(170.)).flex_none().text_size(px(13.)).child(label))
+        .child(div().flex_1().min_w(px(0.)).child(control))
+}
+
+const HOTKEYS: [(&str, &str, fn(&mut Hotkeys) -> &mut String); 8] = [
+    ("Previous step", "hk-prev", |h| &mut h.prev),
+    ("Next step", "hk-next", |h| &mut h.next),
+    ("Pause timer", "hk-pause", |h| &mut h.pause),
+    ("Show / hide HUD", "hk-hud", |h| &mut h.toggle_hud),
+    ("Omnikey (item info)", "hk-omni", |h| &mut h.omnikey),
+    ("Go to hideout", "hk-hideout", |h| &mut h.hideout),
+    ("Macro menu", "hk-macros", |h| &mut h.macro_menu),
+    ("Regex menu", "hk-regex", |h| &mut h.regex_menu),
+];
+
+impl MainWindow {
+    pub(crate) fn settings_page(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let st = self.state.clone();
+        let s = self.state.read(cx);
+        let c = s.config.clone();
+        let log_file = s.log_file.clone();
+        let log_error = s.log_error.clone();
+        let candidates = s.log_candidates.clone();
+        let conflicts = s.hotkey_conflicts.clone();
+        let config_path = s.config_path();
+
+        // ---- game log
+        let manual = self.input(
+            "log:file",
+            "Automatic (newest Client.txt)",
+            &c.log.file.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
+            Box::new(|s, t| s.config.log.file = (!t.trim().is_empty()).then(|| t.trim().into())),
+            cx,
+        );
+        let character = self.input(
+            "log:char",
+            "Any (the last one that levels up)",
+            &c.log.character,
+            Box::new(|s, t| s.config.log.character = t.trim().to_string()),
+            cx,
+        );
+        let detect = {
+            let st = st.clone();
+            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.show_log_candidates = !this.show_log_candidates;
+                st.update(cx, |s, cx| s.refresh_log_candidates(cx));
+                cx.notify();
+            })
+        };
+        let picks: Vec<_> = if self.show_log_candidates {
+            candidates
+                .iter()
+                .enumerate()
+                .map(|(i, cand)| {
+                    let path = cand.file.display().to_string();
+                    let shown = path.clone();
+                    let st = st.clone();
+                    div()
+                        .id(("log-cand", i))
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!("{shown}  ({} KB)", cand.size / 1024))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let p = path.clone();
+                            st.update(cx, |s, cx| {
+                                s.config.log.file = Some(p.clone().into());
+                                s.config_changed(cx);
+                            });
+                            this.set_input_text("log:file", &path, cx);
+                            this.show_log_candidates = false;
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let log_status = match (&log_file, &log_error) {
+            (_, Some(e)) => div().text_color(rgb(theme::DANGER)).child(e.clone()),
+            (Some(f), None) => div().text_color(rgb(theme::GOOD)).child(format!("Following {}", f.display())),
+            (None, None) => div().text_color(rgb(theme::WARN)).child("Looking for Client.txt…"),
+        };
+        let log_panel = panel()
+            .child(section_title("Game log"))
+            .child(log_status.font_family(theme::FONT_MONO).text_size(px(11.)))
+            .child(row("Client.txt", div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button("log-detect", "Detect", detect))))
+            .when(self.show_log_candidates, |d| {
+                d.child(if picks.is_empty() {
+                    div().text_size(px(12.)).text_color(rgb(theme::WARN)).child("No Client.txt found in the usual Steam / standalone / Epic folders.").into_any_element()
+                } else {
+                    div().flex().flex_col().children(picks).into_any_element()
+                })
+            })
+            .child(row("Character", character));
+
+        // ---- hotkeys
+        let mut hk_rows = Vec::new();
+        for (label, key, field) in HOTKEYS {
+            let mut tmp = c.hotkeys.clone();
+            let value = field(&mut tmp).clone();
+            let input = self.input(format!("hk:{key}"), "Not set", &value, Box::new(move |s, t| *field(&mut s.config.hotkeys) = t.trim().to_string()), cx);
+            let parsed = Accelerator::parse(&value);
+            let note = if value.trim().is_empty() {
+                None
+            } else if parsed.is_none() {
+                Some(chip_ok(false, "Unknown key"))
+            } else if parsed.is_some_and(|a| conflicts.contains(&a.label())) {
+                Some(chip_ok(false, "Taken by another program"))
+            } else {
+                None
+            };
+            hk_rows.push(row(label, div().flex().items_center().gap(px(6.)).child(div().w(px(150.)).font_family(theme::FONT_MONO).child(input)).children(note)));
+        }
+        let hotkeys = panel()
+            .child(section_title("Hotkeys"))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                "Active only while the game is in front. Write keys like F5, Ctrl+Alt+D, Capslock. Hold ESC to open this window over the game.",
+            ))
+            .children(hk_rows);
+
+        // ---- HUD
+        let reset_pos = st.clone();
+        let hud = panel()
+            .child(section_title("Campaign HUD"))
+            .child(toggle("h-on", "Show the HUD", c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
+            .child(toggle("h-game", "Only while the game is in front", c.hud.only_with_game, flip(&st, |c| &mut c.hud.only_with_game)))
+            .child(toggle("h-camp", "Hide outside the campaign", c.hud.hide_outside_campaign, flip(&st, |c| &mut c.hud.hide_outside_campaign)))
+            .child(toggle("h-timer", "Show the timer", c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
+            .child(stepper(
+                "h-op",
+                "Opacity",
+                format!("{:.0}%", c.hud.opacity * 100.0),
+                nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
+                nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
+            ))
+            .child(stepper(
+                "h-sc",
+                "Size",
+                format!("{:.0}%", c.hud.scale * 100.0),
+                nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
+                nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
+            ))
+            .child(div().flex().items_center().gap(px(8.)).child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                "Drag the HUD by its top bar to move it.",
+            )).child(button("h-pos", "Reset position", move |_, _, cx| {
+                reset_pos.update(cx, |s, cx| {
+                    s.config.hud.position = None;
+                    s.config_changed(cx);
+                })
+            })));
+
+        // ---- timer
+        let afk_minus = {
+            let st = st.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                st.update(cx, |s, cx| {
+                    s.config.timer.afk_seconds = s.config.timer.afk_seconds.saturating_sub(30).max(30);
+                    s.config_changed(cx);
+                })
+            }
+        };
+        let afk_plus = {
+            let st = st.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                st.update(cx, |s, cx| {
+                    s.config.timer.afk_seconds = (s.config.timer.afk_seconds + 30).min(1800);
+                    s.config_changed(cx);
+                })
+            }
+        };
+        let timer = panel()
+            .child(section_title("Speedrun timer"))
+            .child(toggle("t-on", "Timer on", c.timer.enabled, flip(&st, |c| &mut c.timer.enabled)))
+            .child(toggle("t-auto", "Start when the campaign starts", c.timer.auto_start, flip(&st, |c| &mut c.timer.auto_start)))
+            .child(toggle("t-focus", "Pause when the game is not in front", c.timer.pause_on_focus_loss, flip(&st, |c| &mut c.timer.pause_on_focus_loss)))
+            .child(toggle("t-hide", "Pause in the hideout", c.timer.pause_in_hideout, flip(&st, |c| &mut c.timer.pause_in_hideout)))
+            .child(toggle("t-afk", "Pause when away", c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
+            .when(c.timer.pause_afk, |d| d.child(stepper("t-afks", "Away after", format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus)));
+
+        // ---- items
+        let items = panel()
+            .child(section_title("Items & waystones"))
+            .child(toggle("i-on", "Item popup after a copy in game (Ctrl+C)", c.item_info.enabled, flip(&st, |c| &mut c.item_info.enabled)))
+            .child(toggle("i-omni", "Omnikey sends one Ctrl+Alt+C", c.item_info.omnikey, flip(&st, |c| &mut c.item_info.omnikey)))
+            .child(toggle("i-map", "Waystone verdict", c.map_info.enabled, flip(&st, |c| &mut c.map_info.enabled)));
+
+        // ---- window
+        let title = self.input(
+            "win:title",
+            "e.g. GeForce NOW",
+            &c.window.game_title,
+            Box::new(|s, t| s.config.window.game_title = t.trim().to_string()),
+            cx,
+        );
+        let dir = config_path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+        let open_dir = dir.clone();
+        let win = panel()
+            .child(section_title("Window"))
+            .child(toggle("w-esc", "Hold ESC in game to open Pover", c.window.esc_menu, flip(&st, |c| &mut c.window.esc_menu)))
+            .child(toggle("w-min", "Start minimized to the tray", c.window.start_minimized, flip(&st, |c| &mut c.window.start_minimized)))
+            .child(row("Streaming window title", title))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(dir))
+                    .child(button("w-dir", "Open folder", move |_, _, _| open_external(&open_dir))),
+            );
+
+        div()
+            .id("settings-page")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Settings"))
+            .child(log_panel)
+            .child(hotkeys)
+            .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
+            .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
+    }
+}

@@ -1,0 +1,902 @@
+//! App state: what the windows show, and the reactions to the game log, hotkeys, clipboard and focus.
+//!
+//! One [`Pover`] entity lives for the whole run. Background threads (log reader, hotkeys, tray) talk to it
+//! through [`AppEvent`]s; a 200 ms tick on the UI thread follows the game focus, the clipboard and the
+//! overlays' auto-hide rules.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use gpui::{App, AppContext, Context, Entity, WindowHandle};
+use pover_core::config::{Config, JsonStore, SavedState};
+use pover_core::data::GameData;
+use pover_core::guide::Guide;
+use pover_core::hotkey::Accelerator;
+use pover_core::item::{ParsedItem, looks_like_item, parse_item};
+use pover_core::log::{LogEvent, is_campaign_area};
+use pover_core::map::{MapInfo, MapMatcher, Verdict, verdict};
+use pover_core::paths::LogCandidate;
+use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
+
+use crate::hotkeys::{HotkeyAction, Hotkeys};
+use crate::overlay::{Placement, Slot};
+use crate::ui::main_window::MainWindow;
+use crate::win32::{clipboard, focus, input, window as native};
+
+/// Messages from background threads to the UI thread.
+pub enum AppEvent {
+    Log(Vec<LogEvent>),
+    LogFile { path: Option<PathBuf>, error: Option<String> },
+    Hotkey(HotkeyAction),
+    ShowMain,
+    ToggleHud,
+    Quit,
+}
+
+/// What the log reader thread should follow. `generation` changes whenever the rest does.
+#[derive(Default)]
+pub struct LogControl {
+    pub manual: Option<PathBuf>,
+    pub character: String,
+    pub generation: u64,
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Focus changes shorter than this are ignored (loading screens, alt-tab flicker).
+const FOCUS_GRACE: Duration = Duration::from_millis(700);
+/// No game window for this long: tell the player we cannot see the game.
+const GAME_MISSING_AFTER: Duration = Duration::from_secs(8);
+/// The item popup closes when the cursor moves this far (physical pixels) from where it opened.
+const ITEM_MOVE_CLOSE: i32 = 220;
+const ITEM_TIMEOUT: Duration = Duration::from_secs(30);
+const MACRO_MENU_TIMEOUT: Duration = Duration::from_secs(15);
+const REGEX_MENU_TIMEOUT: Duration = Duration::from_secs(30);
+/// Hold ESC this long to open the main window over the game.
+const ESC_HOLD: Duration = Duration::from_millis(250);
+/// The chat macro restores the player's clipboard after this delay.
+const CLIPBOARD_RESTORE: Duration = Duration::from_millis(1500);
+
+#[derive(Default)]
+pub struct GameState {
+    pub area_id: Option<String>,
+    pub area_level: Option<u32>,
+    pub character: Option<String>,
+    pub class_name: Option<String>,
+    pub char_level: Option<u32>,
+    pub on_login: bool,
+    /// Game focused, with the grace period applied (overlays use this).
+    pub focused: bool,
+    /// Game focused right now (keys are only sent and hotkeys only bound with this).
+    pub raw_focused: bool,
+    pub focus_lost_at: Option<Instant>,
+    /// Last game window seen (to give focus back after the main window).
+    pub hwnd: isize,
+    /// The game runs as administrator and we do not: our keys will not reach it.
+    pub elevated: bool,
+    pub last_seen: Option<Instant>,
+    pub idle_secs: u32,
+}
+
+impl GameState {
+    pub fn missing(&self, started: Instant) -> bool {
+        let since = self.last_seen.unwrap_or(started);
+        since.elapsed() > GAME_MISSING_AFTER
+    }
+}
+
+/// The last item copied in game.
+pub struct ItemCard {
+    pub item: ParsedItem,
+    pub raw: String,
+    pub map: Option<(MapInfo, Verdict)>,
+    shown_at: Instant,
+    cursor: (i32, i32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuKind {
+    Macros,
+    Regex,
+}
+
+pub struct Menu {
+    pub kind: MenuKind,
+    pub selected: usize,
+    opened_at: Instant,
+}
+
+/// One entry of an open quick menu.
+pub struct MenuEntry {
+    pub id: String,
+    pub label: String,
+    pub detail: String,
+}
+
+#[derive(Default)]
+pub struct Windows {
+    pub main: Option<WindowHandle<MainWindow>>,
+    pub main_hwnd: isize,
+    /// The main window was opened over the game (hold ESC): it is topmost and hides when the game is back.
+    pub main_over_game: bool,
+    pub hud: Option<Slot>,
+    pub item: Option<Slot>,
+    pub menu: Option<Slot>,
+}
+
+struct ClipWatch {
+    last_seq: u32,
+    /// Clipboard changes until then are ours (macros, quick regex).
+    quiet_until: Option<Instant>,
+}
+
+pub struct Pover {
+    pub data: &'static GameData,
+    pub config: Config,
+    config_store: JsonStore,
+    state_store: JsonStore,
+    pub guide: Guide,
+    pub timer: CampaignTimer,
+    pub game: GameState,
+    pub started: Instant,
+    pub log_file: Option<PathBuf>,
+    pub log_error: Option<String>,
+    pub log_candidates: Vec<LogCandidate>,
+    pub item: Option<ItemCard>,
+    pub menu: Option<Menu>,
+    /// HUD hidden with the toggle hotkey or the tray.
+    pub hud_hidden: bool,
+    pub hotkey_conflicts: Vec<String>,
+    pub windows: Windows,
+    hotkeys: Hotkeys,
+    log_ctl: Arc<Mutex<LogControl>>,
+    clip: ClipWatch,
+    state_dirty_at: Option<Instant>,
+    config_dirty_at: Option<Instant>,
+    last_raise: Instant,
+    last_probe: Option<Instant>,
+    /// What the HUD timer showed last tick (whole seconds, pause reason): repaint only on change.
+    last_timer_view: (u64, Option<PauseReason>),
+    esc_pending: bool,
+    /// Debug demo: overlays ignore focus and never auto-hide.
+    pub demo: bool,
+}
+
+impl Pover {
+    pub fn new(
+        data: &'static GameData,
+        dir: PathBuf,
+        hotkeys: Hotkeys,
+        log_ctl: Arc<Mutex<LogControl>>,
+    ) -> Self {
+        let config_store = JsonStore::new(&dir, "config");
+        let state_store = JsonStore::new(&dir, "state");
+        let config: Config = config_store.load();
+        let saved: SavedState = state_store.load();
+        {
+            let mut ctl = log_ctl.lock().unwrap();
+            ctl.manual = config.log.file.clone();
+            ctl.character = config.log.character.clone();
+            ctl.generation += 1;
+        }
+        Self {
+            data,
+            guide: Guide::new(saved.guide_step, saved.guide_finished),
+            timer: CampaignTimer::new(saved.timer),
+            config,
+            config_store,
+            state_store,
+            game: GameState::default(),
+            started: Instant::now(),
+            log_file: None,
+            log_error: None,
+            log_candidates: Vec::new(),
+            item: None,
+            menu: None,
+            hud_hidden: false,
+            hotkey_conflicts: Vec::new(),
+            windows: Windows::default(),
+            hotkeys,
+            log_ctl,
+            clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None },
+            state_dirty_at: None,
+            config_dirty_at: None,
+            last_raise: Instant::now(),
+            last_probe: None,
+            last_timer_view: (u64::MAX, None),
+            esc_pending: false,
+            demo: false,
+        }
+    }
+
+    pub fn character(&self) -> &str {
+        self.game.character.as_deref().unwrap_or("")
+    }
+
+    // ---------------------------------------------------------------- events
+
+    pub fn handle(&mut self, event: AppEvent, cx: &mut Context<Self>) {
+        match event {
+            AppEvent::Log(events) => {
+                for e in events {
+                    self.on_log(e);
+                }
+                cx.notify();
+            }
+            AppEvent::LogFile { path, error } => {
+                self.log_file = path;
+                self.log_error = error;
+                cx.notify();
+            }
+            AppEvent::Hotkey(action) => self.on_hotkey(action, cx),
+            AppEvent::ShowMain => self.show_main(false, cx),
+            AppEvent::ToggleHud => {
+                self.hud_hidden = !self.hud_hidden;
+                self.update_overlays(cx);
+                cx.notify();
+            }
+            AppEvent::Quit => self.quit(cx),
+        }
+    }
+
+    fn on_log(&mut self, event: LogEvent) {
+        let now = now_ms();
+        match event {
+            LogEvent::Area { area_id, area_level, initial, .. } => {
+                self.game.on_login = false;
+                self.guide.on_area(self.data, &self.config.guide, &area_id, initial, now);
+                if !initial {
+                    let character = self.character().to_string();
+                    self.timer.on_area(self.data, &self.config.timer, &area_id, &character, now);
+                }
+                self.game.area_id = Some(area_id);
+                self.game.area_level = Some(area_level);
+                self.mark_state_dirty();
+            }
+            LogEvent::Level { character, class_name, level, initial } => {
+                if !initial {
+                    self.timer.on_level(self.data, self.game.area_id.as_deref(), &character, level, now);
+                    self.mark_state_dirty();
+                }
+                self.game.character = Some(character);
+                self.game.class_name = Some(class_name);
+                self.game.char_level = Some(level);
+            }
+            LogEvent::Death { initial, .. } => {
+                if !initial {
+                    self.guide.on_death(now);
+                }
+            }
+            LogEvent::Login { .. } => {
+                self.game.on_login = true;
+                self.guide.on_login();
+            }
+        }
+    }
+
+    fn on_hotkey(&mut self, action: HotkeyAction, cx: &mut Context<Self>) {
+        match action {
+            HotkeyAction::GuidePrev => self.guide_prev(cx),
+            HotkeyAction::GuideNext => self.guide_next(cx),
+            HotkeyAction::TimerPause => self.timer_toggle(cx),
+            HotkeyAction::ToggleHud => {
+                self.hud_hidden = !self.hud_hidden;
+                self.update_overlays(cx);
+            }
+            HotkeyAction::Omnikey => self.omnikey(),
+            HotkeyAction::Hideout => {
+                let held = Accelerator::parse(&self.config.hotkeys.hideout);
+                self.run_chat("/hideout", held);
+            }
+            HotkeyAction::MacroMenu => self.toggle_menu(MenuKind::Macros, cx),
+            HotkeyAction::RegexMenu => self.toggle_menu(MenuKind::Regex, cx),
+            HotkeyAction::Escape => self.on_escape(cx),
+            HotkeyAction::MenuDigit(n) => self.menu_pick(n.saturating_sub(1) as usize, cx),
+            HotkeyAction::MenuUp => self.menu_move(-1, cx),
+            HotkeyAction::MenuDown => self.menu_move(1, cx),
+            HotkeyAction::MenuEnter => {
+                if let Some(m) = &self.menu {
+                    let i = m.selected;
+                    self.menu_pick(i, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- tick
+
+    pub fn tick(&mut self, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let mut changed = false;
+
+        let fg = focus::foreground(&self.config.window.game_title);
+        changed |= self.update_focus(&fg, now);
+        if fg.game_focused {
+            self.game.last_seen = Some(now);
+        } else if self.last_probe.is_none_or(|t| now - t > Duration::from_secs(2)) {
+            self.last_probe = Some(now);
+            if focus::game_window_exists() {
+                self.game.last_seen = Some(now);
+            }
+        }
+        self.game.idle_secs = native::idle_seconds();
+
+        // The main window opened over the game hides as soon as the player goes back to the game.
+        if self.windows.main_over_game && fg.hwnd != self.windows.main_hwnd {
+            self.hide_main(false, cx);
+        }
+
+        let env = timer_env_of(&self.game);
+        if self.timer.tick(&self.config.timer, &env, now_ms()) {
+            self.state_dirty_at.get_or_insert(now);
+        }
+        let view = (self.timer.total_seconds() as u64, self.timer.pause_reason(&self.config.timer, &env));
+        if view != self.last_timer_view {
+            self.last_timer_view = view;
+            changed = true;
+        }
+
+        self.watch_clipboard(now, cx);
+        changed |= self.auto_hide(now);
+        self.update_overlays(cx);
+        if self.game.focused && now - self.last_raise > Duration::from_secs(1) {
+            self.last_raise = now;
+            for slot in [&self.windows.hud, &self.windows.item, &self.windows.menu].into_iter().flatten() {
+                slot.raise();
+            }
+        }
+        changed |= self.update_hotkeys();
+        self.flush_saves(now, false);
+        if changed {
+            cx.notify();
+        }
+    }
+
+    pub fn timer_env(&self) -> TimerEnv<'_> {
+        timer_env_of(&self.game)
+    }
+
+    /// Returns true when the (graced) focus flag changed.
+    fn update_focus(&mut self, fg: &focus::Foreground, now: Instant) -> bool {
+        if fg.game_focused && self.game.last_seen.is_none() {
+            log::info!("game window found ({}, class {})", fg.via, fg.class_name);
+        }
+        self.game.raw_focused = fg.game_focused;
+        if fg.game_focused {
+            self.game.hwnd = fg.hwnd;
+            self.game.elevated = fg.game_elevated;
+            self.game.focus_lost_at = None;
+            if !self.game.focused {
+                self.game.focused = true;
+                return true;
+            }
+            return false;
+        }
+        let lost = *self.game.focus_lost_at.get_or_insert(now);
+        if self.game.focused && now - lost >= FOCUS_GRACE {
+            self.game.focused = false;
+            return true;
+        }
+        false
+    }
+
+    // ---------------------------------------------------------------- clipboard / item popup
+
+    fn watch_clipboard(&mut self, now: Instant, cx: &mut Context<Self>) {
+        let seq = clipboard::sequence();
+        if seq == self.clip.last_seq {
+            return;
+        }
+        self.clip.last_seq = seq;
+        if self.clip.quiet_until.is_some_and(|t| now < t) {
+            return;
+        }
+        // Only a copy made while the game is in front is read.
+        if !self.config.item_info.enabled || !self.game.raw_focused {
+            return;
+        }
+        let Some(text) = clipboard::read_text() else { return };
+        if !looks_like_item(&text) {
+            return;
+        }
+        if let Some(item) = parse_item(&text) {
+            self.show_item(item, text, cx);
+        }
+    }
+
+    pub fn show_item(&mut self, item: ParsedItem, raw: String, cx: &mut Context<Self>) {
+        let map = (item.is_waystone() && self.config.map_info.enabled).then(|| {
+            let info = MapMatcher::new(&self.data.map_mods).parse(&item, &self.config.map_info);
+            let v = verdict(&info);
+            (info, v)
+        });
+        let cursor = native::cursor();
+        self.item = Some(ItemCard { item, raw, map, shown_at: Instant::now(), cursor });
+        self.close_menu();
+        if let Some(slot) = &self.windows.item {
+            slot.show(Placement::Beside { x: cursor.0, y: cursor.1, gap: 28 }, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn hide_item(&mut self) {
+        self.item = None;
+        if let Some(slot) = &self.windows.item {
+            slot.hide();
+        }
+    }
+
+    /// Returns true when something closed.
+    fn auto_hide(&mut self, now: Instant) -> bool {
+        if self.demo {
+            return false;
+        }
+        let cursor = native::cursor();
+        let hovered = |slot: &Option<Slot>| slot.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
+        let mut closed = false;
+        if let Some(card) = &self.item {
+            let (dx, dy) = (cursor.0 - card.cursor.0, cursor.1 - card.cursor.1);
+            let moved = dx * dx + dy * dy > ITEM_MOVE_CLOSE * ITEM_MOVE_CLOSE;
+            let old = now - card.shown_at > ITEM_TIMEOUT;
+            if !hovered(&self.windows.item) && (moved || old || !self.game.focused) {
+                self.hide_item();
+                closed = true;
+            }
+        }
+        if let Some(menu) = &self.menu {
+            let limit = match menu.kind {
+                MenuKind::Macros => MACRO_MENU_TIMEOUT,
+                MenuKind::Regex => REGEX_MENU_TIMEOUT,
+            };
+            if !self.game.focused || (!hovered(&self.windows.menu) && now - menu.opened_at > limit) {
+                self.close_menu();
+                closed = true;
+            }
+        }
+        closed
+    }
+
+    // ---------------------------------------------------------------- HUD
+
+    pub fn hud_should_show(&self) -> bool {
+        let h = &self.config.hud;
+        let Some(area) = self.game.area_id.as_deref() else { return false };
+        h.enabled
+            && !self.hud_hidden
+            && !self.game.on_login
+            && (!h.hide_outside_campaign || is_campaign_area(area))
+            && (!h.only_with_game || self.game.focused || self.demo)
+    }
+
+    fn hud_default_position(&self) -> (i32, i32) {
+        let r = if self.game.hwnd != 0 { native::window_rect(self.game.hwnd) } else { native::monitor_at(0, 0) };
+        let m = native::monitor_at(r.x + r.w / 2, r.y + r.h / 2);
+        (m.x + 24, m.y + m.h / 6)
+    }
+
+    fn update_overlays(&mut self, cx: &mut Context<Self>) {
+        let Some(hud) = self.windows.hud.clone() else { return };
+        if !self.hud_should_show() {
+            hud.hide();
+            return;
+        }
+        // A drag by the player wins over the saved spot.
+        if let Some((x, y)) = hud.user_moved() {
+            self.config.hud.position = Some((x, y));
+            self.config_dirty_at.get_or_insert(Instant::now());
+        }
+        let (x, y) = self.config.hud.position.unwrap_or_else(|| self.hud_default_position());
+        hud.show(Placement::At { x, y }, cx);
+    }
+
+    // ---------------------------------------------------------------- hotkeys
+
+    /// Binds what makes sense right now. Returns true when the conflict list changed.
+    fn update_hotkeys(&mut self) -> bool {
+        let mut bindings = Vec::new();
+        if self.game.raw_focused {
+            let hk = &self.config.hotkeys;
+            let mut add = |text: &str, action| {
+                if let Some(acc) = Accelerator::parse(text) {
+                    bindings.push((acc, action));
+                }
+            };
+            add(&hk.prev, HotkeyAction::GuidePrev);
+            add(&hk.next, HotkeyAction::GuideNext);
+            add(&hk.pause, HotkeyAction::TimerPause);
+            add(&hk.toggle_hud, HotkeyAction::ToggleHud);
+            if self.config.item_info.omnikey {
+                add(&hk.omnikey, HotkeyAction::Omnikey);
+            }
+            add(&hk.hideout, HotkeyAction::Hideout);
+            add(&hk.macro_menu, HotkeyAction::MacroMenu);
+            add(&hk.regex_menu, HotkeyAction::RegexMenu);
+            if let Some(menu) = &self.menu {
+                for n in 1..=9u8 {
+                    bindings.push((Accelerator::key(0x30 + n as u32), HotkeyAction::MenuDigit(n)));
+                }
+                if menu.kind == MenuKind::Regex {
+                    bindings.push((Accelerator::key(0x26), HotkeyAction::MenuUp));
+                    bindings.push((Accelerator::key(0x28), HotkeyAction::MenuDown));
+                    bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
+                }
+            }
+            if self.config.window.esc_menu || self.menu.is_some() || self.item.is_some() {
+                bindings.push((Accelerator::key(input::VK_ESCAPE), HotkeyAction::Escape));
+            }
+        }
+        self.hotkeys.set(bindings);
+        let conflicts = self.hotkeys.conflicts();
+        if conflicts != self.hotkey_conflicts {
+            self.hotkey_conflicts = conflicts;
+            return true;
+        }
+        false
+    }
+
+    fn on_escape(&mut self, cx: &mut Context<Self>) {
+        if self.esc_pending {
+            return;
+        }
+        self.esc_pending = true;
+        let started = Instant::now();
+        cx.spawn(async move |this, cx| {
+            let held = loop {
+                cx.background_executor().timer(Duration::from_millis(20)).await;
+                if !input::is_key_down(input::VK_ESCAPE) {
+                    break false;
+                }
+                if started.elapsed() >= ESC_HOLD {
+                    break true;
+                }
+            };
+            let _ = this.update(cx, |s, cx| {
+                s.esc_pending = false;
+                if held && s.config.window.esc_menu {
+                    s.show_main(true, cx);
+                } else {
+                    s.escape_tap(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A short ESC: closes our popup, or goes to the game as a normal ESC.
+    fn escape_tap(&mut self, cx: &mut Context<Self>) {
+        if self.menu.is_some() {
+            self.close_menu();
+        } else if self.item.is_some() {
+            self.hide_item();
+        } else {
+            self.hotkeys.pass_escape();
+        }
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- keys sent to the game
+
+    /// Omnikey: ONE Ctrl+Alt+C so the game copies the item under the cursor; the clipboard watch shows it.
+    fn omnikey(&mut self) {
+        if !self.game.raw_focused || !self.config.item_info.enabled {
+            return;
+        }
+        thread::spawn(input::send_advanced_copy);
+    }
+
+    /// Sends one chat command: Enter, paste, Enter. The player's clipboard comes back afterwards.
+    pub fn run_chat(&mut self, command: &str, held: Option<Accelerator>) {
+        if !self.game.raw_focused {
+            return;
+        }
+        let line: String = command.lines().next().unwrap_or("").trim().chars().take(256).collect();
+        if line.is_empty() {
+            return;
+        }
+        self.clip.quiet_until = Some(Instant::now() + CLIPBOARD_RESTORE + Duration::from_millis(500));
+        thread::spawn(move || {
+            let saved = clipboard::read_text();
+            if !clipboard::write_text(&line) {
+                return;
+            }
+            input::send_chat_paste(held.as_ref());
+            thread::sleep(CLIPBOARD_RESTORE);
+            if let Some(saved) = saved {
+                clipboard::write_text(&saved);
+            }
+        });
+    }
+
+    /// Quick regex: puts the search in the clipboard and pastes it into the open stash/vendor search.
+    fn paste_search(&mut self, text: String) {
+        if !self.game.raw_focused || text.is_empty() {
+            return;
+        }
+        self.clip.quiet_until = Some(Instant::now() + Duration::from_millis(600));
+        thread::spawn(move || {
+            if !clipboard::write_text(&text) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(15));
+            input::send_ctrl_tap(b'F' as u32);
+            thread::sleep(Duration::from_millis(45));
+            input::send_ctrl_tap(b'V' as u32);
+        });
+    }
+
+    // ---------------------------------------------------------------- quick menus
+
+    pub fn menu_entries(&self, kind: MenuKind) -> Vec<MenuEntry> {
+        match kind {
+            MenuKind::Macros => self
+                .config
+                .macros
+                .iter()
+                .filter(|m| !m.command.trim().is_empty())
+                .take(9)
+                .map(|m| MenuEntry { id: m.id.clone(), label: m.label.clone(), detail: m.command.clone() })
+                .collect(),
+            MenuKind::Regex => {
+                let q = &self.config.regex.quick;
+                let mut list: Vec<_> = self
+                    .config
+                    .regex
+                    .saved
+                    .iter()
+                    .filter(|s| !s.variants.is_empty() && (!q.only_favorites || s.fav))
+                    .collect();
+                list.sort_by_key(|s| !s.fav);
+                list.into_iter()
+                    .take(9)
+                    .map(|s| MenuEntry {
+                        id: s.id.clone(),
+                        label: s.name.clone(),
+                        detail: s.variants.first().cloned().unwrap_or_default(),
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn toggle_menu(&mut self, kind: MenuKind, cx: &mut Context<Self>) {
+        if self.menu.as_ref().is_some_and(|m| m.kind == kind) {
+            self.close_menu();
+            return;
+        }
+        let entries = self.menu_entries(kind);
+        if entries.is_empty() {
+            return;
+        }
+        let selected = match kind {
+            MenuKind::Regex if self.config.regex.quick.remember => {
+                let last = self.config.regex.quick.last_id.as_deref();
+                entries.iter().position(|e| Some(e.id.as_str()) == last).unwrap_or(0)
+            }
+            _ => 0,
+        };
+        self.hide_item();
+        self.menu = Some(Menu { kind, selected, opened_at: Instant::now() });
+        let (x, y) = native::cursor();
+        if let Some(slot) = &self.windows.menu {
+            slot.show(Placement::Below { x, y, gap: 24 }, cx);
+        }
+    }
+
+    /// Opens a quick menu at the cursor (debug demo).
+    pub fn open_menu(&mut self, kind: MenuKind, cx: &mut Context<Self>) {
+        if self.menu.as_ref().is_none_or(|m| m.kind != kind) {
+            self.toggle_menu(kind, cx);
+        }
+    }
+
+    pub fn close_menu(&mut self) {
+        self.menu = None;
+        if let Some(slot) = &self.windows.menu {
+            slot.hide();
+        }
+    }
+
+    fn menu_move(&mut self, delta: i32, cx: &mut Context<Self>) {
+        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else { return };
+        let count = self.menu_entries(kind).len() as i32;
+        if let Some(m) = self.menu.as_mut()
+            && count > 0
+        {
+            m.selected = (m.selected as i32 + delta).rem_euclid(count) as usize;
+            m.opened_at = Instant::now();
+        }
+        cx.notify();
+    }
+
+    /// Runs entry `index` of the open menu (digit key, Enter or click).
+    pub fn menu_pick(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(kind) = self.menu.as_ref().map(|m| m.kind) else { return };
+        let entries = self.menu_entries(kind);
+        let Some(entry) = entries.get(index) else { return };
+        match kind {
+            MenuKind::Macros => {
+                let command = entry.detail.clone();
+                self.close_menu();
+                self.run_chat(&command, None);
+            }
+            MenuKind::Regex => {
+                let text = entry.detail.clone();
+                let id = entry.id.clone();
+                let quick = &mut self.config.regex.quick;
+                if quick.remember && quick.last_id.as_deref() != Some(id.as_str()) {
+                    quick.last_id = Some(id);
+                    self.config_dirty_at.get_or_insert(Instant::now());
+                }
+                if self.config.regex.quick.close_after {
+                    self.close_menu();
+                } else if let Some(m) = self.menu.as_mut() {
+                    m.selected = index;
+                    m.opened_at = Instant::now();
+                }
+                self.paste_search(text);
+            }
+        }
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- guide & timer
+
+    pub fn guide_next(&mut self, cx: &mut Context<Self>) {
+        self.guide.next(self.data, &self.config.guide, now_ms());
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn guide_prev(&mut self, cx: &mut Context<Self>) {
+        self.guide.prev(self.data, &self.config.guide, now_ms());
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn guide_go_to(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.guide.go_to(self.data, &self.config.guide, id, now_ms());
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn guide_reset(&mut self, cx: &mut Context<Self>) {
+        self.guide.reset(self.data, &self.config.guide, now_ms());
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn timer_toggle(&mut self, cx: &mut Context<Self>) {
+        let character = self.character().to_string();
+        self.timer.toggle_pause(self.data, self.game.area_id.as_deref(), &character, now_ms());
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    pub fn timer_reset(&mut self, cx: &mut Context<Self>) {
+        self.timer.reset();
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- main window
+
+    pub fn show_main(&mut self, over_game: bool, cx: &mut Context<Self>) {
+        let Some(handle) = self.windows.main else { return };
+        let hwnd = self.windows.main_hwnd;
+        self.windows.main_over_game = over_game;
+        native::show_normal(hwnd);
+        // GPUI restores the first placement and takes the foreground in a task; ours runs after it.
+        let _ = handle.update(cx, |_, window, _| window.activate_window());
+        let game = self.game.hwnd;
+        cx.foreground_executor()
+            .spawn(async move {
+                native::set_topmost(hwnd, over_game);
+                if over_game && game != 0 {
+                    // Centered on the game's monitor.
+                    let g = native::window_rect(game);
+                    let m = native::monitor_at(g.x + g.w / 2, g.y + g.h / 2);
+                    let r = native::window_rect(hwnd);
+                    native::move_to(hwnd, m.x + (m.w - r.w) / 2, m.y + (m.h - r.h) / 2);
+                }
+            })
+            .detach();
+        cx.notify();
+    }
+
+    /// Hides the main window. `give_back` returns focus to the game when it was opened over it.
+    pub fn hide_main(&mut self, give_back: bool, cx: &mut Context<Self>) {
+        let hwnd = self.windows.main_hwnd;
+        if hwnd == 0 {
+            return;
+        }
+        let was_over = std::mem::take(&mut self.windows.main_over_game);
+        if was_over {
+            native::set_topmost(hwnd, false);
+        }
+        native::hide(hwnd);
+        if was_over && give_back {
+            focus::set_foreground(self.game.hwnd);
+        }
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- config & persistence
+
+    /// Call after changing `config` from the UI: saves soon and applies what depends on it.
+    pub fn config_changed(&mut self, cx: &mut Context<Self>) {
+        self.config_dirty_at.get_or_insert(Instant::now());
+        {
+            let mut ctl = self.log_ctl.lock().unwrap();
+            if ctl.manual != self.config.log.file || ctl.character != self.config.log.character {
+                ctl.manual = self.config.log.file.clone();
+                ctl.character = self.config.log.character.clone();
+                ctl.generation += 1;
+            }
+        }
+        self.update_overlays(cx);
+        cx.notify();
+    }
+
+    pub fn refresh_log_candidates(&mut self, cx: &mut Context<Self>) {
+        self.log_candidates = pover_core::paths::find_client_logs();
+        cx.notify();
+    }
+
+    fn mark_state_dirty(&mut self) {
+        self.state_dirty_at.get_or_insert(Instant::now());
+    }
+
+    fn flush_saves(&mut self, now: Instant, force: bool) {
+        if self.demo {
+            return;
+        }
+        if self.state_dirty_at.is_some_and(|t| force || now - t > Duration::from_secs(3)) {
+            self.state_dirty_at = None;
+            let saved = SavedState {
+                guide_step: self.guide.saved_step().map(str::to_string),
+                guide_finished: self.guide.ended_flag(),
+                timer: self.timer.state.clone(),
+            };
+            if let Err(err) = self.state_store.save(&saved) {
+                log::error!("could not save progress: {err}");
+            }
+        }
+        if self.config_dirty_at.is_some_and(|t| force || now - t > Duration::from_millis(500)) {
+            self.config_dirty_at = None;
+            if let Err(err) = self.config_store.save(&self.config) {
+                log::error!("could not save settings: {err}");
+            }
+        }
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.config_store.path().to_path_buf()
+    }
+
+    pub fn quit(&mut self, cx: &mut Context<Self>) {
+        self.flush_saves(Instant::now(), true);
+        self.hotkeys.set(Vec::new());
+        crate::tray::remove();
+        cx.quit();
+    }
+}
+
+fn timer_env_of(game: &GameState) -> TimerEnv<'_> {
+    TimerEnv {
+        on_login_screen: game.on_login,
+        area_id: game.area_id.as_deref(),
+        focus_detection: true,
+        game_focused: game.focused,
+        idle_secs: game.idle_secs,
+    }
+}
+
+/// Creates the state entity (views get it passed in).
+pub fn install(cx: &mut App, state: Pover) -> Entity<Pover> {
+    cx.new(|_| state)
+}
