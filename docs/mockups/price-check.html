@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Price Check Mockups</title>
+<style>
+:root{
+  --bg:#111216;--side:#0d0e11;--panel:#17191d;--panel-hi:#1f2227;--raised:#2b2e35;
+  --border:#24262c;--border-hi:#33363d;--text:#eceef1;--muted:#9ba1ac;--faint:#656b76;
+  --accent:#2dd4bf;--accent-hi:#5eead4;--accent-ink:#03211d;--accent-dim:#1f8f81;
+  --good:#4ade80;--warn:#fbbf24;--danger:#f87171;--info:#7cc4ff;--gold:#f5c86a;
+  --rare:#f2d675;--mod:#8ea8ff;--crafted:#c3ccff;--aug:#9fd3e6;--violet:#a78bfa;
+  --ui:Bahnschrift,"Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:#0a0a0c;color:var(--text);font:13px/1.4 var(--ui);-webkit-font-smoothing:antialiased}
+.page{max-width:1500px;margin:0 auto;padding:36px 20px 80px}
+.intro h1{margin:0 0 6px;font-size:26px;font-weight:600}
+.intro p{margin:0;max-width:900px;color:var(--muted);font-size:14px}
+.keys{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;color:var(--muted);font-size:12.5px}
+.keys b{color:var(--text);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:36px;margin-top:34px;align-items:flex-start}
+.frame{display:flex;flex-direction:column;gap:10px}
+.frame h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.frame h3{margin:0;font-size:17px;font-weight:600}
+.notes{max-width:480px;margin:0;padding-left:18px;color:var(--muted);font-size:12.5px}
+.notes li{margin:3px 0}
+.notes b{color:var(--text);font-weight:600}
+.stage{padding:18px;border-radius:10px;background:
+  radial-gradient(1200px 400px at 20% 0%,#1d2a22 0%,transparent 60%),
+  linear-gradient(160deg,#20251c,#121410 70%);}
+
+/* ---------------------------------------------------------------- overlay */
+.ov{width:480px;padding:10px;border-radius:6px;border:1px solid var(--border-hi);background:rgba(17,18,22,.97);
+  box-shadow:0 12px 40px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:8px}
+.ov.wide{width:860px;flex-direction:row;align-items:flex-start;gap:10px}
+.ov.wide>.col{display:flex;flex-direction:column;gap:8px}
+.bar{display:flex;align-items:center;gap:6px;cursor:move}
+.bar .t{font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--faint)}
+.sp{flex:1}
+.chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:3px;font-size:10.5px;white-space:nowrap}
+.chip.info{color:var(--info);background:rgba(124,196,255,.14)}
+.chip.danger{color:var(--danger);background:rgba(248,113,113,.14)}
+.chip.gold{color:var(--gold);background:rgba(245,200,106,.14)}
+.chip.acc{color:var(--accent);background:rgba(45,212,191,.14)}
+.chip.vio{color:var(--violet);background:rgba(167,139,250,.14)}
+.btn-pin{height:20px;padding:0 6px;border:1px solid var(--accent-dim);border-radius:3px;color:var(--accent);font-size:11px;display:flex;align-items:center}
+.x{width:22px;height:22px;display:grid;place-items:center;color:var(--muted)}
+
+.head{text-align:center;padding:2px 0 6px;border-bottom:1px solid var(--border)}
+.head .n{font-size:16px;font-weight:600;color:var(--rare)}
+.head .b{font-size:13px;color:var(--rare);opacity:.85}
+.head .meta{margin-top:4px;display:flex;justify-content:center;gap:6px}
+
+.opts{display:flex;flex-wrap:wrap;gap:4px}
+.ch{height:22px;padding:0 8px;display:inline-flex;align-items:center;gap:4px;border-radius:3px;border:1px solid var(--border);
+  background:var(--panel);color:var(--muted);font-size:12px;white-space:nowrap}
+.ch.on{border-color:var(--accent);background:rgba(45,212,191,.14);color:var(--accent-hi)}
+.ch .cv{color:var(--faint);font-size:10px}
+
+/* tooltip body: game-like sections, lines you click to search */
+.tip{border:1px solid var(--border);border-radius:5px;background:linear-gradient(#15171b,#131418);overflow:hidden}
+.sec{padding:5px 0;border-top:1px solid var(--border)}
+.sec:first-child{border-top:0}
+.sec-l{display:flex;align-items:center;gap:8px;padding:0 10px 2px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.sec-l::after{content:"";flex:1;height:1px;background:var(--border)}
+.ln{display:grid;grid-template-columns:34px minmax(0,1fr) 48px 48px;align-items:center;gap:6px;min-height:24px;padding:1px 8px 1px 0;
+  position:relative;cursor:pointer;color:var(--muted)}
+.ln:hover{background:rgba(255,255,255,.03)}
+.ln .g{font-size:9.5px;color:var(--faint);text-align:center;font-family:var(--mono)}
+.ln .tx{text-align:center;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln .tx .v{color:var(--text)}
+.ln .tx .r{color:var(--faint);font-size:11px}
+.ln.mod .tx{color:#6f7fc2}
+.ln.crafted .tx{color:#8f99c9}
+.ln.aug .tx{color:#78a4b3}
+.ln .bx{height:20px;border-radius:3px;display:grid;place-items:center;font:11px var(--mono);color:transparent;border:1px solid transparent}
+.ln:hover .bx{border-color:var(--border);color:var(--faint)}
+/* selected */
+.ln.on{background:rgba(45,212,191,.085);color:var(--text)}
+.ln.on::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:2px;border-radius:1px;background:var(--accent)}
+.ln.on .tx{color:var(--text)}
+.ln.on.mod .tx{color:var(--mod)}
+.ln.on.crafted .tx{color:var(--crafted)}
+.ln.on.aug .tx{color:var(--aug)}
+.ln.on .g{color:var(--accent)}
+.ln.on .bx{border-color:var(--border-hi);background:var(--panel);color:var(--text)}
+.ln.on .bx.e{color:var(--faint)}
+.ln .bx.wheel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(45,212,191,.18)}
+.tag{display:inline-block;margin-left:6px;padding:0 4px;border-radius:2px;font-size:9.5px;vertical-align:1px}
+.tag.c{color:var(--gold);background:rgba(245,200,106,.14)}
+.tag.in{color:var(--faint);background:rgba(255,255,255,.05)}
+.note{text-align:center;font-size:11px;color:var(--gold);opacity:.8;letter-spacing:.04em;padding:1px 0 2px}
+.fold{display:flex;align-items:center;justify-content:center;gap:6px;padding:5px 0;border-top:1px solid var(--border);
+  font-size:11.5px;color:var(--muted);cursor:pointer;background:rgba(255,255,255,.015)}
+.fold b{color:var(--text);font-weight:600}
+.colhead{display:grid;grid-template-columns:34px minmax(0,1fr) 48px 48px;gap:6px;padding:0 8px 0 0;font-size:10px;color:var(--faint)}
+.colhead span{text-align:center}
+
+.seg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--faint)}
+.seg .s{display:flex;border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.seg .s i{font-style:normal;padding:2px 8px;color:var(--muted);border-left:1px solid var(--border)}
+.seg .s i:first-child{border-left:0}
+.seg .s i.on{background:rgba(45,212,191,.16);color:var(--accent-hi)}
+
+.est{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:5px;background:var(--panel)}
+.est .k{font-size:10.5px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase}
+.est .val{font:700 22px var(--mono);color:var(--gold)}
+.est .sub{font-size:11.5px;color:var(--muted)}
+.est .sub .low{color:var(--warn)}
+.go{height:30px;padding:0 16px;border-radius:4px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:12.5px;display:grid;place-items:center}
+.go.idle{background:var(--panel-hi);color:var(--text);border:1px solid var(--border)}
+.lnk{font-size:12px;color:var(--accent)}
+.hint{font-size:11px;color:var(--faint);text-align:center}
+
+/* variant B: plain list */
+.list .ln{grid-template-columns:30px minmax(0,1fr) 48px 48px}
+.list .ln .tx{text-align:left}
+.list .ln .g span{display:inline-block;min-width:22px;padding:0 3px;border-radius:2px;background:rgba(255,255,255,.05)}
+.list .ln.on .g span{background:rgba(45,212,191,.16)}
+
+/* results */
+.res{width:350px;display:flex;flex-direction:column;gap:6px}
+.res .top{display:flex;align-items:baseline;gap:8px}
+.res .top .big{font:700 20px var(--mono);color:var(--gold)}
+.lst{border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.li{display:grid;grid-template-columns:74px 8px minmax(0,1fr) auto 28px auto;align-items:center;gap:7px;padding:5px 8px;border-top:1px solid var(--border);font-size:12px}
+.li:first-child{border-top:0}
+.li .p{font:600 12px var(--mono);color:var(--gold)}
+.dot{width:6px;height:6px;border-radius:50%}
+.li .who{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.li .f{font-size:10.5px;color:var(--faint)}
+.wh{height:20px;padding:0 7px;border-radius:3px;border:1px solid var(--border);background:var(--panel-hi);font-size:11px;display:grid;place-items:center}
+.inst{height:18px;padding:0 6px;border-radius:3px;font-size:10px;color:var(--accent);background:rgba(45,212,191,.14);display:grid;place-items:center}
+.li.open{background:rgba(255,255,255,.025)}
+.mods{grid-column:1/-1;margin:2px 0 2px 82px;padding-left:8px;border-left:1px solid var(--border-hi);font-size:11px;color:var(--mod)}
+.mods div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mods .m{color:var(--faint)}
+.more{height:24px;border-top:1px solid var(--border);display:grid;place-items:center;font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="intro">
+    <h1>Price check: the item is the filter list</h1>
+    <p>The overlay shows the item like the game's tooltip. Click a line to search for it; click it again to drop it.
+      Selected lines light up and show their min and max. Hidden modifiers (the local ones the DPS already counts) open
+      from one line at the bottom. Same item as before: the Apocalypse Core crossbow.</p>
+    <div class="keys">
+      <span><b>Click a line</b> select / drop it</span>
+      <span><b>Scroll over min or max</b> change it</span>
+      <span><b>Click min or max</b> back to the item's value, or empty</span>
+      <span><b>Drag the top bar</b> move the window</span>
+      <span>No typing: the game keeps the keyboard</span>
+    </div>
+  </div>
+
+  <!-- ============================================================ 1 -->
+  <div class="row">
+    <div class="frame">
+      <h2>1 · Opened (Ctrl+D)</h2>
+      <h3>A. Tooltip layout</h3>
+      <div class="stage">
+        <div class="ov">
+          <div class="bar">
+            <span class="t">PRICE CHECK</span>
+            <span class="chip info">Runes of Aldur ▾</span>
+            <span class="sp"></span>
+            <span class="btn-pin">Pinned</span><span class="x">✕</span>
+          </div>
+          <div class="head">
+            <div class="n">Apocalypse Core</div>
+            <div class="b">Siege Crossbow</div>
+            <div class="meta"><span class="chip danger">Corrupted</span><span class="chip gold">Forged by the Ire of Aldur</span></div>
+          </div>
+          <div class="opts">
+            <span class="ch on">Any crossbow</span><span class="ch">Same base</span>
+            <span class="ch">Rare <span class="cv">▾</span></span>
+            <span class="ch on">Corrupted</span>
+            <span class="ch on">Instant + online <span class="cv">▾</span></span>
+          </div>
+          <div class="colhead"><span></span><span></span><span>min</span><span>max</span></div>
+          <div class="tip">
+            <div class="sec">
+              <div class="ln"><span class="g"></span><span class="tx">Item Level: <span class="v">81</span></span><span class="bx">81</span><span class="bx">max</span></div>
+              <div class="ln"><span class="g"></span><span class="tx">Requires Level <span class="v">79</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln"><span class="g"></span><span class="tx">Augment Sockets: <span class="v">2</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln"><span class="g"></span><span class="tx">Quality: <span class="v">+20%</span></span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="ln"><span class="g"></span><span class="tx">DPS: <span class="v">937.9</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Physical DPS: <span class="v">166.9</span></span><span class="bx">150</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Elemental DPS: <span class="v">771.0</span></span><span class="bx">693</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Critical Hit Chance: <span class="v">10.00%</span></span><span class="bx">9</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Attacks per Second: <span class="v">1.93</span></span><span class="bx">1.7</span><span class="bx e">max</span></div>
+              <div class="ln"><span class="g"></span><span class="tx">Reload Time: <span class="v">0.64</span></span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Augments</div>
+              <div class="note">Forged by the Ire of Aldur</div>
+              <div class="ln aug"><span class="g">A</span><span class="tx">Gain 5% of Damage as Extra Damage of all Elements</span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Implicit</div>
+              <div class="ln mod"><span class="g">I</span><span class="tx">Grenade Skills Fire an additional Projectile</span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Modifiers</div>
+              <div class="ln on crafted"><span class="g">S</span><span class="tx">+3 to Level of all Attack Skills<span class="tag c">crafted</span></span><span class="bx">3</span><span class="bx e">max</span></div>
+            </div>
+            <div class="fold">⌄ <b>5 more modifiers</b> · counted in the DPS, crit and speed above</div>
+          </div>
+          <div class="seg">Filters start at
+            <span class="s"><i>exact</i><i>−5%</i><i class="on">−10%</i><i>−20%</i><i>−30%</i></span>
+          </div>
+          <div class="est">
+            <span class="k">Estimated value</span><span class="go idle">Search</span>
+            <span class="val">≈ 284 div</span><span class="lnk">Trade site ↗</span>
+            <span class="sub">45 – 1,790 div · <span class="low">very low confidence</span> · 4 listed</span><span></span>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Laid out like the game's tooltip, so you find each line where you expect it.</li>
+        <li>Selected lines: teal bar, bright text, min and max boxes. Unselected lines stay dim; their boxes show
+          on hover.</li>
+        <li>The search runs once on open with the default picks. After a change the button turns teal: <b>Search
+          again</b>.</li>
+      </ul>
+    </div>
+
+    <!-- ============================================================ 2 -->
+    <div class="frame">
+      <h2>2 · All modifiers open</h2>
+      <h3>A. Tooltip layout, picking a hidden line</h3>
+      <div class="stage">
+        <div class="ov">
+          <div class="bar">
+            <span class="t">PRICE CHECK</span>
+            <span class="chip info">Runes of Aldur ▾</span>
+            <span class="sp"></span>
+            <span class="btn-pin">Pinned</span><span class="x">✕</span>
+          </div>
+          <div class="head">
+            <div class="n">Apocalypse Core</div>
+            <div class="b">Siege Crossbow</div>
+          </div>
+          <div class="colhead"><span></span><span></span><span>min</span><span>max</span></div>
+          <div class="tip">
+            <div class="sec">
+              <div class="ln on"><span class="g">●</span><span class="tx">Physical DPS: <span class="v">166.9</span></span><span class="bx">150</span><span class="bx e">max</span></div>
+              <div class="ln"><span class="g"></span><span class="tx">Elemental DPS: <span class="v">771.0</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Critical Hit Chance: <span class="v">10.00%</span></span><span class="bx">9</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g">●</span><span class="tx">Attacks per Second: <span class="v">1.93</span></span><span class="bx">1.7</span><span class="bx e">max</span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Implicit</div>
+              <div class="ln mod"><span class="g">I</span><span class="tx">Grenade Skills Fire an additional Projectile</span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Prefixes</div>
+              <div class="ln on mod"><span class="g">P1</span><span class="tx">Adds 8<span class="r">(1–19)</span> to 331<span class="r">(310–358)</span> Lightning Damage</span><span class="bx wheel">160</span><span class="bx e">max</span></div>
+              <div class="ln mod"><span class="g">P2</span><span class="tx">Adds 6<span class="r">(1–16)</span> to 259<span class="r">(239–300)</span> Lightning Damage<span class="tag in">in eDPS</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln mod"><span class="g">P3</span><span class="tx">Adds 7<span class="r">(1–13)</span> to 188<span class="r">(168–231)</span> Lightning Damage<span class="tag in">in eDPS</span></span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Suffixes</div>
+              <div class="ln mod"><span class="g">S1</span><span class="tx">+5<span class="r">(4.41–5)</span>% to Critical Hit Chance<span class="tag in">in crit</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln mod"><span class="g">S1</span><span class="tx">17<span class="r">(17–19)</span>% increased Attack Speed<span class="tag in">in speed</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln on crafted"><span class="g">S</span><span class="tx">+3 to Level of all Attack Skills<span class="tag c">crafted</span></span><span class="bx">3</span><span class="bx e">max</span></div>
+            </div>
+            <div class="sec">
+              <div class="sec-l">Totals and slots</div>
+              <div class="ln"><span class="g">Σ</span><span class="tx">0 open prefixes · 0 open suffixes</span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="fold">⌃ <b>Hide</b> the modifiers counted above</div>
+          </div>
+          <div class="hint">Scrolling over the teal box: 152 → 160. Clicking it again sets it back to the item's 169.</div>
+          <div class="est">
+            <span class="k">Changed since the last search</span><span class="go">Search again</span>
+            <span class="val" style="color:var(--muted)">≈ 284 div</span><span class="lnk">Trade site ↗</span>
+            <span class="sub">The estimate updates after the search.</span><span></span>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li><b>All the item's lines</b> in game order, with the tier (P1, S1…) in the left gutter and the roll range
+          in grey, like Ctrl+Alt+C shows them.</li>
+        <li>Lines counted by a number above say so (<b>in eDPS</b>). Picking one still works: here the T1 lightning
+          prefix replaces the elemental DPS row, which was dropped.</li>
+        <li>Properties with nothing to compare (item level, quality…) are hidden in this view to save room; they come
+          back with the fold closed.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============================================================ 3 + 4 -->
+  <div class="row">
+    <div class="frame">
+      <h2>3 · Alternative</h2>
+      <h3>B. Plain list layout</h3>
+      <div class="stage">
+        <div class="ov">
+          <div class="bar">
+            <span class="t">PRICE CHECK</span>
+            <span class="chip info">Runes of Aldur ▾</span>
+            <span class="sp"></span>
+            <span class="btn-pin">Pinned</span><span class="x">✕</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:8px">
+            <span style="font-size:15px;font-weight:600;color:var(--rare)">Apocalypse Core</span>
+            <span style="color:var(--muted)">Siege Crossbow</span><span class="sp"></span>
+            <span class="chip danger">Corrupted</span>
+          </div>
+          <div class="colhead" style="grid-template-columns:30px minmax(0,1fr) 48px 48px"><span></span><span></span><span>min</span><span>max</span></div>
+          <div class="tip list">
+            <div class="sec">
+              <div class="ln on"><span class="g"><span>DPS</span></span><span class="tx">Physical DPS <span class="v">166.9</span></span><span class="bx">150</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g"><span>DPS</span></span><span class="tx">Elemental DPS <span class="v">771.0</span></span><span class="bx">693</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g"><span>%</span></span><span class="tx">Critical Hit Chance <span class="v">10.00%</span></span><span class="bx">9</span><span class="bx e">max</span></div>
+              <div class="ln on"><span class="g"><span>/s</span></span><span class="tx">Attacks per Second <span class="v">1.93</span></span><span class="bx">1.7</span><span class="bx e">max</span></div>
+              <div class="ln"><span class="g"><span>s</span></span><span class="tx">Reload Time <span class="v">0.64</span></span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln"><span class="g"><span>Q</span></span><span class="tx">Quality <span class="v">20%</span></span><span class="bx"></span><span class="bx"></span></div>
+            </div>
+            <div class="sec">
+              <div class="ln aug"><span class="g"><span>A</span></span><span class="tx">Gain 5% of Damage as Extra Damage of all Elements</span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln mod"><span class="g"><span>I</span></span><span class="tx">Grenade Skills Fire an additional Projectile</span><span class="bx"></span><span class="bx"></span></div>
+              <div class="ln on crafted"><span class="g"><span>C</span></span><span class="tx">+3 to Level of all Attack Skills</span><span class="bx">3</span><span class="bx e">max</span></div>
+            </div>
+            <div class="fold">⌄ <b>5 more</b> · counted in DPS, crit and speed</div>
+          </div>
+          <div class="est">
+            <span class="k">Estimated value</span><span class="go idle">Search</span>
+            <span class="val">≈ 284 div</span><span class="lnk">Trade site ↗</span>
+            <span class="sub">45 – 1,790 div · <span class="low">very low confidence</span></span><span></span>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>Left-aligned and denser: shorter, easier to scan for numbers, but it looks less like the item.</li>
+        <li>Same clicks as A. This is closest to today's window, minus the checkboxes.</li>
+      </ul>
+    </div>
+
+    <div class="frame">
+      <h2>4 · After the search</h2>
+      <h3>A. Results beside the item</h3>
+      <div class="stage">
+        <div class="ov wide">
+          <div class="col" style="width:420px">
+            <div class="bar">
+              <span class="t">PRICE CHECK</span>
+              <span class="chip info">Runes of Aldur ▾</span>
+              <span class="sp"></span>
+            </div>
+            <div class="head">
+              <div class="n">Apocalypse Core</div>
+              <div class="b">Siege Crossbow</div>
+            </div>
+            <div class="tip">
+              <div class="sec">
+                <div class="ln on" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">●</span><span class="tx">Physical DPS: <span class="v">166.9</span></span><span class="bx">150</span><span class="bx e">max</span></div>
+                <div class="ln on" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">●</span><span class="tx">Elemental DPS: <span class="v">771.0</span></span><span class="bx">693</span><span class="bx e">max</span></div>
+                <div class="ln on" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">●</span><span class="tx">Critical Hit Chance: <span class="v">10.00%</span></span><span class="bx">9</span><span class="bx e">max</span></div>
+                <div class="ln on" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">●</span><span class="tx">Attacks per Second: <span class="v">1.93</span></span><span class="bx">1.7</span><span class="bx e">max</span></div>
+                <div class="ln" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g"></span><span class="tx">Reload Time: <span class="v">0.64</span></span><span class="bx"></span><span class="bx"></span></div>
+              </div>
+              <div class="sec">
+                <div class="ln aug" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">A</span><span class="tx">Gain 5% of Damage as Extra Damage of all…</span><span class="bx"></span><span class="bx"></span></div>
+                <div class="ln mod" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">I</span><span class="tx">Grenade Skills Fire an additional Projectile</span><span class="bx"></span><span class="bx"></span></div>
+                <div class="ln on crafted" style="grid-template-columns:28px minmax(0,1fr) 44px 44px"><span class="g">S</span><span class="tx">+3 to Level of all Attack Skills<span class="tag c">crafted</span></span><span class="bx">3</span><span class="bx e">max</span></div>
+              </div>
+              <div class="fold">⌄ <b>5 more modifiers</b></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="go idle" style="flex:none">Search</span>
+              <span class="seg"><span class="s"><i>exact</i><i>−5%</i><i class="on">−10%</i><i>−20%</i></span></span>
+            </div>
+          </div>
+          <div class="res">
+            <div class="top"><span class="big">≈ 284 div</span><span class="chip" style="color:var(--warn);background:rgba(251,191,36,.14)">very low confidence</span></div>
+            <div class="sub" style="font-size:11.5px;color:var(--muted)">4 listed · 45 – 1,790 div · <span class="lnk">trade site ↗</span></div>
+            <div class="opts">
+              <span class="ch on">Instant + online</span><span class="ch">Online</span><span class="ch">Any</span>
+            </div>
+            <div class="lst">
+              <div class="li"><span class="p">45 div</span><span class="dot" style="background:var(--good)"></span><span class="who">GrenadeMaster</span><span class="f">i81</span><span class="f">2d</span><span class="wh">Whisper</span></div>
+              <div class="li open"><span class="p">160 div</span><span class="dot" style="background:var(--faint)"></span><span class="who">xBoltSmith</span><span class="f">i82</span><span class="f">5h</span><span class="inst">Instant</span>
+                <div class="mods">
+                  <div class="m">Siege Crossbow · corrupted</div>
+                  <div>Adds 21 to 344 Lightning Damage</div>
+                  <div>+4.8% to Critical Hit Chance</div>
+                  <div>18% increased Attack Speed</div>
+                </div>
+              </div>
+              <div class="li"><span class="p">284 div</span><span class="dot" style="background:var(--warn)"></span><span class="who">Kaelira</span><span class="f">i84</span><span class="f">1w</span><span class="wh">Whisper</span></div>
+              <div class="li"><span class="p">1,790 div</span><span class="dot" style="background:var(--faint)"></span><span class="who">xDuckDark</span><span class="f">i84</span><span class="f">20w</span><span class="inst">Instant</span></div>
+              <div class="more">No more listings</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>The item stays on the left while you adjust it; results fill the right side. About 860 px wide, so it
+          opens on whichever side of the cursor has room.</li>
+        <li>Click a listing to see its modifiers; <b>Whisper</b> is one click, one chat message.</li>
+        <li>For small screens the results can go under the item instead (today's layout).</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</body>
+</html>

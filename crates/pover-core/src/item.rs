@@ -26,6 +26,8 @@ pub struct ItemMod {
     pub tags: Option<String>,
     /// Lines as shown in game: ranges reduced to the rolled value ("45(40-49)%" → "45%").
     pub lines: Vec<String>,
+    /// The same lines with their roll ranges, as Ctrl+Alt+C copies them ("45(40-49)%").
+    pub ranged: Vec<String>,
     /// Header said "Fractured ..." / "Desecrated ..." (advanced copy only).
     pub fractured: bool,
     pub desecrated: bool,
@@ -41,10 +43,18 @@ impl ItemMod {
             tier: None,
             tags: None,
             lines: Vec::new(),
+            ranged: Vec::new(),
             fractured: false,
             desecrated: false,
             crafted: false,
         }
+    }
+
+    /// Adds a copied line (tag already stripped).
+    fn push_line(&mut self, line: &str) {
+        let line = LEGACY_RANGE.replace_all(line, "");
+        self.lines.push(RANGE.replace_all(&line, "$1").into_owned());
+        self.ranged.push(line.into_owned());
     }
 }
 
@@ -145,11 +155,6 @@ fn tag_kind(tag: &str) -> ModKind {
         "desecrated" => ModKind::Desecrated,
         _ => ModKind::Explicit,
     }
-}
-
-fn shown_line(line: &str) -> String {
-    let line = LEGACY_RANGE.replace_all(line, "");
-    RANGE.replace_all(&line, "$1").into_owned()
 }
 
 pub fn parse_item(raw: &str) -> Option<ParsedItem> {
@@ -287,7 +292,7 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                     Some("desecrated") => m.desecrated = true,
                     _ => {}
                 }
-                m.lines.push(shown_line(&clean));
+                m.push_line(&clean);
             }
             continue;
         }
@@ -317,13 +322,14 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
                 let (clean, tag) = clean_suffix(l);
                 let default = if item.rarity == "Unique" { ModKind::Unique } else { ModKind::Explicit };
                 let kind = tag.as_deref().map_or(default, tag_kind);
-                item.mods.push(ItemMod {
-                    lines: vec![shown_line(&clean)],
+                let mut m = ItemMod {
                     crafted: tag.as_deref() == Some("crafted"),
                     fractured: tag.as_deref() == Some("fractured"),
                     desecrated: tag.as_deref() == Some("desecrated"),
                     ..ItemMod::new(kind)
-                });
+                };
+                m.push_line(&clean);
+                item.mods.push(m);
             }
         }
     }
@@ -457,6 +463,7 @@ Corrupted";
         assert_eq!(it.mods[0].kind, ModKind::Prefix);
         assert_eq!(it.mods[0].tier, Some(2));
         assert_eq!(it.mods[0].lines, vec!["45% increased Physical Damage"]);
+        assert_eq!(it.mods[0].ranged, vec!["45(40-49)% increased Physical Damage"]);
         assert_eq!(it.property("Physical Damage"), Some("40-80"));
         assert_eq!(modifiers_page(&it), "Bows");
         assert_eq!(it.lookup_name(), "Expert Shortbow");

@@ -31,17 +31,17 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
 
 **Prices**
 - **Price check** (Ctrl+D over an item): Pover copies the item (one Ctrl+Alt+C) and searches the official trade
-  site at once. Rares are searched by category with their main modifiers, resistance and life totals, and the
-  item's own numbers: physical and elemental DPS, critical hit chance, attack speed, reload time, armour, evasion,
-  energy shield, quality, sockets, item and required level. Local modifiers those numbers already count are folded
-  away. Crafted modifiers, augments (and the augment that forged the item), open prefixes and suffixes, and states
-  such as mirrored or fractured get their own filters. Uniques are searched by name; currency, runes, omens and other
-  bulk items on the currency exchange.
-- Tick filters on or off, set a min and a max (scroll over a number, or click it to set or clear it), pick the rarity,
-  choose how far below the item's rolls the filters start, and search again. No typing, so the game keeps the
-  keyboard.
-  You get the cheapest listings, an estimate with its confidence, and a Whisper button (one click, one chat
-  message). "Open on the trade site" opens the same search in your browser.
+  site at once. The window shows the item like the game's tooltip, every line in its place: properties, requirements,
+  augments, implicits, prefixes and suffixes with their tiers and roll ranges, and resistance and life totals. Rares
+  start with their main modifiers and the item's own numbers (physical and elemental DPS, critical hit chance,
+  attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
+  Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
+- Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
+  it to set it to the item's value or clear it. A fractured line has a switch to price the item as if that line were
+  a normal modifier (on items without a fractured line). Pick the rarity, the base or the whole category, how far
+  below the item's rolls the filters start, and search again. No typing, so the game keeps the keyboard.
+  Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
+  one chat message). "Trade site" opens the same search in your browser.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
 - **Economy page**: poe.ninja prices in 14 categories (currency, runes, soul cores, omens, essences...), with the
   7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs.

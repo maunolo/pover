@@ -309,6 +309,8 @@ pub(crate) mod tests {
         {"id":"implicit","label":"Implicit","entries":[
             {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
             {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"}]},
+        {"id":"fractured","label":"Fractured","entries":[
+            {"id":"fractured.stat_3299347043","text":"# to maximum Life","type":"fractured"}]},
         {"id":"rune","label":"Augment","entries":[
             {"id":"rune.stat_3372524247","text":"#% to Fire Resistance","type":"augment"}]}]}"##;
     pub const ITEMS: &str = r##"{"result":[{"id":"accessory","label":"Accessories","entries":[

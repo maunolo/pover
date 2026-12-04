@@ -62,11 +62,46 @@ impl ListingStatus {
 
 // ---------------------------------------------------------------- filters
 
-/// What a filter searches: a stat id, or an item property ("equipment_filters" / "pdps").
+/// What a filter searches: a stat id, an item property ("equipment_filters" / "pdps"), or nothing (a line of
+/// the item the trade site cannot search: shown, never sent).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
     Stat(String),
     Prop { group: &'static str, field: &'static str },
+    None,
+}
+
+/// Where a line sits on the item, in the order of the game's tooltip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    /// Quality, damage, defences and the other properties.
+    Stats,
+    /// Required level, sockets, item level.
+    Item,
+    Enchant,
+    Augment,
+    Implicit,
+    Prefix,
+    Suffix,
+    /// Modifiers of basic copies (no prefix or suffix header), uniques.
+    Modifier,
+    /// Pseudo totals and open affixes.
+    Total,
+}
+
+impl Section {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Stats | Self::Item => "",
+            Self::Enchant => "Enchants",
+            Self::Augment => "Augments",
+            Self::Implicit => "Implicit",
+            Self::Prefix => "Prefixes",
+            Self::Suffix => "Suffixes",
+            Self::Modifier => "Modifiers",
+            Self::Total => "Totals",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -115,8 +150,19 @@ pub struct Filter {
     /// Lower is better (reload time, required level): the item's value is a max, not a min.
     pub lower_better: bool,
     /// Already counted by a property filter (local damage in DPS, local crit in Critical Hit Chance...): kept
-    /// off and folded away.
-    pub covered: bool,
+    /// off. What counts it: "eDPS", "crit"...
+    pub covered_by: Option<&'static str>,
+    pub section: Section,
+    /// The line as the item shows it, roll ranges included ("Adds 8(1-19) to 331(310-358) Lightning Damage",
+    /// "Item Level: 81"). Several lines of one modifier are joined with a line break.
+    pub text: String,
+    /// Mark for the left gutter: "P1" (prefix, tier 1), "S", "I" (implicit), "A" (augment), "Σ" (total)...
+    pub mark: String,
+    /// A fractured line: the same modifier as a normal one ("explicit.stat_…"), to price the item as if the
+    /// line were not fractured.
+    pub unfractured: Option<String>,
+    /// Searched as the fractured modifier (the default), or as the normal one.
+    pub as_fractured: bool,
 }
 
 impl Filter {
@@ -124,6 +170,7 @@ impl Filter {
         Self {
             target,
             group,
+            text: label.clone(),
             label,
             value,
             min: None,
@@ -131,8 +178,31 @@ impl Filter {
             enabled: true,
             tier: None,
             lower_better: false,
-            covered: false,
+            covered_by: None,
+            section: Section::Modifier,
+            mark: String::new(),
+            unfractured: None,
+            as_fractured: true,
         }
+    }
+
+    /// A line the trade site cannot search.
+    fn plain(section: Section, text: String, mark: String) -> Self {
+        let mut f = Self::new(Target::None, FilterGroup::Property, text.clone(), None);
+        f.section = section;
+        f.mark = mark;
+        f.enabled = false;
+        f
+    }
+
+    /// Can be selected (the trade site has a filter for it).
+    pub fn searchable(&self) -> bool {
+        self.target != Target::None
+    }
+
+    /// Searched as the normal modifier instead of the fractured one.
+    pub fn searches_unfractured(&self) -> bool {
+        self.unfractured.is_some() && !self.as_fractured
     }
 
     /// Min at `1 - spread` of the item's value (values below zero keep no bound); for lower-is-better
@@ -420,11 +490,30 @@ impl PriceQuery {
             }
             Value::Object(v)
         };
+        // A fractured line searched as a normal modifier: items without a fractured line, unless another line
+        // asks for one.
+        let (mut unfractured, mut fractured) = (false, false);
         for f in self.filters.iter().filter(|f| f.enabled) {
             match &f.target {
-                Target::Stat(id) => stats.push(json!({ "id": id, "value": range(f), "disabled": false })),
+                Target::Stat(id) => {
+                    let id = match &f.unfractured {
+                        Some(normal) if !f.as_fractured => {
+                            unfractured = true;
+                            normal
+                        }
+                        _ => {
+                            fractured |= f.group == FilterGroup::Fractured;
+                            id
+                        }
+                    };
+                    stats.push(json!({ "id": id, "value": range(f), "disabled": false }))
+                }
                 Target::Prop { group, field } => put(group, field, range(f)),
+                Target::None => {}
             }
+        }
+        if unfractured && !fractured {
+            put("misc_filters", "fractured_item", json!({ "option": "false" }));
         }
         if let Some(cat) = self.category.filter(|_| !self.by_base) {
             put("type_filters", "category", json!({ "option": cat }));
@@ -512,39 +601,81 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         q.identified = Some(false);
     }
 
-    // ---- properties
+    // ---- properties, in the tooltip's order
     let mut props: Vec<Filter> = Vec::new();
     let prop = |group: &'static str, field: &'static str, label: &str, value: f64, enabled: bool| {
         let mut f = Filter::new(Target::Prop { group, field }, FilterGroup::Property, label.into(), Some(value));
         f.enabled = enabled;
+        f.section = Section::Stats;
+        f.text = format!("{label}: {}", format_number(value));
         f
     };
+    // Properties a filter shows; the others are listed as they are.
+    let mut used: Vec<String> = Vec::new();
+    if let Some(qual) = item.quality.filter(|q| *q > 0) {
+        let mut f = prop("type_filters", "quality", "Quality", qual as f64, gem);
+        f.text = format!("Quality: +{qual}%");
+        props.push(f);
+    }
     let mut local_summed = (false, false); // (weapon damage, armour defences) covered by property filters
+    let mut damage_kinds = (false, false); // the DPS has a physical, an elemental part
     if is_weapon && let Some((p, e, c)) = weapon_dps(item) {
         let total = p + e + c;
         if total > 0.0 {
             // Each damage type that makes a real share of the DPS (both on a mixed weapon).
             let (p_on, e_on) = (rare && p >= total * 0.15, rare && e >= total * 0.15);
-            props.push(prop("equipment_filters", "dps", "Total DPS", total, rare && !p_on && !e_on));
-            if p > 0.0 {
-                props.push(prop("equipment_filters", "pdps", "Physical DPS", p, p_on));
+            props.push(prop("equipment_filters", "dps", "DPS", total, rare && !p_on && !e_on));
+            let ranges = |elemental: bool| {
+                let mut out = Vec::new();
+                for (label, value) in &item.properties {
+                    let l = label.to_lowercase();
+                    let ele = ["fire", "cold", "lightning", "elemental"].iter().any(|e| l.starts_with(e));
+                    if l.ends_with(" damage") && (if elemental { ele } else { l.starts_with("physical") }) {
+                        out.push((label.clone(), value.clone()));
+                    }
+                }
+                out
+            };
+            for (field, label, value, on, elemental) in
+                [("pdps", "Physical DPS", p, p_on, false), ("edps", "Elemental DPS", e, e_on, true)]
+            {
+                if value <= 0.0 {
+                    continue;
+                }
+                let mut f = prop("equipment_filters", field, label, value, on);
+                let parts = ranges(elemental);
+                if !parts.is_empty() {
+                    let values: Vec<&str> = parts.iter().map(|(_, v)| v.as_str()).collect();
+                    f.text = format!("{label}: {} ({})", format_number(value), values.join(", "));
+                    used.extend(parts.into_iter().map(|(l, _)| l));
+                }
+                props.push(f);
             }
-            if e > 0.0 {
-                props.push(prop("equipment_filters", "edps", "Elemental DPS", e, e_on));
-            }
+            damage_kinds = (p > 0.0, e > 0.0);
             local_summed.0 = rare;
         }
     }
+    let mut shown = |label: &str, f: &mut Filter| {
+        if let Some(v) = item.property(label) {
+            f.text = format!("{label}: {v}");
+            used.push(label.to_string());
+        }
+    };
     if is_weapon {
         if let Some(v) = item.property("Critical Hit Chance").and_then(first_number) {
-            props.push(prop("equipment_filters", "crit", "Critical Hit Chance", v, false));
+            let mut f = prop("equipment_filters", "crit", "Critical Hit Chance", v, false);
+            shown("Critical Hit Chance", &mut f);
+            props.push(f);
         }
         if let Some(v) = item.property("Attacks per Second").and_then(first_number) {
-            props.push(prop("equipment_filters", "aps", "Attacks per Second", v, false));
+            let mut f = prop("equipment_filters", "aps", "Attacks per Second", v, false);
+            shown("Attacks per Second", &mut f);
+            props.push(f);
         }
         if let Some(v) = item.property("Reload Time").and_then(first_number) {
             let mut f = prop("equipment_filters", "reload_time", "Reload Time", v, false);
             f.lower_better = true;
+            shown("Reload Time", &mut f);
             props.push(f);
         }
     }
@@ -553,35 +684,32 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             [("Armour", "ar", "Armour"), ("Evasion Rating", "ev", "Evasion"), ("Energy Shield", "es", "Energy Shield")]
         {
             if let Some(v) = item.property(label).and_then(first_number) {
-                props.push(prop("equipment_filters", field, name, v, rare));
+                let mut f = prop("equipment_filters", field, name, v, rare);
+                shown(label, &mut f);
+                props.push(f);
                 local_summed.1 |= rare;
             }
         }
         if let Some(v) = item.property("Block chance").and_then(first_number) {
-            props.push(prop("equipment_filters", "block", "Block", v, false));
+            let mut f = prop("equipment_filters", "block", "Block", v, false);
+            shown("Block chance", &mut f);
+            props.push(f);
         }
     }
     if let Some(v) = item.property("Spirit").and_then(first_number) {
-        props.push(prop("equipment_filters", "spirit", "Spirit", v, false));
+        let mut f = prop("equipment_filters", "spirit", "Spirit", v, false);
+        shown("Spirit", &mut f);
+        props.push(f);
     }
     if let Some(v) = item.property("Waystone Tier").and_then(first_number) {
-        props.push(prop("map_filters", "map_tier", "Waystone tier", v, true));
+        let mut f = prop("map_filters", "map_tier", "Waystone tier", v, true);
+        shown("Waystone Tier", &mut f);
+        props.push(f);
         q.by_base = false;
     }
     if gem && let Some(v) = item.property("Level").and_then(first_number) {
-        props.push(prop("misc_filters", "gem_level", "Gem level", v, true));
-    }
-    if let Some(qual) = item.quality.filter(|q| *q > 0) {
-        props.push(prop("type_filters", "quality", "Quality", qual as f64, gem));
-    }
-    if item.sockets > 0 && !gem {
-        props.push(prop("equipment_filters", "rune_sockets", "Augment sockets", item.sockets as f64, false));
-    }
-    if let Some(ilvl) = item.item_level.filter(|_| !gem && !unique) {
-        let base_item = matches!(item.rarity.as_str(), "Normal" | "Magic") || item.unidentified;
-        let mut f = prop("type_filters", "ilvl", "Item level", ilvl as f64, false);
-        f.enabled = base_item && item.mods.iter().all(|m| m.kind != ModKind::Prefix && m.kind != ModKind::Suffix);
-        f.min = Some(ilvl as f64);
+        let mut f = prop("misc_filters", "gem_level", "Gem level", v, true);
+        shown("Level", &mut f);
         props.push(f);
     }
     if let Some(lvl) = item.level_req.filter(|l| *l > 0 && !gem) {
@@ -589,6 +717,23 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         let mut f = prop("req_filters", "lvl", "Required level", lvl as f64, false);
         f.lower_better = true;
         f.max = Some(lvl as f64);
+        f.section = Section::Item;
+        f.text = format!("Requires: Level {lvl}");
+        props.push(f);
+    }
+    if item.sockets > 0 && !gem {
+        let mut f = prop("equipment_filters", "rune_sockets", "Augment sockets", item.sockets as f64, false);
+        f.section = Section::Item;
+        f.text = format!("Augment Sockets: {}", item.sockets);
+        props.push(f);
+    }
+    if let Some(ilvl) = item.item_level.filter(|_| !gem && !unique) {
+        let base_item = matches!(item.rarity.as_str(), "Normal" | "Magic") || item.unidentified;
+        let mut f = prop("type_filters", "ilvl", "Item level", ilvl as f64, false);
+        f.enabled = base_item && item.mods.iter().all(|m| m.kind != ModKind::Prefix && m.kind != ModKind::Suffix);
+        f.min = Some(ilvl as f64);
+        f.section = Section::Item;
+        f.text = format!("Item Level: {ilvl}");
         props.push(f);
     }
     for f in &mut props {
@@ -597,6 +742,9 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             let exact = matches!(&f.target, Target::Prop { field: "gem_level" | "map_tier" | "rune_sockets", .. });
             if exact { f.min = f.value } else { f.set_spread(spread) }
         }
+    }
+    for (label, value) in item.properties.iter().filter(|(l, _)| !used.contains(l)) {
+        props.push(Filter::plain(Section::Stats, format!("{label}: {value}"), String::new()));
     }
 
     // ---- modifiers
@@ -607,9 +755,15 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     let (mut local_crit, mut local_speed) = (false, false);
     for m in &item.mods {
         let group = mod_group(m);
-        for (line, hit) in data.match_lines(&m.lines, domains(group), prefer_local) {
+        let (section, mark) = (section_of(m), mark_of(m));
+        let hits = data.match_lines(&m.lines, domains(group), prefer_local);
+        // One match for several lines: a multi-line stat.
+        let joined = hits.len() < m.lines.len();
+        for (i, (line, hit)) in hits.into_iter().enumerate() {
+            let text = if joined { m.ranged.join("\n") } else { m.ranged.get(i).cloned().unwrap_or(line.clone()) };
             let Some(StatMatch { stat, value }) = hit else {
                 q.unmatched.push(line);
+                stats.push(Filter::plain(section, text, mark.clone()));
                 continue;
             };
             let group = match stat.domain.as_str() {
@@ -618,7 +772,17 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             };
             let mut f = Filter::new(Target::Stat(stat.id.clone()), group, line, value);
             f.tier = m.tier;
+            f.section = section;
+            f.text = text;
+            f.mark = mark.clone();
             f.set_spread(spread);
+            if group == FilterGroup::Fractured {
+                f.unfractured = stat
+                    .id
+                    .strip_prefix("fractured.")
+                    .map(|rest| format!("explicit.{rest}"))
+                    .filter(|id| data.stat_text(id).is_some());
+            }
             let text = stat.text.to_lowercase();
             let local = text.ends_with("(local)");
             // Weapon damage, speed and crit stats are local on a weapon even when the site does not say so.
@@ -627,17 +791,38 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 || text == "#% increased physical damage";
             let speed = is_weapon && text == "#% increased attack speed (local)";
             let crit = is_weapon && (text == "#% to critical hit chance" || (local && text.contains("critical hit")));
-            let defence = local && ["armour", "evasion", "energy shield"].iter().any(|d| text.contains(d));
+            let defences: Vec<&str> = [("armour", "armour"), ("evasion", "evasion"), ("energy shield", "ES")]
+                .into_iter()
+                .filter(|(d, _)| local && text.contains(d))
+                .map(|(_, tag)| tag)
+                .collect();
             let mods_part = matches!(group, FilterGroup::Explicit | FilterGroup::Crafted | FilterGroup::Fractured)
                 || group == FilterGroup::Desecrated;
-            f.covered = rare
-                && mods_part
-                && ((local_summed.0 && weapon_damage) || (local_summed.1 && defence) || speed || crit);
+            f.covered_by = if !(rare && mods_part) {
+                None
+            } else if local_summed.0 && weapon_damage {
+                Some(if damage_kinds.0 && text.contains("physical") {
+                    "pDPS"
+                } else if damage_kinds.1 && ["fire", "cold", "lightning", "elemental"].iter().any(|e| text.contains(e))
+                {
+                    "eDPS"
+                } else {
+                    "DPS"
+                })
+            } else if local_summed.1 && !defences.is_empty() {
+                Some(if defences.len() > 1 { "defences" } else { defences[0] })
+            } else if speed {
+                Some("speed")
+            } else if crit {
+                Some("crit")
+            } else {
+                None
+            };
             local_crit |= rare && mods_part && crit;
             local_speed |= rare && mods_part && speed;
             f.enabled = match group {
                 FilterGroup::Implicit | FilterGroup::Rune | FilterGroup::Skill => false,
-                _ => !unique && !f.covered,
+                _ => !unique && f.covered_by.is_none(),
             };
             if let (Some(v), Some((n, chaos))) = (value, resistance_of(&stat.text)) {
                 if chaos {
@@ -667,6 +852,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         );
         f.set_spread(spread);
         f.enabled = !unique;
+        f.section = Section::Total;
+        f.mark = "Σ".into();
         for s in stats.iter_mut().filter(|s| replaces(s)) {
             s.enabled = false;
         }
@@ -717,12 +904,14 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 let mut f = Filter::new(Target::Stat(stat.id.clone()), FilterGroup::Pseudo, label, Some(open as f64));
                 f.min = Some(open as f64);
                 f.enabled = false;
+                f.section = Section::Total;
+                f.mark = "Σ".into();
                 pseudo.push(f);
             }
         }
     }
 
-    // ---- item states
+    // ---- item states (a fractured line has its own switch: fractured or a normal modifier)
     let mut toggle = |field, label, has: bool, enabled| {
         if has {
             q.toggles.push(Toggle { field, label, enabled });
@@ -730,15 +919,39 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     };
     toggle("mirrored", "Mirrored", item.mirrored, true);
     toggle("sanctified", "Sanctified", item.sanctified, true);
-    toggle("fractured_item", "Fractured", item.mods.iter().any(|m| m.fractured), false);
     toggle("desecrated", "Desecrated", item.mods.iter().any(|m| m.desecrated), false);
     toggle("crafted", "Crafted", item.mods.iter().any(|m| m.crafted), false);
 
+    // Every line of the item in the tooltip's order; modifiers keep the item's order within their section.
     q.filters = props;
-    q.filters.extend(pseudo);
-    stats.sort_by_key(|f| f.group);
     q.filters.extend(stats);
+    q.filters.extend(pseudo);
+    q.filters.sort_by_key(|f| f.section);
     q
+}
+
+fn section_of(m: &ItemMod) -> Section {
+    match m.kind {
+        ModKind::Prefix => Section::Prefix,
+        ModKind::Suffix => Section::Suffix,
+        ModKind::Implicit => Section::Implicit,
+        ModKind::Rune => Section::Augment,
+        ModKind::Enchant => Section::Enchant,
+        ModKind::Unique | ModKind::Desecrated | ModKind::Explicit => Section::Modifier,
+    }
+}
+
+/// Gutter mark: "P1" for a tier 1 prefix, "S" for a crafted suffix, "I" for an implicit...
+fn mark_of(m: &ItemMod) -> String {
+    let tier = m.tier.map(|t| t.to_string()).unwrap_or_default();
+    match m.kind {
+        ModKind::Prefix => format!("P{tier}"),
+        ModKind::Suffix => format!("S{tier}"),
+        ModKind::Implicit => "I".into(),
+        ModKind::Rune => "A".into(),
+        ModKind::Enchant => "E".into(),
+        _ => String::new(),
+    }
 }
 
 // ---------------------------------------------------------------- bulk exchange
@@ -1206,7 +1419,12 @@ Corrupted";
         assert!(!prop("dps").enabled);
         // Local damage and speed are in the DPS and speed filters already: off and folded away.
         let mods: Vec<&Filter> = q.filters.iter().filter(|f| matches!(f.target, Target::Stat(_))).collect();
-        assert!(!mods.is_empty() && mods.iter().all(|f| !f.enabled && f.covered));
+        assert!(!mods.is_empty() && mods.iter().all(|f| !f.enabled && f.covered_by.is_some()));
+        let by_text = |t: &str| q.filters.iter().find(|f| f.text.starts_with(t)).unwrap();
+        assert_eq!(by_text("Adds 10(8-12) to 20(18-22) Physical").covered_by, Some("pDPS"));
+        assert_eq!(by_text("12(11-13)% increased Attack Speed").covered_by, Some("speed"));
+        assert_eq!(prop("pdps").text, "Physical DPS: 72 (40-80)");
+        assert_eq!(prop("edps").text, "Elemental DPS: 18 (10-20)");
         assert_eq!(q.corrupted, Some(true));
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
@@ -1412,6 +1630,68 @@ Item Level: 80
         assert_eq!(basic.mods[0].lines[0], "+3 to Level of all Attack Skills");
     }
 
+    #[test]
+    fn every_line_in_tooltip_order() {
+        let d = data();
+        let q = build_query(&parse_item(RING).unwrap(), &d, 0.1);
+        let lines: Vec<(Section, &str, &str)> =
+            q.filters.iter().map(|f| (f.section, f.mark.as_str(), f.text.as_str())).collect();
+        assert_eq!(
+            lines,
+            vec![
+                (Section::Item, "", "Requires: Level 40"),
+                (Section::Item, "", "Item Level: 81"),
+                (Section::Implicit, "I", "12(6-15)% increased Rarity of Items found"),
+                (Section::Prefix, "P1", "+102(100-119) to maximum Life"),
+                (Section::Suffix, "S3", "+30(26-30)% to Cold Resistance"),
+                (Section::Suffix, "S4", "+8(6-9)% to all Elemental Resistances"),
+                (Section::Suffix, "S1", "23(22-24)% increased Cast Speed"),
+                (Section::Suffix, "S", "Some unknown modifier 5"),
+                (Section::Total, "Σ", "+54% total Elemental Resistance"),
+            ]
+        );
+        // The line the trade site does not know is shown, never searched.
+        let unknown = &q.filters[7];
+        assert!(!unknown.searchable() && !unknown.enabled);
+        assert_eq!(
+            q.search_body(ListingStatus::Available)["query"]["stats"][0]["filters"].as_array().unwrap().len(),
+            3
+        );
+    }
+
+    #[test]
+    fn fractured_line_can_search_as_normal() {
+        let d = data();
+        let text = RING.replace(
+            "{ Prefix Modifier \"Virile\" (Tier: 1) — Life }",
+            "{ Fractured Prefix Modifier \"Virile\" (Tier: 1) — Life }",
+        );
+        let item = parse_item(&text).unwrap();
+        assert!(item.mods.iter().any(|m| m.fractured));
+        let mut q = build_query(&item, &d, 0.1);
+        assert!(q.toggles.iter().all(|t| t.field != "fractured_item"));
+        let i = q.filters.iter().position(|f| f.group == FilterGroup::Fractured).unwrap();
+        let life = &q.filters[i];
+        assert_eq!(life.target, Target::Stat("fractured.stat_3299347043".into()));
+        assert_eq!(life.unfractured.as_deref(), Some("explicit.stat_3299347043"));
+        assert!(life.enabled && life.as_fractured);
+        let ids = |q: &PriceQuery| -> Vec<String> {
+            let body = q.search_body(ListingStatus::Available);
+            body["query"]["stats"][0]["filters"].as_array().unwrap().iter().map(|f| f["id"].to_string()).collect()
+        };
+        let misc = |q: &PriceQuery| q.search_body(ListingStatus::Available)["query"]["filters"]["misc_filters"].clone();
+        assert!(ids(&q).contains(&"\"fractured.stat_3299347043\"".to_string()));
+        assert!(misc(&q).is_null());
+        // As if the line were a normal modifier: the explicit stat, on items without a fractured line.
+        q.filters[i].as_fractured = false;
+        assert!(q.filters[i].searches_unfractured());
+        assert!(ids(&q).contains(&"\"explicit.stat_3299347043\"".to_string()));
+        assert_eq!(misc(&q)["filters"]["fractured_item"]["option"], "false");
+        // A dropped line asks nothing about fractures.
+        q.filters[i].enabled = false;
+        assert!(misc(&q).is_null());
+    }
+
     /// The crossbow from a PoE Overlay II comparison, priced with the real trade data (`POVER_TRADE_DATA`).
     #[test]
     #[ignore]
@@ -1427,9 +1707,9 @@ Item Level: 80
             println!(
                 "{:5} {:5} {:10} {:45} value {:?} min {:?} max {:?}",
                 f.enabled,
-                f.covered,
+                f.covered_by.unwrap_or(""),
                 f.group.label(),
-                f.label,
+                f.text,
                 f.value,
                 f.min,
                 f.max
