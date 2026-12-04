@@ -498,7 +498,6 @@ impl Render for MainWindow {
         div()
             .id("main")
             .key_context("MainWindow")
-            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
             .on_key_up(cx.listener(Self::on_key_up))
             .size_full()
@@ -509,7 +508,9 @@ impl Render for MainWindow {
             .text_color(rgb(theme::TEXT))
             .text_size(px(13.))
             .child(titlebar)
-            .child(div().flex_1().min_h(px(0.)).flex().child(sidebar).child(
+            // Focus is tracked below the title bar only: a focus click marks the mouse press as handled, and on the
+            // title bar that stops Windows from moving the window.
+            .child(div().track_focus(&self.focus).flex_1().min_h(px(0.)).flex().child(sidebar).child(
                 div().flex_1().min_w(px(0.)).flex().relative().child(page).when_some(
                     self.toast.clone(),
                     |d, (text, color)| {
