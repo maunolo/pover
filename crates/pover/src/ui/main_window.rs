@@ -19,6 +19,7 @@ use pover_core::timer::{TimerStatus, format_seconds};
 
 use crate::state::Pover;
 use crate::theme;
+use crate::ui::economy::EcoSort;
 use crate::ui::hud::bonus_color;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
@@ -34,6 +35,7 @@ pub enum Tab {
     Maps,
     Regex,
     Macros,
+    Economy,
     Settings,
 }
 
@@ -84,6 +86,10 @@ pub(crate) struct Pages {
     pub lib_filter: Option<LibFilter>,
     /// Destructive button waiting for its second click.
     pub confirm: Option<String>,
+    /// Economy: category chip (a poe.ninja type, or favorites), picked item, sort.
+    pub eco_cat: String,
+    pub eco_pick: Option<String>,
+    pub eco_sort: EcoSort,
 }
 
 impl Default for Pages {
@@ -107,6 +113,9 @@ impl Default for Pages {
             library: false,
             lib_filter: None,
             confirm: None,
+            eco_cat: "Currency".into(),
+            eco_pick: None,
+            eco_sort: EcoSort::Value,
         }
     }
 }
@@ -266,9 +275,13 @@ impl MainWindow {
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
             "regex" | "library" => Tab::Regex,
             "macros" => Tab::Macros,
+            "economy" => Tab::Economy,
             "settings" => Tab::Settings,
             _ => Tab::Campaign,
         };
+        if self.tab == Tab::Economy {
+            self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
         self.pages.library = page == "library";
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {
@@ -337,9 +350,11 @@ impl Render for MainWindow {
             Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
+            Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::Settings => self.settings_page(window, cx).into_any_element(),
         };
         let s = self.state.read(cx);
+        let trade_on = s.config.trade.enabled;
         let nav = |tab: Tab, glyph: &'static str, label: &'static str, cx: &mut Context<Self>| {
             let on = self.tab == tab;
             div()
@@ -364,6 +379,9 @@ impl Render for MainWindow {
                     this.tab = tab;
                     this.pages.confirm = None;
                     this.pages.picker = None;
+                    if tab == Tab::Economy {
+                        this.state.update(cx, |s, cx| s.economy_open(cx));
+                    }
                     cx.notify();
                 }))
         };
@@ -468,6 +486,7 @@ impl Render for MainWindow {
             .child(nav(Tab::Maps, "◎", "Maps", cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
+            .when(trade_on, |d| d.child(nav(Tab::Economy, "¤", "Economy", cx)))
             .child(div().flex_1())
             .child(nav(Tab::Settings, "⚙", "Settings", cx));
 

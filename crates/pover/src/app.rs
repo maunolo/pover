@@ -17,6 +17,7 @@ use crate::ui::hud::Hud;
 use crate::ui::item::ItemPopup;
 use crate::ui::main_window::MainWindow;
 use crate::ui::menu::QuickMenu;
+use crate::ui::price::PricePopup;
 use crate::ui::text_input;
 use crate::win32::window as native;
 use crate::{instance, tray, watchers};
@@ -44,7 +45,9 @@ pub fn run(cx: &mut App) {
     let state = state::install(cx, Pover::new(data, config_dir(), hotkeys, log_ctl.clone()));
 
     watchers::spawn_log_reader(log_ctl, tx.clone());
-    instance::listen(tx.clone());
+    if !instance::separate() {
+        instance::listen(tx.clone());
+    }
     tray::install(tx.clone());
 
     let hud = {
@@ -59,15 +62,27 @@ pub fn run(cx: &mut App) {
         let st = state.clone();
         overlay::open(cx, false, move |slot, _, cx| QuickMenu::new(slot, st, cx))
     };
+    let price = {
+        let st = state.clone();
+        overlay::open(cx, true, move |slot, _, cx| PricePopup::new(slot, st, cx))
+    };
     let show = !state.read(cx).config.window.start_minimized;
     let main = open_main(cx, &state, show);
     state.update(cx, |s, _| {
         s.windows.hud = hud;
         s.windows.item = item;
         s.windows.menu = menu;
+        s.windows.price = price;
         if let Some((handle, hwnd)) = main {
             s.windows.main = Some(handle);
             s.windows.main_hwnd = hwnd;
+        }
+    });
+
+    // Price check data: from the disk cache, downloaded at most once a day. Ready before the first check.
+    state.update(cx, |s, cx| {
+        if s.config.trade.enabled {
+            s.ensure_trade_data(false, cx);
         }
     });
 

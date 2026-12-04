@@ -1,0 +1,418 @@
+//! Economy page: poe.ninja prices by category, favorites, an item's history and what it is worth in the base
+//! currencies.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
+};
+use pover_core::ninja::{self, NinjaItem, Rates, value_label};
+use pover_core::trade::format_number;
+
+use crate::market::Market;
+use crate::state::Pover;
+use crate::theme;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{button, chip, choice, link, panel, section_title, stat_card};
+use crate::win32::window::open_external;
+
+/// Category chip for the player's starred items.
+pub(crate) const FAVORITES: &str = "favorites";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EcoSort {
+    Value,
+    Change,
+    Volume,
+}
+
+/// Small bar chart (sparkline, history).
+fn bars(values: &[f64], width: f32, height: f32, color: u32) -> Div {
+    let mut chart = div().w(px(width)).h(px(height)).flex().items_end().gap(px(1.));
+    if values.is_empty() {
+        return chart;
+    }
+    let (min, max) = values.iter().fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    let span = (max - min).max(f64::EPSILON);
+    for v in values {
+        let h = 1.0 + ((v - min) / span) as f32 * (height - 1.0);
+        chart = chart.child(div().flex_1().h(px(h)).rounded_t(px(1.)).bg(rgba(theme::with_alpha(color, 0.75))));
+    }
+    chart
+}
+
+fn change_label(change: Option<f64>) -> (String, u32) {
+    match change {
+        Some(c) if c.abs() < 0.05 => ("0%".into(), theme::MUTED),
+        Some(c) if c > 0.0 => (format!("+{c:.1}%"), theme::GOOD),
+        Some(c) => (format!("{c:.1}%"), theme::DANGER),
+        None => ("—".into(), theme::FAINT),
+    }
+}
+
+fn star(id: ElementId, on: bool, state: &Entity<Pover>, item_id: String) -> impl IntoElement {
+    let state = state.clone();
+    div()
+        .id(id)
+        .w(px(18.))
+        .flex_none()
+        .font_family(theme::FONT_SYMBOL)
+        .text_size(px(12.))
+        .cursor_pointer()
+        .text_color(rgb(if on { theme::GOLD } else { theme::FAINT }))
+        .hover(|d| d.text_color(rgb(theme::GOLD)))
+        .child(if on { "★" } else { "☆" })
+        .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            state.update(cx, |s, cx| s.toggle_favorite_price(&item_id, cx));
+        })
+}
+
+/// The picked item: value in each base currency, history and a link to poe.ninja.
+fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: &str) -> Div {
+    let mut card = panel()
+        .w(px(270.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(item.name.clone()))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .child(ninja::category_label(&item.category).to_string()),
+                ),
+        )
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(20.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(theme::GOLD))
+                .child(value_label(item.divine, rates)),
+        );
+    if let Some(r) = rates {
+        let mut worth = vec![format!("{} div", format_number(item.divine))];
+        if r.exalted > 0.0 && item.id != "exalted" {
+            worth.push(format!("{} ex", format_number(item.divine * r.exalted)));
+        }
+        if r.chaos > 0.0 && item.id != "chaos" {
+            worth.push(format!("{} chaos", format_number(item.divine * r.chaos)));
+        }
+        card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(worth.join(" · ")));
+        if item.divine > 0.0 && item.divine < 1.0 {
+            card = card.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!("1 divine buys {}", format_number(1.0 / item.divine))),
+            );
+        }
+    }
+    let (change, color) = change_label(item.change);
+    card = card.child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(12.))
+            .child(div().text_color(rgb(theme::FAINT)).child("Last 7 days"))
+            .child(div().text_color(rgb(color)).child(change)),
+    );
+
+    card = card.child(section_title("History"));
+    match market.history.get(&item.details_id) {
+        Some(Ok(h)) if !h.points.is_empty() => {
+            let recent: Vec<&(String, f64)> = h.points.iter().rev().take(60).rev().collect();
+            let values: Vec<f64> = recent.iter().map(|(_, v)| *v).collect();
+            let (lo, hi) = values.iter().fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+            let unit = if h.against == "divine" { "div" } else { h.against.as_str() };
+            let first = recent.first().map(|p| p.0.clone()).unwrap_or_default();
+            let last = recent.last().map(|p| p.0.clone()).unwrap_or_default();
+            let trend = if values.last() >= values.first() { theme::GOOD } else { theme::DANGER };
+            card = card
+                .child(bars(&values, 248., 70., trend))
+                .child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::FAINT))
+                        .child(first)
+                        .child(last),
+                )
+                .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(format!(
+                    "Low {} · high {} {unit}",
+                    format_number(lo),
+                    format_number(hi)
+                )));
+        }
+        Some(Ok(_)) => {
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child("No history yet."))
+        }
+        Some(Err(err)) => card = card.child(div().text_size(px(12.)).text_color(rgb(theme::DANGER)).child(err.clone())),
+        None if market.history_loading.contains(&item.details_id) => {
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child("Loading…"))
+        }
+        None => {}
+    }
+    if !item.details_id.is_empty() {
+        let url = ninja::item_page(league_slug, &item.category, &item.details_id);
+        card = card.child(link("eco-site", "Open on poe.ninja ↗", move |_, _, _| open_external(&url)));
+    }
+    card
+}
+
+impl MainWindow {
+    pub(crate) fn economy_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = self.search_input("economy", "Search an item (e.g. divine, soul core, omen)", cx);
+        let query = self.query("economy", cx).trim().to_lowercase();
+        let st = self.state.clone();
+        let s = self.state.read(cx);
+        let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
+        let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Economy");
+        if !s.config.trade.enabled {
+            return page.child(title).child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Prices are off. Turn on \"Price check and poe.ninja prices\" in Settings."),
+            );
+        }
+        let m = &s.market;
+        let league = s.league();
+        let slug = s.league_slug();
+        let rates = m.rates;
+        let favorites = &s.config.economy.favorites;
+        let cat = self.pages.eco_cat.clone();
+
+        // ---- header
+        let updated = match m.loaded_at() {
+            Some(t) => {
+                let mins = t.elapsed().as_secs() / 60;
+                if mins == 0 { "updated just now".to_string() } else { format!("updated {mins} min ago") }
+            }
+            None if !m.tables_loading.is_empty() => "loading…".to_string(),
+            None => String::new(),
+        };
+        let refresh = st.clone();
+        let header = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(title)
+            .child(chip(league.clone(), theme::INFO))
+            .child(
+                div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("poe.ninja · {updated}")),
+            )
+            .child(link("eco-ninja", "poe.ninja ↗", |_, _, _| open_external("https://poe.ninja/poe2/economy")))
+            .child(button("eco-refresh", "Refresh", move |_, _, cx| refresh.update(cx, |s, cx| s.refresh_ninja(cx))));
+
+        // ---- base rates
+        let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(stat_card(format!("{} ex", format_number(r.exalted)), "1 Divine Orb", theme::GOLD))
+                .when(r.chaos > 0.0, |d| {
+                    d.child(stat_card(format!("{} chaos", format_number(r.chaos)), "1 Divine Orb", theme::TEXT)).child(
+                        stat_card(format!("{} ex", format_number(r.exalted / r.chaos)), "1 Chaos Orb", theme::TEXT),
+                    )
+                })
+        });
+
+        // ---- categories
+        let mut cats = vec![
+            choice("eco-fav", format!("★ Favorites ({})", favorites.len()), cat == FAVORITES, {
+                cx.listener(|this, _, _, cx| {
+                    this.pages.eco_cat = FAVORITES.into();
+                    cx.notify();
+                })
+            })
+            .into_any_element(),
+        ];
+        for (kind, label) in ninja::CATEGORIES {
+            let loading = m.tables_loading.contains(kind);
+            let text = if loading { format!("{label} …") } else { label.to_string() };
+            cats.push(
+                choice(ElementId::Name(format!("eco-c-{kind}").into()), text, cat == kind, {
+                    let st = st.clone();
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.eco_cat = kind.into();
+                        this.pages.eco_pick = None;
+                        st.update(cx, |s, cx| s.ensure_ninja(kind, cx));
+                        cx.notify();
+                    })
+                })
+                .into_any_element(),
+            );
+        }
+
+        // ---- rows
+        let mut items: Vec<&NinjaItem> = if !query.is_empty() {
+            m.tables.values().flat_map(|(_, list)| list).filter(|i| i.name.to_lowercase().contains(&query)).collect()
+        } else if cat == FAVORITES {
+            favorites.iter().filter_map(|id| m.ninja_item(id)).collect()
+        } else {
+            m.tables.get(&cat).map(|(_, list)| list.iter().collect()).unwrap_or_default()
+        };
+        match self.pages.eco_sort {
+            EcoSort::Value => items.sort_by(|a, b| b.divine.total_cmp(&a.divine)),
+            EcoSort::Change => items.sort_by(|a, b| b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0))),
+            EcoSort::Volume => items.sort_by(|a, b| b.volume.total_cmp(&a.volume)),
+        }
+        let picked = self.pages.eco_pick.as_deref().and_then(|id| m.ninja_item(id));
+        let sort_head = |id: &'static str, label: &'static str, sort: EcoSort, width: f32, cx: &Context<Self>| {
+            let on = self.pages.eco_sort == sort;
+            div()
+                .id(id)
+                .w(px(width))
+                .flex_none()
+                .flex()
+                .justify_end()
+                .cursor_pointer()
+                .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .child(if on { format!("{label} ↓") } else { label.to_string() })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pages.eco_sort = sort;
+                    cx.notify();
+                }))
+        };
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(6.))
+            .pb(px(2.))
+            .text_size(px(11.))
+            .child(div().w(px(18.)))
+            .child(div().flex_1().text_color(rgb(theme::FAINT)).child("Item"))
+            .child(div().w(px(60.)).flex_none())
+            .child(sort_head("eco-s-change", "7 days", EcoSort::Change, 64., cx))
+            .child(sort_head("eco-s-volume", "Volume", EcoSort::Volume, 70., cx))
+            .child(sort_head("eco-s-value", "Value", EcoSort::Value, 96., cx));
+        let rows: Vec<_> = items
+            .iter()
+            .take(200)
+            .enumerate()
+            .map(|(i, item)| {
+                let on = picked.is_some_and(|p| p.id == item.id);
+                let fav = favorites.contains(&item.id);
+                let (change, color) = change_label(item.change);
+                let trend = if item.change.unwrap_or(0.0) >= 0.0 { theme::GOOD } else { theme::DANGER };
+                let (id, category, details) = (item.id.clone(), item.category.clone(), item.details_id.clone());
+                let st = st.clone();
+                div()
+                    .id(("eco-row", i))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(6.))
+                    .py(px(4.))
+                    .rounded(px(3.))
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))))
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .child(star(ElementId::Name(format!("eco-star-{}", item.id).into()), fav, &st, item.id.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(div().truncate().text_size(px(13.)).child(item.name.clone()))
+                            .when(!query.is_empty() || cat == FAVORITES, |d| {
+                                d.child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(ninja::category_label(&item.category).to_string()),
+                                )
+                            }),
+                    )
+                    .child(bars(&item.spark, 60., 16., trend))
+                    .child(
+                        div()
+                            .w(px(64.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .text_size(px(12.))
+                            .text_color(rgb(color))
+                            .child(change),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("{} div", format_number(item.volume))),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::GOLD))
+                            .child(value_label(item.divine, rates)),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.eco_pick = Some(id.clone());
+                        st.update(cx, |s, cx| s.ensure_history(&category, &details, cx));
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+
+        let empty = if !rows.is_empty() {
+            None
+        } else if let Some(err) = &m.ninja_error {
+            Some((format!("poe.ninja did not answer: {err}"), theme::DANGER))
+        } else if !query.is_empty() {
+            Some(("Nothing matches. Only loaded categories are searched.".to_string(), theme::FAINT))
+        } else if cat == FAVORITES {
+            Some(("Star items (☆) to keep them here.".to_string(), theme::FAINT))
+        } else if m.tables_loading.contains(cat.as_str()) {
+            Some(("Loading prices…".to_string(), theme::MUTED))
+        } else {
+            Some(("No prices loaded. Press Refresh.".to_string(), theme::FAINT))
+        };
+        let table = panel()
+            .flex_1()
+            .min_w(px(0.))
+            .gap(px(0.))
+            .child(head)
+            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::BORDER)))
+            .children(rows)
+            .children(
+                empty.map(|(text, color)| div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)),
+            );
+
+        page.child(header)
+            .children(rate_cards)
+            .child(div().w(px(380.)).child(search))
+            .child(div().flex().flex_wrap().gap(px(4.)).children(cats))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(table)
+                    .children(picked.map(|p| detail(p, m, rates, &slug))),
+            )
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(SharedString::from(
+                "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs.",
+            )))
+    }
+}

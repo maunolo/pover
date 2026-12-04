@@ -1,4 +1,4 @@
-//! Debug builds only: `POVER_DEMO=hud,item,waystone,regex,macros` shows overlays without the game, so they
+//! Debug builds only: `POVER_DEMO=hud,item,waystone,price,price-bulk,regex,macros` shows overlays without the game, so they
 //! can be checked by eye. The overlays then ignore focus and never auto-hide.
 
 use gpui::{App, Entity};
@@ -22,6 +22,16 @@ Item Level: 70
 Adds 12(10-15) to 22(20-25) Physical Damage
 { Suffix Modifier \"of the Hunt\" }
 +15% to Critical Hit Chance";
+
+const DIVINE: &str = "Item Class: Stackable Currency
+Rarity: Currency
+Divine Orb
+--------
+Stack Size: 3/20
+--------
+Randomises the numeric values of the random modifiers on an item
+--------
+Right click this item then left click a magic, rare or unique item to apply it.";
 
 const WAYSTONE: &str = "Item Class: Waystones
 Rarity: Rare
@@ -79,6 +89,24 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     let raw = if part == "item" { BOW } else { WAYSTONE };
                     if let Some(item) = parse_item(raw) {
                         s.show_item(item, raw.to_string(), cx);
+                    }
+                }
+                "price" | "price-bulk" => {
+                    // POVER_DEMO_ITEM: a file with an item's copied text, to price that one instead.
+                    let custom = std::env::var("POVER_DEMO_ITEM").ok().and_then(|f| std::fs::read_to_string(f).ok());
+                    let raw = custom.as_deref().unwrap_or(if part == "price" { BOW } else { DIVINE });
+                    if let Some(item) = parse_item(raw) {
+                        s.open_price_check(item, true, cx);
+                        // Off-screen: kept at the parking spot, where it can still be captured.
+                        // Set before the next frame, so it never shows at the cursor.
+                        let park =
+                            crate::overlay::Placement::At { x: crate::overlay::PARK.0, y: crate::overlay::PARK.1 };
+                        if offscreen && let Some(p) = &mut s.price {
+                            p.placement = park;
+                            if let Some(slot) = &s.windows.price {
+                                slot.show(park, cx);
+                            }
+                        }
                     }
                 }
                 "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),

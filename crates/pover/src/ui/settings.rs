@@ -7,11 +7,14 @@ use gpui::{
 };
 use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::Accelerator;
+use pover_core::trade::ListingStatus;
+
+use crate::market::Load;
 
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, chip_ok, flip};
-use crate::ui::widgets::{button, icon_button, panel, section_title, toggle};
+use crate::ui::widgets::{button, choice, icon_button, panel, section_title, toggle};
 use crate::win32::window::open_external;
 
 /// "− value +" control for a number setting.
@@ -60,7 +63,7 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w(px(0.)).child(control))
 }
 
-const HOTKEYS: [(&str, &str, fn(&mut Hotkeys) -> &mut String); 8] = [
+const HOTKEYS: [(&str, &str, fn(&mut Hotkeys) -> &mut String); 10] = [
     ("Previous step", "hk-prev", |h| &mut h.prev),
     ("Next step", "hk-next", |h| &mut h.next),
     ("Pause timer", "hk-pause", |h| &mut h.pause),
@@ -69,7 +72,23 @@ const HOTKEYS: [(&str, &str, fn(&mut Hotkeys) -> &mut String); 8] = [
     ("Go to hideout", "hk-hideout", |h| &mut h.hideout),
     ("Macro menu", "hk-macros", |h| &mut h.macro_menu),
     ("Regex menu", "hk-regex", |h| &mut h.regex_menu),
+    ("Price check", "hk-price", |h| &mut h.price_check),
+    ("Price check (pinned)", "hk-price-pin", |h| &mut h.price_check_locked),
 ];
+
+/// Click handler that changes a trade setting.
+fn set_trade(
+    state: &Entity<Pover>,
+    f: impl Fn(&mut Config) + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let state = state.clone();
+    move |_, _, cx| {
+        state.update(cx, |s, cx| {
+            f(&mut s.config);
+            s.config_changed(cx);
+        })
+    }
+}
 
 impl MainWindow {
     pub(crate) fn settings_page(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -81,6 +100,23 @@ impl MainWindow {
         let candidates = s.log_candidates.clone();
         let conflicts = s.hotkey_conflicts.clone();
         let config_path = s.config_path();
+        let auto_league = s.league();
+        let leagues: Vec<String> = s
+            .market
+            .data
+            .as_ref()
+            .map(|d| {
+                d.leagues.iter().filter(|l| l.realm.is_empty() || l.realm == "poe2").map(|l| l.id.clone()).collect()
+            })
+            .unwrap_or_default();
+        let data_note = match (&s.market.data, &s.market.data_load) {
+            (_, Load::Loading) => Some(("Loading the trade site's data…".to_string(), theme::MUTED)),
+            (_, Load::Failed(e)) => Some((format!("Could not load the trade site's data: {e}"), theme::DANGER)),
+            (None, Load::Idle) => {
+                Some(("Leagues show once the trade site's data is loaded.".to_string(), theme::FAINT))
+            }
+            (Some(_), Load::Idle) => None,
+        };
 
         // ---- game log
         let manual = self.input(
@@ -322,6 +358,79 @@ impl MainWindow {
             ))
             .child(toggle("i-map", "Waystone verdict", c.map_info.enabled, flip(&st, |c| &mut c.map_info.enabled)));
 
+        // ---- trade
+        let mut league_picks = vec![
+            choice("tr-auto", format!("Auto ({auto_league})"), c.trade.league.is_empty(), {
+                let st = st.clone();
+                move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
+            })
+            .into_any_element(),
+        ];
+        for (i, id) in leagues.iter().enumerate() {
+            let pick = id.clone();
+            league_picks.push(
+                choice(("tr-lg", i), id.clone(), c.trade.league == *id, {
+                    let st = st.clone();
+                    move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(pick.clone(), cx))
+                })
+                .into_any_element(),
+            );
+        }
+        let statuses = ListingStatus::ALL.into_iter().map(|status| {
+            choice(
+                ElementId::Name(format!("tr-st-{}", status.label()).into()),
+                status.label(),
+                c.trade.status == status,
+                set_trade(&st, move |c| c.trade.status = status),
+            )
+        });
+        let pays = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")].into_iter().map(|(id, label)| {
+            choice(
+                ElementId::Name(format!("tr-pay-{id}").into()),
+                label,
+                c.trade.exchange_currency == id,
+                set_trade(&st, move |c| c.trade.exchange_currency = id.into()),
+            )
+        });
+        let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
+        let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
+        let refresh = st.clone();
+        let trade = panel()
+            .child(section_title("Price check"))
+            .child(toggle(
+                "tr-on",
+                "Price check (trade site) and poe.ninja prices",
+                c.trade.enabled,
+                flip(&st, |c| &mut c.trade.enabled),
+            ))
+            .when(c.trade.enabled, |d| {
+                d.child(row("League", div().flex().flex_wrap().gap(px(4.)).children(league_picks)))
+                    .children(data_note.map(|(text, color)| {
+                        div().text_size(px(12.)).text_color(rgb(color)).child(text)
+                    }))
+                    .child(row("Listings", div().flex().flex_wrap().gap(px(4.)).children(statuses)))
+                    .child(stepper(
+                        "tr-spread",
+                        "Filters start below the item's rolls by",
+                        format!("{}%", c.trade.spread),
+                        spread_minus,
+                        spread_plus,
+                    ))
+                    .child(row("Bulk items priced in", div().flex().gap(px(4.)).children(pays)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                                "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings).",
+                            ))
+                            .child(button("tr-refresh", "Download again", move |_, _, cx| {
+                                refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
+                            })),
+                    )
+            });
+
         // ---- window
         let title = self.input(
             "win:title",
@@ -376,5 +485,6 @@ impl MainWindow {
             .child(hotkeys)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
+            .child(trade)
     }
 }

@@ -31,6 +31,9 @@ pub enum HotkeyAction {
     Hideout,
     MacroMenu,
     RegexMenu,
+    /// Price check that closes when the mouse moves away / that stays open.
+    PriceCheck,
+    PriceCheckLocked,
     Escape,
     /// 1–9 while a menu is open.
     MenuDigit(u8),

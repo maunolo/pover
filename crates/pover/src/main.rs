@@ -8,6 +8,8 @@ mod demo;
 mod hotkeys;
 mod instance;
 mod logger;
+mod market;
+mod net;
 mod overlay;
 mod state;
 mod theme;
@@ -18,9 +20,14 @@ mod win32;
 
 fn main() {
     logger::init(&app::config_dir());
-    let Some(_instance) = instance::acquire() else {
-        instance::signal_existing();
-        return;
+    let _instance = if instance::separate() {
+        None
+    } else {
+        let Some(guard) = instance::acquire() else {
+            instance::signal_existing();
+            return;
+        };
+        Some(guard)
     };
     log::info!("starting Pover {}", env!("CARGO_PKG_VERSION"));
     gpui::Application::new().run(app::run);

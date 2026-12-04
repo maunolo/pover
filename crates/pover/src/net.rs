@@ -1,0 +1,240 @@
+//! Web requests on worker threads, so the UI never waits: one thread for the trade site (one request at a
+//! time, within its rate limits) and one for poe.ninja. Callers get a future with the answer's text.
+//!
+//! Only public data is asked for: trade searches, listings and reference data from pathofexile.com, and
+//! prices from poe.ninja. No account, cookie or personal detail is sent.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use futures::channel::oneshot;
+use pover_core::ninja::{self, NinjaLeague};
+use pover_core::rate_limit::RateLimiter;
+use pover_core::trade::{data_api, site_error};
+use pover_core::trade_data::TradeData;
+
+/// A generic client name: the sites see an overlay, not who runs it.
+const USER_AGENT: &str = concat!("poe2-overlay/", env!("CARGO_PKG_VERSION"));
+/// Longer than this behind the rate limits: give up and tell the player when to retry.
+const MAX_WAIT: Duration = Duration::from_secs(12);
+/// Reference data is downloaded again after this.
+const DATA_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
+/// Gap between two poe.ninja requests.
+const NINJA_GAP: Duration = Duration::from_millis(250);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Api {
+    Search,
+    Fetch,
+    Exchange,
+    Data,
+    Ninja,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum NetError {
+    /// The site's rate limit: retry after this many seconds.
+    Busy(u64),
+    Status(u16, String),
+    Failed(String),
+}
+
+impl fmt::Display for NetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Busy(s) => write!(f, "Too many requests: try again in {s}s"),
+            Self::Status(code, msg) if msg.is_empty() => write!(f, "The site answered {code}"),
+            Self::Status(code, msg) => write!(f, "{msg} ({code})"),
+            Self::Failed(msg) => write!(f, "No answer: {msg}"),
+        }
+    }
+}
+
+pub type Answer = Result<String, NetError>;
+
+struct Job {
+    api: Api,
+    url: String,
+    body: Option<String>,
+    reply: oneshot::Sender<Answer>,
+}
+
+#[derive(Clone)]
+pub struct Net {
+    trade: mpsc::Sender<Job>,
+    ninja: mpsc::Sender<Job>,
+}
+
+impl Net {
+    pub fn start() -> Self {
+        let (trade, trade_rx) = mpsc::channel();
+        let (ninja, ninja_rx) = mpsc::channel();
+        thread::Builder::new().name("net-trade".into()).spawn(move || worker(trade_rx)).expect("net thread");
+        thread::Builder::new().name("net-ninja".into()).spawn(move || worker(ninja_rx)).expect("net thread");
+        Self { trade, ninja }
+    }
+
+    /// Queues a GET (no body) or a JSON POST.
+    pub fn request(&self, api: Api, url: String, body: Option<String>) -> oneshot::Receiver<Answer> {
+        let (reply, rx) = oneshot::channel();
+        let queue = if api == Api::Ninja { &self.ninja } else { &self.trade };
+        if queue.send(Job { api, url, body, reply }).is_err() {
+            log::error!("net: worker thread is gone");
+        }
+        rx
+    }
+
+    /// Same, waiting for the answer (worker threads only, never the UI thread).
+    pub fn blocking(&self, api: Api, url: String) -> Answer {
+        futures::executor::block_on(self.request(api, url, None))
+            .unwrap_or_else(|_| Err(NetError::Failed("request dropped".into())))
+    }
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .http_status_as_error(false)
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
+}
+
+fn worker(rx: mpsc::Receiver<Job>) {
+    let agent = agent();
+    // The site's rules until it sends its own.
+    let mut limits: HashMap<Api, RateLimiter> = [
+        (Api::Search, "5:10:60,15:60:300,30:300:1800"),
+        (Api::Fetch, "12:4:10,16:12:300,50:300:300"),
+        (Api::Exchange, "5:15:60,10:90:300,30:300:1800"),
+        (Api::Data, "5:10:60"),
+    ]
+    .into_iter()
+    .map(|(api, rules)| (api, RateLimiter::new(rules)))
+    .collect();
+    let mut last_ninja: Option<Instant> = None;
+    for job in rx {
+        if job.api == Api::Ninja {
+            if let Some(t) = last_ninja {
+                thread::sleep(NINJA_GAP.saturating_sub(t.elapsed()));
+            }
+            last_ninja = Some(Instant::now());
+        }
+        let answer = run(&agent, limits.get_mut(&job.api), &job);
+        if let Err(err) = &answer {
+            log::warn!("net: {:?} failed: {err}", job.api);
+        }
+        let _ = job.reply.send(answer);
+    }
+}
+
+fn run(agent: &ureq::Agent, limit: Option<&mut RateLimiter>, job: &Job) -> Answer {
+    let mut limit = limit;
+    if let Some(l) = limit.as_deref_mut() {
+        let wait = l.wait(Instant::now());
+        if wait > MAX_WAIT {
+            return Err(NetError::Busy(wait.as_secs() + 1));
+        }
+        if !wait.is_zero() {
+            log::info!("net: waiting {:.1}s for the trade site's rate limit", wait.as_secs_f32());
+            thread::sleep(wait);
+        }
+        l.record(Instant::now());
+    }
+    let response = match &job.body {
+        Some(body) => agent.post(&job.url).header("Content-Type", "application/json").send(body.as_str()),
+        None => agent.get(&job.url).call(),
+    };
+    let mut response = response.map_err(|e| NetError::Failed(e.to_string()))?;
+    let status = response.status().as_u16();
+    let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
+    if let Some(l) = limit {
+        let now = Instant::now();
+        let rules = header("x-rate-limit-rules").unwrap_or_else(|| "Ip".into());
+        for rule in rules.split(',').map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty()) {
+            let (r, s) = (header(&format!("x-rate-limit-{rule}")), header(&format!("x-rate-limit-{rule}-state")));
+            l.update(r.as_deref(), s.as_deref(), now);
+        }
+        if status == 429 {
+            let secs = header("retry-after").and_then(|v| v.parse().ok()).unwrap_or(60);
+            l.restrict(Duration::from_secs(secs), now);
+            return Err(NetError::Busy(secs));
+        }
+    }
+    let text = response
+        .body_mut()
+        .with_config()
+        .limit(32 * 1024 * 1024)
+        .read_to_string()
+        .map_err(|e| NetError::Failed(e.to_string()))?;
+    if !(200..300).contains(&status) {
+        let msg = site_error(&text).unwrap_or_default();
+        return Err(NetError::Status(status, msg));
+    }
+    Ok(text)
+}
+
+// ---------------------------------------------------------------- reference data, cached on disk
+
+fn fresh(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age < DATA_MAX_AGE)
+}
+
+/// A cached download: the file when fresh, else the site (saving it), else a stale file.
+fn cached(net: &Net, api: Api, url: String, file: &Path, refresh: bool) -> Result<String, String> {
+    if !refresh
+        && fresh(file)
+        && let Ok(text) = std::fs::read_to_string(file)
+    {
+        return Ok(text);
+    }
+    match net.blocking(api, url) {
+        Ok(text) => {
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Err(err) = std::fs::write(file, &text) {
+                log::warn!("net: could not cache {}: {err}", file.display());
+            }
+            Ok(text)
+        }
+        Err(err) => std::fs::read_to_string(file).map_err(|_| err.to_string()),
+    }
+}
+
+pub struct Reference {
+    pub data: TradeData,
+    pub ninja_leagues: Vec<NinjaLeague>,
+}
+
+/// Loads the trade site's reference data and poe.ninja's league list (blocking: run on a thread).
+pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference, String> {
+    let get = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), refresh);
+    let (leagues, stats, items, statics) = (get("leagues")?, get("stats")?, get("items")?, get("static")?);
+    let data = TradeData::from_json(&leagues, &stats, &items, &statics)?;
+    let ninja_leagues = cached(net, Api::Ninja, ninja::leagues_api(), &dir.join("ninja-leagues.json"), refresh)
+        .and_then(|t| ninja::parse_leagues(&t))
+        .unwrap_or_else(|err| {
+            log::warn!("poe.ninja leagues: {err}");
+            Vec::new()
+        });
+    log::info!(
+        "trade data: {} leagues, {} uniques, {} exchange items",
+        data.leagues.len(),
+        data.uniques.len(),
+        data.exchange.len()
+    );
+    Ok(Reference { data, ninja_leagues })
+}
+
+pub fn cache_dir(config_dir: &Path) -> PathBuf {
+    config_dir.join("cache")
+}

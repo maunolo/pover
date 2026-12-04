@@ -97,6 +97,40 @@ fn tile(
         })
 }
 
+/// Prices the item on the trade site (same as the price check hotkey).
+fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
+    let state = state.clone();
+    div()
+        .id("t-price")
+        .h(px(30.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::ACCENT_DIM))
+        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.10)))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::ACCENT_HI))
+        .cursor_pointer()
+        .hover(|s| s.border_color(rgb(theme::ACCENT)).bg(rgba(theme::with_alpha(theme::ACCENT, 0.18))))
+        .child(div().text_color(rgb(theme::ACCENT)).child("¤"))
+        .child(div().flex_1().child("Price check"))
+        .when(!hotkey.is_empty(), |d| {
+            d.child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(rgb(theme::FAINT))
+                    .child(SharedString::from(hotkey.to_string())),
+            )
+        })
+        .on_click(move |_, _, cx| state.update(cx, |s, cx| s.price_from_item(cx)))
+}
+
 fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
     let color = match ok {
         Some(true) => theme::GOOD,
@@ -380,6 +414,7 @@ impl Render for ItemPopup {
                 Some((info, v)) => d.child(waystone(info, v, expanded, toggle)),
                 None => d.child(header),
             })
+            .when(s.config.trade.enabled, |d| d.child(price_tile(&self.state, &s.config.hotkeys.price_check)))
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
     }

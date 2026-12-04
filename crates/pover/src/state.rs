@@ -24,6 +24,7 @@ use pover_core::rewards::bonus_step;
 use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
 
 use crate::hotkeys::{HotkeyAction, Hotkeys};
+use crate::market::{Market, PriceCheck};
 use crate::overlay::{Placement, Slot};
 use crate::ui::main_window::MainWindow;
 use crate::win32::{clipboard, focus, input, shell, window as native};
@@ -131,6 +132,7 @@ pub struct Windows {
     pub hud: Option<Slot>,
     pub item: Option<Slot>,
     pub menu: Option<Slot>,
+    pub price: Option<Slot>,
 }
 
 struct ClipWatch {
@@ -158,6 +160,12 @@ pub struct Pover {
     pub log_candidates: Vec<LogCandidate>,
     pub item: Option<ItemCard>,
     pub menu: Option<Menu>,
+    /// Trade site and poe.ninja data.
+    pub market: Market,
+    /// The open price check.
+    pub price: Option<PriceCheck>,
+    /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
+    pub(crate) pending_price: Option<(bool, Instant)>,
     /// HUD hidden with the toggle hotkey or the tray.
     pub hud_hidden: bool,
     pub hotkey_conflicts: Vec<String>,
@@ -182,6 +190,7 @@ impl Pover {
         let config_store = JsonStore::new(&dir, "config");
         let state_store = JsonStore::new(&dir, "state");
         let maps_store = JsonStore::new(&dir, "maps");
+        let market = Market::new(dir.clone());
         let config: Config = config_store.load();
         let saved: SavedState = state_store.load();
         let maps: MapHistory = maps_store.load();
@@ -208,6 +217,9 @@ impl Pover {
             log_candidates: Vec::new(),
             item: None,
             menu: None,
+            market,
+            price: None,
+            pending_price: None,
             hud_hidden: false,
             hotkey_conflicts: Vec::new(),
             windows: Windows::default(),
@@ -373,6 +385,8 @@ impl Pover {
             }
             HotkeyAction::MacroMenu => self.toggle_menu(MenuKind::Macros, cx),
             HotkeyAction::RegexMenu => self.toggle_menu(MenuKind::Regex, cx),
+            HotkeyAction::PriceCheck => self.price_hotkey(false),
+            HotkeyAction::PriceCheckLocked => self.price_hotkey(true),
             HotkeyAction::Escape => self.on_escape(cx),
             HotkeyAction::MenuDigit(n) => self.menu_pick(n.saturating_sub(1) as usize, cx),
             HotkeyAction::MenuUp => self.menu_move(-1, cx),
@@ -423,9 +437,11 @@ impl Pover {
         self.watch_clipboard(now, cx);
         changed |= self.auto_hide(now);
         self.update_overlays(cx);
+        self.update_price_window(cx);
         if self.game.focused && now - self.last_raise > Duration::from_secs(1) {
             self.last_raise = now;
-            for slot in [&self.windows.hud, &self.windows.item, &self.windows.menu].into_iter().flatten() {
+            let w = &self.windows;
+            for slot in [&w.hud, &w.item, &w.menu, &w.price].into_iter().flatten() {
                 slot.raise();
             }
         }
@@ -476,7 +492,8 @@ impl Pover {
             return;
         }
         // Only a copy made while the game is in front is read.
-        if !self.config.item_info.enabled || !self.game.raw_focused {
+        let price = self.take_pending_price();
+        if (!self.config.item_info.enabled && price.is_none()) || !self.game.raw_focused {
             return;
         }
         let Some(text) = clipboard::read_text() else {
@@ -486,7 +503,10 @@ impl Pover {
             return;
         }
         if let Some(item) = parse_item(&text) {
-            self.show_item(item, text, cx);
+            match price {
+                Some(locked) => self.open_price_check(item, locked, cx),
+                None => self.show_item(item, text, cx),
+            }
         }
     }
 
@@ -520,7 +540,7 @@ impl Pover {
         let cursor = native::cursor();
         let hovered =
             |slot: &Option<Slot>| slot.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
-        let mut closed = false;
+        let mut closed = self.price_auto_hide(cursor);
         if let Some(card) = &self.item {
             let (dx, dy) = (cursor.0 - card.cursor.0, cursor.1 - card.cursor.1);
             let moved = dx * dx + dy * dy > ITEM_MOVE_CLOSE * ITEM_MOVE_CLOSE;
@@ -585,7 +605,8 @@ impl Pover {
     /// Binds what makes sense right now. Returns true when the conflict list changed.
     fn update_hotkeys(&mut self) -> bool {
         let mut bindings = Vec::new();
-        if self.game.raw_focused {
+        // Demo runs only show things: they never take keys from the game (or from the Pover in use).
+        if self.game.raw_focused && !self.demo {
             let hk = &self.config.hotkeys;
             let mut add = |text: &str, action| {
                 if let Some(acc) = Accelerator::parse(text) {
@@ -602,6 +623,10 @@ impl Pover {
             add(&hk.hideout, HotkeyAction::Hideout);
             add(&hk.macro_menu, HotkeyAction::MacroMenu);
             add(&hk.regex_menu, HotkeyAction::RegexMenu);
+            if self.config.trade.enabled {
+                add(&hk.price_check, HotkeyAction::PriceCheck);
+                add(&hk.price_check_locked, HotkeyAction::PriceCheckLocked);
+            }
             if let Some(menu) = &self.menu {
                 for n in 1..=9u8 {
                     bindings.push((Accelerator::key(0x30 + n as u32), HotkeyAction::MenuDigit(n)));
@@ -612,7 +637,7 @@ impl Pover {
                     bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
                 }
             }
-            if self.config.window.esc_menu || self.menu.is_some() || self.item.is_some() {
+            if self.config.window.esc_menu || self.menu.is_some() || self.item.is_some() || self.price.is_some() {
                 bindings.push((Accelerator::key(input::VK_ESCAPE), HotkeyAction::Escape));
             }
         }
@@ -657,6 +682,8 @@ impl Pover {
     fn escape_tap(&mut self, cx: &mut Context<Self>) {
         if self.menu.is_some() {
             self.close_menu();
+        } else if self.price.is_some() {
+            self.close_price();
         } else if self.item.is_some() {
             self.hide_item();
         } else {

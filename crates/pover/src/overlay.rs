@@ -17,7 +17,7 @@ use gpui::{
 use crate::win32::window as native;
 
 /// Off-screen spot for a hidden overlay.
-const PARK: (i32, i32) = (-32000, -32000);
+pub const PARK: (i32, i32) = (-32000, -32000);
 
 /// Where a shown overlay goes, in physical screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -180,6 +180,8 @@ impl Slot {
 fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect> {
     let (x, y) = match placement {
         Placement::Hidden => return None,
+        // The parking spot itself: debug captures of an overlay that must stay off the screen.
+        Placement::At { x, y } if (x, y) == PARK => (x, y),
         Placement::At { x, y } => {
             let area = native::monitor_at(x + 8, y + 8);
             (x.clamp(area.x, (area.x + area.w - w).max(area.x)), y.clamp(area.y, (area.y + area.h - h).max(area.y)))

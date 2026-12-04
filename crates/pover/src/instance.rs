@@ -22,6 +22,12 @@ impl Drop for InstanceGuard {
     }
 }
 
+/// Debug builds with their own `POVER_HOME` (tests, screenshots) run beside the Pover in use, without
+/// taking its single-instance lock or its "show" signal.
+pub fn separate() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("POVER_HOME").is_some()
+}
+
 /// `None` when another Pover is already running.
 pub fn acquire() -> Option<InstanceGuard> {
     unsafe {

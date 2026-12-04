@@ -1,0 +1,610 @@
+//! Price check and poe.ninja prices: the state behind the price check overlay and the Economy page.
+//!
+//! Price check: a hotkey (or the item popup's Price button) copies the item, the default search is built from
+//! the trade site's reference data (downloaded once a day, see [`crate::net`]) and run at once. The player
+//! can then change filters and search again. Searches are remembered for 5 minutes, poe.ninja tables for 30.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use futures::channel::oneshot;
+use gpui::Context;
+use pover_core::item::ParsedItem;
+use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
+use pover_core::trade::{self, ExchangeResult, FETCH_PAGE, Listing, ListingStatus, PriceQuery, SearchResult};
+use pover_core::trade_data::{ExchangeItem, TradeData, pick_league};
+
+use crate::net::{self, Answer, Api, Net, NetError, Reference};
+use crate::overlay::{Placement, Slot};
+use crate::state::Pover;
+use crate::win32::{input, window as native};
+
+const SEARCH_CACHE: Duration = Duration::from_secs(300);
+const NINJA_MAX_AGE: Duration = Duration::from_secs(1800);
+/// The clipboard change that follows a price check hotkey must come within this.
+const PENDING_COPY: Duration = Duration::from_secs(2);
+/// An unpinned price check closes when the cursor moves this far (physical pixels) from where it opened.
+const PRICE_MOVE_CLOSE: i32 = 320;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Load {
+    Idle,
+    Loading,
+    Failed(String),
+}
+
+pub struct Market {
+    pub net: Net,
+    dir: PathBuf,
+    pub data: Option<Arc<TradeData>>,
+    pub data_load: Load,
+    pub ninja_leagues: Vec<NinjaLeague>,
+    /// poe.ninja tables per category, with when they were loaded.
+    pub tables: HashMap<String, (Instant, Vec<NinjaItem>)>,
+    pub tables_loading: HashSet<String>,
+    /// League of the tables and histories.
+    pub tables_league: String,
+    pub ninja_error: Option<String>,
+    pub rates: Option<Rates>,
+    /// Item histories by details id.
+    pub history: HashMap<String, Result<History, String>>,
+    pub history_loading: HashSet<String>,
+    searches: HashMap<String, (Instant, SearchResult)>,
+}
+
+impl Market {
+    pub fn new(config_dir: PathBuf) -> Self {
+        Self {
+            net: Net::start(),
+            dir: net::cache_dir(&config_dir),
+            data: None,
+            data_load: Load::Idle,
+            ninja_leagues: Vec::new(),
+            tables: HashMap::new(),
+            tables_loading: HashSet::new(),
+            tables_league: String::new(),
+            ninja_error: None,
+            rates: None,
+            history: HashMap::new(),
+            history_loading: HashSet::new(),
+            searches: HashMap::new(),
+        }
+    }
+
+    pub fn ninja_item(&self, id: &str) -> Option<&NinjaItem> {
+        self.tables.values().flat_map(|(_, items)| items).find(|i| i.id == id)
+    }
+
+    /// Value in divine orbs of an exchange id.
+    pub fn divine_value(&self, id: &str) -> Option<f64> {
+        if id == "divine" {
+            return Some(1.0);
+        }
+        self.ninja_item(id).map(|i| i.divine).filter(|v| *v > 0.0)
+    }
+
+    /// An amount of some currency in exalted orbs.
+    pub fn to_exalted(&self, amount: f64, currency: &str) -> Option<f64> {
+        if currency == "exalted" {
+            return Some(amount);
+        }
+        let ex = self.divine_value("exalted")?;
+        Some(amount * self.divine_value(currency)? / ex)
+    }
+
+    pub fn loaded_at(&self) -> Option<Instant> {
+        self.tables.values().map(|(t, _)| *t).min()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Phase {
+    /// Waiting for the reference data.
+    Waiting,
+    Searching,
+    Done,
+    Failed(String),
+}
+
+pub struct PriceCheck {
+    pub item: ParsedItem,
+    /// Stays open until closed (Ctrl+Alt+D, or the pin).
+    pub locked: bool,
+    pub cursor: (i32, i32),
+    pub placement: Placement,
+    pub query: Option<PriceQuery>,
+    /// Sold in bulk: priced on the exchange.
+    pub bulk: Option<ExchangeItem>,
+    /// Exchange: what the price is paid in.
+    pub pay: String,
+    pub status: ListingStatus,
+    /// Percent below the item's rolls where filters start.
+    pub spread: u32,
+    pub phase: Phase,
+    pub result: Option<SearchResult>,
+    pub listings: Vec<Listing>,
+    pub offers: Option<ExchangeResult>,
+    pub loading_more: bool,
+    /// Filters changed since the last search.
+    pub dirty: bool,
+    /// Listing whose modifiers are shown.
+    pub expanded: Option<String>,
+    /// The league searched last (for the trade site link).
+    pub league: String,
+    generation: u64,
+}
+
+impl PriceCheck {
+    pub fn trade_page(&self) -> Option<String> {
+        if let Some(o) = self.offers.as_ref().filter(|o| !o.id.is_empty()) {
+            return Some(trade::exchange_page(&self.league, &o.id));
+        }
+        self.result.as_ref().filter(|r| !r.id.is_empty()).map(|r| trade::search_page(&self.league, &r.id))
+    }
+
+    pub fn more_to_load(&self) -> bool {
+        self.result.as_ref().is_some_and(|r| self.listings.len() < r.ids.len())
+    }
+}
+
+fn dropped<T>(r: Result<Answer, T>) -> Answer {
+    r.unwrap_or_else(|_| Err(NetError::Failed("request dropped".into())))
+}
+
+/// poe.ninja categories that may price an exchange group ("Vaal" holds soul cores and idols).
+fn ninja_categories_for(group: &str) -> Vec<&'static str> {
+    if let Some((k, _)) = ninja::CATEGORIES.iter().find(|(k, _)| *k == group) {
+        return vec![*k];
+    }
+    if group == "Vaal" { vec!["SoulCores", "Idols"] } else { Vec::new() }
+}
+
+impl Pover {
+    // ---------------------------------------------------------------- league and reference data
+
+    /// The trade league: the player's pick, else the current challenge league.
+    pub fn league(&self) -> String {
+        let picked = self.config.trade.league.trim();
+        if !picked.is_empty() {
+            return picked.to_string();
+        }
+        let indexed: Vec<String> =
+            self.market.ninja_leagues.iter().filter(|l| l.indexed && !l.hardcore).map(|l| l.name.clone()).collect();
+        match &self.market.data {
+            Some(d) => pick_league(&d.leagues, &indexed),
+            None => indexed.first().cloned().unwrap_or_else(|| "Standard".into()),
+        }
+    }
+
+    /// poe.ninja's URL slug for the league.
+    pub fn league_slug(&self) -> String {
+        let league = self.league();
+        self.market
+            .ninja_leagues
+            .iter()
+            .find(|l| l.name == league)
+            .map(|l| l.url.clone())
+            .unwrap_or_else(|| league.to_lowercase().replace(' ', ""))
+    }
+
+    /// Loads the trade site's reference data (from the disk cache when fresh).
+    pub fn ensure_trade_data(&mut self, refresh: bool, cx: &mut Context<Self>) {
+        if self.market.data_load == Load::Loading || (self.market.data.is_some() && !refresh) {
+            return;
+        }
+        self.market.data_load = Load::Loading;
+        let (net, dir) = (self.market.net.clone(), self.market.dir.clone());
+        let (tx, rx) = oneshot::channel();
+        thread::spawn(move || {
+            let _ = tx.send(net::load_reference(&net, &dir, refresh));
+        });
+        cx.spawn(async move |this, cx| {
+            let result = rx.await.unwrap_or_else(|_| Err("loading stopped".into()));
+            let _ = this.update(cx, |s, cx| s.on_reference(result, cx));
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn on_reference(&mut self, result: Result<Reference, String>, cx: &mut Context<Self>) {
+        match result {
+            Ok(r) => {
+                self.market.data = Some(Arc::new(r.data));
+                if !r.ninja_leagues.is_empty() {
+                    self.market.ninja_leagues = r.ninja_leagues;
+                }
+                self.market.data_load = Load::Idle;
+                self.reload_ninja_for_league(cx);
+                if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) {
+                    self.prepare_price(cx);
+                    self.price_search(cx);
+                }
+            }
+            Err(err) => {
+                log::warn!("trade data: {err}");
+                if let Some(p) = &mut self.price {
+                    p.phase = Phase::Failed(format!("Could not load the trade site's data: {err}"));
+                }
+                self.market.data_load = Load::Failed(err);
+            }
+        }
+        cx.notify();
+    }
+
+    // ---------------------------------------------------------------- price check
+
+    /// Price check hotkey: ONE Ctrl+Alt+C so the game copies the item; the clipboard watch opens the check.
+    pub fn price_hotkey(&mut self, locked: bool) {
+        if !self.game.raw_focused || !self.config.trade.enabled {
+            return;
+        }
+        self.pending_price = Some((locked, Instant::now()));
+        thread::spawn(input::send_advanced_copy);
+    }
+
+    /// A copy right after a price check hotkey: `Some(locked)`.
+    pub(crate) fn take_pending_price(&mut self) -> Option<bool> {
+        self.pending_price.take().filter(|(_, at)| at.elapsed() < PENDING_COPY).map(|(locked, _)| locked)
+    }
+
+    /// The item popup's Price button.
+    pub fn price_from_item(&mut self, cx: &mut Context<Self>) {
+        if let Some(card) = &self.item {
+            let item = card.item.clone();
+            self.open_price_check(item, false, cx);
+        }
+    }
+
+    pub fn open_price_check(&mut self, item: ParsedItem, locked: bool, cx: &mut Context<Self>) {
+        self.hide_item();
+        self.close_menu();
+        let cursor = native::cursor();
+        let placement = Placement::Beside { x: cursor.0, y: cursor.1, gap: 28 };
+        self.price = Some(PriceCheck {
+            item,
+            locked,
+            cursor,
+            placement,
+            query: None,
+            bulk: None,
+            pay: self.config.trade.exchange_currency.clone(),
+            status: self.config.trade.status,
+            spread: self.config.trade.spread,
+            phase: Phase::Waiting,
+            result: None,
+            listings: Vec::new(),
+            offers: None,
+            loading_more: false,
+            dirty: false,
+            expanded: None,
+            league: String::new(),
+            generation: 0,
+        });
+        if let Some(slot) = &self.windows.price {
+            slot.show(placement, cx);
+        }
+        self.ensure_ninja("Currency", cx);
+        if self.market.data.is_some() {
+            self.prepare_price(cx);
+            self.price_search(cx);
+        } else {
+            self.ensure_trade_data(false, cx);
+        }
+        cx.notify();
+    }
+
+    fn prepare_price(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = self.market.data.clone() else { return };
+        let Some(p) = self.price.as_mut() else { return };
+        if let Some(ex) = trade::exchange_item(&p.item, &data) {
+            if p.pay == ex.id {
+                p.pay = if ex.id == "divine" { "exalted".into() } else { "divine".into() };
+            }
+            let group = ex.group.clone();
+            p.bulk = Some(ex.clone());
+            for cat in ninja_categories_for(&group) {
+                self.ensure_ninja(cat, cx);
+            }
+        } else {
+            p.query = Some(trade::build_query(&p.item, &data, p.spread as f64 / 100.0));
+        }
+    }
+
+    pub fn close_price(&mut self) {
+        self.price = None;
+        if let Some(slot) = &self.windows.price {
+            slot.hide();
+        }
+    }
+
+    /// Changes the open price check (filters, options). The search runs again on the Search button.
+    pub fn price_edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut PriceCheck)) {
+        if let Some(p) = &mut self.price {
+            edit(p);
+            p.dirty = true;
+        }
+        cx.notify();
+    }
+
+    /// Runs the search (or the exchange query) for the open price check.
+    pub fn price_search(&mut self, cx: &mut Context<Self>) {
+        let league = self.league();
+        let Some(p) = self.price.as_mut() else { return };
+        p.generation += 1;
+        let generation = p.generation;
+        p.dirty = false;
+        p.result = None;
+        p.offers = None;
+        p.listings.clear();
+        p.expanded = None;
+        p.loading_more = false;
+        p.league = league.clone();
+        if let Some(bulk) = &p.bulk {
+            p.phase = Phase::Searching;
+            let body = trade::exchange_body(&bulk.id, &[p.pay.as_str()], p.status).to_string();
+            let rx = self.market.net.request(Api::Exchange, trade::exchange_api(&league), Some(body));
+            cx.spawn(async move |this, cx| {
+                let answer = dropped(rx.await);
+                let _ = this.update(cx, |s, cx| s.on_exchange(generation, answer, cx));
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        let Some(q) = &p.query else {
+            p.phase = Phase::Waiting;
+            return;
+        };
+        p.phase = Phase::Searching;
+        let body = q.search_body(p.status).to_string();
+        let key = format!("{league}\n{body}");
+        if let Some((at, cached)) = self.market.searches.get(&key)
+            && at.elapsed() < SEARCH_CACHE
+        {
+            let cached = cached.clone();
+            self.on_search_result(generation, Ok(cached), cx);
+            return;
+        }
+        let rx = self.market.net.request(Api::Search, trade::search_api(&league), Some(body));
+        cx.spawn(async move |this, cx| {
+            let answer = dropped(rx.await);
+            let _ = this.update(cx, |s, cx| {
+                let parsed = answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_search(&t));
+                if let Ok(r) = &parsed {
+                    s.market.searches.retain(|_, (at, _)| at.elapsed() < SEARCH_CACHE);
+                    s.market.searches.insert(key, (Instant::now(), r.clone()));
+                }
+                s.on_search_result(generation, parsed, cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn on_search_result(&mut self, generation: u64, parsed: Result<SearchResult, String>, cx: &mut Context<Self>) {
+        let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
+        match parsed {
+            Err(err) => p.phase = Phase::Failed(err),
+            Ok(r) => {
+                let empty = r.ids.is_empty();
+                p.result = Some(r);
+                if empty {
+                    p.phase = Phase::Done;
+                } else {
+                    self.fetch_listings(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// Fetches the next page of listings.
+    fn fetch_listings(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.price.as_mut() else { return };
+        let Some(r) = &p.result else { return };
+        let start = p.listings.len();
+        let ids: Vec<String> = r.ids.iter().skip(start).take(FETCH_PAGE).cloned().collect();
+        if ids.is_empty() {
+            p.phase = Phase::Done;
+            return;
+        }
+        p.loading_more = true;
+        let generation = p.generation;
+        let rx = self.market.net.request(Api::Fetch, trade::fetch_api(&ids, &r.id), None);
+        cx.spawn(async move |this, cx| {
+            let answer = dropped(rx.await);
+            let _ = this.update(cx, |s, cx| s.on_fetch(generation, answer, cx));
+        })
+        .detach();
+    }
+
+    fn on_fetch(&mut self, generation: u64, answer: Answer, cx: &mut Context<Self>) {
+        let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
+        p.loading_more = false;
+        match answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_fetch(&t)) {
+            Ok(list) => {
+                p.listings.extend(list);
+                p.phase = Phase::Done;
+            }
+            Err(err) if p.listings.is_empty() => p.phase = Phase::Failed(err),
+            Err(err) => log::warn!("price check: more listings: {err}"),
+        }
+        cx.notify();
+    }
+
+    pub fn price_more(&mut self, cx: &mut Context<Self>) {
+        if self.price.as_ref().is_some_and(|p| !p.loading_more && p.more_to_load()) {
+            self.fetch_listings(cx);
+            cx.notify();
+        }
+    }
+
+    fn on_exchange(&mut self, generation: u64, answer: Answer, cx: &mut Context<Self>) {
+        let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
+        match answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_exchange(&t)) {
+            Ok(r) => {
+                p.offers = Some(r);
+                p.phase = Phase::Done;
+            }
+            Err(err) => p.phase = Phase::Failed(err),
+        }
+        cx.notify();
+    }
+
+    /// Sends a whisper from a listing: one click, one chat message.
+    pub fn price_whisper(&mut self, text: &str) {
+        self.run_chat(text, None);
+    }
+
+    /// Unpinned checks close when the cursor moves away; pinned ones only hide while the game is away.
+    /// Returns true when the check closed.
+    pub(crate) fn price_auto_hide(&mut self, cursor: (i32, i32)) -> bool {
+        let Some(p) = &self.price else { return false };
+        if self.demo {
+            return false;
+        }
+        let hovered = self.windows.price.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
+        let (dx, dy) = (cursor.0 - p.cursor.0, cursor.1 - p.cursor.1);
+        let moved = dx * dx + dy * dy > PRICE_MOVE_CLOSE * PRICE_MOVE_CLOSE;
+        if !p.locked && !hovered && (moved || !self.game.focused) {
+            self.close_price();
+            return true;
+        }
+        false
+    }
+
+    /// Shows the open check while the game is in front, at the spot the player dragged it to.
+    pub(crate) fn update_price_window(&mut self, cx: &mut Context<Self>) {
+        let Some(slot) = self.windows.price.clone() else { return };
+        let Some(p) = self.price.as_mut() else { return };
+        if let Some((x, y)) = slot.user_moved() {
+            p.placement = Placement::At { x, y };
+        }
+        if self.game.focused || self.demo {
+            slot.show(p.placement, cx);
+        } else {
+            slot.hide();
+        }
+    }
+
+    // ---------------------------------------------------------------- poe.ninja
+
+    /// Loads a poe.ninja table when missing or older than 30 minutes.
+    pub fn ensure_ninja(&mut self, category: &str, cx: &mut Context<Self>) {
+        let league = self.league();
+        if self.market.tables_league != league {
+            self.market.tables.clear();
+            self.market.tables_loading.clear();
+            self.market.history.clear();
+            self.market.history_loading.clear();
+            self.market.tables_league = league.clone();
+        }
+        let fresh = self.market.tables.get(category).is_some_and(|(at, _)| at.elapsed() < NINJA_MAX_AGE);
+        if fresh || self.market.tables_loading.contains(category) {
+            return;
+        }
+        self.market.tables_loading.insert(category.to_string());
+        let rx = self.market.net.request(Api::Ninja, ninja::overview_api(&league, category), None);
+        let category = category.to_string();
+        let league = league.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = dropped(rx.await);
+            let _ = this.update(cx, |s, cx| {
+                if s.market.tables_league != league {
+                    return; // the league changed meanwhile
+                }
+                s.market.tables_loading.remove(&category);
+                match answer.map_err(|e| e.to_string()).and_then(|t| ninja::parse_overview(&t, &category)) {
+                    Ok(o) => {
+                        if o.rates.is_some() {
+                            s.market.rates = o.rates;
+                        }
+                        s.market.tables.insert(category, (Instant::now(), o.items));
+                        s.market.ninja_error = None;
+                    }
+                    Err(err) => s.market.ninja_error = Some(err),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The Economy page opened: league list and every price table.
+    pub fn economy_open(&mut self, cx: &mut Context<Self>) {
+        if !self.config.trade.enabled {
+            return;
+        }
+        self.ensure_trade_data(false, cx);
+        self.ensure_all_ninja(cx);
+    }
+
+    /// The player picked a league ("" = automatic).
+    pub fn set_trade_league(&mut self, league: String, cx: &mut Context<Self>) {
+        self.config.trade.league = league;
+        self.config_changed(cx);
+        self.reload_ninja_for_league(cx);
+    }
+
+    /// Tables already shown were for another league: load them for the current one.
+    fn reload_ninja_for_league(&mut self, cx: &mut Context<Self>) {
+        let shown = !self.market.tables.is_empty() || !self.market.tables_loading.is_empty();
+        if shown && self.market.tables_league != self.league() {
+            self.ensure_all_ninja(cx);
+        }
+    }
+
+    pub fn ensure_all_ninja(&mut self, cx: &mut Context<Self>) {
+        for (cat, _) in ninja::CATEGORIES {
+            self.ensure_ninja(cat, cx);
+        }
+    }
+
+    /// Drops every table and loads them again.
+    pub fn refresh_ninja(&mut self, cx: &mut Context<Self>) {
+        self.market.tables.clear();
+        self.market.history.clear();
+        self.ensure_all_ninja(cx);
+        cx.notify();
+    }
+
+    pub fn ensure_history(&mut self, category: &str, details_id: &str, cx: &mut Context<Self>) {
+        if details_id.is_empty()
+            || self.market.history.contains_key(details_id)
+            || self.market.history_loading.contains(details_id)
+        {
+            return;
+        }
+        self.market.history_loading.insert(details_id.to_string());
+        let league = self.league();
+        let url = ninja::details_api(&league, category, details_id);
+        let rx = self.market.net.request(Api::Ninja, url, None);
+        let id = details_id.to_string();
+        cx.spawn(async move |this, cx| {
+            let answer = dropped(rx.await);
+            let _ = this.update(cx, |s, cx| {
+                if s.market.tables_league != league {
+                    return;
+                }
+                s.market.history_loading.remove(&id);
+                let parsed = answer.map_err(|e| e.to_string()).and_then(|t| ninja::parse_details(&t));
+                s.market.history.insert(id, parsed);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn toggle_favorite_price(&mut self, id: &str, cx: &mut Context<Self>) {
+        let favs = &mut self.config.economy.favorites;
+        if let Some(i) = favs.iter().position(|f| f == id) {
+            favs.remove(i);
+        } else {
+            favs.push(id.to_string());
+        }
+        self.config_changed(cx);
+    }
+}

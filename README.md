@@ -29,6 +29,17 @@ Inspired by [Guia do Exilado](https://github.com/zahduk/guia-do-exilado).
   PoE2DB, the modifier list and Craft of Exile. ESC or moving the mouse away closes it.
 - **Waystone verdict**: copy a waystone to see its risk, the dangerous modifiers and how it fits your farm criteria.
 
+**Prices**
+- **Price check** (Ctrl+D over an item): Pover copies the item (one Ctrl+Alt+C) and searches the official trade
+  site at once. Rares are searched by category with their main modifiers, resistance and life totals, and weapon DPS
+  or armour defences; uniques by name; currency, runes, omens and other bulk items on the currency exchange. Tick
+  filters on or off, nudge their minimums, choose how far below the item's rolls they start, and search again.
+  You get the cheapest listings, an estimate with its confidence, and a Whisper button (one click, one chat
+  message). "Open on the trade site" opens the same search in your browser.
+- Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
+- **Economy page**: poe.ninja prices in 14 categories (currency, runes, soul cores, omens, essences...), with the
+  7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs.
+
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
   1 to 3 stars (how much you want it), with a minimum value for the numeric ones. Keep several profiles per build or
@@ -58,6 +69,10 @@ one action per key press, no screen reading, no game memory access, no injected 
 It reads only `Client.txt`, the clipboard right after you copy something while the game is in front,
 and which window is in front.
 
+Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
+account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
+5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
+
 If the game runs as administrator, Pover must too, or Windows blocks its hotkeys. The status bar warns about this.
 
 ## Settings and files
@@ -67,6 +82,8 @@ Everything lives in `%APPDATA%\pover`:
 - `config.json`: settings (edited from the Settings page).
 - `state.json`: guide progress and timer runs.
 - `maps.json`: the map run history (the last 2000 runs).
+- `cache\`: the trade site's leagues, modifiers and item names, and poe.ninja's league list. Downloaded again once a
+  day; delete the folder to force it.
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
@@ -85,11 +102,14 @@ Requires Rust (stable, MSVC toolchain) on Windows.
 Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
-  `hud`, `item`, `waystone`, `regex`, `macros` and `page:<name>` (Campaign is the default page), for example
-  `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode. Page names: `campaign`, `rewards`, `runs`, `maps`,
-  `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `macros`, `settings`.
-- `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off), so it can be
-  captured with `PrintWindow` while you play.
+  `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
+  page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
+  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `library`, `macros`,
+  `economy`, `settings`.
+- `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
+- `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
+  check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
+- With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.
 
 All builds:
 
@@ -100,7 +120,8 @@ All builds:
 ## Layout
 
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
-  profiles, waystone search, map runs, regex library, settings).
+  profiles, waystone search, map runs, regex library, price check queries, trade site and poe.ninja answers, rate
+  limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".

@@ -1,11 +1,13 @@
 //! Views: main window, HUD, item popup and quick menus.
 
+pub mod economy;
 pub mod hud;
 pub mod item;
 pub mod library;
 pub mod main_window;
 pub mod maps;
 pub mod menu;
+pub mod price;
 pub mod rewards;
 pub mod runs;
 pub mod settings;
