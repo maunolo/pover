@@ -390,13 +390,16 @@ impl MainWindow {
             .builder_min(&t.id, &m.text, cx)
             .and_then(|n| t.min_token(i, n))
             .unwrap_or_else(|| t.token(i).unwrap_or_default().to_string());
+        // Fixed columns (min, All types, snippet) so they line up from one modifier to the next.
+        let mut min = div().w(px(64.)).flex_none();
         if t.min_token(i, 1).is_some() {
-            let input = self.search_input(&min_key(&t.id, &m.text), "min", cx);
-            row = row.child(div().w(px(64.)).flex_none().child(input));
+            min = min.child(self.search_input(&min_key(&t.id, &m.text), "min", cx));
         }
+        row = row.child(min);
+        let mut everywhere = div().w(px(56.)).flex_none();
         if multi {
             let text = m.text.clone();
-            row = row.child(link(
+            everywhere = everywhere.child(link(
                 ElementId::Name(format!("ball:{}:{i}", t.id).into()),
                 "All types",
                 cx.listener(move |this, _, _, cx| {
@@ -411,10 +414,10 @@ impl MainWindow {
                 }),
             ));
         }
-        row.child(
+        row.child(everywhere).child(
             div()
                 .flex_none()
-                .max_w(px(150.))
+                .w(px(150.))
                 .truncate()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(10.))
