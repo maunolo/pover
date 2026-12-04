@@ -104,3 +104,8 @@ All builds:
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
+
+## License
+
+Pover is released under the [MIT License](LICENSE). Data and code reused from other projects keep their own
+licenses, listed in [NOTICE.md](NOTICE.md).
