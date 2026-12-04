@@ -213,13 +213,22 @@ fn cached(net: &Net, api: Api, url: String, file: &Path, refresh: bool) -> Resul
 pub struct Reference {
     pub data: TradeData,
     pub ninja_leagues: Vec<NinjaLeague>,
+    /// When the stats were downloaded (the age of the cached copy).
+    pub fetched: SystemTime,
 }
 
 /// Loads the trade site's reference data and poe.ninja's league list (blocking: run on a thread).
 pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference, String> {
     let get = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), refresh);
     let (leagues, stats, items, statics) = (get("leagues")?, get("stats")?, get("items")?, get("static")?);
-    let data = TradeData::from_json(&leagues, &stats, &items, &statics)?;
+    let mut data = TradeData::from_json(&leagues, &stats, &items, &statics)?;
+    // Item categories by the site's own names (new item types); the built-in table covers a failure.
+    if let Err(err) = get("filters").and_then(|f| data.set_filters(&f)) {
+        log::warn!("trade data: {err}");
+    }
+    let fetched = std::fs::metadata(dir.join("trade-stats.json"))
+        .and_then(|m| m.modified())
+        .unwrap_or_else(|_| SystemTime::now());
     let ninja_leagues = cached(net, Api::Ninja, ninja::leagues_api(), &dir.join("ninja-leagues.json"), refresh)
         .and_then(|t| ninja::parse_leagues(&t))
         .unwrap_or_else(|err| {
@@ -227,12 +236,13 @@ pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference,
             Vec::new()
         });
     log::info!(
-        "trade data: {} leagues, {} uniques, {} exchange items",
+        "trade data: {} leagues, {} uniques, {} exchange items, {} categories",
         data.leagues.len(),
         data.uniques.len(),
-        data.exchange.len()
+        data.exchange.len(),
+        data.categories.len()
     );
-    Ok(Reference { data, ninja_leagues })
+    Ok(Reference { data, ninja_leagues, fetched })
 }
 
 pub fn cache_dir(config_dir: &Path) -> PathBuf {

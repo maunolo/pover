@@ -118,6 +118,8 @@ pub struct TradeData {
     pub uniques: Vec<Unique>,
     pub exchange: Vec<ExchangeItem>,
     exchange_by_text: HashMap<String, usize>,
+    /// Item categories of the trade site: (id, name), "weapon.onesword" / "One-Handed Sword".
+    pub categories: Vec<(String, String)>,
 }
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").unwrap());
@@ -161,6 +163,7 @@ impl TradeData {
             uniques: Vec::new(),
             exchange: Vec::new(),
             exchange_by_text: HashMap::new(),
+            categories: Vec::new(),
         };
         for group in groups.result {
             for e in group.entries {
@@ -189,6 +192,41 @@ impl TradeData {
             return Err("the trade site sent no stats".into());
         }
         Ok(data)
+    }
+
+    /// Reads the trade site's filter list (`/data/filters`) for its item categories.
+    pub fn set_filters(&mut self, json: &str) -> Result<(), String> {
+        let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("filters: {e}"))?;
+        let options = v["result"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|group| group["filters"].as_array().into_iter().flatten())
+            .find(|f| f["id"] == "category")
+            .and_then(|f| f["option"]["options"].as_array())
+            .ok_or("filters: no item categories")?;
+        self.categories = options
+            .iter()
+            .filter_map(|o| Some((o["id"].as_str()?.to_string(), o["text"].as_str()?.to_string())))
+            .collect();
+        Ok(())
+    }
+
+    /// The trade category of an item class, by the site's own names ("One Hand Swords" → "weapon.onesword",
+    /// "Jewels" → "jewel"), so item types a new league adds are found too.
+    pub fn category_for(&self, item_class: &str) -> Option<&str> {
+        let key = category_key(item_class);
+        if key.is_empty() {
+            return None;
+        }
+        // A category of its own first ("Bow"), then a group named "Any ..." ("Any Jewel").
+        let find = |any: bool| {
+            self.categories.iter().find(|(_, name)| match name.trim().strip_prefix("Any ") {
+                Some(rest) => any && category_key(rest) == key,
+                None => !any && category_key(name) == key,
+            })
+        };
+        find(false).or_else(|| find(true)).map(|(id, _)| id.as_str())
     }
 
     pub fn stat_text(&self, id: &str) -> Option<&str> {
@@ -263,6 +301,31 @@ impl TradeData {
     }
 }
 
+/// An item class or category name reduced for comparison: "One Hand Swords" and "One-Handed Sword" become
+/// "one hand sword", "Quarterstaves" and "Quarterstaff" "quarterstaff", "Foci" and "Focus" "focus".
+fn category_key(name: &str) -> String {
+    let lower = name.to_lowercase().replace("-handed", " hand");
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let singular = |w: &str| -> String {
+        if w == "foci" {
+            "focus".into()
+        } else if let Some(stem) = w.strip_suffix("staves") {
+            format!("{stem}staff")
+        } else if w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") && !w.ends_with("us") {
+            w[..w.len() - 1].to_string()
+        } else {
+            w.to_string()
+        }
+    };
+    let last = words.len().saturating_sub(1);
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| if i == last { singular(w) } else { w.to_string() })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The league to use when the player did not pick one: the newest challenge league that poe.ninja follows,
 /// else the newest softcore trade league, else Standard.
 pub fn pick_league(leagues: &[League], ninja_indexed: &[String]) -> String {
@@ -326,8 +389,43 @@ pub(crate) mod tests {
         {"id":"UncutGems","label":"Uncut Gems","entries":[{"id":"sep","text":"Uncut Skill Gems"},
         {"id":"uncut-skill-gem-19","text":"Uncut Skill Gem (Level 19)"}]}]}"##;
 
+    pub const FILTERS: &str = r##"{"result":[{"id":"status_filters","filters":[]},{"id":"type_filters","filters":[
+        {"id":"category","option":{"options":[{"id":null,"text":"Any"},{"id":"weapon","text":"Any Weapon"},
+        {"id":"weapon.onemelee","text":"Any One-Handed Melee Weapon"},{"id":"weapon.onesword","text":"One-Handed Sword"},
+        {"id":"weapon.twomace","text":"Two-Handed Mace"},{"id":"weapon.warstaff","text":"Quarterstaff"},
+        {"id":"weapon.staff","text":"Staff"},{"id":"weapon.bow","text":"Bow"},{"id":"armour.chest","text":"Body Armour"},
+        {"id":"armour.gloves","text":"Gloves"},{"id":"armour.focus","text":"Focus"},{"id":"accessory.ring","text":"Ring"},
+        {"id":"jewel","text":"Any Jewel"},{"id":"weapon.glaive","text":"Glaive"}]}},
+        {"id":"rarity","option":{"options":[{"id":null,"text":"Any"}]}}]}]}"##;
+
     pub fn data() -> TradeData {
-        TradeData::from_json(LEAGUES, STATS, ITEMS, STATIC).unwrap()
+        let mut d = TradeData::from_json(LEAGUES, STATS, ITEMS, STATIC).unwrap();
+        d.set_filters(FILTERS).unwrap();
+        d
+    }
+
+    #[test]
+    fn categories_by_the_sites_names() {
+        let mut d = data();
+        for (class, id) in [
+            ("One Hand Swords", Some("weapon.onesword")),
+            ("Two Hand Maces", Some("weapon.twomace")),
+            ("Quarterstaves", Some("weapon.warstaff")),
+            ("Staves", Some("weapon.staff")),
+            ("Bows", Some("weapon.bow")),
+            ("Body Armours", Some("armour.chest")),
+            ("Gloves", Some("armour.gloves")),
+            ("Foci", Some("armour.focus")),
+            ("Rings", Some("accessory.ring")),
+            ("Jewels", Some("jewel")),
+            // A type a new league adds: found by name, no update needed.
+            ("Glaives", Some("weapon.glaive")),
+            ("Stackable Currency", None),
+            ("", None),
+        ] {
+            assert_eq!(d.category_for(class), id, "{class}");
+        }
+        assert!(d.set_filters(r#"{"result":[]}"#).is_err());
     }
 
     #[test]

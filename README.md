@@ -78,6 +78,9 @@ and which window is in front.
 Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
+Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
+picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
+again first (at most once an hour).
 
 If the game runs as administrator, Pover must too, or Windows blocks its hotkeys. The status bar warns about this.
 

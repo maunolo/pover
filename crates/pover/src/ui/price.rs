@@ -705,7 +705,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 
     // ---- options
     let mut opts = div().flex().flex_wrap().gap(px(4.));
-    if let Some(cat) = q.category.filter(|_| q.name.is_none() && q.rarity == Some("nonunique")) {
+    if let Some(cat) = q.category.as_deref().filter(|_| q.name.is_none() && q.rarity == Some("nonunique")) {
         opts = opts
             .child(choice(
                 "pc-cat",

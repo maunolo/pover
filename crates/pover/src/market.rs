@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use futures::channel::oneshot;
 use gpui::Context;
@@ -24,6 +24,9 @@ use crate::win32::{input, window as native};
 
 const SEARCH_CACHE: Duration = Duration::from_secs(300);
 const NINJA_MAX_AGE: Duration = Duration::from_secs(1800);
+/// A price check with lines the trade data does not know (a new league's modifiers?) loads the data again when
+/// it is older than this.
+const UNKNOWN_LINES_REFRESH: Duration = Duration::from_secs(3600);
 /// The clipboard change that follows a price check hotkey must come within this.
 const PENDING_COPY: Duration = Duration::from_secs(2);
 /// An unpinned price check closes when the cursor moves this far (physical pixels) from where it opened.
@@ -41,6 +44,8 @@ pub struct Market {
     dir: PathBuf,
     pub data: Option<Arc<TradeData>>,
     pub data_load: Load,
+    /// When the trade data was downloaded.
+    pub data_fetched: Option<SystemTime>,
     pub ninja_leagues: Vec<NinjaLeague>,
     /// poe.ninja tables per category, with when they were loaded.
     pub tables: HashMap<String, (Instant, Vec<NinjaItem>)>,
@@ -62,6 +67,7 @@ impl Market {
             dir: net::cache_dir(&config_dir),
             data: None,
             data_load: Load::Idle,
+            data_fetched: None,
             ninja_leagues: Vec::new(),
             tables: HashMap::new(),
             tables_loading: HashSet::new(),
@@ -134,6 +140,8 @@ pub struct PriceCheck {
     pub expanded: Option<String>,
     /// The league searched last (for the trade site link).
     pub league: String,
+    /// The trade data was loaded again for this check (lines it did not know).
+    refreshed: bool,
     generation: u64,
 }
 
@@ -212,23 +220,32 @@ impl Pover {
     fn on_reference(&mut self, result: Result<Reference, String>, cx: &mut Context<Self>) {
         match result {
             Ok(r) => {
+                self.market.data_fetched = Some(r.fetched);
                 self.market.data = Some(Arc::new(r.data));
                 if !r.ninja_leagues.is_empty() {
                     self.market.ninja_leagues = r.ninja_leagues;
                 }
                 self.market.data_load = Load::Idle;
                 self.reload_ninja_for_league(cx);
-                if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) {
-                    self.prepare_price(cx);
+                if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) && self.prepare_price(cx) {
                     self.price_search(cx);
                 }
             }
             Err(err) => {
                 log::warn!("trade data: {err}");
-                if let Some(p) = &mut self.price {
-                    p.phase = Phase::Failed(format!("Could not load the trade site's data: {err}"));
+                let waiting = self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting);
+                if waiting && self.market.data.is_some() {
+                    // Loading it again failed: search with the data at hand.
+                    self.market.data_load = Load::Idle;
+                    if self.prepare_price(cx) {
+                        self.price_search(cx);
+                    }
+                } else {
+                    if let Some(p) = &mut self.price {
+                        p.phase = Phase::Failed(format!("Could not load the trade site's data: {err}"));
+                    }
+                    self.market.data_load = Load::Failed(err);
                 }
-                self.market.data_load = Load::Failed(err);
             }
         }
         cx.notify();
@@ -281,6 +298,7 @@ impl Pover {
             dirty: false,
             expanded: None,
             league: String::new(),
+            refreshed: false,
             generation: 0,
         });
         if let Some(slot) = &self.windows.price {
@@ -288,17 +306,23 @@ impl Pover {
         }
         self.ensure_ninja("Currency", cx);
         if self.market.data.is_some() {
-            self.prepare_price(cx);
-            self.price_search(cx);
+            if self.prepare_price(cx) {
+                self.price_search(cx);
+            }
         } else {
             self.ensure_trade_data(false, cx);
         }
         cx.notify();
     }
 
-    fn prepare_price(&mut self, cx: &mut Context<Self>) {
-        let Some(data) = self.market.data.clone() else { return };
-        let Some(p) = self.price.as_mut() else { return };
+    /// Builds the open check's search. False while the trade data loads again: the item has lines the data
+    /// does not know (a new league's modifiers?) and the data is over an hour old. The search runs when it
+    /// arrives.
+    fn prepare_price(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(data) = self.market.data.clone() else { return false };
+        let stale =
+            self.market.data_fetched.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNKNOWN_LINES_REFRESH);
+        let Some(p) = self.price.as_mut() else { return false };
         if let Some(ex) = trade::exchange_item(&p.item, &data) {
             if p.pay == ex.id {
                 p.pay = if ex.id == "divine" { "exalted".into() } else { "divine".into() };
@@ -309,8 +333,20 @@ impl Pover {
                 self.ensure_ninja(cat, cx);
             }
         } else {
-            p.query = Some(trade::build_query(&p.item, &data, p.spread as f64 / 100.0));
+            let query = trade::build_query(&p.item, &data, p.spread as f64 / 100.0);
+            if !query.unmatched.is_empty() && stale && !p.refreshed {
+                log::info!(
+                    "price check: {} lines the trade data does not know, loading it again",
+                    query.unmatched.len()
+                );
+                p.refreshed = true;
+                p.phase = Phase::Waiting;
+                self.ensure_trade_data(true, cx);
+                return false;
+            }
+            p.query = Some(query);
         }
+        true
     }
 
     pub fn close_price(&mut self) {

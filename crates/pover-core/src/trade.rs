@@ -305,7 +305,12 @@ pub fn format_number(v: f64) -> String {
 
 // ---------------------------------------------------------------- item → query
 
-/// Trade category of an item class ("Bows" → "weapon.bow").
+/// Trade category of an item class: by the trade site's own category names, else the built-in table.
+pub fn category_for(item_class: &str, data: &TradeData) -> Option<String> {
+    data.category_for(item_class).or_else(|| category_of(item_class)).map(str::to_string)
+}
+
+/// Trade category of an item class from the built-in table ("Bows" → "weapon.bow").
 pub fn category_of(item_class: &str) -> Option<&'static str> {
     const TABLE: &[(&str, &str)] = &[
         ("one hand sword", "weapon.onesword"),
@@ -459,7 +464,7 @@ pub struct PriceQuery {
     pub base: String,
     /// Search this exact base; otherwise the whole category.
     pub by_base: bool,
-    pub category: Option<&'static str>,
+    pub category: Option<String>,
     pub rarity: Option<&'static str>,
     /// `Some(x)`: only items whose corrupted state is x.
     pub corrupted: Option<bool>,
@@ -527,7 +532,7 @@ impl PriceQuery {
                 put("misc_filters", field, json!({ "option": "false" }));
             }
         }
-        if let Some(cat) = self.category.filter(|_| !self.by_base) {
+        if let Some(cat) = self.category.as_deref().filter(|_| !self.by_base) {
             put("type_filters", "category", json!({ "option": cat }));
         }
         if let Some(r) = self.rarity {
@@ -561,8 +566,8 @@ impl PriceQuery {
 
 /// Builds the default search for an item.
 pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQuery {
-    let category = category_of(&item.item_class);
-    let cat = category.unwrap_or("");
+    let category = category_for(&item.item_class, data);
+    let cat = category.as_deref().unwrap_or("");
     let is_weapon = cat.starts_with("weapon.");
     let is_armour = cat.starts_with("armour.") && cat != "armour.quiver";
     let prefer_local = is_weapon || is_armour;
@@ -574,7 +579,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         name: None,
         base: if item.base.is_empty() { item.name.clone() } else { item.base.clone() },
         by_base: true,
-        category,
+        category: category.clone(),
         rarity: None,
         corrupted: None,
         identified: None,
@@ -1423,7 +1428,7 @@ Corrupted";
         let q = build_query(&item, &d, 0.1);
         assert_eq!(q.rarity, Some("nonunique"));
         assert!(!q.by_base);
-        assert_eq!(q.category, Some("accessory.ring"));
+        assert_eq!(q.category.as_deref(), Some("accessory.ring"));
         assert_eq!(q.unmatched, vec!["Some unknown modifier 5"]);
         let by_id = |id: &str| q.filters.iter().find(|f| f.target == Target::Stat(id.into())).unwrap();
         // Life at 90%, implicit off.
@@ -1772,6 +1777,60 @@ Item Level: 81
         // ...unless the player asked for desecrated items.
         q.toggles.iter_mut().find(|t| t.field == "desecrated").unwrap().enabled = true;
         assert_eq!(misc(&q)["filters"]["desecrated"]["option"], "true");
+    }
+
+    /// The site's real category list (`POVER_TRADE_DATA`/trade-filters.json) gives what the built-in table gives.
+    #[test]
+    #[ignore]
+    fn categories_real_data() {
+        let dir = std::env::var("POVER_TRADE_DATA").expect("POVER_TRADE_DATA");
+        let read = |f: &str| std::fs::read_to_string(format!("{dir}/trade-{f}.json")).unwrap();
+        let mut d = TradeData::from_json(&read("leagues"), &read("stats"), &read("items"), &read("static")).unwrap();
+        d.set_filters(&read("filters")).unwrap();
+        let classes = [
+            "Bows",
+            "Crossbows",
+            "Quarterstaves",
+            "Staves",
+            "Wands",
+            "Sceptres",
+            "Daggers",
+            "Claws",
+            "Spears",
+            "Flails",
+            "Talismans",
+            "One Hand Swords",
+            "One Hand Axes",
+            "One Hand Maces",
+            "Two Hand Swords",
+            "Two Hand Axes",
+            "Two Hand Maces",
+            "Fishing Rods",
+            "Helmets",
+            "Body Armours",
+            "Gloves",
+            "Boots",
+            "Shields",
+            "Bucklers",
+            "Foci",
+            "Quivers",
+            "Amulets",
+            "Rings",
+            "Belts",
+            "Jewels",
+            "Life Flasks",
+            "Mana Flasks",
+            "Charms",
+            "Skill Gems",
+            "Support Gems",
+            "Waystones",
+            "Tablet",
+            "Relics",
+            "Omen",
+        ];
+        for class in classes {
+            assert_eq!(d.category_for(class), category_of(class), "{class}");
+        }
     }
 
     /// The crossbow from a PoE Overlay II comparison, priced with the real trade data (`POVER_TRADE_DATA`).
