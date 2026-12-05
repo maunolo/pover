@@ -60,6 +60,98 @@ impl ListingStatus {
     }
 }
 
+/// How recently the listings were put up or changed ("trade_filters" / "indexed"). Old listings are often
+/// forgotten or priced to bait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListedWithin {
+    #[default]
+    AnyTime,
+    Day,
+    ThreeDays,
+    Week,
+    TwoWeeks,
+    Month,
+}
+
+impl ListedWithin {
+    pub const ALL: [ListedWithin; 6] =
+        [Self::AnyTime, Self::Day, Self::ThreeDays, Self::Week, Self::TwoWeeks, Self::Month];
+
+    fn option(self) -> Option<&'static str> {
+        match self {
+            Self::AnyTime => None,
+            Self::Day => Some("1day"),
+            Self::ThreeDays => Some("3days"),
+            Self::Week => Some("1week"),
+            Self::TwoWeeks => Some("2weeks"),
+            Self::Month => Some("1month"),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AnyTime => "Any time",
+            Self::Day => "Last day",
+            Self::ThreeDays => "Last 3 days",
+            Self::Week => "Last week",
+            Self::TwoWeeks => "Last 2 weeks",
+            Self::Month => "Last month",
+        }
+    }
+}
+
+/// The currency the seller asks for ("trade_filters" / "price"). Any currency is sorted by its value in
+/// exalted orbs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PricedIn {
+    #[default]
+    Any,
+    ExaltedOrDivine,
+    Exalted,
+    Divine,
+    Chaos,
+}
+
+impl PricedIn {
+    pub const ALL: [PricedIn; 5] = [Self::Any, Self::ExaltedOrDivine, Self::Exalted, Self::Divine, Self::Chaos];
+
+    fn option(self) -> Option<&'static str> {
+        match self {
+            Self::Any => None,
+            Self::ExaltedOrDivine => Some("exalted_divine"),
+            Self::Exalted => Some("exalted"),
+            Self::Divine => Some("divine"),
+            Self::Chaos => Some("chaos"),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Any => "Any currency",
+            Self::ExaltedOrDivine => "Exalted or divine",
+            Self::Exalted => "Exalted",
+            Self::Divine => "Divine",
+            Self::Chaos => "Chaos",
+        }
+    }
+}
+
+/// Which listings a search returns: who sells, how recent, what the price is asked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ListingFilter {
+    pub status: ListingStatus,
+    pub listed: ListedWithin,
+    pub priced: PricedIn,
+}
+
+impl From<ListingStatus> for ListingFilter {
+    fn from(status: ListingStatus) -> Self {
+        Self { status, ..Self::default() }
+    }
+}
+
 // ---------------------------------------------------------------- filters
 
 /// What a filter searches: a stat id, an item property ("equipment_filters" / "pdps"), or nothing (a line of
@@ -163,6 +255,9 @@ pub struct Filter {
     pub normal: Option<String>,
     /// Searched as the normal modifier instead of the fractured (desecrated) one.
     pub as_normal: bool,
+    /// Weapon DPS and armour defences of an item that can still take quality: the other version of the line
+    /// (value, text), at 20% quality while the item's own is shown, and back. See [`PriceQuery::set_quality20`].
+    pub quality_swap: Option<(f64, String)>,
 }
 
 impl Filter {
@@ -183,6 +278,7 @@ impl Filter {
             mark: String::new(),
             normal: None,
             as_normal: false,
+            quality_swap: None,
         }
     }
 
@@ -476,6 +572,8 @@ pub struct PriceQuery {
     pub unique_choices: Vec<String>,
     /// Item states the search can require (mirrored, crafted...), shown only when the item has them.
     pub toggles: Vec<Toggle>,
+    /// DPS and defences are searched as if the item had 20% quality.
+    pub at_quality20: bool,
 }
 
 impl PriceQuery {
@@ -486,8 +584,31 @@ impl PriceQuery {
         }
     }
 
+    /// The item can take more quality, which would raise its DPS or defences.
+    pub fn has_quality20(&self) -> bool {
+        self.filters.iter().any(|f| f.quality_swap.is_some())
+    }
+
+    /// Searches the DPS and defences at 20% quality, or back at the item's own. Their bounds start again from
+    /// the spread.
+    pub fn set_quality20(&mut self, on: bool, spread: f64) {
+        if on == self.at_quality20 {
+            return;
+        }
+        self.at_quality20 = on;
+        for f in &mut self.filters {
+            if let Some((value, text)) = f.quality_swap.take() {
+                let shown = (f.value.unwrap_or_default(), std::mem::replace(&mut f.text, text));
+                f.value = Some(value);
+                f.quality_swap = Some(shown);
+                f.set_spread(spread);
+            }
+        }
+    }
+
     /// The JSON body for `/api/trade2/search`.
-    pub fn search_body(&self, status: ListingStatus) -> Value {
+    pub fn search_body(&self, listings: impl Into<ListingFilter>) -> Value {
+        let listings = listings.into();
         let mut stats = Vec::new();
         let mut groups: serde_json::Map<String, Value> = serde_json::Map::new();
         let mut put = |group: &str, field: &str, value: Value| {
@@ -547,8 +668,14 @@ impl PriceQuery {
         for t in self.toggles.iter().filter(|t| t.enabled) {
             put("misc_filters", t.field, json!({ "option": "true" }));
         }
+        if let Some(option) = listings.listed.option() {
+            put("trade_filters", "indexed", json!({ "option": option }));
+        }
+        if let Some(option) = listings.priced.option() {
+            put("trade_filters", "price", json!({ "option": option }));
+        }
         let mut query = json!({
-            "status": { "option": status.option() },
+            "status": { "option": listings.status.option() },
             "stats": [{ "type": "and", "filters": stats }],
         });
         if let Some(name) = &self.name {
@@ -587,6 +714,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         unmatched: Vec::new(),
         unique_choices: Vec::new(),
         toggles: Vec::new(),
+        at_quality20: false,
     };
     match item.rarity.as_str() {
         "Unique" if item.unidentified => {
@@ -770,6 +898,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     let mut chaos_res = (0.0, 0usize);
     let mut life = (0.0, 0usize);
     let (mut local_crit, mut local_speed) = (false, false);
+    // Local "increased" physical damage, armour, evasion and energy shield, which quality adds to.
+    let mut increased = [0.0f64; 4];
     for m in &item.mods {
         let group = mod_group(m);
         let (section, mark) = (section_of(m), mark_of(m));
@@ -854,6 +984,13 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             if let Some(v) = value.filter(|_| text == "# to maximum life") {
                 life = (life.0 + v, life.1 + 1);
             }
+            if let Some(v) = value {
+                for (sum, raises) in increased.iter_mut().zip(quality_kinds(&text, is_weapon, is_armour)) {
+                    if raises {
+                        *sum += v;
+                    }
+                }
+            }
             stats.push(f);
         }
     }
@@ -905,6 +1042,30 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         }
     }
 
+    // ---- 20% quality: on a weapon it raises the physical damage, on armour the defences, added to the local
+    // "increased" modifiers. Corrupted and mirrored items cannot take more.
+    let quality = item.quality.unwrap_or(0) as f64;
+    if quality < 20.0 && !item.corrupted && !item.mirrored {
+        let at20 = |v: f64, inc: f64| v * (120.0 + inc) / (100.0 + inc + quality);
+        let pdps = props.iter().find(|f| matches!(&f.target, Target::Prop { field: "pdps", .. })).and_then(|f| f.value);
+        for f in &mut props {
+            let (Target::Prop { field, .. }, Some(v)) = (&f.target, f.value) else { continue };
+            let raised = match (*field, pdps) {
+                ("pdps", _) => (at20(v, increased[0]) * 10.0).round() / 10.0,
+                ("dps", Some(p)) => ((v - p + at20(p, increased[0])) * 10.0).round() / 10.0,
+                ("ar", _) => at20(v, increased[1]).round(),
+                ("ev", _) => at20(v, increased[2]).round(),
+                ("es", _) => at20(v, increased[3]).round(),
+                _ => continue,
+            };
+            if raised > v {
+                let label = f.text.split_once(": ").map_or(f.label.as_str(), |(l, _)| l);
+                let text = format!("{label}: {} (at 20% quality)", format_number(raised));
+                f.quality_swap = Some((raised, text));
+            }
+        }
+    }
+
     // ---- open affixes (Ctrl+Alt+C copies of rares only: the headers say prefix or suffix)
     let affixes: Vec<&ItemMod> = item
         .mods
@@ -948,6 +1109,24 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     q.filters.extend(pseudo);
     q.filters.sort_by_key(|f| f.section);
     q
+}
+
+/// What a local "increased" modifier raises the way quality does: [physical damage, armour, evasion, energy
+/// shield]. Physical damage on weapons, defences on armour; "Global" and conditional ones do not count.
+fn quality_kinds(stat_text: &str, is_weapon: bool, is_armour: bool) -> [bool; 4] {
+    let text = stat_text.to_lowercase();
+    let Some(rest) = text.trim_end_matches(" (local)").strip_prefix("#% increased ") else { return [false; 4] };
+    if is_weapon {
+        return [rest == "physical damage", false, false, false];
+    }
+    let defences_only = rest
+        .split([' ', ','])
+        .filter(|w| !w.is_empty())
+        .all(|w| matches!(w, "armour" | "evasion" | "rating" | "energy" | "shield" | "and"));
+    if !is_armour || !defences_only {
+        return [false; 4];
+    }
+    [false, rest.contains("armour"), rest.contains("evasion"), rest.contains("energy shield")]
 }
 
 /// The item-state filter of a fractured or desecrated line ("misc_filters").
@@ -1477,6 +1656,94 @@ Corrupted";
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
         assert_eq!(body["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"], "true");
+    }
+
+    #[test]
+    fn listing_age_and_currency() {
+        let q = build_query(&parse_item(RING).unwrap(), &data(), 0.1);
+        let body = q.search_body(ListingStatus::Securable);
+        assert_eq!(body["query"]["status"]["option"], "securable");
+        assert!(body["query"]["filters"].get("trade_filters").is_none());
+        let picked = ListingFilter {
+            status: ListingStatus::Available,
+            listed: ListedWithin::ThreeDays,
+            priced: PricedIn::ExaltedOrDivine,
+        };
+        let trade = &q.search_body(picked)["query"]["filters"]["trade_filters"]["filters"];
+        assert_eq!(trade["indexed"]["option"], "3days");
+        assert_eq!(trade["price"]["option"], "exalted_divine");
+        let only_divine = ListingFilter { priced: PricedIn::Divine, ..picked };
+        assert_eq!(
+            q.search_body(only_divine)["query"]["filters"]["trade_filters"]["filters"]["price"]["option"],
+            "divine"
+        );
+    }
+
+    #[test]
+    fn twenty_percent_quality() {
+        let d = data();
+        let prop = |q: &PriceQuery, field: &str| {
+            q.filters
+                .iter()
+                .find(|f| matches!(&f.target, Target::Prop { field: x, .. } if *x == field))
+                .cloned()
+                .unwrap()
+        };
+        // Physical damage (60 average × 1.2) with 50% increased and 10% quality: (100 + 50 + 20) / (100 + 50 + 10).
+        let bow = BOW.replace("--------\nCorrupted", "{ Prefix Modifier \"Cruel\" (Tier: 3) — Damage, Physical, Attack }\n50(45-55)% increased Physical Damage")
+            .replace("Physical Damage: 40-80", "Quality: +10% (augmented)\nPhysical Damage: 40-80");
+        let item = parse_item(&bow).unwrap();
+        assert_eq!((item.quality, item.corrupted), (Some(10), false));
+        let mut q = build_query(&item, &d, 0.1);
+        assert!(q.has_quality20());
+        assert_eq!(prop(&q, "pdps").quality_swap, Some((76.5, "Physical DPS: 76.5 (at 20% quality)".into())));
+        assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
+        assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
+
+        q.set_quality20(true, 0.1);
+        let pdps = prop(&q, "pdps");
+        assert_eq!(
+            (pdps.value, pdps.min, pdps.text.as_str()),
+            (Some(76.5), Some(68.0), "Physical DPS: 76.5 (at 20% quality)")
+        );
+        let body = q.search_body(ListingStatus::Available);
+        assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
+        q.set_quality20(false, 0.1);
+        let pdps = prop(&q, "pdps");
+        assert_eq!((pdps.value, pdps.min, pdps.text.as_str()), (Some(72.0), Some(64.0), "Physical DPS: 72 (40-80)"));
+
+        // Corrupted: no more quality.
+        assert!(!build_query(&parse_item(BOW).unwrap(), &d, 0.1).has_quality20());
+
+        // Armour: 45% increased Armour and 20% increased Armour and Evasion, 5% quality.
+        let plate = parse_item(
+            "Item Class: Body Armours
+Rarity: Rare
+Doom Shell
+Full Plate
+--------
+Quality: +5% (augmented)
+Armour: 500 (augmented)
+--------
+Item Level: 80
+--------
+{ Prefix Modifier \"Fortified\" (Tier: 2) — Defences, Armour }
++100(90-110) to Armour
+{ Prefix Modifier \"Reinforced\" (Tier: 3) — Defences, Armour }
+45(40-50)% increased Armour
+{ Prefix Modifier \"Bulwark\" (Tier: 4) — Defences, Armour, Evasion }
+20(15-25)% increased Armour and Evasion",
+        )
+        .unwrap();
+        let q = build_query(&plate, &d, 0.1);
+        assert_eq!(prop(&q, "ar").quality_swap, Some((544.0, "Armour: 544 (at 20% quality)".into())));
+        assert_eq!(
+            quality_kinds("#% increased Armour, Evasion and Energy Shield", false, true),
+            [false, true, true, true]
+        );
+        assert_eq!(quality_kinds("#% increased Global Armour, Evasion and Energy Shield", false, true), [false; 4]);
+        assert_eq!(quality_kinds("#% increased Evasion Rating (Local)", false, true), [false, false, true, false]);
+        assert_eq!(quality_kinds("#% increased Physical Damage", false, true), [false; 4]);
     }
 
     #[test]

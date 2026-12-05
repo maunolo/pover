@@ -360,7 +360,7 @@ pub fn verdict(info: &MapInfo) -> Verdict {
     let cut = if info.mods.iter().any(|m| m.rank >= 3) { 3 } else { 2 };
     let key: Vec<_> = info.mods.iter().filter(|m| m.rank >= cut).cloned().collect();
     let mut wanted: Vec<_> = info.mods.iter().filter(|m| m.interest > 0 && m.rank < cut).cloned().collect();
-    wanted.sort_by(|a, b| b.interest.cmp(&a.interest));
+    wanted.sort_by_key(|m| std::cmp::Reverse(m.interest));
     // Neutral modifiers (rating 0) never show up in the full list.
     let rest = info.mods.iter().filter(|m| m.rank < cut && m.interest == 0 && m.rank != 0).cloned().collect();
     let risk = match info.danger {

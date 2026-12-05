@@ -29,7 +29,7 @@ pub fn config_dir() -> PathBuf {
     if let Some(home) = std::env::var_os("POVER_HOME") {
         return PathBuf::from(home);
     }
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir()).join("pover")
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("pover")
 }
 
 pub fn run(cx: &mut App) {

@@ -41,6 +41,16 @@ fn bars(values: &[f64], width: f32, height: f32, color: u32) -> Div {
     chart
 }
 
+/// Like [`format_number`], with two significant digits under 0.01 (a chaos orb in divine orbs).
+fn amount_label(v: f64) -> String {
+    if v > 0.0 && v < 0.01 {
+        let digits = (-v.log10()).ceil() as usize + 1;
+        format!("{v:.digits$}")
+    } else {
+        format_number(v)
+    }
+}
+
 fn change_label(change: Option<f64>) -> (String, u32) {
     match change {
         Some(c) if c.abs() < 0.05 => ("0%".into(), theme::MUTED),
@@ -168,6 +178,8 @@ impl MainWindow {
     pub(crate) fn economy_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let search = self.search_input("economy", "Search an item (e.g. divine, soul core, omen)", cx);
         let query = self.query("economy", cx).trim().to_lowercase();
+        let amount_input = self.search_input("eco-amount", "1", cx);
+        let typed_amount = self.query("eco-amount", cx);
         let st = self.state.clone();
         let s = self.state.read(cx);
         let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
@@ -263,6 +275,97 @@ impl MainWindow {
             EcoSort::Volume => items.sort_by(|a, b| b.volume.total_cmp(&a.volume)),
         }
         let picked = self.pages.eco_pick.as_deref().and_then(|id| m.ninja_item(id));
+
+        // ---- converter: an amount of one currency (or of the picked item) in the others
+        let unit = self.pages.eco_unit.clone();
+        let per_divine = |id: &str| -> Option<f64> {
+            let r = rates.filter(|r| r.exalted > 0.0)?;
+            match id {
+                "divine" => Some(1.0),
+                "exalted" => Some(1.0 / r.exalted),
+                "chaos" => (r.chaos > 0.0).then(|| 1.0 / r.chaos),
+                other => m.ninja_item(other).map(|i| i.divine).filter(|v| *v > 0.0),
+            }
+        };
+        let mut units: Vec<(String, String)> = [("divine", "Divine"), ("exalted", "Exalted"), ("chaos", "Chaos")]
+            .map(|(a, b)| (a.into(), b.into()))
+            .into();
+        for id in [Some(unit.as_str()), picked.map(|p| p.id.as_str())].into_iter().flatten() {
+            if !units.iter().any(|(u, _)| u == id)
+                && let Some(item) = m.ninja_item(id)
+            {
+                units.push((id.to_string(), item.name.clone()));
+            }
+        }
+        let typed = typed_amount.trim().replace(',', ".");
+        let amount =
+            if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
+        let (answer, answer_color) = match (amount, per_divine(&unit)) {
+            (None, _) => ("Type a number, like 2.5".to_string(), theme::WARN),
+            (_, None) if rates.is_none() => ("Loading prices…".to_string(), theme::MUTED),
+            (_, None) => ("poe.ninja has no price for it.".to_string(), theme::FAINT),
+            (Some(a), Some(from)) => {
+                let parts: Vec<String> = units
+                    .iter()
+                    .filter(|(id, _)| *id != unit)
+                    .filter_map(|(id, name)| {
+                        let n = amount_label(a * from / per_divine(id)?);
+                        Some(match id.as_str() {
+                            "divine" => format!("{n} div"),
+                            "exalted" => format!("{n} ex"),
+                            "chaos" => format!("{n} chaos"),
+                            _ => format!("{n} × {name}"),
+                        })
+                    })
+                    .collect();
+                (format!("= {}", parts.join(" · ")), theme::GOLD)
+            }
+        };
+        let unit_chips: Vec<_> = units
+            .iter()
+            .enumerate()
+            .map(|(i, (id, name))| {
+                let (on, id) = (*id == unit, id.clone());
+                choice(
+                    ("eco-unit", i),
+                    name.clone(),
+                    on,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.eco_unit = id.clone();
+                        cx.notify();
+                    }),
+                )
+            })
+            .collect();
+        let converter = panel()
+            .w(px(440.))
+            .flex_none()
+            .child(section_title("Convert"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().w(px(80.)).flex_none().child(amount_input))
+                    .child(div().flex().flex_wrap().gap(px(4.)).children(unit_chips)),
+            )
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(answer_color))
+                    .child(answer),
+            )
+            .when(picked.is_none(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .child("Click an item in the table to convert it too."),
+                )
+            });
+
         let sort_head = |id: &'static str, label: &'static str, sort: EcoSort, width: f32, cx: &Context<Self>| {
             let on = self.pages.eco_sort == sort;
             div()
@@ -400,7 +503,7 @@ impl MainWindow {
             );
 
         page.child(header)
-            .children(rate_cards)
+            .child(div().flex().gap(px(8.)).children(rate_cards.map(|d| d.flex_1().min_w(px(0.)))).child(converter))
             .child(div().w(px(380.)).child(search))
             .child(div().flex().flex_wrap().gap(px(4.)).children(cats))
             .child(

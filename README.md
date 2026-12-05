@@ -47,11 +47,15 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal modifier. Pick
   the rarity, the base or the whole category, how far below the item's rolls the filters start, and search again.
   No typing, so the game keeps the keyboard.
+- Keep only recent listings (last day, 3 days, week...) and listings priced in a given currency (exalted or divine,
+  exalted, divine, chaos); the defaults are in Settings. **At 20% quality** prices a weapon's DPS or an armour's
+  defences as if it had 20% quality, for an item you can still improve.
   Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
   one chat message). "Trade site" opens the same search in your browser.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
 - **Economy page**: poe.ninja prices in 14 categories (currency, runes, soul cores, omens, essences...), with the
-  7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs.
+  7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The
+  converter turns an amount of divine, exalted or chaos orbs, or of the item you click, into the others.
 
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
@@ -81,6 +85,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - Tray icon (left click opens Pover, right click for the menu), one instance only, optional start minimized.
 - All hotkeys can be changed in Settings. Pover shows which ones are unknown or already taken by another program.
 - Hotkeys are only active while the game is in front, so they never get in the way elsewhere.
+- **Help page**: every hotkey as you set it, the other keys and clicks, and links.
 - **Updates**: Pover looks for a new version on GitHub at start and every 6 hours. When one is out, "Update to x.y.z"
   in the title bar (or Settings → Updates) downloads it, checks it against GitHub's SHA-256, swaps the exe and
   restarts. The previous exe is deleted at the next start. Turn the check off in Settings.
@@ -133,8 +138,9 @@ Debug builds only:
   `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
-  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `settings`.
+  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
+  `q20` then turns on the listing age, currency and 20% quality options (without searching again).
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
 - With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.

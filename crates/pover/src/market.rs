@@ -14,7 +14,10 @@ use futures::channel::oneshot;
 use gpui::Context;
 use pover_core::item::ParsedItem;
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
-use pover_core::trade::{self, ExchangeResult, FETCH_PAGE, Listing, ListingStatus, PriceQuery, SearchResult};
+use pover_core::trade::{
+    self, ExchangeResult, FETCH_PAGE, ListedWithin, Listing, ListingFilter, ListingStatus, PriceQuery, PricedIn,
+    SearchResult,
+};
 use pover_core::trade_data::{ExchangeItem, TradeData, pick_league};
 
 use crate::net::{self, Answer, Api, Net, NetError, Reference};
@@ -127,6 +130,8 @@ pub struct PriceCheck {
     /// Exchange: what the price is paid in.
     pub pay: String,
     pub status: ListingStatus,
+    pub listed: ListedWithin,
+    pub priced: PricedIn,
     /// Percent below the item's rolls where filters start.
     pub spread: u32,
     pub phase: Phase,
@@ -289,6 +294,8 @@ impl Pover {
             bulk: None,
             pay: self.config.trade.exchange_currency.clone(),
             status: self.config.trade.status,
+            listed: self.config.trade.listed,
+            priced: self.config.trade.priced_in,
             spread: self.config.trade.spread,
             phase: Phase::Waiting,
             result: None,
@@ -395,7 +402,7 @@ impl Pover {
             return;
         };
         p.phase = Phase::Searching;
-        let body = q.search_body(p.status).to_string();
+        let body = q.search_body(ListingFilter { status: p.status, listed: p.listed, priced: p.priced }).to_string();
         let key = format!("{league}\n{body}");
         if let Some((at, cached)) = self.market.searches.get(&key)
             && at.elapsed() < SEARCH_CACHE

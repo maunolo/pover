@@ -80,7 +80,7 @@ pub fn find_client_logs() -> Vec<LogCandidate> {
             }
         }
     }
-    found.sort_by(|a, b| b.modified.cmp(&a.modified));
+    found.sort_by_key(|f| std::cmp::Reverse(f.modified));
     found
 }
 

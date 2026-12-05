@@ -453,6 +453,10 @@ pub struct TradeConfig {
     /// Trade league; empty = the current challenge league.
     pub league: String,
     pub status: crate::trade::ListingStatus,
+    /// Only listings put up or changed within this time.
+    pub listed: crate::trade::ListedWithin,
+    /// Only listings asking for this currency.
+    pub priced_in: crate::trade::PricedIn,
     /// Modifier filters start at this percent below the item's own roll.
     pub spread: u32,
     /// What bulk items are priced in on the exchange ("exalted", "divine", "chaos").
@@ -465,6 +469,8 @@ impl Default for TradeConfig {
             enabled: true,
             league: String::new(),
             status: crate::trade::ListingStatus::default(),
+            listed: crate::trade::ListedWithin::default(),
+            priced_in: crate::trade::PricedIn::default(),
             spread: 10,
             exchange_currency: "exalted".into(),
         }

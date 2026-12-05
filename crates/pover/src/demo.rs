@@ -3,6 +3,7 @@
 
 use gpui::{App, Entity};
 use pover_core::item::parse_item;
+use pover_core::trade::{ListedWithin, PricedIn};
 
 use crate::state::{MenuKind, Pover};
 
@@ -111,6 +112,24 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                             if let Some(slot) = &s.windows.price {
                                 slot.show(park, cx);
                             }
+                        }
+                        // "q20": once the first search is out, turns on the listing age, the currency and the
+                        // 20% quality values (no second search).
+                        if what.split(',').any(|p| p.trim() == "q20") {
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                                let _ = this.update(cx, |s, cx| {
+                                    s.price_edit(cx, |p| {
+                                        p.listed = ListedWithin::ThreeDays;
+                                        p.priced = PricedIn::ExaltedOrDivine;
+                                        let spread = p.spread as f64 / 100.0;
+                                        if let Some(q) = &mut p.query {
+                                            q.set_quality20(true, spread);
+                                        }
+                                    })
+                                });
+                            })
+                            .detach();
                         }
                     }
                 }

@@ -7,7 +7,7 @@ use gpui::{
 };
 use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::Accelerator;
-use pover_core::trade::ListingStatus;
+use pover_core::trade::{ListedWithin, ListingStatus, PricedIn};
 
 use crate::market::Load;
 
@@ -64,7 +64,10 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w(px(0.)).child(control))
 }
 
-const HOTKEYS: [(&str, &str, fn(&mut Hotkeys) -> &mut String); 10] = [
+/// Where a hotkey lives in the config.
+type HotkeyField = fn(&mut Hotkeys) -> &mut String;
+
+const HOTKEYS: [(&str, &str, HotkeyField); 10] = [
     ("Previous step", "hk-prev", |h| &mut h.prev),
     ("Next step", "hk-next", |h| &mut h.next),
     ("Pause timer", "hk-pause", |h| &mut h.pause),
@@ -392,6 +395,22 @@ impl MainWindow {
                 set_trade(&st, move |c| c.trade.status = status),
             )
         });
+        let listed = ListedWithin::ALL.into_iter().map(|listed| {
+            choice(
+                ElementId::Name(format!("tr-ls-{}", listed.label()).into()),
+                listed.label(),
+                c.trade.listed == listed,
+                set_trade(&st, move |c| c.trade.listed = listed),
+            )
+        });
+        let priced = PricedIn::ALL.into_iter().map(|priced| {
+            choice(
+                ElementId::Name(format!("tr-pr-{}", priced.label()).into()),
+                priced.label(),
+                c.trade.priced_in == priced,
+                set_trade(&st, move |c| c.trade.priced_in = priced),
+            )
+        });
         let pays = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")].into_iter().map(|(id, label)| {
             choice(
                 ElementId::Name(format!("tr-pay-{id}").into()),
@@ -417,6 +436,8 @@ impl MainWindow {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
                     .child(row("Listings", div().flex().flex_wrap().gap(px(4.)).children(statuses)))
+                    .child(row("Listed", div().flex().flex_wrap().gap(px(4.)).children(listed)))
+                    .child(row("Priced in", div().flex().flex_wrap().gap(px(4.)).children(priced)))
                     .child(stepper(
                         "tr-spread",
                         "Filters start below the item's rolls by",

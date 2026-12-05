@@ -13,8 +13,8 @@ use gpui::{
 use pover_core::item::ParsedItem;
 use pover_core::ninja::value_label;
 use pover_core::trade::{
-    Confidence, Filter, FilterGroup, ListingStatus, Section, SellerStatus, age_label, currency_short, estimate,
-    format_number,
+    Confidence, Filter, FilterGroup, ListedWithin, ListingStatus, PricedIn, Section, SellerStatus, age_label,
+    currency_short, estimate, format_number,
 };
 
 use crate::market::{Market, Phase, PriceCheck};
@@ -105,6 +105,12 @@ fn dot(color: u32) -> Div {
 
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
+}
+
+/// The option after `current` in `all`, back to the first after the last.
+fn next<T: Copy + PartialEq>(all: &[T], current: T) -> T {
+    let i = all.iter().position(|x| *x == current).unwrap_or(0);
+    all[(i + 1) % all.len()]
 }
 
 fn category_label(category: &str) -> String {
@@ -775,12 +781,33 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             "pc-status",
             p.status.label(),
             true,
+            edit(st, |p| p.status = next(&ListingStatus::ALL, p.status)),
+        ))
+        .child(choice(
+            "pc-listed",
+            format!("Listed: {}", p.listed.label().to_lowercase()),
+            p.listed != ListedWithin::AnyTime,
+            edit(st, |p| p.listed = next(&ListedWithin::ALL, p.listed)),
+        ))
+        .child(choice(
+            "pc-priced",
+            format!("Priced in {}", p.priced.label().to_lowercase()),
+            p.priced != PricedIn::Any,
+            edit(st, |p| p.priced = next(&PricedIn::ALL, p.priced)),
+        ));
+    if q.has_quality20() {
+        opts = opts.child(choice(
+            "pc-q20",
+            "At 20% quality",
+            q.at_quality20,
             edit(st, |p| {
-                let all = ListingStatus::ALL;
-                let i = all.iter().position(|s| *s == p.status).unwrap_or(0);
-                p.status = all[(i + 1) % all.len()];
+                let spread = p.spread as f64 / 100.0;
+                if let Some(q) = &mut p.query {
+                    q.set_quality20(!q.at_quality20, spread);
+                }
             }),
         ));
+    }
     for (t_i, t) in q.toggles.iter().enumerate() {
         opts = opts.child(choice(
             ("pc-toggle", t_i),
