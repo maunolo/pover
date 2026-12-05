@@ -1076,7 +1076,7 @@ Corrompido";
             let line = text.replace('#', "12");
             let en = translate_mod_line(&line, &d);
             let back = d.pt_stat(&en, e.id.as_deref());
-            let norm = |s: &str| s.replace(FILLER, "").replace('+', "").trim().to_string();
+            let norm = |s: &str| s.replace([FILLER, '+'], "").trim().to_string();
             if norm(&back) == norm(&line) {
                 back_ok += 1;
             } else {
