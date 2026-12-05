@@ -479,17 +479,22 @@ pub fn pt_property(text: &str) -> String {
     let Some(pt) = pt_label(label.trim()) else {
         return text.to_string();
     };
-    // "Requires: Level 55, 30 Dex" → "Requer: Nível 55, 30 Des".
     if label.trim() == "Requires" {
-        let value = value.replace("Level", "Nível");
-        let value = EN_ATTR.replace_all(&value, |c: &regex::Captures| match &c[1] {
+        return format!("{pt}:{}", pt_requirements(value));
+    }
+    format!("{pt}:{value}")
+}
+
+/// Requirements as the Portuguese client writes them ("Level 55, 30 Dex" → "Nível 55, 30 Des").
+pub fn pt_requirements(text: &str) -> String {
+    let text = text.replace("Level", "Nível");
+    EN_ATTR
+        .replace_all(&text, |c: &regex::Captures| match &c[1] {
             "Str" => "For",
             "Dex" => "Des",
             _ => "Int",
-        });
-        return format!("{pt}:{value}");
-    }
-    format!("{pt}:{value}")
+        })
+        .into_owned()
 }
 
 static EN_ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(Str|Dex|Int)\b").unwrap());

@@ -835,8 +835,10 @@ fn listed_color(l: &ListedLine) -> u32 {
 
 /// A listed item as its tooltip shows it, shown over the item while the mouse is on its listing (or pinned by a
 /// click).
-fn listed_preview(l: &Listing, pinned: bool) -> Div {
+fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
     let it = &l.item;
+    // A Portuguese client: the listed item as it would show it.
+    let named = |en: &str| game.and_then(|d| d.pt_name(en)).unwrap_or(en).to_string();
     let color = rarity_color(&it.rarity);
     let mut sections: Vec<Div> = Vec::new();
     let section = |rows: Vec<Div>| div().flex().flex_col().px(px(10.)).py(px(4.)).children(rows);
@@ -847,10 +849,10 @@ fn listed_preview(l: &Listing, pinned: bool) -> Div {
     // Name and base.
     let mut title = vec![];
     if !it.name.is_empty() {
-        title.push(center(it.name.clone(), color).font_weight(FontWeight::SEMIBOLD).text_size(px(13.5)));
+        title.push(center(named(&it.name), color).font_weight(FontWeight::SEMIBOLD).text_size(px(13.5)));
     }
     if !it.base.is_empty() {
-        title.push(center(it.base.clone(), color).font_weight(FontWeight::SEMIBOLD));
+        title.push(center(named(&it.base), color).font_weight(FontWeight::SEMIBOLD));
     }
     if title.is_empty() {
         title.push(center(l.name.clone(), color));
@@ -862,8 +864,9 @@ fn listed_preview(l: &Listing, pinned: bool) -> Div {
         .properties
         .iter()
         .map(|line| {
+            let line = if game.is_some() { item_lang::pt_property(line) } else { line.clone() };
             let value_from = line.find(": ").map(|i| i + 2);
-            center(String::new(), theme::MUTED).child(line_text(line, value_from, theme::TEXT))
+            center(String::new(), theme::MUTED).child(line_text(&line, value_from, theme::TEXT))
         })
         .collect();
     if let Some((total, phys, ele)) = it.dps {
@@ -877,7 +880,8 @@ fn listed_preview(l: &Listing, pinned: bool) -> Div {
         props.push(center(parts.join(" · "), theme::GOLD));
     }
     if !it.requirements.is_empty() {
-        props.push(center(tr!("Requires {}", it.requirements), theme::MUTED));
+        let req = if game.is_some() { item_lang::pt_requirements(&it.requirements) } else { it.requirements.clone() };
+        props.push(center(tr!("Requires {}", req), theme::MUTED));
     }
     if let Some(lv) = l.ilvl {
         props.push(center(tr!("Item level {}", lv), theme::MUTED));
@@ -914,7 +918,11 @@ fn listed_preview(l: &Listing, pinned: bool) -> Div {
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(rgb(listed_color(line)))
-                    .children(line.text.split('\n').map(|t| div().child(t.to_string()))),
+                    .children(
+                        line.text
+                            .split('\n')
+                            .map(|t| div().child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))),
+                    ),
             );
             if let Some(origin) = line.origin {
                 row = row.child(tag(origin, listed_color(line)));
@@ -1373,7 +1381,13 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
 
     // ---- the item, or the listing under the mouse over it
     let shown = p.hovered.as_ref().or(p.expanded.as_ref()).and_then(|id| p.listings.iter().find(|l| &l.id == id));
-    let preview = shown.map(|l| listed_preview(l, p.expanded.as_ref() == Some(&l.id)));
+    let preview = shown.map(|l| {
+        listed_preview(
+            l,
+            p.expanded.as_ref() == Some(&l.id),
+            (i18n::game_lang() == Lang::Pt).then(|| lc.game.as_deref().unwrap_or(PtDicts::offline())),
+        )
+    });
     if !q.filters.is_empty() {
         let scores: Vec<Option<LineScore>> = q.filters.iter().map(|f| line_score(f, &p.item.item_class)).collect();
         let scored = scores.iter().any(Option::is_some);
