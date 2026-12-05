@@ -8,6 +8,7 @@ use gpui::{
 };
 use pover_core::progress::bonus_key;
 use pover_core::rewards::{BonusKind, BonusRow, bonus_rows, search_bonus};
+use pover_core::tr;
 
 use crate::theme;
 use crate::ui::hud::bonus_color;
@@ -16,19 +17,19 @@ use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_b
 
 fn kind_label(kind: BonusKind) -> &'static str {
     match kind {
-        BonusKind::Passive => "Passive",
-        BonusKind::Spirit => "Spirit",
-        BonusKind::Resist => "Resist",
-        BonusKind::Life => "Life",
-        BonusKind::Mana => "Mana",
-        BonusKind::Choice => "Choice",
-        BonusKind::Other => "Other",
+        BonusKind::Passive => tr!("Passive"),
+        BonusKind::Spirit => tr!("Spirit"),
+        BonusKind::Resist => tr!("Resist"),
+        BonusKind::Life => tr!("Life"),
+        BonusKind::Mana => tr!("Mana"),
+        BonusKind::Choice => tr!("Choice"),
+        BonusKind::Other => tr!("Other"),
     }
 }
 
 impl MainWindow {
     pub(crate) fn rewards_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search_input("rewards", "Search a reward or place (e.g. charm, Deshar, act 3)", cx);
+        let search = self.search_input("rewards", tr!("Search a reward or place (e.g. charm, Deshar, act 3)"), cx);
         let query = self.query("rewards", cx);
         let s = self.state.read(cx);
         let data = s.data;
@@ -52,12 +53,12 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format!("{}/{}", passive.0, passive.1), "Passive points", theme::GOLD))
-            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), "Spirit", theme::TAG_TOWN))
-            .child(stat_card(format!("{count}/{}", rows.len()), "Bonuses", theme::TEXT))
+            .child(stat_card(format!("{}/{}", passive.0, passive.1), tr!("Passive points"), theme::GOLD))
+            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), tr!("Spirit"), theme::TAG_TOWN))
+            .child(stat_card(format!("{count}/{}", rows.len()), tr!("Bonuses"), theme::TEXT))
             .child(stat_card(
                 format!("{missed}"),
-                "Missed so far",
+                tr!("Missed so far"),
                 if missed > 0 { theme::WARN } else { theme::FAINT },
             ));
 
@@ -72,7 +73,7 @@ impl MainWindow {
             a
         };
         let act_chips = div().flex().gap(px(4.)).children(std::iter::once(0).chain(acts.iter().copied()).map(|a| {
-            choice(("rw-act", a as usize), if a == 0 { "All".into() } else { format!("Act {a}") }, act == a, {
+            choice(("rw-act", a as usize), if a == 0 { tr!("All").into() } else { tr!("Act {}", a) }, act == a, {
                 cx.listener(move |this, _, _, cx| {
                     this.pages.rw_act = a;
                     cx.notify();
@@ -80,14 +81,16 @@ impl MainWindow {
             })
         }));
         let status_chips = div().flex().gap(px(4.)).children(
-            [(0u8, "All"), (1, "Should have by now"), (2, "Still to get")].into_iter().map(|(v, label)| {
-                choice(("rw-st", v as usize), label, p.rw_status == v, {
-                    cx.listener(move |this, _, _, cx| {
-                        this.pages.rw_status = v;
-                        cx.notify();
+            [(0u8, tr!("All")), (1, tr!("Should have by now")), (2, tr!("Still to get"))].into_iter().map(
+                |(v, label)| {
+                    choice(("rw-st", v as usize), label, p.rw_status == v, {
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.rw_status = v;
+                            cx.notify();
+                        })
                     })
-                })
-            }),
+                },
+            ),
         );
 
         let visible: Vec<(usize, &BonusRow)> = rows
@@ -119,7 +122,7 @@ impl MainWindow {
                 .gap(px(8.))
                 .py(px(4.))
                 .cursor_pointer()
-                .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(format!("Act {a}")))
+                .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(tr!("Act {}", a)))
                 .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER)))
                 .child(
                     div()
@@ -145,7 +148,7 @@ impl MainWindow {
         }
 
         let list = if groups.is_empty() {
-            div().py(px(20.)).text_color(rgb(theme::MUTED)).child("Nothing found with this search or filter.")
+            div().py(px(20.)).text_color(rgb(theme::MUTED)).child(tr!("Nothing found with this search or filter."))
         } else {
             div().flex().flex_col().gap(px(8.)).children(groups)
         };
@@ -163,14 +166,19 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Rewards & permanent bonuses"))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(tr!("Rewards & permanent bonuses")),
+                    )
                     .child(div().flex_1())
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(theme::MUTED))
-                            .child(format!("{:.0}% done", pct)),
+                            .child(tr!("{}% done", format!("{pct:.0}"))),
                     ),
             )
             .child(stats)
@@ -234,8 +242,8 @@ impl MainWindow {
                     .text_color(rgb(if got { theme::MUTED } else { theme::TEXT }))
                     .child(b.title.clone()),
             )
-            .when(missed, |d| d.child(chip("Missed?", theme::WARN)))
-            .when(r.now, |d| d.child(chip("Now", theme::ACCENT)))
+            .when(missed, |d| d.child(chip(tr!("Missed?"), theme::WARN)))
+            .when(r.now, |d| d.child(chip(tr!("Now"), theme::ACCENT)))
             .when_some(step_id.clone(), |d, id| {
                 d.child(icon_button(
                     ("rw-go", i),
@@ -275,7 +283,7 @@ impl MainWindow {
             if let Some(id) = step_id {
                 details = details.child(link(
                     ("rw-go-link", i),
-                    "Go to this step →",
+                    tr!("Go to this step →"),
                     cx.listener(move |this, _, _, cx| {
                         this.go_to_step(&id, cx);
                     }),

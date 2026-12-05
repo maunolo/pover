@@ -14,6 +14,7 @@ use pover_core::map_profiles::{
     self as profiles, Farm, FarmTemplate, ProfileKind, Risk, export_farm, export_risk, import_farm, import_risk,
 };
 use pover_core::map_search::{self, SEARCH_LIMIT};
+use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, flip};
@@ -44,11 +45,11 @@ fn kind_of(data: &GameData, id: &str) -> MapModType {
 
 fn kind_label(kind: MapModType) -> &'static str {
     match kind {
-        MapModType::Props => "Property",
-        MapModType::Player => "Player",
-        MapModType::Monsters => "Monsters",
-        MapModType::Bosses => "Bosses",
-        MapModType::Area => "Area",
+        MapModType::Props => tr!("Property"),
+        MapModType::Player => tr!("Player"),
+        MapModType::Monsters => tr!("Monsters"),
+        MapModType::Bosses => tr!("Bosses"),
+        MapModType::Area => tr!("Area"),
     }
 }
 
@@ -115,21 +116,25 @@ impl MainWindow {
     pub(crate) fn maps_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let tab = self.pages.maps_tab;
         let tabs = div().flex().gap(px(4.)).children(
-            [(MapsTab::Profiles, "Profiles"), (MapsTab::Search, "Waystone search"), (MapsTab::Runs, "Map runs")]
-                .into_iter()
-                .enumerate()
-                .map(|(n, (t, label))| {
-                    choice(
-                        ("maps-tab", n),
-                        label,
-                        tab == t,
-                        cx.listener(move |this, _, _, cx| {
-                            this.pages.maps_tab = t;
-                            this.pages.picker = None;
-                            cx.notify();
-                        }),
-                    )
-                }),
+            [
+                (MapsTab::Profiles, tr!("Profiles")),
+                (MapsTab::Search, tr!("Waystone search")),
+                (MapsTab::Runs, tr!("Map runs")),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(n, (t, label))| {
+                choice(
+                    ("maps-tab", n),
+                    label,
+                    tab == t,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.maps_tab = t;
+                        this.pages.picker = None;
+                        cx.notify();
+                    }),
+                )
+            }),
         );
         let body: AnyElement = match tab {
             MapsTab::Profiles => div()
@@ -160,7 +165,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Maps"))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Maps")))
                     .child(tabs),
             )
             .child(body)
@@ -178,11 +183,9 @@ impl MainWindow {
             .gap(px(8.))
             .pb(px(30.))
             .child(div().flex().items_start().gap(px(8.)).child(avoid).child(find))
-            .child(
-                div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                    "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings.",
-                ),
-            )
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+                "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
+            )))
             .child(catalog)
     }
 
@@ -192,8 +195,8 @@ impl MainWindow {
         let key = if risk { "pf-risk" } else { "pf-farm" };
         let input = form.map(|f| {
             let placeholder = match f {
-                ProfileForm::Import => "Paste an exported profile here",
-                _ => "Profile name (e.g. My build)",
+                ProfileForm::Import => tr!("Paste an exported profile here"),
+                _ => tr!("Profile name (e.g. My build)"),
             };
             self.search_input(key, placeholder, cx)
         });
@@ -250,23 +253,31 @@ impl MainWindow {
         let actions = div()
             .flex()
             .gap(px(10.))
-            .child(link(("pf-new", risk as usize), "New", cx.listener(move |this, _, _, cx| on_new(this, cx))))
-            .child(link(("pf-imp", risk as usize), "Import", cx.listener(move |this, _, _, cx| on_import(this, cx))))
+            .child(link(("pf-new", risk as usize), tr!("New"), cx.listener(move |this, _, _, cx| on_new(this, cx))))
+            .child(link(
+                ("pf-imp", risk as usize),
+                tr!("Import"),
+                cx.listener(move |this, _, _, cx| on_import(this, cx)),
+            ))
             .child(link(
                 ("pf-exp", risk as usize),
-                "Export",
+                tr!("Export"),
                 cx.listener(move |this, _, _, cx| {
                     let c = &this.state.read(cx).config.map_info;
                     let text = if risk { export_risk(c) } else { export_farm(c) };
                     this.state.update(cx, |s, _| s.copy_text(text));
-                    this.toast("Profile copied. Paste it wherever you want to share it.", theme::GOOD, cx);
+                    this.toast(tr!("Profile copied. Paste it wherever you want to share it."), theme::GOOD, cx);
                 }),
             ))
-            .child(link(("pf-ren", risk as usize), "Rename", cx.listener(move |this, _, _, cx| on_rename(this, cx))))
+            .child(link(
+                ("pf-ren", risk as usize),
+                tr!("Rename"),
+                cx.listener(move |this, _, _, cx| on_rename(this, cx)),
+            ))
             .when(can_delete, |d| {
                 d.child(link(
                     ("pf-del", risk as usize),
-                    if del_armed { format!("Delete \"{active}\"? Click again") } else { "Delete".into() },
+                    if del_armed { tr!("Delete \"{}\"? Click again", active) } else { tr!("Delete").into() },
                     cx.listener(move |this, _, _, cx| {
                         if this.confirmed(&del_key, cx) {
                             this.edit_maps(cx, |c| {
@@ -293,7 +304,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(section_title(if risk { "Risk profile" } else { "Farm profile" }))
+                    .child(section_title(if risk { tr!("Risk profile") } else { tr!("Farm profile") }))
                     .child(div().flex_1().child(chips)),
             )
             .child(actions);
@@ -302,8 +313,12 @@ impl MainWindow {
             let template = self.pages.farm_template;
             let templates = (!risk && f == ProfileForm::New).then(|| {
                 div().flex().flex_wrap().gap(px(4.)).children(
-                    FarmTemplate::ALL.iter().map(|t| t.label()).chain(["Copy the current profile"]).enumerate().map(
-                        |(n, label)| {
+                    FarmTemplate::ALL
+                        .iter()
+                        .map(|t| t.label())
+                        .chain([tr!("Copy the current profile")])
+                        .enumerate()
+                        .map(|(n, label)| {
                             choice(
                                 ("pf-tpl", n),
                                 label,
@@ -313,11 +328,10 @@ impl MainWindow {
                                     cx.notify();
                                 }),
                             )
-                        },
-                    ),
+                        }),
                 )
             });
-            let ok_label = if f == ProfileForm::Import { "Import" } else { "OK" };
+            let ok_label = if f == ProfileForm::Import { tr!("Import") } else { "OK" };
             bar = bar.child(
                 div()
                     .p(px(8.))
@@ -339,7 +353,7 @@ impl MainWindow {
                             ))
                             .child(button(
                                 ("pf-cancel", risk as usize),
-                                "Cancel",
+                                tr!("Cancel"),
                                 cx.listener(|this, _, _, cx| {
                                     this.pages.profile_form = None;
                                     cx.notify();
@@ -373,7 +387,11 @@ impl MainWindow {
                         };
                         profiles::create::<Farm>(c, &text, data)
                     };
-                    if ok { Ok(String::new()) } else { Err("Pick another name: this one is empty or already used.") }
+                    if ok {
+                        Ok(String::new())
+                    } else {
+                        Err(tr!("Pick another name: this one is empty or already used."))
+                    }
                 }
                 ProfileForm::Rename => {
                     let ok = if risk {
@@ -383,12 +401,16 @@ impl MainWindow {
                         let old = c.farm_profile.clone();
                         profiles::rename::<Farm>(c, &old, &text)
                     };
-                    if ok { Ok(String::new()) } else { Err("Pick another name: this one is empty or already used.") }
+                    if ok {
+                        Ok(String::new())
+                    } else {
+                        Err(tr!("Pick another name: this one is empty or already used."))
+                    }
                 }
                 ProfileForm::Import => {
                     let name = if risk { import_risk(c, &text) } else { import_farm(c, &text) };
-                    name.map(|n| format!("Profile \"{n}\" imported."))
-                        .ok_or("Invalid text: paste a profile exported by Pover or Guia do Exilado.")
+                    name.map(|n| tr!("Profile \"{}\" imported.", n))
+                        .ok_or(tr!("Invalid text: paste a profile exported by Pover or Guia do Exilado."))
                 }
             };
         });
@@ -408,7 +430,7 @@ impl MainWindow {
     fn profile_column(&mut self, risk: bool, cx: &mut Context<Self>) -> Div {
         let bar = self.profile_bar(risk, cx);
         let picker_open = self.pages.picker == Some(risk);
-        let picker_input = picker_open.then(|| self.search_input("picker", "Search modifier…", cx));
+        let picker_input = picker_open.then(|| self.search_input("picker", tr!("Search modifier…"), cx));
         let picker_q = self.query("picker", cx).trim().to_lowercase();
         let legacy = self.pages.catalog_legacy;
 
@@ -447,9 +469,9 @@ impl MainWindow {
         let mut list = div().flex().flex_col().gap(px(1.));
         if rows.is_empty() {
             list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(if risk {
-                "No modifier to avoid. Use Add."
+                tr!("No modifier to avoid. Use Add.")
             } else {
-                "No modifier to find. Use Add."
+                tr!("No modifier to find. Use Add.")
             }));
         }
         for (id, name, v) in &rows {
@@ -481,7 +503,7 @@ impl MainWindow {
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
                     .when_some(min_input, |d, input| {
                         d.child(div().w(px(44.)).font_family(theme::FONT_MONO).child(input))
-                            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child("min %"))
+                            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("min %")))
                     })
                     .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                     .child(icon_button(
@@ -537,7 +559,7 @@ impl MainWindow {
                 .gap(px(4.))
                 .child(input)
                 .child(if rows.is_empty() {
-                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child("Nothing found.")
+                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!("Nothing found."))
                 } else {
                     div().child(
                         div()
@@ -566,16 +588,16 @@ impl MainWindow {
                             .child(if risk { "☠" } else { "★" }),
                     )
                     .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(if risk {
-                        "Avoid modifiers"
+                        tr!("Avoid modifiers")
                     } else {
-                        "Find modifiers"
+                        tr!("Find modifiers")
                     })),
             )
             .child(bar)
             .child(list)
             .child(div().flex().child(button(
                 ("add", risk as usize),
-                if picker_open { "Done" } else { "+ Add" },
+                if picker_open { tr!("Done") } else { tr!("+ Add") },
                 cx.listener(move |this, _, _, cx| {
                     this.pages.picker = if this.pages.picker == Some(risk) { None } else { Some(risk) };
                     cx.notify();
@@ -593,7 +615,7 @@ impl MainWindow {
             .gap(px(6.))
             .cursor_pointer()
             .child(div().text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
-            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child("Full modifier catalog"))
+            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Full modifier catalog")))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.pages.catalog_open = !this.pages.catalog_open;
                 cx.notify();
@@ -601,7 +623,7 @@ impl MainWindow {
         if !open {
             return panel().child(header);
         }
-        let filter_input = self.search_input("catalog", "Filter modifiers…", cx);
+        let filter_input = self.search_input("catalog", tr!("Filter modifiers…"), cx);
         let q = self.query("catalog", cx).trim().to_lowercase();
         let kind = self.pages.catalog_kind;
         let legacy = self.pages.catalog_legacy;
@@ -611,11 +633,11 @@ impl MainWindow {
 
         let kinds = div().flex().flex_wrap().gap(px(4.)).children(
             [
-                (None, "All"),
-                (Some(MapModType::Props), "Waystone properties"),
-                (Some(MapModType::Player), "Player"),
-                (Some(MapModType::Monsters), "Monsters"),
-                (Some(MapModType::Area), "Area"),
+                (None, tr!("All")),
+                (Some(MapModType::Props), tr!("Waystone properties")),
+                (Some(MapModType::Player), tr!("Player")),
+                (Some(MapModType::Monsters), tr!("Monsters")),
+                (Some(MapModType::Area), tr!("Area")),
             ]
             .into_iter()
             .enumerate()
@@ -686,7 +708,7 @@ impl MainWindow {
                     .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
                         d.child(link(
                             ElementId::Name(format!("neutral:{id}").into()),
-                            "Neutral",
+                            tr!("Neutral"),
                             cx.listener(move |this, _, _, cx| {
                                 this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
                             }),
@@ -695,7 +717,7 @@ impl MainWindow {
                     .child(div().w(px(56.)).flex_none().when(!prop, |d| {
                         d.child(link(
                             ElementId::Name(format!("eye:{id}").into()),
-                            if hidden { "◌ Hidden" } else { "◉ Shown" },
+                            if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
                             cx.listener(move |this, _, _, cx| {
                                 this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
                             }),
@@ -709,7 +731,7 @@ impl MainWindow {
             .child(header)
             .child(div().flex().items_center().gap(px(8.)).child(div().flex_1().child(filter_input)).child(toggle(
                 "cat-legacy",
-                "Modifiers from older versions",
+                tr!("Modifiers from older versions"),
                 legacy,
                 cx.listener(|this, _, _, cx| {
                     this.pages.catalog_legacy = !this.pages.catalog_legacy;
@@ -724,9 +746,9 @@ impl MainWindow {
                     .px(px(4.))
                     .text_size(px(10.))
                     .text_color(rgb(theme::FAINT))
-                    .child(div().flex_1().child("MODIFIER"))
-                    .child(div().w(px(58.)).child("AVOID"))
-                    .child(div().w(px(52.)).child("FIND"))
+                    .child(div().flex_1().child(tr!("MODIFIER")))
+                    .child(div().w(px(58.)).child(tr!("AVOID")))
+                    .child(div().w(px(52.)).child(tr!("FIND")))
                     .child(div().w(px(56.)))
                     .child(div().w(px(56.)).child("POPUP")),
             )
@@ -737,11 +759,11 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                        "Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk.",
+                        tr!("Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk."),
                     ))
                     .child(button(
                         "cat-restore",
-                        if restore_armed { "Reset ratings? Click again" } else { "Reset ratings" },
+                        if restore_armed { tr!("Reset ratings? Click again") } else { tr!("Reset ratings") },
                         cx.listener(|this, _, _, cx| {
                             if this.confirmed("cat-restore", cx) {
                                 this.edit_maps(cx, profiles::restore_risk_defaults);
@@ -817,10 +839,11 @@ impl MainWindow {
         }));
         let mode_chips = div()
             .flex()
+            .flex_wrap()
             .gap(px(4.))
             .child(choice(
                 "mode-any",
-                "At least one wanted modifier",
+                tr!("At least one wanted modifier"),
                 !o.all,
                 cx.listener(|this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.all = false);
@@ -828,7 +851,7 @@ impl MainWindow {
             ))
             .child(choice(
                 "mode-all",
-                "All wanted modifiers",
+                tr!("All wanted modifiers"),
                 o.all,
                 cx.listener(|this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.all = true);
@@ -838,12 +861,12 @@ impl MainWindow {
         let avoid_box = panel()
             .flex_1()
             .min_w(px(0.))
-            .child(toggle("s-avoid", "Avoid maps", o.avoid, flip(&st, |c| &mut c.map_info.search.avoid)))
+            .child(toggle("s-avoid", tr!("Avoid maps"), o.avoid, flip(&st, |c| &mut c.map_info.search.avoid)))
             .child(
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(theme::MUTED))
-                    .child("Leaves out waystones with modifiers that hurt your build."),
+                    .child(tr!("Leaves out waystones with modifiers that hurt your build.")),
             )
             .child(profile_chips(true, cx))
             .child(
@@ -851,26 +874,26 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().text_size(px(12.)).child("Exclude from"))
+                    .child(div().text_size(px(12.)).child(tr!("Exclude from")))
                     .child(skull_chips),
             )
             .child(if avoid.is_empty() {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(theme::MUTED))
-                    .child("No modifier with that many skulls. Mark them in Profiles.")
+                    .child(tr!("No modifier with that many skulls. Mark them in Profiles."))
             } else {
                 name_chips(&avoid, theme::DANGER)
             });
         let find_box = panel()
             .flex_1()
             .min_w(px(0.))
-            .child(toggle("s-find", "Find maps", o.find, flip(&st, |c| &mut c.map_info.search.find)))
+            .child(toggle("s-find", tr!("Find maps"), o.find, flip(&st, |c| &mut c.map_info.search.find)))
             .child(
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(theme::MUTED))
-                    .child("Looks for the modifiers that matter to your farm."),
+                    .child(tr!("Looks for the modifiers that matter to your farm.")),
             )
             .child(profile_chips(false, cx))
             .child(
@@ -878,7 +901,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().text_size(px(12.)).child("Minimum interest"))
+                    .child(div().text_size(px(12.)).child(tr!("Minimum interest")))
                     .child(star_chips),
             )
             .child(mode_chips)
@@ -886,40 +909,40 @@ impl MainWindow {
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(theme::MUTED))
-                    .child("No modifier with that many stars. Mark them in Profiles.")
+                    .child(tr!("No modifier with that many stars. Mark them in Profiles."))
             } else {
                 name_chips(&want, theme::GOLD)
             });
 
         let mut summary = Vec::new();
         if o.avoid {
-            summary.push(format!(
-                "✓ Maps without modifiers of {} skull{} or more.",
-                o.avoid_skulls,
-                if o.avoid_skulls == 1 { "" } else { "s" }
-            ));
+            summary.push(if o.avoid_skulls == 1 {
+                tr!("✓ Maps without modifiers of 1 skull or more.").to_string()
+            } else {
+                tr!("✓ Maps without modifiers of {} skulls or more.", o.avoid_skulls)
+            });
         }
         if o.find {
-            summary.push(format!(
-                "✓ With {} the modifiers marked with {} star{} or more.",
-                if o.all { "all" } else { "at least one of" },
-                o.min_stars,
-                if o.min_stars == 1 { "" } else { "s" }
-            ));
+            summary.push(match (o.all, o.min_stars) {
+                (true, 1) => tr!("✓ With all the modifiers marked with 1 star or more.").to_string(),
+                (true, n) => tr!("✓ With all the modifiers marked with {} stars or more.", n),
+                (false, 1) => tr!("✓ With at least one of the modifiers marked with 1 star or more.").to_string(),
+                (false, n) => tr!("✓ With at least one of the modifiers marked with {} stars or more.", n),
+            });
         }
         if summary.is_empty() {
-            summary.push("Turn on at least one criterion above.".into());
+            summary.push(tr!("Turn on at least one criterion above.").into());
         }
         let left_out: Vec<String> = names(&result.no_token).into_iter().chain(names(&result.cut)).collect();
         let len = result.text.chars().count();
         let text = result.text.clone();
         let empty = text.is_empty();
         let result_box = panel()
-            .child(section_title("Search summary"))
+            .child(section_title(tr!("Search summary")))
             .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
             .child(div().flex().child(link(
                 "s-show",
-                if show { "</> Hide the search" } else { "</> See the search" },
+                if show { tr!("</> Hide the search") } else { tr!("</> See the search") },
                 cx.listener(|this, _, _, cx| {
                     this.pages.show_search = !this.pages.show_search;
                     cx.notify();
@@ -935,7 +958,7 @@ impl MainWindow {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(12.))
                         .text_color(rgb(if empty { theme::FAINT } else { theme::ACCENT_HI }))
-                        .child(if empty { "Nothing to search yet…".to_string() } else { result.text.clone() }),
+                        .child(if empty { tr!("Nothing to search yet…").to_string() } else { result.text.clone() }),
                 )
                 .child(
                     div()
@@ -949,25 +972,27 @@ impl MainWindow {
                                 .child(format!("{len} / {SEARCH_LIMIT}")),
                         )
                         .when(!left_out.is_empty(), |d| {
-                            d.child(div().text_color(rgb(theme::WARN)).child(format!(
-                                "Left out (no unique text, or over the limit): {}.",
-                                left_out.join(", ")
-                            )))
+                            d.child(
+                                div().text_color(rgb(theme::WARN)).child(tr!(
+                                    "Left out (no unique text, or over the limit): {}.",
+                                    left_out.join(", ")
+                                )),
+                            )
                         }),
                 )
                 .child(
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::FAINT))
-                        .child("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up."),
+                        .child(tr!("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up.")),
                 )
             })
             .child(div().flex().child(if empty {
-                button("s-copy", "Copy search", |_, _, _| {}).into_any_element()
+                button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
             } else {
                 primary_button(
                     "s-copy",
-                    "Copy search",
+                    tr!("Copy search"),
                     cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
                 )
                 .into_any_element()
@@ -985,7 +1010,7 @@ impl MainWindow {
     // ------------------------------------------------------------------ map runs
 
     fn maps_runs(&mut self, cx: &mut Context<Self>) -> Div {
-        let search = self.search_input("atlas", "Search map or boss…", cx);
+        let search = self.search_input("atlas", tr!("Search map or boss…"), cx);
         let q = self.query("atlas", cx).trim().to_lowercase();
         let follow = self.pages.atlas_follow;
         let level = self.pages.atlas_level;
@@ -1035,15 +1060,11 @@ impl MainWindow {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(m.name.clone()),
                             )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::FAINT))
-                                    .child(m.boss.as_deref().map(boss_label).unwrap_or_else(|| "No fixed boss".into())),
-                            ),
+                            .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(
+                                m.boss.as_deref().map(boss_label).unwrap_or_else(|| tr!("No fixed boss").into()),
+                            )),
                     )
-                    .when(here, |d| d.child(chip("You are here", theme::GOOD)))
+                    .when(here, |d| d.child(chip(tr!("You are here"), theme::GOOD)))
                     .when(runs > 0, |d| {
                         d.child(
                             div()
@@ -1070,7 +1091,7 @@ impl MainWindow {
             .child(search)
             .child(toggle(
                 "atlas-follow",
-                "Follow the map I am in",
+                tr!("Follow the map I am in"),
                 follow,
                 cx.listener(|this, _, _, cx| {
                     this.pages.atlas_follow = !this.pages.atlas_follow;
@@ -1091,7 +1112,9 @@ impl MainWindow {
 
         let map = selected.as_deref().and_then(|id| data.atlas_map(id));
         let right = match map {
-            None => div().flex_1().text_color(rgb(theme::MUTED)).child("Pick a map on the left.").into_any_element(),
+            None => {
+                div().flex_1().text_color(rgb(theme::MUTED)).child(tr!("Pick a map on the left.")).into_any_element()
+            }
             Some(m) => {
                 let stats = s.maps.stats(&m.id, level);
                 let recent: Vec<_> = s.maps.recent(&m.id, 8).into_iter().cloned().collect();
@@ -1099,7 +1122,7 @@ impl MainWindow {
                     let l = *l;
                     choice(
                         ("lvl", n),
-                        if l == 0 { "All".to_string() } else { format!("{l}+") },
+                        if l == 0 { tr!("All").to_string() } else { format!("{l}+") },
                         level == l,
                         cx.listener(move |this, _, _, cx| {
                             this.pages.atlas_level = l;
@@ -1110,28 +1133,28 @@ impl MainWindow {
                 let cards = div()
                     .flex()
                     .gap(px(6.))
-                    .child(stat_card(format!("{}", stats.runs), "Runs", theme::TEXT))
+                    .child(stat_card(format!("{}", stats.runs), tr!("Runs"), theme::TEXT))
                     .child(stat_card(
                         if stats.runs > 0 { format_mss(stats.avg_secs) } else { "—".into() },
-                        "Average time",
+                        tr!("Average time"),
                         theme::TEXT,
                     ))
                     .child(stat_card(
                         if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
-                        "Best time",
+                        tr!("Best time"),
                         theme::GOOD,
                     ))
                     .child(stat_card(
                         if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },
-                        "Runs with a death",
+                        tr!("Runs with a death"),
                         if stats.death_runs > 0 { theme::DANGER } else { theme::TEXT },
                     ));
                 let recent_list = if recent.is_empty() {
                     div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                        "Nothing recorded on this map yet. Pover notes time and deaths on its own when you enter the map.",
+                        tr!("Nothing recorded on this map yet. Pover notes time and deaths on its own when you enter the map."),
                     )
                 } else {
-                    div().flex().flex_col().gap(px(1.)).child(section_title("Latest runs")).children(
+                    div().flex().flex_col().gap(px(1.)).child(section_title(tr!("Latest runs"))).children(
                         recent.into_iter().map(|r| {
                             div()
                                 .flex()
@@ -1147,9 +1170,7 @@ impl MainWindow {
                                         .text_color(rgb(theme::FAINT))
                                         .child(crate::win32::shell::day_month(r.at)),
                                 )
-                                .child(
-                                    div().w(px(70.)).text_color(rgb(theme::MUTED)).child(format!("Level {}", r.level)),
-                                )
+                                .child(div().w(px(70.)).text_color(rgb(theme::MUTED)).child(tr!("Level {}", r.level)))
                                 .child(div().w(px(56.)).child(format_mss(r.secs)))
                                 .when(r.deaths > 0, |d| {
                                     d.child(
@@ -1170,11 +1191,11 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .child(section_title("Map"))
+                    .child(section_title(tr!("Map")))
                     .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
                     .child(div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(match &m.boss {
-                        Some(b) => format!("Boss: {}", boss_label(b)),
-                        None => "No fixed boss".into(),
+                        Some(b) => tr!("Boss: {}", boss_label(b)),
+                        None => tr!("No fixed boss").into(),
                     }))
                     .child(
                         div()
@@ -1182,20 +1203,20 @@ impl MainWindow {
                             .items_center()
                             .gap(px(8.))
                             .pt(px(6.))
-                            .child(section_title("Your runs"))
+                            .child(section_title(tr!("Your runs")))
                             .child(div().flex_1())
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child("Area level"))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Area level")))
                             .child(level_chips),
                     )
                     .child(cards)
                     .child(recent_list)
                     .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                        "Time only counts inside the map, adding up your portal trips. Deaths count while you are inside.",
+                        tr!("Time only counts inside the map, adding up your portal trips. Deaths count while you are inside."),
                     ))
                     .when(!s.maps.history.runs.is_empty(), |d| {
                         d.child(div().flex().child(link(
                             "atlas-clear",
-                            if clear_armed { "Delete the whole run history? Click again" } else { "Clear run history" },
+                            if clear_armed { tr!("Delete the whole run history? Click again") } else { tr!("Clear run history") },
                             cx.listener(|this, _, _, cx| {
                                 if this.confirmed("atlas-clear", cx) {
                                     this.state.update(cx, |s, cx| s.clear_map_runs(cx));

@@ -10,6 +10,7 @@ use pover_core::level::LevelInfo;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::timer::{TimerStatus, format_seconds};
+use pover_core::tr;
 
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
@@ -79,7 +80,7 @@ impl Render for Hud {
                             .text_size(sz(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::TEXT))
-                            .child(format!("Act {a}"))
+                            .child(tr!("Act {}", a))
                     }))
                     .child(div().text_size(sz(12.)).text_color(rgb(theme::MUTED)).child(if act.is_some() {
                         format!("· {area_name}")
@@ -138,7 +139,7 @@ impl Render for Hud {
                         body = body.child(check(
                             ("hud-opt", i),
                             optional_key(&step.id, i),
-                            format!("(optional) {}", o.text),
+                            tr!("(optional) {}", o.text),
                             theme::MUTED,
                         ));
                     }
@@ -172,12 +173,13 @@ impl Render for Hud {
                                             .text_size(sz(12.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(rgb(theme::GOLD))
-                                            .child("Make the most of the vendor visit"),
+                                            .child(tr!("Make the most of the vendor visit")),
                                     )
-                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::MUTED)).child(format!(
-                                        "{n} favorite search{} available",
-                                        if n == 1 { "" } else { "es" }
-                                    ))),
+                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::MUTED)).child(if n == 1 {
+                                        tr!("1 favorite search available").to_string()
+                                    } else {
+                                        tr!("{} favorite searches available", n)
+                                    })),
                             )
                             .when(!key.is_empty(), |d| {
                                 d.child(
@@ -197,9 +199,9 @@ impl Render for Hud {
             }
             _ => {
                 body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::GOOD)).child(if view.finished {
-                    "Campaign complete"
+                    tr!("Campaign complete")
                 } else {
-                    "No guide step for this area"
+                    tr!("No guide step for this area")
                 }));
             }
         }
@@ -231,7 +233,7 @@ impl Render for Hud {
                         div()
                             .flex()
                             .gap(sz(4.))
-                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::FAINT)).child("Act"))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::FAINT)).child(tr!("Act")))
                             .child(
                                 div()
                                     .text_color(rgb(theme::MUTED))
@@ -242,8 +244,8 @@ impl Render for Hud {
             })
             .when(level.char_level.is_some(), |d| {
                 let text = match level.area_level {
-                    Some(_) => format!("Lv. {} ({})", level.char_level.unwrap_or(0), level.diff_label()),
-                    None => format!("Lv. {}", level.char_level.unwrap_or(0)),
+                    Some(_) => tr!("Lv. {} ({})", level.char_level.unwrap_or(0), level.diff_label()),
+                    None => tr!("Lv. {}", level.char_level.unwrap_or(0)),
                 };
                 d.child(div().text_color(rgb(level_color(&level.state))).child(text))
             })
@@ -252,9 +254,9 @@ impl Render for Hud {
                 let label = match (status, reason) {
                     (TimerStatus::Running, _) => None,
                     (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::WARN)),
-                    (TimerStatus::Paused, None) => Some(("Paused".into(), theme::WARN)),
-                    (TimerStatus::Finished, _) => Some(("Finished".into(), theme::ACCENT)),
-                    (TimerStatus::Idle, _) => Some(("Not started".into(), theme::FAINT)),
+                    (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::WARN)),
+                    (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::ACCENT)),
+                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::FAINT)),
                 };
                 d.children(label.map(|(t, c)| chip(t, c).font_family(theme::FONT_UI)))
             });

@@ -9,6 +9,7 @@ use regex::Regex;
 use crate::config::MapInfoConfig;
 use crate::data::{MapModDef, MapModType};
 use crate::item::{ModKind, ParsedItem};
+use crate::tr;
 
 /// Ratings cycle through 0..RANK_COUNT.
 pub const RANK_COUNT: u8 = 5;
@@ -42,81 +43,81 @@ pub fn is_current_mod(id: &str) -> bool {
     id.starts_with("p-") || id == "013" || id.parse::<u32>().is_ok_and(|n| (26..=59).contains(&n))
 }
 
-/// Short English name of a modifier for lists ("extra fire damage"); the game text is the fallback.
+/// Short name of a modifier for lists ("Extra fire damage"), in Pover's language; the game text is the fallback.
 pub fn short_label(id: &str) -> Option<&'static str> {
     Some(match id {
-        UNKNOWN_MOD => "Unknown modifiers",
-        "001" => "Item quantity (old)",
-        "002" => "Item rarity (old)",
-        "003" => "Gold",
-        "004" => "Experience",
-        "005" => "Pack size (old)",
-        "006" => "Extra packs",
-        "007" => "Extra chests",
-        "008" => "Magic monsters",
-        "010" => "Magic chests",
-        "011" => "Rare chests",
-        "012" => "Magic pack size",
-        "013" => "Extra modifiers on rares",
-        "014" => "Extra shrine",
-        "015" => "Extra strongbox",
-        "016" => "Extra essence",
-        "017" => "Undead packs",
-        "018" => "Beast packs",
-        "019" => "Ezomyte packs",
-        "020" => "Faridun packs",
-        "021" => "Vaal packs",
-        "022" => "Iron Guard packs",
-        "023" => "Plagued packs",
-        "024" => "Transcended packs",
-        "025" => "Bramble packs",
-        "026" => "Extra fire damage",
-        "027" => "Extra cold damage",
-        "028" => "Extra lightning damage",
-        "029" => "Monster damage",
-        "030" => "Monster speed",
-        "031" => "Monster critical hits",
-        "032" => "More monster life",
-        "033" => "Monster elemental resistances",
-        "034" => "Armoured monsters",
-        "035" => "Evasive monsters",
-        "036" => "Monster life as energy shield",
-        "037" => "Poison chance",
-        "038" => "Bleed chance",
-        "039" => "Stun and ailment threshold",
-        "040" => "Armour break",
-        "041" => "Monster accuracy",
-        "042" => "Extra chaos damage",
-        "043" => "Stun buildup",
-        "044" => "Ailment application",
-        "045" => "Extra projectiles",
-        "046" => "Monster area of effect",
-        "047" => "Curse: Enfeeble",
-        "048" => "Curse: Temporal Chains",
-        "049" => "Curse: Elemental Weakness",
-        "050" => "Burning ground",
-        "051" => "Chilling ground",
-        "052" => "Shocked ground",
-        "053" => "Elemental penetration",
-        "054" => "Lower player max resistances",
-        "055" => "Fewer flask charges",
-        "056" => "Less life and ES recovery",
-        "057" => "Less cooldown recovery",
-        "058" => "Monster critical hit resistance",
-        "059" => "Less curse effect",
-        "060" => "Charge steal",
-        "201" => "Delirium",
-        "202" => "Waystones (old)",
-        "203" => "Tablets",
-        "204" => "Simulacrum splinters",
-        "205" => "Chance of extra modifier on rares",
-        "206" => "Extra modifiers on uniques",
-        "p-rarity" => "Item rarity",
-        "p-quantity" => "Item quantity",
-        "p-pack" => "Pack size",
-        "p-monsterRarity" => "Rare monsters",
-        "p-waystones" => "Waystone chance",
-        "p-effectiveness" => "Monster effectiveness",
+        UNKNOWN_MOD => tr!("Unknown modifiers"),
+        "001" => tr!("Item quantity (old)"),
+        "002" => tr!("Item rarity (old)"),
+        "003" => tr!("Gold"),
+        "004" => tr!("Experience"),
+        "005" => tr!("Pack size (old)"),
+        "006" => tr!("Extra packs"),
+        "007" => tr!("Extra chests"),
+        "008" => tr!("Magic monsters"),
+        "010" => tr!("Magic chests"),
+        "011" => tr!("Rare chests"),
+        "012" => tr!("Magic pack size"),
+        "013" => tr!("Extra modifiers on rares"),
+        "014" => tr!("Extra shrine"),
+        "015" => tr!("Extra strongbox"),
+        "016" => tr!("Extra essence"),
+        "017" => tr!("Undead packs"),
+        "018" => tr!("Beast packs"),
+        "019" => tr!("Ezomyte packs"),
+        "020" => tr!("Faridun packs"),
+        "021" => tr!("Vaal packs"),
+        "022" => tr!("Iron Guard packs"),
+        "023" => tr!("Plagued packs"),
+        "024" => tr!("Transcended packs"),
+        "025" => tr!("Bramble packs"),
+        "026" => tr!("Extra fire damage"),
+        "027" => tr!("Extra cold damage"),
+        "028" => tr!("Extra lightning damage"),
+        "029" => tr!("Monster damage"),
+        "030" => tr!("Monster speed"),
+        "031" => tr!("Monster critical hits"),
+        "032" => tr!("More monster life"),
+        "033" => tr!("Monster elemental resistances"),
+        "034" => tr!("Armoured monsters"),
+        "035" => tr!("Evasive monsters"),
+        "036" => tr!("Monster life as energy shield"),
+        "037" => tr!("Poison chance"),
+        "038" => tr!("Bleed chance"),
+        "039" => tr!("Stun and ailment threshold"),
+        "040" => tr!("Armour break"),
+        "041" => tr!("Monster accuracy"),
+        "042" => tr!("Extra chaos damage"),
+        "043" => tr!("Stun buildup"),
+        "044" => tr!("Ailment application"),
+        "045" => tr!("Extra projectiles"),
+        "046" => tr!("Monster area of effect"),
+        "047" => tr!("Curse: Enfeeble"),
+        "048" => tr!("Curse: Temporal Chains"),
+        "049" => tr!("Curse: Elemental Weakness"),
+        "050" => tr!("Burning ground"),
+        "051" => tr!("Chilling ground"),
+        "052" => tr!("Shocked ground"),
+        "053" => tr!("Elemental penetration"),
+        "054" => tr!("Lower player max resistances"),
+        "055" => tr!("Fewer flask charges"),
+        "056" => tr!("Less life and ES recovery"),
+        "057" => tr!("Less cooldown recovery"),
+        "058" => tr!("Monster critical hit resistance"),
+        "059" => tr!("Less curse effect"),
+        "060" => tr!("Charge steal"),
+        "201" => tr!("Delirium"),
+        "202" => tr!("Waystones (old)"),
+        "203" => tr!("Tablets"),
+        "204" => tr!("Simulacrum splinters"),
+        "205" => tr!("Chance of extra modifier on rares"),
+        "206" => tr!("Extra modifiers on uniques"),
+        "p-rarity" => tr!("Item rarity"),
+        "p-quantity" => tr!("Item quantity"),
+        "p-pack" => tr!("Pack size"),
+        "p-monsterRarity" => tr!("Rare monsters"),
+        "p-waystones" => tr!("Waystone chance"),
+        "p-effectiveness" => tr!("Monster effectiveness"),
         _ => return None,
     })
 }
@@ -173,10 +174,10 @@ pub enum RiskLevel {
 impl RiskLevel {
     pub fn title(self) -> &'static str {
         match self {
-            RiskLevel::Good => "Good",
-            RiskLevel::Low => "Low risk",
-            RiskLevel::Medium => "Medium risk",
-            RiskLevel::High => "High risk",
+            RiskLevel::Good => tr!("Good"),
+            RiskLevel::Low => tr!("Low risk"),
+            RiskLevel::Medium => tr!("Medium risk"),
+            RiskLevel::High => tr!("High risk"),
         }
     }
 }
@@ -242,13 +243,13 @@ impl<'a> MapMatcher<'a> {
         }
     }
 
-    /// English label of a modifier: the game text of its first pattern.
+    /// Label of a modifier: the game text of its first pattern.
     pub fn label(&self, id: &str) -> String {
         if let Some((_, prop)) = MAP_PROPS.iter().find(|(pid, _)| *pid == id) {
             return prop.to_string();
         }
         if id == UNKNOWN_MOD {
-            return "Unknown modifiers".into();
+            return tr!("Unknown modifiers").into();
         }
         self.defs
             .iter()

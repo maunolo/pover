@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::config::{FarmProfile, MapInfoConfig, RiskProfile};
 use crate::map::{MAP_PROPS, rank};
+use crate::tr;
 
 pub const DEFAULT_RISK: &str = "Default";
 pub const DEFAULT_FARM: &str = "Currency";
@@ -243,10 +244,10 @@ impl FarmTemplate {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Currency => "Currency (quantity, rarity, rare monsters)",
-            Self::Sustain => "Sustain (waystone chance, pack size)",
-            Self::Rares => "Rares (rare monsters, extra modifiers on rares)",
-            Self::Empty => "Empty",
+            Self::Currency => tr!("Currency (quantity, rarity, rare monsters)"),
+            Self::Sustain => tr!("Sustain (waystone chance, pack size)"),
+            Self::Rares => tr!("Rares (rare monsters, extra modifiers on rares)"),
+            Self::Empty => tr!("Empty"),
         }
     }
 

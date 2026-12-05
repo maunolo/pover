@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{TimerConfig, new_id};
 use crate::data::{CAMPAIGN_ACTS, ENDGAME_ACT, GameData};
+use crate::tr;
 
 /// The first area of the campaign: the timer auto-starts here.
 pub const FIRST_AREA: &str = "g1_1";
@@ -73,11 +74,11 @@ pub enum PauseReason {
 impl PauseReason {
     pub fn label(self) -> &'static str {
         match self {
-            PauseReason::Manual => "manual pause",
-            PauseReason::Login => "at login screen",
-            PauseReason::Hideout => "in hideout",
-            PauseReason::Focus => "game not focused",
-            PauseReason::Afk => "idle (AFK)",
+            PauseReason::Manual => tr!("manual pause"),
+            PauseReason::Login => tr!("at login screen"),
+            PauseReason::Hideout => tr!("in hideout"),
+            PauseReason::Focus => tr!("game not focused"),
+            PauseReason::Afk => tr!("idle (AFK)"),
         }
     }
 }
