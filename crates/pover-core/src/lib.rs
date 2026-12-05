@@ -14,6 +14,7 @@ pub mod log;
 pub mod map;
 pub mod map_profiles;
 pub mod map_search;
+pub mod mod_regex;
 pub mod ninja;
 pub mod paths;
 pub mod progress;

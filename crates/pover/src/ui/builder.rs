@@ -94,7 +94,7 @@ fn min_key(type_id: &str, text: &str) -> String {
 }
 
 /// A modifier with a box to tick. Unlike the campaign check lines, a ticked one stands out instead of fading.
-fn pick_line(
+pub(crate) fn pick_line(
     id: impl Into<ElementId>,
     on: bool,
     text: impl Into<SharedString>,
@@ -200,6 +200,7 @@ impl MainWindow {
             joined: b.joined && only.is_none(),
             item_level: level(ILVL_KEY),
             max_required_level: level(REQ_KEY),
+            mod_regex: None,
         }
     }
 
@@ -208,7 +209,12 @@ impl MainWindow {
         let Some(search) = self.state.read(cx).config.regex.saved.iter().find(|s| s.id == id).cloned() else {
             return;
         };
-        let Some(p) = search.builder else { return };
+        let Some(mut p) = search.builder.clone() else { return };
+        if let Some(sel) = p.mod_regex.take() {
+            self.mod_regex_open(&search, sel, cx);
+            return;
+        }
+        self.pages.mod_regex.kind = None;
         let mut b = BuilderState { all: p.all, joined: p.joined, editing: Some(search.id), ..Default::default() };
         // Types the game dropped since are left out.
         for t in p.types.iter().filter(|t| catalog().get(t).is_some()) {
@@ -355,11 +361,17 @@ impl MainWindow {
     }
 
     pub(crate) fn builder_view(&mut self, cx: &mut Context<Self>) -> Div {
+        // Item modifiers here; item bases, tablets and relics in `ui::mod_regex`.
+        let kinds = div().flex().child(self.builder_kinds(cx));
+        if let Some(kind) = self.pages.mod_regex.kind {
+            return div().flex().flex_col().gap(px(8.)).child(kinds).child(self.mod_regex_view(kind, cx));
+        }
         let types_panel = self.builder_types(cx);
         let mut view = div()
             .flex()
             .flex_col()
             .gap(px(8.))
+            .child(kinds)
             .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
                 "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them \
                  into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them.",

@@ -6,6 +6,7 @@ edition.workspace = true
 
 [dependencies]
 log.workspace = true
+memchr = "2"
 regex.workspace = true
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde.workspace = true

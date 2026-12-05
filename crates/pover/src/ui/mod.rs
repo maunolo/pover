@@ -9,6 +9,7 @@ pub mod library;
 pub mod main_window;
 pub mod maps;
 pub mod menu;
+pub mod mod_regex;
 pub mod price;
 pub mod rewards;
 pub mod runs;
