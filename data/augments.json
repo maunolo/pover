@@ -1,0 +1,5123 @@
+[
+ {
+  "name": "Adept Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+9 to Dexterity"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Animosity",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Talismans",
+    "lines": [
+     "Gain 2 Druidic Prowess when you Heavy Stun a Rare or Unique Enemy"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Control",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Quarterstaves",
+    "lines": [
+     "50% increased Immobilisation buildup"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Decay",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "25% increased Withered Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Detonation",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Crossbows",
+    "lines": [
+     "Grenades have 10% chance to activate a second time"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Discovery",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Staves",
+    "lines": [
+     "30% chance to create an additional Remnant"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Dueling",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Bucklers",
+    "lines": [
+     "30% increased Parried Debuff Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Prowess",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Spears",
+    "lines": [
+     "30% chance when you gain a Charge to gain an additional Charge"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Retaliation",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "8% increased Attack Speed if you have Blocked Recently"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Shattering",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "40% increased effect of Fully Broken Armour"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Splinters",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Bows",
+    "lines": [
+     "+50% Surpassing chance to fire an additional Arrow"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Witchcraft",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Foci",
+    "lines": [
+     "40% increased Area of Effect of Curses"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of the Horde",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Minions have 8% increased Attack and Cast Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of the Titan",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Two Hand Maces",
+    "lines": [
+     "10% chance for Slam Skills you use yourself to cause an additional Aftershock"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Body Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 4% of Physical Damage as Life"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+40 to maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+45 to maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Charging Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "12% increased Runic Ward Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Countess Seske's Rune of Archery",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Bows",
+    "lines": [
+     "Bow Attacks fire 1 additional Arrows"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Courtesan Mannan's Rune of Cruelty",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "20% increased Magnitude of Damaging Ailments you inflict"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Craiceann's Rune of Recovery",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "30% increased Energy Shield Recharge Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Craiceann's Rune of Warding",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "50% reduced effect of Curses on you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Desert Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 7 to 11 Fire Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 8% of Damage as Extra Fire Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+14% to Fire Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Farrul's Rune of Grace",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "8% increased Deflection Rating while moving"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Farrul's Rune of the Chase",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "5% increased Movement Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Farrul's Rune of the Hunt",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "50% increased Attack Damage against Rare or Unique Enemies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Fenumus' Rune of Agony",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 13% of Damage as Extra Chaos Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 13% of Damage as Extra Chaos Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Fenumus' Rune of Draining",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "20% increased Withered Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Fenumus' Rune of Spinning",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "8% increased Cast Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Glacial Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 6 to 10 Cold Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 8% of Damage as Extra Cold Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+14% to Cold Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Adept Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+12 to Dexterity"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Body Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 5% of Physical Damage as Life"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+50 to maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+60 to maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Charging Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "16% increased Runic Ward Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Desert Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 13 to 16 Fire Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 10% of Damage as Extra Fire Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+18% to Fire Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Glacial Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 9 to 15 Cold Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 10% of Damage as Extra Cold Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+18% to Cold Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Inspiration Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 30 Mana per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "30% increased Mana Regeneration Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "18% increased Mana Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Iron Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "18% increased Physical Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "30% increased Spell Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "18% increased Armour, Evasion and Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Mind Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 4% of Physical Damage as Mana"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+75 to maximum Mana"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+40 to maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Rebirth Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 35 Life per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "10% increased Energy Shield Recharge Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Regenerate 0.45% of maximum Life per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Resolve Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+12 to Intelligence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Robust Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+12 to Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Rune of Alacrity",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "8% increased Skill Speed"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Debuffs on you expire 8% faster"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Rune of Leadership",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Minions gain 10% of their Physical Damage as Extra Lightning Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Minions take 10% of Physical Damage as Lightning Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Rune of Nobility",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Attacks with this Weapon have 10% chance to inflict Exposure"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "10% reduced effect of Shock on you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Rune of Tithing",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Meta Skills gain 10% increased Energy"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "1 to 100 Lightning Thorns damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Stone Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Causes 40% increased Stun Buildup"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain additional Stun Threshold equal to 14% of maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+100 to Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Storm Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 1 to 30 Lightning Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 10% of Damage as Extra Lightning Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+18% to Lightning Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Tempered Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 9 to 12 Physical Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "31 to 52 Physical Thorns damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Vision Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+120 to Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "24% increased Critical Hit Chance for Spells"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "16% increased Life and Mana Recovery from Flasks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Greater Ward Rune",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "+25 to maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Hedgewitch Assandra's Rune of Wisdom",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+1 to Level of all Spell Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Inspiration Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 20 Mana per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "25% increased Mana Regeneration Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "15% increased Mana Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Iron Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "16% increased Physical Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "25% increased Spell Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "16% increased Armour, Evasion and Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lady Hestra's Rune of Winter",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 19 to 28 Cold Damage against Chilled Enemies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Runeseeker's Call",
+  "kind": "Rune",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "75% increased effect of Socketed Runes"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Adept Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+6 to Dexterity"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Body Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 3% of Physical Damage as Life"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+30 to maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+30 to maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Charging Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "8% increased Runic Ward Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Desert Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 4 to 6 Fire Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 6% of Damage as Extra Fire Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+10% to Fire Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Glacial Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 3 to 5 Cold Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 6% of Damage as Extra Cold Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+10% to Cold Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Inspiration Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 10 Mana per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "20% increased Mana Regeneration Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "12% increased Mana Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Iron Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "14% increased Physical Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "20% increased Spell Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "14% increased Armour, Evasion and Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Mind Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 2% of Physical Damage as Mana"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+45 to maximum Mana"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+20 to maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Rebirth Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 15 Life per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "6% increased Energy Shield Recharge Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Regenerate 0.35% of maximum Life per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Resolve Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+6 to Intelligence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Robust Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+6 to Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Stone Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Causes 20% increased Stun Buildup"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain additional Stun Threshold equal to 10% of maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+50 to Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Storm Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 1 to 10 Lightning Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 6% of Damage as Extra Lightning Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+10% to Lightning Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Tempered Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 3 to 4 Physical Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "6 to 9 Physical Thorns damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Vision Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+60 to Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "16% increased Critical Hit Chance for Spells"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "8% increased Life and Mana Recovery from Flasks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Lesser Ward Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "+15 to maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Masterwork Rune",
+  "kind": "Rune",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "Upgrades a socketed Rune"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Mind Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 3% of Physical Damage as Mana"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+60 to maximum Mana"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+30 to maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Adept Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+15 to Dexterity"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Body Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 6% of Physical Damage as Life"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+60 to maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+75 to maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Charging Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "20% increased Runic Ward Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Desert Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 17 to 20 Fire Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 12% of Damage as Extra Fire Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+22% to Fire Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Glacial Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 16 to 20 Cold Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 12% of Damage as Extra Cold Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+22% to Cold Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Inspiration Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 40 Mana per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "35% increased Mana Regeneration Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "21% increased Mana Regeneration Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Iron Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "20% increased Physical Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "35% increased Spell Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "20% increased Armour, Evasion and Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Mind Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Leeches 5% of Physical Damage as Mana"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "+90 to maximum Mana"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+50 to maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Rebirth Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 45 Life per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "12% increased Energy Shield Recharge Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Regenerate 0.5% of maximum Life per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Resolve Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+15 to Intelligence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Robust Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+15 to Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Stone Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Causes 50% increased Stun Buildup"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain additional Stun Threshold equal to 16% of maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+125 to Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Storm Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 1 to 40 Lightning Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 12% of Damage as Extra Lightning Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+22% to Lightning Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Vision Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+150 to Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "28% increased Critical Hit Chance for Spells"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "20% increased Life and Mana Recovery from Flasks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Perfect Ward Rune",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "+30 to maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rebirth Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 25 Life per enemy killed"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "8% increased Energy Shield Recharge Rate"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Regenerate 0.4% of maximum Life per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Resolve Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+9 to Intelligence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Robust Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+9 to Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Accumulation",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Gain 3 Life per Enemy Hit with Attacks",
+     "Gain 1 Mana per Enemy Hit with Attacks"
+    ]
+   },
+   {
+    "on": "Crossbow, Bow or Spear",
+    "lines": [
+     "On Hitting an enemy, gains maximum added Cold damage equal to the enemy's Power for 20 seconds",
+     "up to a total of 32"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Acrobatics",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "Flasks gain 0.2 charges per Second"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "+0.3 metres to Dodge Roll distance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Confrontation",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Quarterstaff or Spear",
+    "lines": [
+     "Gain 4 Rage on Melee Hit",
+     "-10 to Maximum Rage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Consistency",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "200% increased Critical Hit Chance, You have no Critical Damage Bonus"
+    ]
+   },
+   {
+    "on": "Caster Weapon",
+    "lines": [
+     "50% increased Spell Damage while your Companion is in your Presence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Culmination",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "50% chance to build an additional Combo on Hit"
+    ]
+   },
+   {
+    "on": "One Hand Mace or Quarterstaff",
+    "lines": [
+     "Rolls only the minimum or maximum Damage value for Physical Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Foundations",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+30 to Armour",
+     "+30 to Evasion Rating",
+     "+10 to maximum Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Reach",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Remnants you create have 15% increased effect"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Remnants you create have 25% reduced effect",
+     "Remnants can be collected from 50% further away"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Renown",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "50% increased Glory generation"
+    ]
+   },
+   {
+    "on": "Caster Weapon",
+    "lines": [
+     "Archon recovery period expires 30% faster"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Vital Flame",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "One Hand Mace, Two Hand Mace or Talisman",
+    "lines": [
+     "Adds 13 to 16 Fire Damage",
+     "15% of Skill Mana Costs Converted to Life Costs"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Vitality",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+80 to maximum Life"
+    ]
+   },
+   {
+    "on": "Shields and Bucklers",
+    "lines": [
+     "Recover 15 Life when you Block"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of the Blossom",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+50 to Spirit",
+     "-1 to Spirit per 2 Levels"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of the Hunt",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "8% increased Movement Speed while Sprinting"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions deal 30% increased Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of the Prism",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "-10% to all Maximum Elemental Resistances",
+     "+20% to all Elemental Resistances"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Saqawal's Rune of Erosion",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "25% increased Exposure Effect"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Saqawal's Rune of Memory",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "2% increased Experience gain"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Saqawal's Rune of the Sky",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain 5% of Damage as Extra Damage of all Elements"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 5% of Damage as Extra Damage of all Elements"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Stone Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Causes 30% increased Stun Buildup"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain additional Stun Threshold equal to 12% of maximum Energy Shield"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+75 to Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Storm Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 1 to 20 Lightning Damage"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Gain 8% of Damage as Extra Lightning Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+14% to Lightning Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Tempered Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 6 to 9 Physical Damage"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "14 to 21 Physical Thorns damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Thane Girt's Rune of Wildness",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "25% chance for Spell Skills to fire 2 additional Projectiles"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Thane Grannell's Rune of Mastery",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "30% increased Magnitude of Non-Damaging Ailments you inflict"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Thane Leld's Rune of Spring",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 1 to 60 Lightning Damage against Shocked Enemies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Thane Myrk's Rune of Summer",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 23 to 34 Fire Damage to Attacks against Ignited Enemies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "The Greatwolf's Rune of Claws",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Adds 5 to 12 Physical Damage to Attacks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "The Greatwolf's Rune of Willpower",
+  "kind": "Rune",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "15% of Damage is taken from Mana before Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Vision Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+90 to Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "20% increased Critical Hit Chance for Spells"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "12% increased Life and Mana Recovery from Flasks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ward Rune",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "+20 to maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Annihilation",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Attacks spend 5% of your maximum Runic Ward if possible to gain that much added Physical damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Armature",
+  "kind": "Rune",
+  "level": 45,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Gain maximum Runic Ward equal to 15% of this Weapon's maximum damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Bodyguards",
+  "kind": "Rune",
+  "level": 45,
+  "effects": [
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Minions in your Presence have Onslaught while you are on Low Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Courage",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "25% increased Armour and Evasion Rating while on Low Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Desperation",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Spell damage Penetrates 25% of enemy Elemental Resistances while on Low Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Disintegration",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Attacks Break Armour equal to 15% of maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Equinox",
+  "kind": "Rune",
+  "level": 45,
+  "effects": [
+   {
+    "on": "Caster Weapon",
+    "lines": [
+     "40% less Mana Regeneration Rate, Mana Recovery from Regeneration is also applied to Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Glancing",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+3 to Deflection Rating per 10 maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Heart",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Gain 5% of maximum Life as Extra maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Hollowing",
+  "kind": "Rune",
+  "level": 45,
+  "effects": [
+   {
+    "on": "Caster Weapon",
+    "lines": [
+     "Gain 15% of maximum Life as Extra maximum Runic Ward",
+     "15% less maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Nourishment",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "15% Life Recovery from Flasks also applies to Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Obsession",
+  "kind": "Rune",
+  "level": 45,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "All damage taken bypasses Runic Ward, Runic Ward Regeneration Rate is doubled"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Protection",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "Every 4 seconds",
+     "gain Guard equal to 20% of maximum Runic Ward for 2 seconds"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Reinforcement",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Armour",
+    "lines": [
+     "20% increased Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Salvaging",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Recover 3% of maximum Runic Ward when one of your Reviving Minions is Killed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Stability",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Shields and Bucklers",
+    "lines": [
+     "+4 to Stun Threshold per 10 maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Warding Rune of Symbiosis",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "1% increased Energy Shield Recharge Rate per 30 maximum Runic Ward"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Atmohua's Soul Core of Retreat",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "40% increased Energy Shield from Equipped Focus"
+    ]
+   },
+   {
+    "on": "Foci",
+    "lines": [
+     "30% increased Energy Shield from Equipped Body Armour"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Atziri's Soul Core of Alacrity",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "1% increased Skill Speed for each Corrupted Item Equipped, Corrupting will always result in change"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Atziri's Soul Core of Devotion",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "1% increased Spirit for each Corrupted Item Equipped, Corrupting will always result in change"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Atziri's Soul Core of Inoculation",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "+2% to Chaos Resistance for each Corrupted Item Equipped, Corrupting will always result in change"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Atziri's Soul Core of Vitality",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "1% increased Maximum Life for each Corrupted Item Equipped, Corrupting will always result in change"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Cholotl's Soul Core of War",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Bows",
+    "lines": [
+     "Projectiles have 20% chance to Chain an additional time from terrain"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Citaqualotl's Soul Core of Foulness",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Adds 19 to 29 Chaos damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Citaqualotl's Thesis",
+  "kind": "Soul Core",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "You Recoup 50% of Damage taken by your Offerings as Life"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "One of your Persistent Minions revives when an Offering expires"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Sacrifice 10% of maximum Life to gain that much Guard when you Dodge Roll"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Estazunti's Soul Core of Convalescence",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "15% increased speed of Recoup Effects"
+    ]
+   },
+   {
+    "on": "Helmets",
+    "lines": [
+     "10% of Damage taken Recouped as Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Guatelitzi's Soul Core of Endurance",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "50% chance when you gain an Endurance Charge to gain an additional Endurance Charge"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "50% chance when you gain an Endurance Charge to gain an additional Endurance Charge"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Guatelitzi's Thesis",
+  "kind": "Soul Core",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Gain Armour equal to 35% of Life Lost from Hits in the past 8 seconds"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "10% of Physical Damage prevented Recouped as Life"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Lose 5% of maximum Life per second while Sprinting",
+     "25% increased Movement Speed while Sprinting"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Hayoxi's Soul Core of Heatproofing",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+40% of Armour also applies to Cold Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Abundance",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Plant Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Automation",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Totem Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Malediction",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Curse Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Munitions",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Grenade Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Quaking",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Slam Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Radiance",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Herald Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Rallying",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Warcry Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Rippling",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Nova Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Severing",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Strike Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Snares",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Hazard Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Squalls",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Wind Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Targeting",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Mark Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Soul Core of Thundering",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 to Level of all Storm Skill Gems"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Jiquani's Thesis",
+  "kind": "Soul Core",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+1 to maximum Mana per 3 Item Armour on Equipped Helmet"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Energy Shield Recharge starts after spending a total of 2000 Mana",
+     "no more than once every 2 seconds"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Increases and Reductions to Movement Speed also apply to Energy Shield Recharge Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Opiloti's Soul Core of Assault",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "50% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "50% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Quipolatl's Soul Core of Flow",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "8% increased Skill Effect Duration",
+     "8% increased Cooldown Recovery Rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Quipolatl's Thesis",
+  "kind": "Soul Core",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "A random Skill that requires Glory generates 50% of its maximum Glory when your Marks Activate"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Your Energy Shield Recharge starts when your Minions are Reformed"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+75% of Armour also applies to Chaos Damage while on full Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Atmohua",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Convert 40% of Requirements to Strength"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Convert 40% of Requirements to Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Azcapa",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+15 to Spirit"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "10% increased Quantity of Gold Dropped by Slain Enemies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Cholotl",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Convert 40% of Requirements to Dexterity"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Convert 40% of Requirements to Dexterity"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Citaqualotl",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "40% increased Elemental Damage with Attacks"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+6% to all Elemental Resistances"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Jiquani",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Recover 5% of maximum Life on Kill"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "5% increased maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Opiloti",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "40% increased Magnitude of Bleeding you inflict"
+    ]
+   },
+   {
+    "on": "Helmets",
+    "lines": [
+     "25% increased Pin duration"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Puhuarte",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "40% increased Ignite Magnitude"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "+2% to Maximum Fire Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Quipolatl",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "5% increased Attack Speed"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "15% reduced Slowing Potency of Debuffs on You"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Tacati",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "25% increased Magnitude of Poison you inflict"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "+13% to Chaos Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Ticaba",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+5% to Critical Damage Bonus"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Hits against you have 50% reduced Critical Damage Bonus"
+    ]
+   },
+   {
+    "on": "Shields and Bucklers",
+    "lines": [
+     "Hits against you have 50% reduced Critical Damage Bonus"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Topotante",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Attacks with this Weapon Penetrate 25% Elemental Resistances"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "25% reduced Effect of Non-Damaging Ailments on you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Tzamoto",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "60% increased Freeze Buildup"
+    ]
+   },
+   {
+    "on": "Helmets",
+    "lines": [
+     "+2% to Maximum Cold Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Vizoma",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "+150 to Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "30% increased Critical Hit Chance for Spells"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Xopec",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "25% increased Magnitude of Shock you inflict"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "+2% to Maximum Lightning Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Zalatl",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Recover 4% of maximum Mana on Kill"
+    ]
+   },
+   {
+    "on": "Helmets",
+    "lines": [
+     "5% increased maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Soul Core of Zantipi",
+  "kind": "Soul Core",
+  "level": null,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "Convert 40% of Requirements to Intelligence"
+    ]
+   },
+   {
+    "on": "Armour",
+    "lines": [
+     "Convert 40% of Requirements to Intelligence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Tacati's Soul Core of Affliction",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Enemies you Curse have -5% to Chaos Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Topotante's Soul Core of Dampening",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "+40% of Armour also applies to Fire Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Tzamoto's Soul Core of Ferocity",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+4 to Maximum Rage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Uromoti's Soul Core of Attenuation",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "20% increased Curse Duration",
+     "20% increased Poison Duration"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Xipocado's Soul Core of Dominion",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "Minions deal 40% increased Damage with Command Skills"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Minions deal 40% increased Damage with Command Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Xopec's Soul Core of Power",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "50% chance when you gain a Power Charge to gain an additional Power Charge"
+    ]
+   },
+   {
+    "on": "Wand or Staff",
+    "lines": [
+     "50% chance when you gain a Power Charge to gain an additional Power Charge"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Zalatl's Soul Core of Insulation",
+  "kind": "Soul Core",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "+40% of Armour also applies to Lightning Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Bear Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "10% increased Area of Effect"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence deal 12 to 18 added Attack Physical Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Boar Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Gain 1 Rage on Melee Hit"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence Regenerate 0.5% of your Maximum Life per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Cat Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "25% increased Accuracy Rating"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have 14% increased Critical Hit Chance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Fox Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Idols socketed in this item gain the benefits of their Bonded modifiers, display additional socketable mods for idols [1]"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "50% increased Presence Area of Effect"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Hawk Idol",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "10% increased Deflection Rating"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions have 12% increased Attack Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Alira",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "15% chance when you gain a Power Charge to gain an additional Power Charge"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "If you would gain a Power Charge, Allies in your Presence gain that Charge instead"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Eeshta",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "15% increased Cost Efficiency"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "15% increased Mana Recovery rate while your Companion is in your Presence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Egrin",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Enemies you Curse take 6% increased Damage"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "20% increased Curse Duration"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Eramir",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Skills have 10% chance to not remove Charges but still count as consuming them"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence share Charges with you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Greust",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "+25% of Armour also applies to Elemental Damage"
+    ]
+   },
+   {
+    "on": "Bucklers",
+    "lines": [
+     "Gain Deflection Rating equal to 20% of Evasion Rating"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions deal 10% more Damage for each different type of dead Companion you have"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Grold",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "50% increased total Power counted by Warcries"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "15% increased Damage per each different Companion in your Presence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Kraityn",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "15% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "If you would gain a Frenzy Charge, Allies in your Presence gain that Charge instead"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Maxarius",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+1 Charm Slots"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Flasks gain 0.2 charges per Second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Oak",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "15% chance when you gain an Endurance Charge to gain an additional Endurance Charge"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "If you would gain an Endurance Charge, Allies in your Presence gain that Charge instead"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Ralakesh",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "8% increased Reservation Efficiency of Minion Skills"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "40% increased Armour, Evasion and Energy Shield while your Companion is in your Presence"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Silk",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "15% increased Block chance while your Companion is in your Presence"
+    ]
+   },
+   {
+    "on": "Bucklers",
+    "lines": [
+     "companions gain onslaught when you parry [1]"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions in your Presence gain 1 Rage on hit"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Sirrius",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "8% increased Attack Speed"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have 8% increased Movement Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Thruldana",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon",
+    "lines": [
+     "25% reduced Poison Duration",
+     "Targets can be affected by +1 of your Poisons at the same time"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence deal 13 to 27 added Attack Chaos Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of Yeena",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "30% increased Skill Effect Duration with Plant Skills"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Plants have a 25% chance to immediately Overgrow when they enter your Presence for the first time"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of the Martyr",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon, Wand or Staff",
+    "lines": [
+     "25% reduced Spirit",
+     "Meta Skills gain 40% increased Energy"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "40% reduced Presence Area of Effect",
+     "Aura Skills have 25% increased Magnitudes"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of the Pharisee",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon, Wand or Staff",
+    "lines": [
+     "30% reduced maximum Mana",
+     "Gain 2% of Damage as Extra Physical Damage per ten percent missing Mana"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "30% reduced Mana Cost Efficiency of Command Skills",
+     "Minions deal 60% increased Damage with Command Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Idol of the Sycophant",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Martial Weapon, Wand or Staff",
+    "lines": [
+     "-20% to all Elemental Resistances",
+     "Gain 20% of Damage as Extra Damage of a random Element"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions in your Presence have -20% to all Elemental Resistances",
+     "Companions in your Presence Gain 20% of Damage as Extra Damage of a random Element"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Owl Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Foci",
+    "lines": [
+     "12% increased Cooldown Recovery Rate"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have 10% increased Cast Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ox Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Shields and Bucklers",
+    "lines": [
+     "15% increased Block chance"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have +12% to all Elemental Resistances"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Panther Idol",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+10% of Armour also applies to Chaos Damage"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Minions have +20% to Chaos Resistance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Primate Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Minions have 15% increased maximum Life"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence deal 40% increased Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rabbit Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "12% increased Rarity of Items found"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "15% increased Spirit"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Snake Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "8% increased Curse Magnitudes"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have 10% increased Attack Speed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Stag Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Projectiles have 15% chance to Fork"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence deal 1 to 40 added Attack Lightning Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Stoat Idol",
+  "kind": "Idol",
+  "level": 50,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "5% of Damage taken bypasses Energy Shield"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Companions have 25% increased maximum Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Wolf Idol",
+  "kind": "Idol",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "15% increased Magnitude of Bleeding you inflict"
+    ]
+   },
+   {
+    "on": "Sceptres",
+    "lines": [
+     "Allies in your Presence have 20% increased Critical Damage Bonus"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Amanamu's Gaze",
+  "kind": "Abyssal Eye",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Remove a Damaging Ailment when you use a Command Skill"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+2 to Armour per 1 Spirit"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "1% increased Movement Speed per 15 Spirit",
+     "up to a maximum of 40%Other Modifiers to Movement Speed except for Sprinting do not apply"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Kurgal's Gaze",
+  "kind": "Abyssal Eye",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Increases and Reductions to Life Regeneration Rate also apply to Mana Regeneration Rate"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "40% increased effect of Arcane Surge on you"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "15% increased Mana Cost Efficiency if you haven't Dodge Rolled Recently"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Tecrod's Gaze",
+  "kind": "Abyssal Eye",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Regenerate 1.5% of maximum Life per second"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "25% increased Life Cost Efficiency"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "10% increased Movement Speed when on Low Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ulaman's Gaze",
+  "kind": "Abyssal Eye",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+1 to Accuracy Rating per 1 Item Evasion Rating on Equipped Helmet"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Critical Hit chance is Lucky against Parried enemies"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Prevent +3% of Damage from Deflected Hits"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Aldur's Legacy",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item's power"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Astrid's Creativity",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "Can have 1 additional Crafted Modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Betrayal of Aldur",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Breath of Aldur",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Cadigan's Epiphany",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Destroys all Augment Sockets on the item to create a Jewel Socket"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Carved Cunning",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Enemies which are on Full Life cannot Evade your Hits"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Prevent +5% of Damage from Deflected Hits if you'veDeflected no Hits Recently"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Gain Onslaught for 4 seconds when your Marks Activate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Carved Majesty",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+3 to Spirit per Idol socketed in your Equipment"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Companions gain Onslaught for 4 seconds on Hitting your Marked targets"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "1% increased Movement Speed while Sprinting per Persistent Minion"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Carved Mischief",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Gain Guard equal to 10% of maximum Life for 4 seconds on taking Savage Hit"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "+5% to maximum Block chance if you've Blocked with a raised Shield Recently"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "200% increased Stun Threshold if you've been Stunned Recently"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Carved Tenacity",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Enemies have no Critical Damage Bonus for 4 seconds after you Blind them"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Enemies you Critically Hit get 100% reduced Life Regeneration Rate for 4 seconds"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Your speed is Unaffected by Slows while Sprinting"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Emergent Instinct",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Targets that are Blinded, Maimed, and Bleeding cannot Evade your Hits"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Regenerate 5% of maximum Life per Second if you have used a Command Skill Recently"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Thorns Damage is Lucky against targets with Fully Broken Armour"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Emergent Possibility",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "15% of Chaos Damage from Hits taken as Damage of a random Element"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Gain 1% of Damage as Extra Damage of a random Element perRune Socketed in Equipped Items"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "50% increased Runic Ward Regeneration Rate while Sprinting"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Emergent Protection",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Gain 1 Endurance Charge on reaching Low Life",
+     "only once every 2 seconds"
+    ]
+   },
+   {
+    "on": "Gloves",
+    "lines": [
+     "Banners also grant 2% of Life Regenerated per second to affected targets"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "When you stop Sprinting, gain Guard equal to 4% of maximum Life per second spent Sprinting",
+     "up to a maximum of 20%",
+     "for 4 seconds"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Emergent Vigour",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+1 to maximum Life per 8 Armour on Equipped Helmet"
+    ]
+   },
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Gain Maximum Energy Shield equal to 50% of totalStrength Requirements of Equipped Armour Items"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "Hits against you have no Critical Damage Bonus while on Consecrated Ground"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ire of Aldur",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Katla's Gloom",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Can roll Decay modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Kolr's Hunt",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Can roll Marksman modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of A Worthy Foe",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Off-hand Hits inflict Runefather's Challenge"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Adonia's Ego",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "+1 to Maximum Power Charges"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Alkem Eira",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "30% of damage Blocked is Recouped as Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Amor Mandragora",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Talismans",
+    "lines": [
+     "Gain 1 Druidic Prowess for every 20 total Rage spent"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Ashrend",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Cannot be Ignited, -10 Physical Damage taken from Attack Hits"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Blackbraid",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "+50% of Armour also applies to Elemental Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Brain Rattler",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Two Hand Maces",
+    "lines": [
+     "All damage with this Weapon causes Electrocution buildup"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Bramblejack",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "250% of Melee Physical Damage taken reflected to Attacker"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Briarpatch",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "+15% to Thorns Critical Hit Chance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Briskwrap",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Gain Deflection Rating equal to 30% of Evasion Rating"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Bristleboar",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Gain 5 Rage when Hit by an Enemy",
+     "Gain 10 Rage when Critically Hit by an Enemy"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Brynhand's Mark",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "Causes Double Stun Buildup"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Bushwhack",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "Physical Damage is Pinning"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Candlemaker",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "40% increased Fire Damage, Flammability Magnitude is doubled"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Chernobog's Pillar",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Gain 1% of damage as Fire damage per 2% Chance to Block"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Crown of Thorns",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Pain Attunement"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Cursecarver",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "+3 to Level of all Curse Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Deathblow",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Culling Strike"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Deidbell",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Warcries Explode Corpses dealing 10% of their Life as Physical Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Dionadair",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Double Stun Threshold while Shield is Raised"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Duality",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Quarterstaves",
+    "lines": [
+     "Gain 250 Guard for 0.5 seconds per Combo expended when using Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Dunkelhalt",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Bucklers",
+    "lines": [
+     "50% increased Parried Debuff Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Dusk Vigil",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Staves",
+    "lines": [
+     "Gain 30% of Physical Damage as Extra Fire Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Edyrn's Tusks",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "50% chance to inflict Bleeding on Hit",
+     "50% reduced Slowing Potency of Debuffs on You"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Elevore",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Charms gain 1 charge per Second",
+     "+1 Charm Slots"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Erian's Cobble",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+30 to Accuracy Rating",
+     "+10 to maximum Life",
+     "+10 to maximum Mana",
+     "10% increased Rarity of Items found",
+     "10% increased Critical Hit Chance",
+     "+5 to all Attributes",
+     "+5% to all Elemental Resistances",
+     "3 Life Regeneration per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Ezomyte Peak",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "15% increased Area of Effect, Unwavering Stance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Facebreaker",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "+1 to Armour per Strength"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Foxshade",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "10% increased Movement Speed when on Full Life",
+     "100% increased Evasion Rating when on Full Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Greymake",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "+50 to all Attributes"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Hoghunt",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Two Hand Maces",
+    "lines": [
+     "+5% to Critical Hit Chance, Maim on Critical Hit"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Horns of Bynden",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Every Rage also grants 1% increased Armour",
+     "Gain 1 Rage on Melee Hit"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Hrimnor's Hymn",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Two Hand Maces",
+    "lines": [
+     "25% chance for Slam Skills you use yourself to cause an additional Aftershock"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Ironbound",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Bows",
+    "lines": [
+     "Hits with this weapon have 1 to 3 Added Physical Damage per 1% Block Chance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Keeper of the Arc",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Alternating every 5 seconds:Take 20% less Damage from HitsTake 20% less Damage over time"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Kingsguard",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Recover 5% of maximum Life for each Endurance Charge consumed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Legionstride",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "+10% to Block chance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Lifesprig",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Wands",
+    "lines": [
+     "+2 to Level of all Spell Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Mjölner",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "+200 Intelligence Requirement",
+     "+3 to Level of all Lightning Skills"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Northpaw",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Gloves",
+    "lines": [
+     "Base Critical Hit Chance for Attacks with Weapons is 7%"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Oaksworn",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "50% increased Life Regeneration rate"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Obern's Bastion",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "200% increased Stun Recovery"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Olrovasara",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "On Hitting an enemy, gains maximum added Lightning damage equal tothe enemy's Power for 20 seconds",
+     "up to a total of 120"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Quill Rain",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Bows",
+    "lines": [
+     "50% increased Attack Speed",
+     "20% less Attack Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Rondel de Ezo",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Bucklers",
+    "lines": [
+     "Curse Enemies with Enfeeble on Block"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Serle's Grit",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "Maximum Quality is 40%"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Spiteful Floret",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Talismans",
+    "lines": [
+     "Every 5 Rage also grants 5% of Damage taken Recouped as Life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Starkonja's Head",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "100% increased Global Evasion Rating when on Low Life",
+     "5% of Damage from Hits is taken from your Damageable Companion's Life before you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Svalinn",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Chance to Block Damage is Lucky, You take 20% of damage from Blocked Hits"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Blood Thorn",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Quarterstaves",
+    "lines": [
+     "Adds 4 to 8 Physical Damage, Causes Bleeding on Hit"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Knight-errant",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "Iron Reflexes"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Sentry",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Quarterstaves",
+    "lines": [
+     "Adds 23 to 34 Fire damage to Attacks",
+     "100% increased Flammability Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Smiling Knight",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Aggravate Bleeding on targets you Critically Hit with Attacks"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Unleashed",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "25% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Vile Knight",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Deal 4% increased Damage with Hits to Rare or Unique Enemies for each second they've ever been in your Presence",
+     "up to a maximum of 200%"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Trampletoe",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "Deal 10% of Overkill damage to enemies within 2 metres of the enemy killed"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Trenchtimbre",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Maces",
+    "lines": [
+     "Increases and Reductions to Minion Attack Speed also affect you"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Twisted Empyrean",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Two Hand Maces",
+    "lines": [
+     "Attacks with this Weapon have Added Cold Damage equal to 6% to 10% of maximum Mana"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Tyranny's Grip",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Spears",
+    "lines": [
+     "Strikes deal Splash Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Wanderlust",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "Your speed is unaffected by Slows"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Wings of Caelyn",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Gain 1 Rage on Melee Hit",
+     "Every Rage also grants 1% increased Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Wulfsbane",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Intimidate Enemies on Block for 8 seconds"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Medved's Tending",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Can roll Soul modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Passion of Aldur",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Raven-Touched Shard",
+  "kind": "Other",
+  "level": 60,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Raven-Touched"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Serle's Triumph",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "All Equipment",
+    "lines": [
+     "+1 Suffix Modifier allowed",
+     "local maximum mods allowed + [1]"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Thrud's Might",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "Can roll Destruction modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Uhtred's Sidereus",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Boots",
+    "lines": [
+     "Can roll Chronomancy modifiers"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Vorana's Carnage",
+  "kind": "Other",
+  "level": null,
+  "effects": [
+   {
+    "on": "Helmets",
+    "lines": [
+     "Can roll Berserking modifiers"
+    ]
+   }
+  ]
+ }
+]

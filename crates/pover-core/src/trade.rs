@@ -584,6 +584,40 @@ impl PriceQuery {
         }
     }
 
+    /// Keeps what the player chose on `old`, the search of the same item before a change (other augments): the
+    /// options, the lines picked, and the bounds of lines whose value did not change.
+    pub fn carry_over(&mut self, old: &PriceQuery, spread: f64) {
+        self.by_base = old.by_base;
+        self.rarity = old.rarity;
+        self.corrupted = old.corrupted;
+        if old.name.is_some() && self.unique_choices.len() > 1 {
+            self.name = old.name.clone();
+        }
+        for t in &mut self.toggles {
+            if let Some(o) = old.toggles.iter().find(|o| o.field == t.field) {
+                t.enabled = o.enabled;
+            }
+        }
+        let mut used = vec![false; old.filters.len()];
+        for f in &mut self.filters {
+            let same = |o: &Filter| {
+                o.target == f.target && o.group == f.group && (f.target != Target::None || o.text == f.text)
+            };
+            let Some(n) = old.filters.iter().enumerate().position(|(n, o)| !used[n] && same(o)) else { continue };
+            used[n] = true;
+            let o = &old.filters[n];
+            f.enabled = o.enabled;
+            f.as_normal = o.as_normal;
+            let shown = if old.at_quality20 { o.quality_swap.as_ref().map(|(v, _)| *v) } else { o.value };
+            if shown == f.value {
+                (f.min, f.max) = (o.min, o.max);
+            }
+        }
+        if old.at_quality20 {
+            self.set_quality20(true, spread);
+        }
+    }
+
     /// The item can take more quality, which would raise its DPS or defences.
     pub fn has_quality20(&self) -> bool {
         self.filters.iter().any(|f| f.quality_swap.is_some())

@@ -1,6 +1,6 @@
 //! Debug builds only: `POVER_DEMO=hud,item,waystone,price,price-bulk,regex,macros` shows overlays without the game,
-//! so they can be checked by eye (`pin`, `private` and `q20` change what `price` shows). The overlays then ignore
-//! focus and never auto-hide.
+//! so they can be checked by eye (`pin`, `private`, `augs`, `augset` and `q20` change what `price` shows). The
+//! overlays then ignore focus and never auto-hide.
 
 use gpui::{App, Entity};
 use pover_core::item::parse_item;
@@ -136,6 +136,25 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                                         }
                                     }
                                     cx.notify();
+                                });
+                            })
+                            .detach();
+                        }
+                        // "augs" opens the first socket's list of augments; "augset" puts an Iron Rune in it.
+                        let augs = what.split(',').any(|p| p.trim() == "augs");
+                        let augset = what.split(',').any(|p| p.trim() == "augset");
+                        if augs || augset {
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(std::time::Duration::from_secs(6)).await;
+                                let _ = this.update(cx, |s, cx| {
+                                    if augset {
+                                        let iron =
+                                            pover_core::augment::all().iter().position(|a| a.name == "Iron Rune");
+                                        s.price_set_augment(Some(0), iron, cx);
+                                    }
+                                    if augs {
+                                        s.price_augment_list(Some(0), cx);
+                                    }
                                 });
                             })
                             .detach();

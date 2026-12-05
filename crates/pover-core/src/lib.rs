@@ -1,6 +1,7 @@
 //! Game logic for Pover, kept free of UI and OS calls so it can be tested on its own.
 
 pub mod atlas;
+pub mod augment;
 pub mod config;
 pub mod data;
 pub mod db;

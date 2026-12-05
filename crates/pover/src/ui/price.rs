@@ -11,6 +11,7 @@ use gpui::{
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollWheelEvent, SharedString, Stateful,
     StatefulInteractiveElement, Styled, StyledText, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
+use pover_core::augment;
 use pover_core::item::{ModKind, ParsedItem};
 use pover_core::ninja::value_label;
 use pover_core::score::{LineScore, line_score};
@@ -19,7 +20,7 @@ use pover_core::trade::{
     age_label, currency_short, estimate, format_number,
 };
 
-use crate::market::{BoundUndo, Market, Phase, PriceCheck};
+use crate::market::{AugmentEdit, BoundUndo, Market, Phase, PriceCheck};
 use crate::overlay::{self, Slot};
 use crate::state::{Pover, now_ms};
 use crate::theme;
@@ -898,6 +899,111 @@ fn listed_preview(l: &Listing, pinned: bool) -> Div {
         .child(foot.border_t_1().border_color(rgb(theme::BORDER)))
 }
 
+/// Text color of an augment kind.
+fn augment_color(kind: &str) -> u32 {
+    match kind {
+        "Rune" => 0x9fd3e6,
+        "Soul Core" => theme::GOLD,
+        "Idol" => 0xb9a5f7,
+        "Abyssal Eye" => 0xe58f8f,
+        _ => theme::MUTED,
+    }
+}
+
+/// The item's sockets: click one to put another augment in it (or none), and the price check searches the item as
+/// it would be with it.
+fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>) -> Div {
+    let sockets = a.picks.iter().enumerate().map(|(n, pick)| {
+        let aug = pick.and_then(|i| augment::all().get(i));
+        let (name, color) = match aug {
+            Some(x) => (x.name.clone(), augment_color(&x.kind)),
+            None if a.found.is_none() && !a.changed => ("?".to_string(), theme::FAINT),
+            None => ("Empty".to_string(), theme::FAINT),
+        };
+        let open = a.open == Some(n);
+        div()
+            .id(("pc-sock", n))
+            .px(px(7.))
+            .py(px(2.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(rgb(if open { theme::ACCENT_DIM } else { theme::BORDER_HI }))
+            .bg(rgb(if open { theme::PANEL_HI } else { theme::PANEL }))
+            .text_size(px(11.5))
+            .text_color(rgb(color))
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(theme::ACCENT_DIM)))
+            .child(name)
+            .on_click(act(st, move |s, cx| s.price_augment_list(Some(n), cx)))
+    });
+    let note = if a.changed {
+        Some(div().flex().items_center().gap(px(6.)).child(small("priced with these", theme::ACCENT)).child(link(
+            "pc-aug-reset",
+            "As copied",
+            {
+                let st = st.clone();
+                move |_, _, cx| st.update(cx, |s, cx| s.price_set_augment(None, None, cx))
+            },
+        )))
+    } else if a.found.is_none() {
+        Some(div().child(small("could not tell which augments these are", theme::FAINT)))
+    } else {
+        None
+    };
+    let mut row = div().flex().flex_col().gap(px(4.)).child(
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(5.))
+            .child(small("Augments", theme::FAINT))
+            .children(sockets)
+            .children(note),
+    );
+    if let Some(socket) = a.open {
+        let entry = |key: usize, name: String, color: u32, effect: String, level: String, pick: Option<usize>| {
+            let current = a.picks.get(socket).copied().flatten() == pick;
+            div()
+                .id(("pc-aug", key))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(3.))
+                .cursor_pointer()
+                .when(current, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.1))))
+                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .child(div().w(px(150.)).flex_none().truncate().text_size(px(11.5)).text_color(rgb(color)).child(name))
+                .child(small(effect, theme::MUTED).flex_1().min_w(px(0.)).truncate())
+                .child(small(level, theme::FAINT).flex_none())
+                .on_click(act(st, move |s, cx| s.price_set_augment(Some(socket), pick, cx)))
+        };
+        let mut list = vec![entry(0, "Empty socket".into(), theme::FAINT, String::new(), String::new(), None)];
+        for i in augment::choices(item_class) {
+            let x = &augment::all()[i];
+            let effect = augment::lines_on(x, item_class).join(" · ");
+            let level = x.level.map(|l| format!("lv {l}")).unwrap_or_default();
+            list.push(entry(i + 1, x.name.clone(), augment_color(&x.kind), effect, level, Some(i)));
+        }
+        row = row.child(
+            div()
+                .id("pc-aug-list")
+                .max_h(px(200.))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .p(px(3.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgb(theme::BORDER_HI))
+                .bg(rgb(0x141619))
+                .children(list),
+        );
+    }
+    row
+}
+
 /// "Filters start at  exact | −5% | −10% | −20% | −30%".
 fn spread_control(p: &PriceCheck, st: &Entity<Pover>) -> Div {
     let parts = [0u32, 5, 10, 20, 30].into_iter().enumerate().map(|(n, pct)| {
@@ -1187,6 +1293,10 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         view = view
             .child(small("Unidentified unique: which one is it?", theme::WARN))
             .child(div().flex().flex_wrap().gap(px(4.)).children(picks));
+    }
+
+    if let Some(a) = &p.augments {
+        view = view.child(augments_row(a, &p.item.item_class, st));
     }
 
     // ---- the item, or the listing under the mouse over it

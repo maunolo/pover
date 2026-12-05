@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use futures::channel::oneshot;
 use gpui::Context;
+use pover_core::augment;
 use pover_core::item::ParsedItem;
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
 use pover_core::trade::{
@@ -121,6 +122,19 @@ pub enum Phase {
     Private,
 }
 
+/// The item's sockets and the augments the check prices it with.
+#[derive(Debug, Clone, Default)]
+pub struct AugmentEdit {
+    /// What each socket holds (indexes into `augment::all()`, None when empty), when Pover could tell.
+    pub found: Option<Vec<Option<usize>>>,
+    /// What each socket holds for the price check.
+    pub picks: Vec<Option<usize>>,
+    /// The picks differ from the item.
+    pub changed: bool,
+    /// The socket whose list is open.
+    pub open: Option<usize>,
+}
+
 /// A line's bounds before a click on its min or max box.
 #[derive(Debug, Clone, Copy)]
 pub struct BoundUndo {
@@ -159,6 +173,8 @@ pub struct PriceCheck {
     pub hovered: Option<String>,
     /// A min or max box before its last click: a double click types a number instead, so the click is undone.
     pub bound_undo: Option<BoundUndo>,
+    /// Augment sockets (items that have some).
+    pub augments: Option<AugmentEdit>,
     /// The league searched last (for the trade site link).
     pub league: String,
     /// The trade data was loaded again for this check (lines it did not know).
@@ -355,6 +371,7 @@ impl Pover {
             expanded: None,
             hovered: None,
             bound_undo: None,
+            augments: None,
             league: String::new(),
             refreshed: false,
             generation: 0,
@@ -402,9 +419,52 @@ impl Pover {
                 self.ensure_trade_data(true, cx);
                 return false;
             }
+            if p.item.sockets > 0 && !augment::choices(&p.item.item_class).is_empty() {
+                let found = augment::guess(&p.item);
+                let picks = found.clone().unwrap_or_else(|| vec![None; p.item.sockets as usize]);
+                p.augments = Some(AugmentEdit { found, picks, changed: false, open: None });
+            }
             p.query = Some(query);
         }
         true
+    }
+
+    /// Opens or closes a socket's list of augments.
+    pub fn price_augment_list(&mut self, socket: Option<usize>, cx: &mut Context<Self>) {
+        if let Some(a) = self.price.as_mut().and_then(|p| p.augments.as_mut()) {
+            a.open = if a.open == socket { None } else { socket };
+        }
+        cx.notify();
+    }
+
+    /// Prices the item with `pick` in a socket (None: empty), or as it is (`socket` None).
+    pub fn price_set_augment(&mut self, socket: Option<usize>, pick: Option<usize>, cx: &mut Context<Self>) {
+        let Some(data) = self.market.data.clone() else { return };
+        let Some(p) = self.price.as_mut() else { return };
+        let Some(a) = p.augments.as_mut() else { return };
+        match socket {
+            Some(n) => {
+                // Augments Pover could not tell apart: the other sockets start empty.
+                if a.found.is_none() && !a.changed {
+                    a.picks = vec![None; a.picks.len()];
+                }
+                if let Some(slot) = a.picks.get_mut(n) {
+                    *slot = pick;
+                }
+            }
+            None => a.picks = a.found.clone().unwrap_or_else(|| vec![None; a.picks.len()]),
+        }
+        a.open = None;
+        a.changed = socket.is_some() && a.found.as_ref() != Some(&a.picks);
+        let item = if a.changed { augment::with_augments(&p.item, &a.picks) } else { p.item.clone() };
+        let spread = p.spread as f64 / 100.0;
+        let mut query = trade::build_query(&item, &data, spread);
+        if let Some(old) = &p.query {
+            query.carry_over(old, spread);
+        }
+        p.query = Some(query);
+        p.dirty = true;
+        cx.notify();
     }
 
     pub fn close_price(&mut self) {

@@ -49,6 +49,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   normally (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal
   modifier. Pick the rarity, the base or the whole category, how far below the item's rolls the filters start, and
   search again.
+- **Augments**: an item with sockets shows what is in them (runes, soul cores, idols...). Click a socket to put
+  another augment in it, or empty it, and the window prices the item as it would be: its augment lines, physical
+  damage, added damage and defences are worked out again. "As copied" goes back.
 - A **score** from 0 to 10 beside each modifier: how much it tends to add to the price, from the stat's weight on
   that kind of item (movement speed on boots, skill levels on weapons...) and how good the roll is (its tier, then
   where it sits in the range). A rough guide to pick lines with, not a measure of the market.
@@ -155,7 +158,8 @@ Debug builds only:
   `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
   `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
-  first listing's preview and marks the second as yours; `private` prices as if a private league were set.
+  first listing's preview and marks the second as yours; `private` prices as if a private league were set; `augs`
+  opens the first socket's augment list and `augset` puts an Iron Rune in it.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
 - With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.
@@ -189,6 +193,9 @@ Item classes with no base on the trade site yet (in the game files, not released
 builder. After the league starts, run the script again: their modifiers are checked against the trade site and the
 "(new)" mark goes away on its own.
 
+The price check's augments (runes, soul cores, idols and what they do on each kind of item) live in
+`data/augments.json`; `python tools/gen_augments.py` rebuilds it from poe2db's Augment page (one request).
+
 ## Layout
 
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
@@ -196,7 +203,8 @@ builder. After the league starts, run the script again: their modifiers are chec
   poe.ninja answers, rate limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
-- `tools/gen_item_mods.py`: rebuilds `data/item-mods.json` (see above).
+- `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_augments.py`: `data/augments.json` (see
+  above).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
 
 ## License
