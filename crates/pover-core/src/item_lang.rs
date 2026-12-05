@@ -1069,6 +1069,28 @@ Corrompido";
             }
         }
         println!("modifiers: {ok} right, {} wrong", bad.len());
+        // What the price check does with the English lines: find their trade stat.
+        let td = crate::trade_data::TradeData::from_json(
+            &read("trade-leagues.json"),
+            &read("trade-stats.json"),
+            &read("trade-items.json"),
+            &read("trade-static.json"),
+        )
+        .unwrap();
+        let (mut found, mut lost) = (0, Vec::new());
+        for e in pt.result.iter().filter(|g| g.id == "explicit").flat_map(|g| &g.entries) {
+            let Some(text) = e.text.as_ref().filter(|t| !t.contains('\n') && t.contains('#')) else { continue };
+            let en = translate_mod_line(&text.replace('#', "12"), &d);
+            if td.match_text(&en, &["explicit"], false).is_some() {
+                found += 1;
+            } else {
+                lost.push(en);
+            }
+        }
+        println!("trade stats found for {found} lines, not for {}", lost.len());
+        for l in lost.iter().take(10) {
+            println!("  {l}");
+        }
         // And back: the English line in Portuguese again.
         let (mut back_ok, mut back_bad) = (0, Vec::new());
         for e in pt.result.iter().filter(|g| g.id == "explicit").flat_map(|g| &g.entries) {

@@ -1,6 +1,6 @@
 //! Pover's own text in English or Brazilian Portuguese.
 //!
-//! The English text is the key: `tr!("Price checks")` gives "Consultas de preço" when the app is in Portuguese.
+//! The English text is the key: `tr!("Price checks")` gives "Checagens de preço" when the app is in Portuguese.
 //! With arguments, `tr!("{} listed", n)` fills the `{}` in order; a translation can reorder them with `{0}`, `{1}`.
 //! Arguments go in as they print (`Display`), so numbers are formatted before (`format_number(v)`), never with
 //! `{:.1}` inside the text.
