@@ -33,7 +33,7 @@ fn label(data: &GameData, id: &str) -> String {
 
 /// The game text of a modifier ("Monsters deal #% of Damage as Extra Fire").
 fn example(data: &GameData, id: &str) -> Option<String> {
-    data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.patterns.first()).map(|p| p.join(" / "))
+    data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.game_text())
 }
 
 fn kind_of(data: &GameData, id: &str) -> MapModType {

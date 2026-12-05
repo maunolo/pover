@@ -254,12 +254,7 @@ impl<'a> MapMatcher<'a> {
         if id == UNKNOWN_MOD {
             return tr!("Unknown modifiers").into();
         }
-        self.defs
-            .iter()
-            .find(|(d, _)| d.id == id)
-            .and_then(|(d, _)| d.patterns.first())
-            .map(|p| p.join(" / "))
-            .unwrap_or_else(|| id.to_string())
+        self.defs.iter().find(|(d, _)| d.id == id).and_then(|(d, _)| d.game_text()).unwrap_or_else(|| id.to_string())
     }
 
     pub fn parse(&self, item: &ParsedItem, cfg: &MapInfoConfig) -> MapInfo {

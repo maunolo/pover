@@ -141,6 +141,15 @@ pub struct MapModDef {
     pub pt_patterns: Vec<Vec<String>>,
 }
 
+impl MapModDef {
+    /// The modifier as the game client writes it (its first pattern), in the client's language when known.
+    pub fn game_text(&self) -> Option<String> {
+        let pt = crate::i18n::game_lang() == crate::i18n::Lang::Pt;
+        let pats = if pt && !self.pt_patterns.is_empty() { &self.pt_patterns } else { &self.patterns };
+        pats.first().map(|p| p.join(" / "))
+    }
+}
+
 pub struct GameData {
     pub areas: Vec<Area>,
     area_index: HashMap<String, usize>,
