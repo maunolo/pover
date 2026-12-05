@@ -255,6 +255,10 @@ fn phase_line(p: &PriceCheck, st: &Entity<Pover>, searching: bool) -> Option<Div
             .items_center()
             .gap(px(8.))
             .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::DANGER)).child(err.clone()))
+            // Refused by the rate limit: the browser can still run the search.
+            .when_some(p.trade_page().filter(|_| p.bulk.is_none()), |d, url| {
+                d.child(link("pc-err-site", "Open on the trade site ↗", move |_, _, _| open_external(&url)))
+            })
             .child(button(
                 "pc-retry",
                 "Retry",

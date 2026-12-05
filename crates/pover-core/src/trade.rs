@@ -1540,6 +1540,32 @@ pub fn exchange_page(league: &str, query_id: &str) -> String {
     format!("{SITE}/trade2/exchange/poe2/{}/{}", encode(league), encode(query_id))
 }
 
+/// A search for the browser with the search itself in the link (`?q=`), so it needs no query id: for when the
+/// rate limit refused Pover's own search, or the filters changed since.
+pub fn search_link(league: &str, body: &Value) -> String {
+    format!("{SITE}/trade2/search/poe2/{}?q={}", encode(league), encode_json(&body.to_string()))
+}
+
+/// Same for the bulk exchange: `?q={"exchange": query}`.
+pub fn exchange_link(league: &str, body: &Value) -> String {
+    let q = json!({ "exchange": body["query"] });
+    format!("{SITE}/trade2/exchange/poe2/{}?q={}", encode(league), encode_json(&q.to_string()))
+}
+
+/// Percent-encodes a JSON for a link, but keeps `{}[]:,` as they are: a URL query allows them, and they make
+/// most of a JSON, so long searches stay well within the length a link handed to the browser can have.
+fn encode_json(json: &str) -> String {
+    let mut out = String::with_capacity(json.len() * 2);
+    for b in json.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'{' | b'}' | b'[' | b']' | b':' | b',' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1780,6 +1806,43 @@ Item Level: 80
         let body = exchange_body("divine", &["exalted"], ListingStatus::Available);
         assert_eq!(body["query"]["status"]["option"], "online");
         assert_eq!(body["query"]["want"][0], "divine");
+        let link = exchange_link("Runes of Aldur", &body);
+        let (page, q) = link.split_once("?q=").unwrap();
+        assert_eq!(page, "https://www.pathofexile.com/trade2/exchange/poe2/Runes%20of%20Aldur");
+        let q: Value = serde_json::from_str(&decode(q)).unwrap();
+        assert_eq!(q, json!({ "exchange": body["query"] }));
+    }
+
+    /// Undoes [`encode`].
+    fn decode(s: &str) -> String {
+        let b = s.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'%' {
+                out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap());
+                i += 3;
+            } else {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn search_in_the_link() {
+        let q = build_query(&parse_item(RING).unwrap(), &data(), 0.1);
+        let body = q.search_body(ListingFilter { listed: ListedWithin::Week, ..ListingFilter::default() });
+        let link = search_link("Runes of Aldur", &body);
+        let (page, query) = link.split_once("?q=").unwrap();
+        assert_eq!(page, "https://www.pathofexile.com/trade2/search/poe2/Runes%20of%20Aldur");
+        // No quote, space, & or # left to break the link or the command line that hands it to the browser.
+        assert!(query.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.~%{}[]:,".contains(&c)));
+        assert!(query.starts_with("{%22query%22:{"));
+        let back: Value = serde_json::from_str(&decode(query)).unwrap();
+        assert_eq!(back, body);
+        assert_eq!(back["query"]["filters"]["trade_filters"]["filters"]["indexed"]["option"], "1week");
     }
 
     #[test]

@@ -151,11 +151,29 @@ pub struct PriceCheck {
 }
 
 impl PriceCheck {
+    /// Which listings the search returns.
+    pub fn listing_filter(&self) -> ListingFilter {
+        ListingFilter { status: self.status, listed: self.listed, priced: self.priced }
+    }
+
+    /// This check on the trade site, for the browser: the search Pover ran, or, when the site refused it (rate
+    /// limit) or the filters changed since, the current search inside the link. None before the first search.
     pub fn trade_page(&self) -> Option<String> {
-        if let Some(o) = self.offers.as_ref().filter(|o| !o.id.is_empty()) {
-            return Some(trade::exchange_page(&self.league, &o.id));
+        if self.league.is_empty() {
+            return None;
         }
-        self.result.as_ref().filter(|r| !r.id.is_empty()).map(|r| trade::search_page(&self.league, &r.id))
+        if let Some(bulk) = &self.bulk {
+            if let Some(o) = self.offers.as_ref().filter(|o| !o.id.is_empty() && !self.dirty) {
+                return Some(trade::exchange_page(&self.league, &o.id));
+            }
+            let body = trade::exchange_body(&bulk.id, &[self.pay.as_str()], self.status);
+            return Some(trade::exchange_link(&self.league, &body));
+        }
+        if let Some(r) = self.result.as_ref().filter(|r| !r.id.is_empty() && !self.dirty) {
+            return Some(trade::search_page(&self.league, &r.id));
+        }
+        let q = self.query.as_ref()?;
+        Some(trade::search_link(&self.league, &q.search_body(self.listing_filter())))
     }
 
     pub fn more_to_load(&self) -> bool {
@@ -402,7 +420,7 @@ impl Pover {
             return;
         };
         p.phase = Phase::Searching;
-        let body = q.search_body(ListingFilter { status: p.status, listed: p.listed, priced: p.priced }).to_string();
+        let body = q.search_body(p.listing_filter()).to_string();
         let key = format!("{league}\n{body}");
         if let Some((at, cached)) = self.market.searches.get(&key)
             && at.elapsed() < SEARCH_CACHE
