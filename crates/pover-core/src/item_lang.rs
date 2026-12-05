@@ -67,16 +67,101 @@ impl Entry {
     }
 }
 
-/// A Portuguese modifier text and the English text of the same trade id.
+/// A Portuguese modifier text and the English text of the same trade id (or one line of each).
 struct StatCand {
     pt: String,
     en: String,
-    re: OnceLock<Option<Regex>>,
+    /// One of the site's pseudo mods (sums of several modifiers).
+    pseudo: bool,
+    pt_re: OnceLock<Option<Regex>>,
+    en_re: OnceLock<Option<Regex>>,
 }
 
 impl StatCand {
-    fn regex(&self) -> Option<&Regex> {
-        self.re.get_or_init(|| template_regex(&self.pt)).as_ref()
+    fn pt_regex(&self) -> Option<&Regex> {
+        self.pt_re.get_or_init(|| template_regex(&self.pt)).as_ref()
+    }
+
+    fn en_regex(&self) -> Option<&Regex> {
+        self.en_re.get_or_init(|| template_regex(&self.en)).as_ref()
+    }
+}
+
+/// The trade site's modifier texts in both languages, crossed by id.
+#[derive(Default)]
+struct Stats {
+    cands: Vec<StatCand>,
+    /// Normalized Portuguese text → candidates.
+    by_pt: HashMap<String, Vec<usize>>,
+    /// Normalized English text → candidates, the pseudo mods last: they share some texts with real modifiers.
+    by_en: HashMap<String, Vec<usize>>,
+    /// Trade id → its candidates (the whole text, then its lines).
+    by_id: HashMap<String, Vec<usize>>,
+}
+
+impl Stats {
+    fn from_lists(pt: &Groups, en: &Groups) -> Stats {
+        let en_by_id: HashMap<&str, &str> = en
+            .result
+            .iter()
+            .flat_map(|g| &g.entries)
+            .filter_map(|e| Some((e.id.as_deref()?, e.text.as_deref()?)))
+            .collect();
+        let mut stats = Stats::default();
+        for e in pt.result.iter().flat_map(|g| &g.entries) {
+            let (Some(id), Some(text)) = (e.id.as_deref(), e.text.as_deref()) else {
+                continue;
+            };
+            let Some(en) = en_by_id.get(id) else {
+                continue;
+            };
+            stats.add(id, text, en);
+            // A modifier of several lines: the item has them one per line.
+            let (pl, el): (Vec<&str>, Vec<&str>) = (text.split('\n').collect(), en.split('\n').collect());
+            if pl.len() > 1 && pl.len() == el.len() {
+                for (p, e) in pl.iter().zip(&el) {
+                    stats.add(id, p, e);
+                }
+            }
+        }
+        stats
+    }
+
+    fn add(&mut self, id: &str, pt: &str, en: &str) {
+        let key = stat_key(pt);
+        let found = self
+            .by_pt
+            .get(&key)
+            .and_then(|list| list.iter().copied().find(|&i| self.cands[i].pt == pt && self.cands[i].en == en));
+        let i = match found {
+            Some(i) => i,
+            None => {
+                let i = self.cands.len();
+                let pseudo = id.starts_with("pseudo.");
+                self.cands.push(StatCand {
+                    pt: pt.to_string(),
+                    en: en.to_string(),
+                    pseudo,
+                    pt_re: OnceLock::new(),
+                    en_re: OnceLock::new(),
+                });
+                self.by_pt.entry(key).or_default().push(i);
+                let list = self.by_en.entry(stat_key(en)).or_default();
+                if !list.iter().any(|&j| self.cands[j].pt == pt) {
+                    let at = if pseudo {
+                        list.len()
+                    } else {
+                        list.iter().position(|&j| self.cands[j].pseudo).unwrap_or(list.len())
+                    };
+                    list.insert(at, i);
+                }
+                i
+            }
+        };
+        let ids = self.by_id.entry(id.to_string()).or_default();
+        if !ids.contains(&i) {
+            ids.push(i);
+        }
     }
 }
 
@@ -84,8 +169,7 @@ impl StatCand {
 /// translated, and the modifier lines stay in Portuguese.
 #[derive(Default)]
 pub struct PtDicts {
-    /// Normalized Portuguese text → its candidates.
-    stats: HashMap<String, Vec<StatCand>>,
+    stats: Stats,
     /// Portuguese → English.
     classes: HashMap<String, String>,
     bases: HashMap<String, String>,
@@ -95,6 +179,8 @@ pub struct PtDicts {
     names: HashMap<String, String>,
     /// The site's exact English name (with apostrophes) by the name without them, in lowercase.
     exact: HashMap<String, String>,
+    /// The Portuguese name by the English one without apostrophes, in lowercase.
+    en_names: HashMap<String, String>,
 }
 
 impl PtDicts {
@@ -122,12 +208,13 @@ impl PtDicts {
         };
         let mut d = PtDicts::default();
         d.add_names();
-        d.stats = stat_map(&read("stats", pt_stats)?, &read("stats", en_stats)?);
+        d.stats = Stats::from_lists(&read("stats", pt_stats)?, &read("stats", en_stats)?);
         let mut names = HashMap::new();
         pair_names(&read("items", en_items)?, &read("items", pt_items)?, &mut names);
         pair_names(&read("static", en_static)?, &read("static", pt_static)?, &mut names);
-        for en in names.values() {
+        for (pt, en) in &names {
             d.exact.insert(plain_name(en), en.clone());
+            d.en_names.entry(plain_name(en)).or_insert_with(|| pt.clone());
         }
         d.names = names;
         Ok(d)
@@ -135,6 +222,11 @@ impl PtDicts {
 
     fn add_names(&mut self) {
         let file: NamesFile = serde_json::from_str(NAMES_PT).expect("data/names-pt.json is valid");
+        for m in [&file.uniques, &file.bases, &file.items] {
+            for (en, pt) in m {
+                self.en_names.entry(plain_name(en)).or_insert_with(|| pt.clone());
+            }
+        }
         let rev = |m: HashMap<String, String>| m.into_iter().map(|(en, pt)| (pt, en)).collect();
         self.classes = rev(file.classes);
         self.bases = rev(file.bases);
@@ -144,7 +236,7 @@ impl PtDicts {
 
     /// Whether the modifier lists are in (not `offline`).
     pub fn has_stats(&self) -> bool {
-        !self.stats.is_empty()
+        !self.stats.cands.is_empty()
     }
 
     /// The English name of a Portuguese item name (unique, base, item or currency).
@@ -205,40 +297,6 @@ fn template_regex(template: &str) -> Option<Regex> {
     Regex::new(&format!("(?i)^{src}$")).ok()
 }
 
-/// Portuguese text (normalized) → candidates, by crossing the two stat lists by id.
-fn stat_map(pt: &Groups, en: &Groups) -> HashMap<String, Vec<StatCand>> {
-    let en_by_id: HashMap<&str, &str> = en
-        .result
-        .iter()
-        .flat_map(|g| &g.entries)
-        .filter_map(|e| Some((e.id.as_deref()?, e.text.as_deref()?)))
-        .collect();
-    let mut out: HashMap<String, Vec<StatCand>> = HashMap::new();
-    let mut add = |pt: &str, en: &str| {
-        let list = out.entry(stat_key(pt)).or_default();
-        if !list.iter().any(|c| c.pt == pt && c.en == en) {
-            list.push(StatCand { pt: pt.to_string(), en: en.to_string(), re: OnceLock::new() });
-        }
-    };
-    for e in pt.result.iter().flat_map(|g| &g.entries) {
-        let (Some(id), Some(text)) = (e.id.as_deref(), e.text.as_deref()) else {
-            continue;
-        };
-        let Some(en) = en_by_id.get(id) else {
-            continue;
-        };
-        add(text, en);
-        // A modifier of several lines: the item has them one per line.
-        let (pl, el): (Vec<&str>, Vec<&str>) = (text.split('\n').collect(), en.split('\n').collect());
-        if pl.len() > 1 && pl.len() == el.len() {
-            for (p, e) in pl.iter().zip(&el) {
-                add(p, e);
-            }
-        }
-    }
-    out
-}
-
 static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\s\((implícito|runa|melhoria|profanado|criado|rompido|implicit|rune|enchant|desecrated|crafted|fractured)\)$")
         .unwrap()
@@ -265,8 +323,8 @@ fn suffix_kind(word: &str) -> &'static str {
 /// The English text of a Portuguese modifier with the same numbers, if the line is known.
 fn mod_line(text: &str, d: &PtDicts) -> Option<String> {
     let text = text.trim();
-    for c in d.stats.get(&stat_key(text))? {
-        let Some(m) = c.regex().and_then(|re| re.captures(text)) else {
+    for c in d.stats.by_pt.get(&stat_key(text))?.iter().map(|&i| &d.stats.cands[i]) {
+        let Some(m) = c.pt_regex().and_then(|re| re.captures(text)) else {
             continue;
         };
         // "-7% de dano" may be "7% less Damage": with "-#" in the Portuguese text the number goes in unsigned.
@@ -328,6 +386,94 @@ fn translate_mod_line(line: &str, d: &PtDicts) -> String {
     match filled {
         Some(en) => format!("{en}{unscalable}{suffix}"),
         None => line.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------- back to Portuguese
+
+static EN_REDUCED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\breduced\b").unwrap());
+static AUMENTADO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\baumentad([oa]s?)\b").unwrap());
+static PT_HASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([+-]?)#").unwrap());
+
+impl PtDicts {
+    /// A modifier line (English, as Pover reads it) the way the Portuguese client writes it: by its trade id when
+    /// known, else by its text. A line with no Portuguese text comes back as it is.
+    pub fn pt_stat(&self, text: &str, trade_id: Option<&str>) -> String {
+        let clean = text.replace(FILLER, "");
+        let clean = SPACES.replace_all(&clean, " ");
+        let clean = clean.trim();
+        let by_id = trade_id.and_then(|id| self.stats.by_id.get(id)).into_iter().flatten();
+        let by_text = self.stats.by_en.get(&stat_key(clean)).into_iter().flatten();
+        for &i in by_id.chain(by_text) {
+            if let Some(done) = fill_pt(&self.stats.cands[i], clean) {
+                return done;
+            }
+        }
+        // "50% reduced Projectile Range": the site only has its "increased" text.
+        if EN_REDUCED.is_match(clean) {
+            let increased = EN_REDUCED.replace(clean, "increased").into_owned();
+            let pt = self.pt_stat(&increased, trade_id);
+            if pt != increased {
+                return AUMENTADO.replace(&pt, "reduzid$1").into_owned();
+            }
+        }
+        text.to_string()
+    }
+
+    /// An item, base or currency name as the Portuguese client writes it.
+    pub fn pt_name(&self, en: &str) -> Option<&str> {
+        self.en_names.get(&plain_name(en)).map(String::as_str)
+    }
+}
+
+/// The Portuguese text of a candidate with the numbers of `text` (its English text filled in), if it is that text.
+fn fill_pt(c: &StatCand, text: &str) -> Option<String> {
+    let m = c.en_regex()?.captures(text)?;
+    let values: Vec<&str> = (1..m.len()).filter_map(|i| m.get(i)).map(|v| v.as_str()).collect();
+    if c.pt.matches('#').count() != values.len() {
+        return None;
+    }
+    let mut i = 0;
+    let done = PT_HASH.replace_all(&c.pt, |h: &regex::Captures| {
+        let v = values[i];
+        i += 1;
+        if v.starts_with(['+', '-']) { v.to_string() } else { format!("{}{v}", &h[1]) }
+    });
+    // The site writes some texts in the singular ("Tem # espaço de patuá"); with more than one, the game doesn't.
+    let many = values.len() == 1
+        && NUMBER.find(values[0]).and_then(|n| n.as_str().parse::<f64>().ok()).is_some_and(|n| n.abs() > 1.0);
+    Some(if many { done.replace("espaço de patuá", "espaços de patuá") } else { done.into_owned() })
+}
+
+/// Labels of Pover's own lines that items don't have as "Key: value" lines, English → Portuguese.
+const EXTRA_LABELS: &[(&str, &str)] = &[
+    ("Total DPS", "DPS Total"),
+    ("Elemental DPS", "DPS Elemental"),
+    ("Physical DPS", "DPS Físico"),
+    ("Block", "Chance de Bloqueio"),
+    ("Pack Size", "Tamanho de Grupos de Monstros"),
+    ("Gold Found", "Ouro Encontrado"),
+    ("Evasion Rating", "Evasão"),
+    ("Requires", "Requer"),
+];
+
+/// A property label as the Portuguese client writes it ("Armour" → "Armadura").
+pub fn pt_label(en: &str) -> Option<&'static str> {
+    LABELS
+        .iter()
+        .find(|(_, e)| *e == en)
+        .map(|(p, _)| *p)
+        .or_else(|| EXTRA_LABELS.iter().find(|(e, _)| *e == en).map(|(_, p)| *p))
+}
+
+/// A property line as the Portuguese client writes it ("Armour: 147" → "Armadura: 147").
+pub fn pt_property(text: &str) -> String {
+    match text.split_once(':') {
+        Some((label, value)) => match pt_label(label.trim()) {
+            Some(pt) => format!("{pt}:{value}"),
+            None => text.to_string(),
+        },
+        None => text.to_string(),
     }
 }
 
@@ -821,6 +967,25 @@ Corrompido";
     }
 
     #[test]
+    fn back_to_portuguese() {
+        let d = dicts();
+        assert_eq!(
+            d.pt_stat("Adds 12(10-15) to 22 Physical Damage", Some("explicit.stat_1")),
+            "Adiciona de 12(10-15) a 22 de dano físico"
+        );
+        assert_eq!(d.pt_stat("160% increased Physical Damage", None), "Dano físico aumentado em 160%");
+        assert_eq!(d.pt_stat("+45 to maximum Life", None), "+45 de vida máxima");
+        assert_eq!(d.pt_stat("Has 2 Charm Slot", None), "Tem 2 espaços de patuá");
+        assert_eq!(d.pt_stat("10% reduced Projectile Range", None), "Alcance de projétil reduzido em 10%");
+        assert_eq!(d.pt_stat("Something new", None), "Something new");
+        assert_eq!(d.pt_name("Doom Loop"), Some("Laço da Ruína"));
+        assert_eq!(d.pt_name("Gold Ring"), Some("Anel de Ouro"));
+        assert_eq!(pt_property("Armour: 147 (augmented)"), "Armadura: 147 (augmented)");
+        assert_eq!(pt_property("Physical DPS: 120"), "DPS Físico: 120");
+        assert_eq!(pt_property("Whatever: 1"), "Whatever: 1");
+    }
+
+    #[test]
     fn english_text_stays() {
         let en = "Item Class: Rings\nRarity: Rare\nX\nGold Ring";
         assert_eq!(translate(en, &dicts()), en);
@@ -876,7 +1041,7 @@ Corrompido";
             &read("trade-static.json"),
         )
         .unwrap();
-        println!("built in {:?}: {} stat keys, {} names", t.elapsed(), d.stats.len(), d.names.len());
+        println!("built in {:?}: {} stat texts, {} names", t.elapsed(), d.stats.cands.len(), d.names.len());
         // Every explicit modifier, with numbers in it, comes back as its English text.
         let groups = |f: &str| serde_json::from_str::<Groups>(&read(f)).unwrap();
         let (pt, en) = (groups("trade-br-stats.json"), groups("trade-stats.json"));
@@ -892,10 +1057,10 @@ Corrompido";
             let want = en.replace("+#", "12").replace('#', "12");
             let got = translate_mod_line(&line, &d);
             // Several ids can share a Portuguese text: any of their English texts will do.
-            let same = d
-                .stats
-                .get(&stat_key(text))
-                .is_some_and(|c| c.iter().any(|c| c.en.replace("+#", "12").replace('#', "12") == got));
+            let same =
+                d.stats.by_pt.get(&stat_key(text)).is_some_and(|c| {
+                    c.iter().any(|&i| d.stats.cands[i].en.replace("+#", "12").replace('#', "12") == got)
+                });
             // The trade site's texts disagree on "+" signs between languages; the stat match ignores them.
             if got.replace('+', "") == want.replace('+', "") || same {
                 ok += 1;
@@ -904,6 +1069,24 @@ Corrompido";
             }
         }
         println!("modifiers: {ok} right, {} wrong", bad.len());
+        // And back: the English line in Portuguese again.
+        let (mut back_ok, mut back_bad) = (0, Vec::new());
+        for e in pt.result.iter().filter(|g| g.id == "explicit").flat_map(|g| &g.entries) {
+            let Some(text) = e.text.as_ref().filter(|t| !t.contains('\n')) else { continue };
+            let line = text.replace('#', "12");
+            let en = translate_mod_line(&line, &d);
+            let back = d.pt_stat(&en, e.id.as_deref());
+            let norm = |s: &str| s.replace(FILLER, "").replace('+', "").trim().to_string();
+            if norm(&back) == norm(&line) {
+                back_ok += 1;
+            } else {
+                back_bad.push(format!("{line}  →  {en}  →  {back}"));
+            }
+        }
+        println!("back to Portuguese: {back_ok} right, {} wrong", back_bad.len());
+        for b in back_bad.iter().take(10) {
+            println!("  {b}");
+        }
         for b in bad.iter().take(25) {
             println!("  {b}");
         }
