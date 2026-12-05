@@ -43,6 +43,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("regex", include_str!("../../../data/i18n/pt-BR/regex.json")),
     ("price", include_str!("../../../data/i18n/pt-BR/price.json")),
     ("core", include_str!("../../../data/i18n/pt-BR/core.json")),
+    ("craft", include_str!("../../../data/i18n/pt-BR/craft.json")),
 ];
 
 /// Game words inside the Portuguese text, written `{g:waystone}`: they follow the game client, so a player on the
@@ -131,6 +132,27 @@ fn game_words(text: &str, game: Lang) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// A game word of [`GAME_TERMS`] ("item_level", "essence"...) in the game client's language.
+pub fn game_word(key: &str) -> String {
+    term(key, false)
+}
+
+/// The plural of a game word of [`GAME_TERMS`].
+pub fn game_word_plural(key: &str) -> String {
+    term(key, true)
+}
+
+fn term(key: &str, plural: bool) -> String {
+    let Some(&(_, en, en_pl, pt, pt_pl)) = GAME_TERMS.iter().find(|t| t.0 == key) else { return key.to_string() };
+    match (game_lang(), plural) {
+        (Lang::En, false) => en,
+        (Lang::En, true) => en_pl,
+        (Lang::Pt, false) => pt,
+        (Lang::Pt, true) => pt_pl,
+    }
+    .to_string()
 }
 
 /// Pover's language. The windows draw again with it at their next render.

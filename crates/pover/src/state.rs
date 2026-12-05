@@ -170,6 +170,9 @@ pub struct Pover {
     pub log_error: Option<String>,
     pub log_candidates: Vec<LogCandidate>,
     pub item: Option<ItemCard>,
+    /// The last item copied in game (popup or price check), kept after its window closes: the Crafting page can
+    /// load it.
+    pub last_copied: Option<ParsedItem>,
     pub menu: Option<Menu>,
     /// Trade site and poe.ninja data.
     pub market: Market,
@@ -241,6 +244,7 @@ impl Pover {
             update: Updater::default(),
             pending_price: None,
             pending_pt_copy: None,
+            last_copied: None,
             hud_hidden: false,
             hotkey_conflicts: Vec::new(),
             windows: Windows::default(),
@@ -553,6 +557,7 @@ impl Pover {
             return;
         }
         if let Some(item) = parse_item(&text) {
+            self.last_copied = Some(item.clone());
             match price {
                 Some(locked) => self.open_price_check(item, locked, cx),
                 None => self.show_item(item, text, cx),

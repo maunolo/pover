@@ -22,6 +22,7 @@ use pover_core::tr;
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::builder::BuilderState;
+use crate::ui::craft::CraftState;
 use crate::ui::economy::EcoSort;
 use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
@@ -39,6 +40,8 @@ pub enum Tab {
     Runs,
     Maps,
     Regex,
+    /// Crafting simulator.
+    Craft,
     Macros,
     Economy,
     /// Price checks done.
@@ -115,6 +118,7 @@ pub(crate) struct Pages {
     pub eco_unit: String,
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
+    pub craft: CraftState,
 }
 
 impl Default for Pages {
@@ -146,6 +150,7 @@ impl Default for Pages {
             eco_sort: EcoSort::Value,
             eco_unit: "divine".into(),
             history_open: HashSet::new(),
+            craft: CraftState::default(),
         }
     }
 }
@@ -327,12 +332,16 @@ impl MainWindow {
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
+            "craft" | "craft-reveal" | "craft-empty" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
+        if page == "craft" || page == "craft-reveal" {
+            self.craft_demo(page, cx);
         }
         if page == "history-open"
             && let Some(r) = self.state.read(cx).price_log.get(2)
@@ -445,6 +454,7 @@ impl Render for MainWindow {
             Tab::Runs => self.runs_page(cx).into_any_element(),
             Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
+            Tab::Craft => self.craft_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::History => self.history_page(cx).into_any_element(),
@@ -631,6 +641,7 @@ impl Render for MainWindow {
             .child(nav(Tab::Runs, "◷", tr!("Runs"), cx))
             .child(nav(Tab::Maps, "◎", tr!("Maps"), cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
+            .child(nav(Tab::Craft, "⚒", tr!("Crafting"), cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
             .when(trade_on, |d| {
                 d.child(nav(Tab::Economy, "¤", tr!("Economy"), cx)).child(nav(

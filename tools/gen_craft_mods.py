@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Regenerates data/craft-mods.json, the modifier pools of the Crafting page, from poe2db.tw.
+
+Run it before each league launch (and after big patches), then check the result with the tests:
+
+    python tools/gen_craft_mods.py
+    cargo test -p pover-core craft
+
+What it keeps, for every item kind with a modifier calculator on poe2db (Boots_str, Bows, Ruby...):
+- its item class, attribute variant and base names;
+- the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight, crafting tags
+  and text with its roll ranges ("+(5-8) to Strength");
+- the desecrated modifiers only the Abyssal Lords give, and the essences that work on it with the modifier each one
+  adds (Perfect and corrupted essences remove a modifier first).
+
+Modifiers are shared by many item kinds, so they are listed once ("mods") and each kind points to them by index.
+
+Options:
+    --cache DIR   where downloaded pages are kept between runs (default: a temp folder)
+    --max-age H   hours a kept page stays good (default 12)
+    --out FILE    default: data/craft-mods.json next to this script
+
+Only public pages are read, one every 1.5 s, with a generic User-Agent. Python 3.9+, standard library only.
+"""
+
+import argparse
+import html
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import urllib.request
+
+UA = "Mozilla/5.0 (compatible; pover-data-tool)"
+MAX_AGE = 12 * 3600
+POE2DB = "https://poe2db.tw/us/"
+
+# Item class -> (group shown, most prefixes, most suffixes). Flasks and charms stay magic.
+CLASSES = {
+    "Helmets": ("Armour", 3, 3),
+    "Body Armours": ("Armour", 3, 3),
+    "Gloves": ("Armour", 3, 3),
+    "Boots": ("Armour", 3, 3),
+    "Shields": ("Off-hand", 3, 3),
+    "Bucklers": ("Off-hand", 3, 3),
+    "Foci": ("Off-hand", 3, 3),
+    "Quivers": ("Off-hand", 3, 3),
+    "Amulets": ("Jewellery", 3, 3),
+    "Rings": ("Jewellery", 3, 3),
+    "Belts": ("Jewellery", 3, 3),
+    "Bows": ("Weapons", 3, 3),
+    "Crossbows": ("Weapons", 3, 3),
+    "Quarterstaves": ("Weapons", 3, 3),
+    "Spears": ("Weapons", 3, 3),
+    "One Hand Maces": ("Weapons", 3, 3),
+    "Two Hand Maces": ("Weapons", 3, 3),
+    "Talismans": ("Weapons", 3, 3),
+    "Wands": ("Weapons", 3, 3),
+    "Staves": ("Weapons", 3, 3),
+    "Sceptres": ("Weapons", 3, 3),
+    "One Hand Swords": ("Weapons", 3, 3),
+    "Two Hand Swords": ("Weapons", 3, 3),
+    "One Hand Axes": ("Weapons", 3, 3),
+    "Two Hand Axes": ("Weapons", 3, 3),
+    "Daggers": ("Weapons", 3, 3),
+    "Claws": ("Weapons", 3, 3),
+    "Flails": ("Weapons", 3, 3),
+    "Traps": ("Weapons", 3, 3),
+    "Jewels": ("Jewels & flasks", 2, 2),
+    "Life Flasks": ("Jewels & flasks", 1, 1),
+    "Mana Flasks": ("Jewels & flasks", 1, 1),
+    "Charms": ("Jewels & flasks", 1, 1),
+}
+
+LORDS = ("amanamu", "kurgal", "ulaman")
+
+# Item classes kept before the trade site has their bases: announced for the next league (as in gen_item_mods.py).
+UPCOMING = {"Traps"}
+TRADE = "https://www.pathofexile.com/api/trade2/data/"
+
+
+def fetch(url, path):
+    if os.path.exists(path) and os.path.getsize(path) > 0 and time.time() - os.path.getmtime(path) < MAX_AGE:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        text = r.read().decode("utf-8")
+    time.sleep(1.5)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return text
+
+
+def strip(s):
+    s = re.sub(r'<span class="ndash">[^<]*</span>', "-", s)
+    s = s.replace("<br/>", "\n").replace("<br>", "\n")
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s).replace("–", "-").replace("—", "-").replace("�", "-")
+    return s
+
+
+def lines_of(entry):
+    out = []
+    for line in strip(entry.get("str", "")).split("\n"):
+        line = re.sub(r"\s+", " ", line).strip()
+        # Ranges as "(5-8)", with no spaces inside.
+        line = re.sub(r"\(\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*\)", r"(\1-\2)", line)
+        if line:
+            out.append(line)
+    return out
+
+
+def tags_of(entry):
+    return [t for b in entry.get("mod_no", []) for t in re.findall(r'data-tag="([^"]+)"', b)]
+
+
+def mods_view(page):
+    i = page.index("new ModsView(") + len("new ModsView(")
+    obj, _ = json.JSONDecoder().raw_decode(page[i:])
+    return obj
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--trade", help="folder with trade-items.json (the app's cache folder); default: download it")
+    ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "pover-poe2db"))
+    ap.add_argument("--out", default=os.path.join(here, "..", "data", "craft-mods.json"))
+    ap.add_argument("--max-age", type=float, default=12, help="hours a kept page stays good")
+    args = ap.parse_args()
+    global MAX_AGE
+    MAX_AGE = args.max_age * 3600
+    os.makedirs(args.cache, exist_ok=True)
+
+    if args.trade:
+        with open(os.path.join(args.trade, "trade-items.json"), encoding="utf-8") as f:
+            items = json.load(f)
+    else:
+        items = json.loads(fetch(TRADE + "items", os.path.join(args.cache, "trade-items.json")))
+    trade_bases = {e.get("type") for g in items["result"] for e in g["entries"]}
+
+    index = fetch(POE2DB + "Modifiers", os.path.join(args.cache, "Modifiers.html"))
+    names = sorted(set(re.findall(r'href="/us/([^"#]+)#ModifiersCalc"', index)))
+    print(f"{len(names)} pages", file=sys.stderr)
+
+    mods, mod_index = [], {}
+
+    def add_mod(rec):
+        key = json.dumps(rec, sort_keys=True)
+        if key not in mod_index:
+            mod_index[key] = len(mods)
+            mods.append(rec)
+        return mod_index[key]
+
+    kinds, report = [], []
+    for name in names:
+        page = fetch(POE2DB + name, os.path.join(args.cache, f"{name}.html"))
+        if "new ModsView(" not in page:
+            report.append(f"{name}: no modifier data")
+            continue
+        obj = mods_view(page)
+        opt = obj.get("opt") or {}
+        link = strip(obj["baseitem"].get("link_name", "")).strip()
+        jewel = opt.get("ItemClassesCode") == "Jewel"
+        cls = "Jewels" if jewel else link
+        if cls not in CLASSES:
+            report.append(f"{name}: item class {cls!r} not in CLASSES, skipped")
+            continue
+        group, max_p, max_s = CLASSES[cls]
+        attr = ""
+        if not jewel and "_" in name:
+            tail = name.split("_")
+            parts = [p for p in tail if p in ("str", "dex", "int")]
+            attr = "_".join(parts)
+
+        panes = re.split(r'(?=<div id="[^"]*" class="tab-pane)', page)
+        bases_html = "".join(p for p in panes if re.match(r'<div id="\w*(?:Base)?Item"', p))
+        bases = []
+        for x in re.findall(r'<a class="whiteitem [^"]*"[^>]*>([^<]+)</a>', bases_html):
+            b = html.unescape(x).strip()
+            if b not in bases:
+                bases.append(b)
+        if jewel:
+            bases = [link]
+
+        pool = []
+        for e in obj.get("normal") or []:
+            w = int(float(e.get("DropChance") or 0))
+            gen = int(e.get("ModGenerationTypeID") or 0)
+            if w <= 0 or gen not in (1, 2):
+                continue
+            rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "tags": tags_of(e)}
+            if not rec["text"] or any("[" in t for t in rec["text"]):
+                continue
+            pool.append([add_mod(rec), w])
+
+        desecrated = []
+        for e in obj.get("desecrated") or []:
+            gen = int(e.get("ModGenerationTypeID") or 0)
+            if gen not in (1, 2):
+                continue
+            lord = next((l for l in LORDS if f"{l}_mod" in (e.get("fossil_no") or [])), "")
+            rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "tags": tags_of(e), "lord": lord}
+            if rec["text"] and not any("[" in t for t in rec["text"]):
+                desecrated.append(add_mod(rec))
+
+        essences = []
+        for grp in ("essence", "perfect_essence"):
+            for e in obj.get(grp) or []:
+                gen = int(e.get("ModGenerationTypeID") or 0)
+                ess = strip(e.get("Name", "")).strip()
+                if gen not in (1, 2) or not ess:
+                    continue
+                rec = {"name": ess, "gen": gen, "fam": e.get("ModFamilyList") or [], "lvl": int(e.get("Level") or 0),
+                       "text": lines_of(e), "tags": tags_of(e), "essence": True}
+                if not rec["text"] or any("[" in t for t in rec["text"]):
+                    report.append(f"{name}: {ess}: no game text")
+                    continue
+                essences.append({"name": ess, "mod": add_mod(rec), "removes": bool(e.get("Removes"))})
+
+        if not pool:
+            report.append(f"{name}: no spawn weights on poe2db, skipped")
+            continue
+        upcoming = not set(bases) & trade_bases
+        if upcoming and cls not in UPCOMING:
+            report.append(f"{name}: no base on the trade site (not released?), skipped")
+            continue
+        kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
+                      "prefixes": max_p, "suffixes": max_s, "bases": bases, "mods": pool,
+                      "desecrated": desecrated, "essences": essences, **({"upcoming": True} if upcoming else {})})
+
+    out = {
+        "source": "Generated by tools/gen_craft_mods.py from poe2db.tw modifier calculator pages: the prefixes and "
+                  "suffixes of each item kind with their spawn weights, the Abyssal Lords' desecrated modifiers and "
+                  "the essences.",
+        "mods": mods,
+        "kinds": kinds,
+    }
+    # One modifier or item kind per line keeps the diffs readable.
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("{\n")
+        f.write(f' "source": {json.dumps(out["source"])},\n')
+        f.write(' "mods": [\n')
+        f.write(",\n".join("  " + json.dumps(m, ensure_ascii=False) for m in mods))
+        f.write("\n ],\n")
+        f.write(' "kinds": [\n')
+        f.write(",\n".join("  " + json.dumps(k, ensure_ascii=False) for k in kinds))
+        f.write("\n ]\n}\n")
+    for r in report:
+        print(r)
+    for k in kinds:
+        print(f"{k['id']:<26} {len(k['bases']):>3} bases {len(k['mods']):>4} mods {len(k['desecrated']):>3} "
+              f"desecrated {len(k['essences']):>3} essences")
+    print(f"{len(mods)} distinct modifiers")
+
+
+if __name__ == "__main__":
+    main()

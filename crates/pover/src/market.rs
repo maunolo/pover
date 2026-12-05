@@ -107,6 +107,19 @@ impl Market {
         self.ninja_item(id).map(|i| i.divine).filter(|v| *v > 0.0)
     }
 
+    /// Value in divine orbs of an item poe.ninja lists, by its English name ("Greater Exalted Orb").
+    pub fn divine_by_name(&self, name: &str) -> Option<f64> {
+        if name == "Divine Orb" {
+            return Some(1.0);
+        }
+        self.tables
+            .values()
+            .flat_map(|(_, items)| items)
+            .find(|i| i.name == name)
+            .map(|i| i.divine)
+            .filter(|v| *v > 0.0)
+    }
+
     /// An amount of some currency in exalted orbs.
     pub fn to_exalted(&self, amount: f64, currency: &str) -> Option<f64> {
         if currency == "exalted" {

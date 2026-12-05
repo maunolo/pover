@@ -78,6 +78,18 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   its range and confidence, and the lines searched. "Trade site" opens the same search again; the last 1000 checks
   are kept.
 
+**Crafting**
+- **Crafting simulator** (Crafting page): pick an item class, base and item level, or load the item you copied in
+  game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
+  any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
+  Divine and Fracturing orbs, essences (Perfect and corrupted ones too), abyssal bones and the omens that change them
+  (Sinistral, Dextral, Greater, Homogenising, Whittling, Light, Crystallisation, Necromancy, the Abyssal Lords...).
+  Undo any step; the page counts what you used and what it would have cost at poe.ninja's prices.
+- **Odds**: every prefix and suffix the item can roll, by group with its tiers, levels and weights, and the chance
+  the next orb adds it. Star a tier to make it a target (with the better tiers of its group) and the page gives the
+  chance the next orb adds one. Modifier weights come from poe2db; the choices offered when a desecrated modifier is
+  revealed are a guess, since the game doesn't publish them.
+
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
   1 to 3 stars (how much you want it), with a minimum value for the numeric ones. Keep several profiles per build or
@@ -143,7 +155,7 @@ Everything lives in `%APPDATA%\pover`:
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
-Only the English game client is supported for now.
+Pover reads items copied on the English or the Portuguese game client.
 
 ## Building
 
@@ -164,7 +176,8 @@ Debug builds only:
   `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
   `library`, `builder`, `builder-joined`, `builder-traps`, `builder-bases`, `builder-tablets`, `builder-relics`,
-  `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `help`, `settings`.
+  `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
+  with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -204,6 +217,14 @@ Item classes with no base on the trade site yet (in the game files, not released
 builder. After the league starts, run the script again: their modifiers are checked against the trade site and the
 "(new)" mark goes away on its own.
 
+The Crafting page's modifier pools live in `data/craft-mods.json`; rebuild them the same way (poe2db's modifier
+calculator pages, one request every 1.5 s; item classes with no base on the trade site yet are left out):
+
+```
+python tools/gen_craft_mods.py
+cargo test -p pover-core craft
+```
+
 The price check's augments (runes, soul cores, idols and what they do on each kind of item) live in
 `data/augments.json`; `python tools/gen_augments.py` rebuilds it from poe2db's Augment page (one request).
 
@@ -214,8 +235,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   poe.ninja answers, rate limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
-- `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_augments.py`: `data/augments.json` (see
-  above).
+- `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
+  `tools/gen_augments.py`: `data/augments.json` (see above).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
 
 ## License

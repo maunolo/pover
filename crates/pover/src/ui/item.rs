@@ -134,6 +134,46 @@ fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
         .on_click(move |_, _, cx| state.update(cx, |s, cx| s.price_from_item(cx)))
 }
 
+/// Opens the item on the Crafting page of the main window.
+fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
+    let state = state.clone();
+    div()
+        .id("t-craft")
+        .h(px(30.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::TEXT))
+        .cursor_pointer()
+        .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
+        .child(div().text_color(rgb(theme::MUTED)).child("⚒"))
+        .child(tr!("Simulate crafting"))
+        .on_click(move |_, _, cx| {
+            let (item, main) = {
+                let s = state.read(cx);
+                (s.item.as_ref().map(|c| c.item.clone()), s.windows.main)
+            };
+            if let (Some(item), Some(main)) = (item, main) {
+                let _ = main.update(cx, |w, _, cx| w.craft_load(&item, cx));
+                state.update(cx, |s, cx| s.show_main(true, cx));
+            }
+        })
+}
+
+/// The item can go to the crafting simulator: a normal, magic or rare item of a kind with a modifier pool.
+fn craftable(item: &ParsedItem) -> bool {
+    matches!(item.rarity.as_str(), "Normal" | "Magic" | "Rare")
+        && !item.corrupted
+        && pover_core::craft::data().kinds.iter().any(|k| k.cls == item.item_class)
+}
+
 fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
     let color = match ok {
         Some(true) => theme::GOOD,
@@ -484,6 +524,7 @@ impl Render for ItemPopup {
                 None => d.child(header),
             })
             .when(s.config.trade.enabled, |d| d.child(price_tile(&self.state, &s.config.hotkeys.price_check)))
+            .when(craftable(item), |d| d.child(craft_tile(&self.state)))
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
     }

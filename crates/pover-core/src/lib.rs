@@ -3,6 +3,7 @@
 pub mod atlas;
 pub mod augment;
 pub mod config;
+pub mod craft;
 pub mod data;
 pub mod db;
 pub mod guide;
