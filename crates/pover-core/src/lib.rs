@@ -16,6 +16,7 @@ pub mod map_profiles;
 pub mod map_search;
 pub mod ninja;
 pub mod paths;
+pub mod price_log;
 pub mod progress;
 pub mod rate_limit;
 pub mod regex_library;

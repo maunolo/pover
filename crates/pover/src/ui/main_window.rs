@@ -39,6 +39,8 @@ pub enum Tab {
     Regex,
     Macros,
     Economy,
+    /// Price checks done.
+    History,
     Help,
     Settings,
 }
@@ -107,6 +109,8 @@ pub(crate) struct Pages {
     pub eco_sort: EcoSort,
     /// Converter: what the typed amount is in ("divine", "exalted", "chaos" or a poe.ninja item id).
     pub eco_unit: String,
+    /// Price checks page: rows showing their searched lines.
+    pub history_open: HashSet<i64>,
 }
 
 impl Default for Pages {
@@ -136,6 +140,7 @@ impl Default for Pages {
             eco_pick: None,
             eco_sort: EcoSort::Value,
             eco_unit: "divine".into(),
+            history_open: HashSet::new(),
         }
     }
 }
@@ -297,12 +302,18 @@ impl MainWindow {
             | "regex-built" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
+            "history" | "history-open" => Tab::History,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
+        if page == "history-open"
+            && let Some(r) = self.state.read(cx).price_log.get(2)
+        {
+            self.pages.history_open.insert(r.id);
         }
         self.pages.regex_view = match page {
             "library" => RegexView::Library,
@@ -403,6 +414,7 @@ impl Render for MainWindow {
             Tab::Regex => self.regex_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
+            Tab::History => self.history_page(cx).into_any_element(),
             Tab::Help => self.help_page(cx).into_any_element(),
             Tab::Settings => self.settings_page(window, cx).into_any_element(),
         };
@@ -586,7 +598,9 @@ impl Render for MainWindow {
             .child(nav(Tab::Maps, "◎", "Maps", cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
-            .when(trade_on, |d| d.child(nav(Tab::Economy, "¤", "Economy", cx)))
+            .when(trade_on, |d| {
+                d.child(nav(Tab::Economy, "¤", "Economy", cx)).child(nav(Tab::History, "☰", "Price checks", cx))
+            })
             .child(div().flex_1())
             .child(nav(Tab::Help, "?", "Help", cx))
             .child(nav(Tab::Settings, "⚙", "Settings", cx));

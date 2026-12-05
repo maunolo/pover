@@ -15,15 +15,16 @@ use gpui::Context;
 use pover_core::augment;
 use pover_core::item::ParsedItem;
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
+use pover_core::price_log::PriceRecord;
 use pover_core::trade::{
-    self, ExchangeResult, FETCH_PAGE, ListedWithin, Listing, ListingFilter, ListingStatus, PriceQuery, PricedIn,
-    SearchResult,
+    self, Estimate, ExchangeResult, FETCH_PAGE, Filter, ListedWithin, Listing, ListingFilter, ListingStatus,
+    PriceQuery, PricedIn, SearchResult,
 };
 use pover_core::trade_data::{ExchangeItem, TradeData, pick_league};
 
 use crate::net::{self, Answer, Api, Net, NetError, Reference};
 use crate::overlay::{Placement, Slot};
-use crate::state::Pover;
+use crate::state::{Pover, now_ms};
 use crate::win32::{input, window as native};
 
 const SEARCH_CACHE: Duration = Duration::from_secs(300);
@@ -183,6 +184,8 @@ pub struct PriceCheck {
     /// The trade data was loaded again for this check (lines it did not know).
     refreshed: bool,
     generation: u64,
+    /// Its row on the History page (0 before its first search ends): searching again updates it.
+    history_id: i64,
 }
 
 impl PriceCheck {
@@ -214,6 +217,80 @@ impl PriceCheck {
     pub fn more_to_load(&self) -> bool {
         self.result.as_ref().is_some_and(|r| self.listings.len() < r.ids.len())
     }
+
+    /// The value from the listings found (not the player's own), or from the exchange offers, in exalted orbs.
+    pub fn estimate(&self, market: &Market) -> Option<Estimate> {
+        if self.phase != Phase::Done {
+            return None;
+        }
+        let prices: Vec<f64> = if self.bulk.is_some() {
+            let offers = self.offers.as_ref()?.offers.iter();
+            offers.filter_map(|o| market.to_exalted(o.rate(), &o.pay_currency)).collect()
+        } else {
+            self.listings
+                .iter()
+                .filter(|l| !l.own)
+                .filter_map(|l| l.price.as_ref().and_then(|pr| market.to_exalted(pr.amount, &pr.currency)))
+                .collect()
+        };
+        trade::estimate(&prices)
+    }
+
+    /// The check for the History page, once its search is done. The link holds the search itself, so it works
+    /// after the site forgets the search id.
+    fn record(&self, market: &Market) -> Option<PriceRecord> {
+        let private = self.phase == Phase::Private;
+        if self.phase != Phase::Done && !private {
+            return None;
+        }
+        let (url, listed, lines) = match (&self.bulk, &self.query) {
+            (Some(bulk), _) => {
+                let body = trade::exchange_body(&bulk.id, &[self.pay.as_str()], self.status);
+                let listed = self.offers.as_ref().map_or(0, |o| o.total);
+                (trade::exchange_link(&self.league, &body), listed, vec![format!("Paid in {}", self.pay)])
+            }
+            (None, Some(q)) => {
+                let url = trade::search_link(&self.league, &q.search_body(self.listing_filter()));
+                let lines = q.filters.iter().filter(|f| f.enabled).map(filter_line).collect();
+                (url, self.result.as_ref().map_or(0, |r| r.total), lines)
+            }
+            (None, None) => return None,
+        };
+        let e = self.estimate(market);
+        let item = &self.item;
+        Some(PriceRecord {
+            name: if item.name.is_empty() { item.base.clone() } else { item.name.clone() },
+            base: item.base.clone(),
+            rarity: item.rarity.clone(),
+            item_class: item.item_class.clone(),
+            item_level: item.item_level,
+            league: self.league.clone(),
+            value: e.map(|e| e.value),
+            low: e.map(|e| e.low),
+            high: e.map(|e| e.high),
+            div_rate: market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v),
+            listed,
+            confidence: e.map(|e| e.confidence),
+            bulk: self.bulk.is_some(),
+            private,
+            url,
+            lines,
+            ..Default::default()
+        })
+    }
+}
+
+/// A searched line for the History page: "+45 to maximum Life (40+)".
+fn filter_line(f: &Filter) -> String {
+    let n = |v: f64| trade::format_number(v);
+    let bounds = match (f.min, f.max) {
+        (Some(lo), Some(hi)) if lo == hi => format!(" ({})", n(lo)),
+        (Some(lo), Some(hi)) => format!(" ({}–{})", n(lo), n(hi)),
+        (Some(lo), None) => format!(" ({}+)", n(lo)),
+        (None, Some(hi)) => format!(" (≤ {})", n(hi)),
+        (None, None) => String::new(),
+    };
+    format!("{}{bounds}", f.label)
 }
 
 fn dropped<T>(r: Result<Answer, T>) -> Answer {
@@ -421,6 +498,7 @@ impl Pover {
             league: String::new(),
             refreshed: false,
             generation: 0,
+            history_id: 0,
         });
         if let Some(slot) = &self.windows.price {
             slot.show(placement, cx);
@@ -546,6 +624,7 @@ impl Pover {
         p.league = league.clone();
         if private {
             p.phase = Phase::Private;
+            self.record_price();
             cx.notify();
             return;
         }
@@ -600,6 +679,7 @@ impl Pover {
                 p.result = Some(r);
                 if empty {
                     p.phase = Phase::Done;
+                    self.record_price();
                 } else {
                     self.fetch_listings(cx);
                 }
@@ -652,6 +732,7 @@ impl Pover {
                 let Some(p) = self.price.as_mut() else { return };
                 p.listings.extend(list);
                 p.phase = Phase::Done;
+                self.record_price();
             }
             Err(err) if p.listings.is_empty() => p.phase = Phase::Failed(err),
             Err(err) => log::warn!("price check: more listings: {err}"),
@@ -672,10 +753,24 @@ impl Pover {
             Ok(r) => {
                 p.offers = Some(r);
                 p.phase = Phase::Done;
+                self.record_price();
             }
             Err(err) => p.phase = Phase::Failed(err),
         }
         cx.notify();
+    }
+
+    /// Puts the open check on the History page, or updates its row after another search.
+    fn record_price(&mut self) {
+        let Some(p) = &self.price else { return };
+        let Some(mut r) = p.record(&self.market) else { return };
+        r.id = p.history_id;
+        r.at = now_ms();
+        log::info!("price check: {} {} ({} listed)", r.name, r.value_label(), r.listed);
+        let id = self.save_price_record(r);
+        if let Some(p) = &mut self.price {
+            p.history_id = id;
+        }
     }
 
     /// Sends a whisper from a listing: one click, one chat message.

@@ -1,0 +1,258 @@
+//! Price checks page: every price check, newest first, grouped by day, with what it was worth then and the search
+//! to open again on the trade site.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, px, rgb, rgba,
+};
+use pover_core::price_log::PriceRecord;
+use pover_core::trade::Confidence;
+
+use crate::state::now_ms;
+use crate::theme;
+use crate::ui::item::rarity_color;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{button, chip, icon_button, link, panel, section_title};
+use crate::win32::shell::local_time;
+use crate::win32::window::open_external;
+
+const DAY_MS: u64 = 86_400_000;
+
+fn small(text: impl Into<gpui::SharedString>, color: u32) -> Div {
+    div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
+}
+
+/// "Today", "Yesterday" or "04/12/2026".
+fn day_label(ms: u64, now: u64) -> String {
+    let day = |t: u64| local_time(t).map(|(y, m, d, _, _)| (y, m, d));
+    let this = day(ms);
+    if this.is_some() && this == day(now) {
+        "Today".into()
+    } else if this.is_some() && this == day(now.saturating_sub(DAY_MS)) {
+        "Yesterday".into()
+    } else {
+        this.map(|(y, m, d)| format!("{d:02}/{m:02}/{y}")).unwrap_or_default()
+    }
+}
+
+fn clock(ms: u64) -> String {
+    local_time(ms).map(|(_, _, _, h, mi)| format!("{h:02}:{mi:02}")).unwrap_or_default()
+}
+
+fn confidence_color(c: Confidence) -> u32 {
+    match c {
+        Confidence::High => theme::GOOD,
+        Confidence::Medium | Confidence::Low => theme::WARN,
+    }
+}
+
+impl MainWindow {
+    pub(crate) fn history_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let search = self.search_input("history", "Filter by name, base, item class or line…", cx);
+        let query = self.query("history", cx);
+        let st = self.state.clone();
+        let s = self.state.read(cx);
+        let total = s.price_log.len();
+        let records: Vec<PriceRecord> = s.price_log.iter().filter(|r| r.matches(&query)).cloned().collect();
+        let hotkey = s.config.hotkeys.price_check.clone();
+        let page = div().id("history-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
+
+        let clear_armed = self.armed("history-clear");
+        let header = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Price checks"))
+            .when(total > 0, |d| d.child(chip(total.to_string(), theme::MUTED)))
+            .child(div().flex_1())
+            .when(total > 0, |d| {
+                d.child(button(
+                    "history-clear",
+                    if clear_armed { "Clear every check? Click again" } else { "Clear all" },
+                    cx.listener(move |this, _, _, cx| {
+                        if this.confirmed("history-clear", cx) {
+                            this.pages.history_open.clear();
+                            this.state.update(cx, |s, cx| s.clear_price_records(cx));
+                        }
+                    }),
+                ))
+            });
+        let page = page.child(header);
+        if total == 0 {
+            return page.child(panel().child(section_title("Nothing here yet")).child(
+                div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(format!(
+                    "Every price check lands here with its estimate, so you can see what an item was worth and \
+                         open the same search again. Hover an item in game and press {hotkey}."
+                )),
+            ));
+        }
+        // A long list must not squeeze the filter box.
+        let page = page.child(div().flex_none().child(search));
+        if records.is_empty() {
+            return page.child(small("No check matches the filter.", theme::MUTED));
+        }
+
+        let now = now_ms();
+        let mut list = div().flex_none().flex().flex_col().gap(px(2.));
+        let mut last_day = String::new();
+        for r in records {
+            let day = day_label(r.at, now);
+            if day != last_day {
+                list = list.child(section_title(day.clone()).pt(px(if last_day.is_empty() { 0. } else { 8. })));
+                last_day = day;
+            }
+            let open = self.pages.history_open.contains(&r.id);
+            list = list.child(self.history_row(&r, open, &st, cx));
+        }
+        page.child(list)
+    }
+
+    fn history_row(
+        &self,
+        r: &PriceRecord,
+        open: bool,
+        st: &gpui::Entity<crate::state::Pover>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let id = r.id;
+        let mut about: Vec<String> = Vec::new();
+        if !r.base.is_empty() && r.base != r.name {
+            about.push(r.base.clone());
+        }
+        if !r.item_class.is_empty() {
+            about.push(r.item_class.clone());
+        }
+        if let Some(l) = r.item_level {
+            about.push(format!("iLvl {l}"));
+        }
+        about.push(r.league.clone());
+        let mut facts: Vec<Div> = Vec::new();
+        if let Some(range) = r.range_label() {
+            facts.push(small(range, theme::MUTED));
+        }
+        if let Some(c) = r.confidence {
+            facts.push(small(c.label(), confidence_color(c)));
+        }
+        if !r.private {
+            let listed = if r.listed >= 10_000 { "10000+ listed".to_string() } else { format!("{} listed", r.listed) };
+            facts.push(small(if r.bulk { format!("{} offers", r.listed) } else { listed }, theme::FAINT));
+        }
+        let mut facts_row = div().flex().items_center().justify_end().gap(px(6.));
+        for (n, f) in facts.into_iter().enumerate() {
+            if n > 0 {
+                facts_row = facts_row.child(small("·", theme::FAINT));
+            }
+            facts_row = facts_row.child(f);
+        }
+        let value_color = if r.value.is_some() { theme::GOLD } else { theme::FAINT };
+        let url = r.url.clone();
+        let del = st.clone();
+        let summary = div()
+            .id(ElementId::Name(format!("hist-{id}").into()))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(8.))
+            .py(px(6.))
+            .cursor_pointer()
+            .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.7))))
+            .child(
+                div()
+                    .w(px(38.))
+                    .flex_none()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(clock(r.at)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(rarity_color(&r.rarity)))
+                                    .child(r.name.clone()),
+                            )
+                            .when(r.bulk, |d| d.child(chip("bulk", theme::ACCENT).text_size(px(9.5)))),
+                    )
+                    .child(small(about.join(" · "), theme::FAINT).truncate()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap(px(1.))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(value_color))
+                            .child(r.value_label()),
+                    )
+                    .child(facts_row),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(link(("hist-site", id as usize), "Trade site ↗", move |_, _, _| open_external(&url)))
+                    .child(icon_button(("hist-del", id as usize), "✕", move |_, _, cx| {
+                        cx.stop_propagation();
+                        del.update(cx, |s, cx| s.delete_price_record(id, cx));
+                    })),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.pages.history_open.remove(&id) {
+                    this.pages.history_open.insert(id);
+                }
+                cx.notify();
+            }));
+        let mut row = div()
+            .rounded(px(5.))
+            .border_1()
+            .border_color(rgb(if open { theme::BORDER_HI } else { theme::BORDER }))
+            .bg(rgb(theme::PANEL))
+            .overflow_hidden()
+            .child(summary);
+        if open {
+            let lines = if r.lines.is_empty() {
+                vec![small("Searched by base and rarity only.", theme::MUTED)]
+            } else {
+                r.lines.iter().map(|l| small(l.clone(), theme::TEXT)).collect()
+            };
+            row = row.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .pl(px(56.))
+                    .pr(px(10.))
+                    .pb(px(8.))
+                    .child(small(if r.bulk { "Exchange" } else { "Lines searched" }, theme::FAINT))
+                    .children(lines)
+                    .child(small(format!("Checked {}", crate::win32::shell::date_time(r.at)), theme::FAINT)),
+            );
+        }
+        row
+    }
+}

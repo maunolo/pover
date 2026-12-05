@@ -20,6 +20,7 @@ use pover_core::item::{ParsedItem, looks_like_item, parse_item};
 use pover_core::log::{LogEvent, is_campaign_area};
 use pover_core::map::{MapInfo, MapMatcher, Verdict, verdict};
 use pover_core::paths::LogCandidate;
+use pover_core::price_log::{self, PriceRecord};
 use pover_core::progress::{self, Checks};
 use pover_core::rewards::bonus_step;
 use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
@@ -169,6 +170,8 @@ pub struct Pover {
     pub market: Market,
     /// The open price check.
     pub price: Option<PriceCheck>,
+    /// Price checks done, newest first (the History page).
+    pub price_log: Vec<PriceRecord>,
     /// Newer versions on GitHub.
     pub update: Updater,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
@@ -199,6 +202,7 @@ impl Pover {
         let config: Config = db.load_config();
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
+        let price_log = db.load_price_checks();
         {
             let mut ctl = log_ctl.lock().unwrap();
             ctl.manual = config.log.file.clone();
@@ -223,6 +227,7 @@ impl Pover {
             menu: None,
             market,
             price: None,
+            price_log,
             update: Updater::default(),
             pending_price: None,
             hud_hidden: false,
@@ -1121,6 +1126,50 @@ impl Pover {
                 log::error!("could not save settings: {err}");
             }
         }
+    }
+
+    /// Saves a price check (a new one when `r.id` is 0) and puts it first on the History page. Returns its id.
+    pub(crate) fn save_price_record(&mut self, mut r: PriceRecord) -> i64 {
+        if self.demo {
+            // Demo runs keep nothing: ids only tell rows apart.
+            if r.id == 0 {
+                r.id = self.price_log.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+            }
+        } else {
+            match self.db.save_price_check(&r) {
+                Ok(id) => r.id = id,
+                Err(err) => {
+                    log::error!("could not save the price check: {err}");
+                    return r.id;
+                }
+            }
+        }
+        self.price_log.retain(|x| x.id != r.id);
+        self.price_log.insert(0, r);
+        self.price_log.truncate(price_log::KEEP);
+        self.price_log[0].id
+    }
+
+    pub fn delete_price_record(&mut self, id: i64, cx: &mut Context<Self>) {
+        if !self.demo
+            && let Err(err) = self.db.delete_price_check(id)
+        {
+            log::error!("could not delete the price check: {err}");
+            return;
+        }
+        self.price_log.retain(|x| x.id != id);
+        cx.notify();
+    }
+
+    pub fn clear_price_records(&mut self, cx: &mut Context<Self>) {
+        if !self.demo
+            && let Err(err) = self.db.clear_price_checks()
+        {
+            log::error!("could not clear the price checks: {err}");
+            return;
+        }
+        self.price_log.clear();
+        cx.notify();
     }
 
     /// The database file, in the app data folder.

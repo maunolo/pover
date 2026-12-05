@@ -17,7 +17,7 @@ use pover_core::ninja::value_label;
 use pover_core::score::{LineScore, line_score};
 use pover_core::trade::{
     Confidence, Filter, FilterGroup, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section, SellerStatus,
-    age_label, currency_short, estimate, format_number,
+    age_label, currency_short, format_number,
 };
 
 use crate::market::{AugmentEdit, BoundUndo, Market, Phase, PriceCheck};
@@ -1052,14 +1052,8 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let mut value = None;
     let mut sub: Vec<Div> = Vec::new();
     if let Some(r) = p.result.as_ref().filter(|_| p.phase == Phase::Done) {
-        let prices: Vec<f64> = p
-            .listings
-            .iter()
-            .filter(|l| !l.own)
-            .filter_map(|l| l.price.as_ref().and_then(|pr| market.to_exalted(pr.amount, &pr.currency)))
-            .collect();
         let listed = if r.total >= 10_000 { "10000+ listed".to_string() } else { format!("{} listed", r.total) };
-        if let Some(e) = estimate(&prices) {
+        if let Some(e) = p.estimate(market) {
             // Exalted orbs per divine orb.
             let div_rate = market.divine_value("exalted").map(|v| 1.0 / v);
             let money = |ex: f64| match div_rate {

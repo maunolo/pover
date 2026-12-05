@@ -1,8 +1,8 @@
 //! Pover's saved data, in one SQLite file (`pover.db` in the app data folder).
 //!
 //! Records get their own tables: saved regex searches, waystone profiles, what is ticked on the guide, campaign
-//! runs with their act splits, and map runs. Plain settings sit in `settings`, one JSON value per section of
-//! [`Config`] ("hotkeys", "hud"...), so a new setting needs no new column.
+//! runs with their act splits, map runs and price checks. Plain settings sit in `settings`, one JSON value per
+//! section of [`Config`] ("hotkeys", "hud"...), so a new setting needs no new column.
 //!
 //! Versions up to 0.1.2 kept JSON files (`config.json`, `state.json`, `maps.json`). The first start with the
 //! database imports them and renames them to `*.json.bak`.
@@ -16,15 +16,19 @@ use serde_json::{Map, Value, json};
 
 use crate::atlas::{MapHistory, MapRun};
 use crate::config::{Config, FarmProfile, JsonStore, MapInfoConfig, RiskProfile, SavedSearch, SavedState};
+use crate::price_log::{self, PriceRecord};
 use crate::progress::Checks;
 use crate::timer::{TimerRun, TimerState};
 
 /// The database's file name in the app data folder.
 pub const FILE: &str = "pover.db";
-/// Schema version, kept in SQLite's `user_version`.
-const VERSION: i32 = 1;
+/// Schema version, kept in SQLite's `user_version`: how many of [`STEPS`] the file has.
+const VERSION: i32 = STEPS.len() as i32;
 
-const SCHEMA: &str = r"
+/// The schema, one step per version. A file of an older version gets the steps it lacks.
+const STEPS: [&str; 2] = [SCHEMA_1, SCHEMA_2];
+
+const SCHEMA_1: &str = r"
 CREATE TABLE settings (
     section TEXT PRIMARY KEY,
     value   TEXT NOT NULL
@@ -93,6 +97,31 @@ CREATE TABLE map_runs (
     deaths INTEGER NOT NULL
 );
 CREATE INDEX map_runs_by_map ON map_runs (map_id);
+";
+
+/// 0.2.1: price checks.
+const SCHEMA_2: &str = r"
+CREATE TABLE price_checks (
+    id         INTEGER PRIMARY KEY,
+    at         INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    base       TEXT NOT NULL,
+    rarity     TEXT NOT NULL,
+    item_class TEXT NOT NULL,
+    item_level INTEGER,
+    league     TEXT NOT NULL,
+    value      REAL,
+    low        REAL,
+    high       REAL,
+    div_rate   REAL,
+    listed     INTEGER NOT NULL,
+    confidence TEXT,
+    bulk       INTEGER NOT NULL,
+    private    INTEGER NOT NULL,
+    url        TEXT NOT NULL,
+    lines      TEXT NOT NULL
+);
+CREATE INDEX price_checks_by_time ON price_checks (at);
 ";
 
 #[derive(Debug)]
@@ -170,21 +199,27 @@ impl Db {
         Ok((db, created))
     }
 
-    /// Creates the tables on a new file. Returns whether it did.
+    /// Creates the tables on a new file, or adds those of newer versions. Returns whether the file was new.
     fn migrate(&mut self) -> Result<bool> {
         self.conn.pragma_update(None, "foreign_keys", true)?;
         let version: i32 = self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if version > VERSION {
             log::warn!("pover.db comes from a newer Pover (schema {version}); reading what this version knows");
+            return Ok(false);
         }
-        if version != 0 {
+        if version == VERSION {
             return Ok(false);
         }
         let tx = self.conn.transaction()?;
-        tx.execute_batch(SCHEMA)?;
+        for step in &STEPS[version.max(0) as usize..] {
+            tx.execute_batch(step)?;
+        }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
-        Ok(true)
+        if version > 0 {
+            log::info!("pover.db: schema {version} → {VERSION}");
+        }
+        Ok(version == 0)
     }
 
     /// Moves the JSON files of older versions in, then renames them to `*.json.bak`.
@@ -556,6 +591,111 @@ impl Db {
         tx.commit()?;
         Ok(())
     }
+
+    // ---------------------------------------------------------------- price checks
+
+    /// The latest price checks, newest first.
+    pub fn load_price_checks(&self) -> Vec<PriceRecord> {
+        self.read_price_checks().unwrap_or_else(|err| {
+            log::error!("could not read the price checks: {err}");
+            Vec::new()
+        })
+    }
+
+    fn read_price_checks(&self) -> Result<Vec<PriceRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, at, name, base, rarity, item_class, item_level, league, value, low, high, div_rate, listed,
+                    confidence, bulk, private, url, lines
+             FROM price_checks ORDER BY at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([price_log::KEEP as i64], |r| {
+            Ok(PriceRecord {
+                id: r.get(0)?,
+                at: r.get::<_, i64>(1)?.max(0) as u64,
+                name: r.get(2)?,
+                base: r.get(3)?,
+                rarity: r.get(4)?,
+                item_class: r.get(5)?,
+                item_level: r.get::<_, Option<i64>>(6)?.map(|l| l.max(0) as u32),
+                league: r.get(7)?,
+                value: r.get(8)?,
+                low: r.get(9)?,
+                high: r.get(10)?,
+                div_rate: r.get(11)?,
+                listed: r.get::<_, i64>(12)?.max(0) as u32,
+                confidence: r.get::<_, Option<String>>(13)?.as_deref().and_then(price_log::confidence_of),
+                bulk: r.get(14)?,
+                private: r.get(15)?,
+                url: r.get(16)?,
+                lines: serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// Saves a check: a new row when `r.id` is 0 (returns its id), else over the row. Only the latest
+    /// [`price_log::KEEP`] stay.
+    pub fn save_price_check(&mut self, r: &PriceRecord) -> Result<i64> {
+        let lines = serde_json::to_string(&r.lines)?;
+        let confidence = r.confidence.map(price_log::confidence_key);
+        let values = params![
+            r.at as i64,
+            r.name,
+            r.base,
+            r.rarity,
+            r.item_class,
+            r.item_level,
+            r.league,
+            r.value,
+            r.low,
+            r.high,
+            r.div_rate,
+            r.listed,
+            confidence,
+            r.bulk,
+            r.private,
+            r.url,
+            lines,
+        ];
+        const COLUMNS: &str = "at, name, base, rarity, item_class, item_level, league, value, low, high, div_rate,
+                               listed, confidence, bulk, private, url, lines";
+        let tx = self.conn.transaction()?;
+        let id = if r.id > 0 {
+            let sql = format!(
+                "UPDATE price_checks SET ({COLUMNS}) = (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                 ?15, ?16, ?17) WHERE id = ?18"
+            );
+            let mut with_id: Vec<&dyn rusqlite::ToSql> = values.to_vec();
+            with_id.push(&r.id);
+            tx.execute(&sql, with_id.as_slice())?;
+            r.id
+        } else {
+            let sql = format!(
+                "INSERT INTO price_checks ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+                 ?14, ?15, ?16, ?17)"
+            );
+            tx.execute(&sql, values)?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "DELETE FROM price_checks WHERE id NOT IN (SELECT id FROM price_checks ORDER BY at DESC, id DESC
+                 LIMIT ?1)",
+                [price_log::KEEP as i64],
+            )?;
+            id
+        };
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn delete_price_check(&mut self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM price_checks WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn clear_price_checks(&mut self) -> Result<()> {
+        self.conn.execute("DELETE FROM price_checks", [])?;
+        Ok(())
+    }
 }
 
 fn save_searches(tx: &Transaction<'_>, saved: &[SavedSearch]) -> Result<()> {
@@ -723,6 +863,82 @@ mod tests {
         let history = MapHistory { runs };
         db.save_maps(&history).unwrap();
         assert_eq!(db.load_maps(), history);
+    }
+
+    fn record(name: &str, at: u64) -> PriceRecord {
+        PriceRecord {
+            at,
+            name: name.into(),
+            base: "Gold Ring".into(),
+            rarity: "Rare".into(),
+            item_class: "Rings".into(),
+            item_level: Some(81),
+            league: "Standard".into(),
+            value: Some(30.0),
+            low: Some(20.0),
+            high: Some(45.0),
+            div_rate: Some(260.0),
+            listed: 14,
+            confidence: Some(crate::trade::Confidence::Medium),
+            url: "https://www.pathofexile.com/trade2/search/poe2/Standard/abc".into(),
+            lines: vec!["+45 to maximum Life".into(), "Item Level: 81".into()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn price_checks_round_trip() {
+        let mut db = Db::memory();
+        assert!(db.load_price_checks().is_empty());
+        let mut a = record("Doom Loop", 1_000);
+        a.id = db.save_price_check(&a).unwrap();
+        let mut b = record("Storm Coil", 2_000);
+        b.bulk = true;
+        b.confidence = None;
+        b.item_level = None;
+        b.id = db.save_price_check(&b).unwrap();
+        assert_eq!(db.load_price_checks(), vec![b.clone(), a.clone()], "newest first");
+        // Searching again updates the same row.
+        a.value = Some(52.0);
+        a.listed = 3;
+        assert_eq!(db.save_price_check(&a).unwrap(), a.id);
+        assert_eq!(db.load_price_checks(), vec![b.clone(), a.clone()]);
+        db.delete_price_check(b.id).unwrap();
+        assert_eq!(db.load_price_checks(), vec![a]);
+        db.clear_price_checks().unwrap();
+        assert!(db.load_price_checks().is_empty());
+    }
+
+    #[test]
+    fn only_the_latest_price_checks_stay() {
+        let mut db = Db::memory();
+        for i in 0..price_log::KEEP as u64 + 5 {
+            db.save_price_check(&record("Ring", i)).unwrap();
+        }
+        let kept = db.load_price_checks();
+        assert_eq!(kept.len(), price_log::KEEP);
+        assert_eq!(kept.last().unwrap().at, 5, "the oldest five went");
+    }
+
+    #[test]
+    fn a_version_1_file_gets_the_new_tables() {
+        let dir = std::env::temp_dir().join(format!("pover-db-v1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let conn = Connection::open(dir.join(FILE)).unwrap();
+            conn.execute_batch(SCHEMA_1).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            conn.execute("INSERT INTO settings (section, value) VALUES ('hud', '{\"opacity\": 0.5}')", []).unwrap();
+        }
+        let mut db = Db::open(&dir);
+        assert_eq!(db.load_config().hud.opacity, 0.5, "kept what version 1 saved");
+        let version: i32 = db.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(version, VERSION);
+        db.save_price_check(&record("Doom Loop", 1)).unwrap();
+        assert_eq!(db.load_price_checks().len(), 1);
+        drop(db);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

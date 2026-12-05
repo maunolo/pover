@@ -4,7 +4,8 @@
 
 use gpui::{App, Entity};
 use pover_core::item::parse_item;
-use pover_core::trade::{ListedWithin, PricedIn};
+use pover_core::price_log::PriceRecord;
+use pover_core::trade::{Confidence, ListedWithin, PricedIn};
 
 use crate::state::{MenuKind, Pover};
 
@@ -54,7 +55,58 @@ Totally new thing nobody knows
 --------
 Corrupted";
 
+/// "history": a few price checks of the last days, for the Price checks page.
+fn sample_checks(s: &mut Pover) {
+    let now = crate::state::now_ms();
+    let hour = 3_600_000;
+    let check =
+        |name: &str, base: &str, rarity: &str, class: &str, ago: u64, value: Option<(f64, f64, f64)>| PriceRecord {
+            at: now - ago,
+            name: name.into(),
+            base: base.into(),
+            rarity: rarity.into(),
+            item_class: class.into(),
+            item_level: (rarity != "Currency").then_some(81),
+            league: "Rise of the Abyssal".into(),
+            value: value.map(|v| v.0),
+            low: value.map(|v| v.1),
+            high: value.map(|v| v.2),
+            div_rate: Some(260.0),
+            listed: if value.is_some() { 37 } else { 0 },
+            confidence: value.map(|_| Confidence::High),
+            url: "https://www.pathofexile.com/trade2/search/poe2/Standard".into(),
+            lines: vec![
+                "+3 to Level of all Projectile Skills (3+)".into(),
+                "+42% to Critical Damage Bonus (38+)".into(),
+                "Item Level: 81 (81+)".into(),
+            ],
+            ..Default::default()
+        };
+    let mut list = vec![
+        check("Doom Loop", "Gold Ring", "Unique", "Rings", 30 * 24 * hour, Some((780.0, 520.0, 1300.0))),
+        check("Storm Coil", "Expert Shortbow", "Rare", "Bows", 26 * hour, None),
+        check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, Some((120.0, 115.0, 128.0))),
+        check("Grim Bane", "Expert Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),
+        check("Behemoth Bite", "Vicious Talisman", "Rare", "Talismans", hour / 2, Some((3.0, 2.0, 4.0))),
+    ];
+    list[2].bulk = true;
+    list[2].lines = vec!["Paid in exalted".into()];
+    list[4].confidence = Some(Confidence::Medium);
+    list[4].listed = 6;
+    let mut private = check("Gloom Veil", "Expert Hood", "Rare", "Helmets", hour / 6, None);
+    private.private = true;
+    private.league = "Demo League (PL12345)".into();
+    list.push(private);
+    s.demo = true;
+    for r in list {
+        s.save_price_record(r);
+    }
+}
+
 pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
+    if what.split(',').any(|p| p.trim() == "history" || p.trim().starts_with("page:history")) {
+        state.update(cx, |s, _| sample_checks(s));
+    }
     let page = what.split(',').find_map(|p| p.trim().strip_prefix("page:").map(str::to_string));
     if let (Some(page), Some(main)) = (page, state.read(cx).windows.main) {
         let _ = main.update(cx, |view, _, cx| view.demo_page(&page, cx));

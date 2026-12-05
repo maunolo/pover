@@ -3,6 +3,7 @@
 pub mod builder;
 pub mod economy;
 pub mod help;
+pub mod history;
 pub mod hud;
 pub mod item;
 pub mod library;

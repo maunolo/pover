@@ -71,6 +71,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   and a new league's own, found from the trade site's currency groups without updating Pover), with the 7-day
   trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The converter turns
   an amount of divine, exalted or chaos orbs, or of the item you click, into the others.
+- **Price checks page**: every price check you made, newest first and grouped by day, with the estimate of the time,
+  its range and confidence, and the lines searched. "Trade site" opens the same search again; the last 1000 checks
+  are kept.
 
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
@@ -156,7 +159,8 @@ Debug builds only:
   `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
-  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `help`, `settings`.
+  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `history` (with sample checks;
+  `history-open` opens one), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
   `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
   first listing's preview and marks the second as yours; `private` prices as if a private league were set; `augs`
