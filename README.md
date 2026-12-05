@@ -84,11 +84,18 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine and Fracturing orbs, essences (Perfect and corrupted ones too), abyssal bones and the omens that change them
   (Sinistral, Dextral, Greater, Homogenising, Whittling, Light, Crystallisation, Necromancy, the Abyssal Lords...).
-  Undo any step; the page counts what you used and what it would have cost at poe.ninja's prices.
+- The currency is on the left with its pictures, the item in the middle with its art, and its modifiers on the
+  right. Click a currency to see its odds; **double-click** it, or **drag it onto the item**, to use it. Omens stay
+  on until the step they change uses them up.
+- **Undo** and **Redo** any step (Ctrl+Z and Ctrl+Y); undoing gives back the omens the step used. The page counts
+  what you used and what it would have cost at poe.ninja's prices.
 - **Odds**: every prefix and suffix the item can roll, by group with its tiers, levels and weights, and the chance
   the next orb adds it. Star a tier to make it a target (with the better tiers of its group) and the page gives the
-  chance the next orb adds one. Modifier weights come from poe2db; the choices offered when a desecrated modifier is
-  revealed are a guess, since the game doesn't publish them.
+  chance the next orb adds one. Modifier weights come from poe2db.
+- **Abyssal bones**: pick a bone for the odds and the page gives the chance each modifier, the Abyssal Lords' own
+  included, is among the three choices offered when the desecrated modifier is revealed, and the chance a target is,
+  also with the choices rolled again (Omen of Abyssal Echoes). Those choices are a guess, since the game doesn't
+  publish them.
 
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
@@ -136,6 +143,8 @@ Prices come from public data only: trade searches and listings from pathofexile.
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
+The Crafting page downloads the pictures it shows once, into the cache folder: currency from the official image
+server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
 again first (at most once an hour).
@@ -177,7 +186,8 @@ Debug builds only:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
   `library`, `builder`, `builder-joined`, `builder-traps`, `builder-bases`, `builder-tablets`, `builder-relics`,
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
-  with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `help`, `settings`.
+  with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
+  bone), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -217,8 +227,9 @@ Item classes with no base on the trade site yet (in the game files, not released
 builder. After the league starts, run the script again: their modifiers are checked against the trade site and the
 "(new)" mark goes away on its own.
 
-The Crafting page's modifier pools live in `data/craft-mods.json`; rebuild them the same way (poe2db's modifier
-calculator pages, one request every 1.5 s; item classes with no base on the trade site yet are left out):
+The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures;
+rebuild them the same way (poe2db's modifier calculator pages, one request every 1.5 s, and the trade site's item
+and static lists; item classes with no base on the trade site yet are left out):
 
 ```
 python tools/gen_craft_mods.py

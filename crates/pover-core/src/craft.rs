@@ -77,6 +77,9 @@ pub struct KindDef {
     pub prefixes: u8,
     pub suffixes: u8,
     pub bases: Vec<String>,
+    /// Each base's picture on poe2db's image server ("Art/2DItems/Rings/Basetypes/IronRing.webp"), as `bases`.
+    #[serde(default)]
+    pub art: Vec<String>,
     /// (modifier, spawn weight).
     pub mods: Vec<(usize, u32)>,
     #[serde(default)]
@@ -102,9 +105,17 @@ pub struct ModGroup {
     pub label: String,
     /// (modifier, spawn weight), highest modifier level first: tier 1 is `tiers[0]`.
     pub tiers: Vec<(usize, u32)>,
+    /// Desecrated modifiers only the Abyssal Lords give (no spawn weight: weights are 0).
+    pub desecrated: bool,
 }
 
 impl KindDef {
+    /// The picture of a base, on poe2db's image server.
+    pub fn art_of(&self, base: &str) -> Option<&str> {
+        let i = self.bases.iter().position(|b| b == base)?;
+        self.art.get(i).map(String::as_str).filter(|a| !a.is_empty())
+    }
+
     /// Tier of a modifier of the pool (1 is the best) and how many tiers its group has.
     pub fn tier(&self, id: usize) -> Option<(u8, u8)> {
         let &(g, t) = self.tier_of.get(&id)?;
@@ -143,17 +154,22 @@ impl KindDef {
 pub struct CraftData {
     pub mods: Vec<ModDef>,
     pub kinds: Vec<KindDef>,
+    /// Currency, essence, omen and bone name → picture on the official image server ("/gen/image/…png"), as the
+    /// trade site listed them when the data was made.
+    pub pictures: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
 struct RawData {
     mods: Vec<ModDef>,
     kinds: Vec<KindDef>,
+    #[serde(default)]
+    pictures: HashMap<String, String>,
 }
 
 static DATA: LazyLock<CraftData> = LazyLock::new(|| match serde_json::from_str::<RawData>(CRAFT_JSON) {
     Ok(raw) => {
-        let mut data = CraftData { mods: raw.mods, kinds: raw.kinds };
+        let mut data = CraftData { mods: raw.mods, kinds: raw.kinds, pictures: raw.pictures };
         for kind in &mut data.kinds {
             build_groups(&data.mods, kind);
         }
@@ -161,7 +177,7 @@ static DATA: LazyLock<CraftData> = LazyLock::new(|| match serde_json::from_str::
     }
     Err(err) => {
         log::error!("data/craft-mods.json: {err}");
-        CraftData { mods: Vec::new(), kinds: Vec::new() }
+        CraftData { mods: Vec::new(), kinds: Vec::new(), pictures: HashMap::new() }
     }
 });
 
@@ -171,14 +187,16 @@ pub fn data() -> &'static CraftData {
 }
 
 fn build_groups(mods: &[ModDef], kind: &mut KindDef) {
-    let mut index: HashMap<(u8, String), usize> = HashMap::new();
+    let mut index: HashMap<(bool, u8, String), usize> = HashMap::new();
     let mut groups: Vec<ModGroup> = Vec::new();
-    for &(id, w) in &kind.mods {
+    // The usual pool, then the Abyssal Lords' own modifiers (in groups of their own, after the others).
+    let pool = kind.mods.iter().map(|&(id, w)| (id, w, false)).chain(kind.desecrated.iter().map(|&id| (id, 0, true)));
+    for (id, w, desecrated) in pool {
         let d = &mods[id];
         let label = template(&d.text);
-        let key = (d.affix, format!("{}|{label}", d.fam.join(",")));
+        let key = (desecrated, d.affix, format!("{}|{label}", d.fam.join(",")));
         let g = *index.entry(key).or_insert_with(|| {
-            groups.push(ModGroup { affix: d.affix, label, tiers: Vec::new() });
+            groups.push(ModGroup { affix: d.affix, label, tiers: Vec::new(), desecrated });
             groups.len() - 1
         });
         groups[g].tiers.push((id, w));
@@ -722,6 +740,50 @@ struct Plan {
     draws: Vec<Draw>,
 }
 
+/// Modifiers of a pool with the same families: one draw takes the families, so one of them at most.
+struct Unit {
+    fams: &'static [String],
+    /// (modifier, weight).
+    mods: Vec<(usize, f64)>,
+    weight: f64,
+    /// Weight of the targets among them.
+    target: f64,
+}
+
+/// Weighted draws without two of the same family, worked out over every order.
+struct Draws<'a> {
+    units: &'a [Unit],
+    /// Units that can't be drawn once a unit is (itself and those sharing a family).
+    clash: &'a [Vec<usize>],
+    /// Chance each unit is drawn.
+    drawn: Vec<f64>,
+    /// Chance a target is drawn.
+    hit: f64,
+}
+
+impl Draws<'_> {
+    /// `left` more draws among the `avail` units, on a path as likely as `p`, where no target was drawn with the
+    /// chance `miss`.
+    fn go(&mut self, avail: &[bool], left: usize, p: f64, miss: f64) {
+        let total: f64 = self.units.iter().zip(avail).filter(|&(_, &a)| a).map(|(u, _)| u.weight).sum();
+        if left == 0 || total <= 0.0 {
+            self.hit += p * (1.0 - miss);
+            return;
+        }
+        for i in (0..self.units.len()).filter(|&i| avail[i]) {
+            let u = &self.units[i];
+            let pi = p * u.weight / total;
+            let missed = miss * (1.0 - u.target / u.weight);
+            self.drawn[i] += pi;
+            let mut next = avail.to_vec();
+            for &j in &self.clash[i] {
+                next[j] = false;
+            }
+            self.go(&next, left - 1, pi, missed);
+        }
+    }
+}
+
 fn gens(prefix: bool, suffix: bool) -> [bool; 2] {
     [prefix, suffix]
 }
@@ -1204,7 +1266,15 @@ impl CraftItem {
 
     /// The odds of a step that adds modifiers: how likely each pool modifier is to be added, and how likely at least
     /// one of `targets` is. `None` for steps that add nothing at random, or can't be used now.
+    ///
+    /// For an abyssal bone, how likely each modifier is to be among the three choices offered when the desecrated
+    /// modifier is revealed.
     pub fn odds(&self, action: &Action, omens: &BTreeSet<Omen>, targets: &HashSet<usize>) -> Option<Odds> {
+        if let Action::Desecrate(bone) = action {
+            self.check(action, omens).ok()?;
+            let on: BTreeSet<Omen> = omens_used(action, omens, self.kind()).into_iter().collect();
+            return Some(self.bone_odds(*bone, &on, targets));
+        }
         if !matches!(
             action,
             Action::Transmutation(_)
@@ -1218,7 +1288,7 @@ impl CraftItem {
         }
         let on: BTreeSet<Omen> = omens_used(action, omens, self.kind()).into_iter().collect();
         let plan = self.plan(action, &on).ok()?;
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
         if plan.draws.len() > 2 {
             // Too many ways for four draws: count over samples.
             odds.exact = false;
@@ -1245,6 +1315,110 @@ impl CraftItem {
             it.draw_odds(&plan.draws, share, false, targets, &mut odds);
         }
         Some(odds)
+    }
+
+    /// `odds` of an abyssal bone, worked out the way `desecrate` and `reveal_options` pick.
+    fn bone_odds(&self, bone: Bone, omens: &BTreeSet<Omen>, targets: &HashSet<usize>) -> Odds {
+        let allowed = Self::sided(omens, Omen::SinistralNecromancy, Omen::DextralNecromancy);
+        let open: Vec<u8> = [PREFIX, SUFFIX].into_iter().filter(|&g| allowed[affix_index(g)] && self.room(g)).collect();
+        // Where the new modifier goes: a side with room, or (a full item) the side of the modifier it loses.
+        let branches: Vec<(CraftItem, u8)> = if open.is_empty() {
+            self.removable(allowed)
+                .into_iter()
+                .map(|i| {
+                    let mut it = self.clone();
+                    let affix = it.mods.remove(i).affix;
+                    (it, affix)
+                })
+                .collect()
+        } else {
+            open.into_iter().map(|affix| (self.clone(), affix)).collect()
+        };
+        let lord = omens.iter().find_map(|o| o.lord());
+        let min_level = if bone == Bone::Ancient { 40 } else { 0 };
+        let share = 1.0 / branches.len().max(1) as f64;
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut rerolled = 0.0;
+        for (it, affix) in &branches {
+            let (offered, hit) = it.choice_odds(*affix, min_level, lord, targets);
+            for (id, p) in offered {
+                *odds.per_mod.entry(id).or_default() += share * p;
+            }
+            odds.any += share * hit;
+            // Omen of Abyssal Echoes rolls the choices again for the same item: a second try, as likely.
+            rerolled += share * (1.0 - (1.0 - hit).powi(2));
+        }
+        odds.rerolled = Some(rerolled);
+        odds
+    }
+
+    /// How likely each modifier is to be among the choices `reveal_options` offers, and a target.
+    fn choice_odds(
+        &self,
+        affix: u8,
+        min_level: u32,
+        lord: Option<&str>,
+        targets: &HashSet<usize>,
+    ) -> (HashMap<usize, f64>, f64) {
+        let d = data();
+        let fams = self.families();
+        let ok = |m: &ModDef| m.affix == affix && m.lvl >= min_level && self.fits(m, &fams);
+        // The usual pool by families: a choice takes its families, so one modifier of each unit at most.
+        let mut units: Vec<Unit> = Vec::new();
+        let mut index: HashMap<&[String], usize> = HashMap::new();
+        for &(id, w) in &self.kind().mods {
+            let m = &d.mods[id];
+            if w == 0 || !ok(m) {
+                continue;
+            }
+            let u = *index.entry(m.fam.as_slice()).or_insert_with(|| {
+                units.push(Unit { fams: &m.fam, mods: Vec::new(), weight: 0.0, target: 0.0 });
+                units.len() - 1
+            });
+            let w = f64::from(w);
+            units[u].mods.push((id, w));
+            units[u].weight += w;
+            if targets.contains(&id) {
+                units[u].target += w;
+            }
+        }
+        let clash: Vec<Vec<usize>> = (0..units.len())
+            .map(|i| {
+                (0..units.len())
+                    .filter(|&j| i == j || units[j].fams.iter().any(|f| units[i].fams.contains(f)))
+                    .collect()
+            })
+            .collect();
+        let mut draws = Draws { units: &units, clash: &clash, drawn: vec![0.0; units.len()], hit: 0.0 };
+        let mut offered: HashMap<usize, f64> = HashMap::new();
+        let lords: Vec<usize> = if lord.is_some() || self.ilvl >= LORD_LEVEL {
+            let kind = self.kind();
+            kind.desecrated
+                .iter()
+                .copied()
+                .filter(|&id| ok(&d.mods[id]) && lord.is_none_or(|l| d.mods[id].lord == l))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if lords.is_empty() {
+            draws.go(&vec![true; units.len()], 3, 1.0, 1.0);
+        } else {
+            // One of the lords' own, as likely each, then two of the usual ones.
+            let p = 1.0 / lords.len() as f64;
+            for &id in &lords {
+                *offered.entry(id).or_default() += p;
+                let taken = &d.mods[id].fam;
+                let avail: Vec<bool> = units.iter().map(|u| !u.fams.iter().any(|f| taken.contains(f))).collect();
+                draws.go(&avail, 2, p, if targets.contains(&id) { 0.0 } else { 1.0 });
+            }
+        }
+        for (u, &p) in units.iter().zip(&draws.drawn) {
+            for &(id, w) in &u.mods {
+                *offered.entry(id).or_default() += p * w / u.weight;
+            }
+        }
+        (offered, draws.hit)
     }
 
     fn draw_odds(&self, draws: &[Draw], weight: f64, hit: bool, targets: &HashSet<usize>, odds: &mut Odds) {
@@ -1349,33 +1523,48 @@ pub struct Odds {
     pub any: f64,
     /// Worked out exactly, or counted over samples.
     pub exact: bool,
+    /// Abyssal bones: the chance of a target with the choices rolled again once (Omen of Abyssal Echoes).
+    pub rerolled: Option<f64>,
 }
 
 // ------------------------------------------------------------------ a session
 
-/// An item being crafted: its steps can be undone, and what they used up is counted.
+/// A state of the item, with the omens used up by the step from or to it.
+#[derive(Debug, Clone)]
+struct Step {
+    item: CraftItem,
+    spent: BTreeMap<String, u32>,
+    omens: Vec<Omen>,
+}
+
+/// An item being crafted: its steps can be undone and redone, and what they used up is counted.
 #[derive(Debug, Clone)]
 pub struct Session {
     pub item: CraftItem,
     /// Game name → how many.
     pub spent: BTreeMap<String, u32>,
-    history: Vec<(CraftItem, BTreeMap<String, u32>)>,
+    /// The states before each step, with the omens the step used up.
+    history: Vec<Step>,
+    /// The states undone, the next one to redo last.
+    undone: Vec<Step>,
     /// Goes up with every change, so odds worked out for one state can be kept.
     pub version: u64,
 }
 
 impl Session {
     pub fn new(item: CraftItem) -> Self {
-        Self { item, spent: BTreeMap::new(), history: Vec::new(), version: 0 }
+        Self { item, spent: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
     }
 
     pub fn apply(&mut self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {
         let out = self.item.apply(action, omens, rng)?;
-        self.history.push((self.item.clone(), self.spent.clone()));
-        self.item = out.item.clone();
+        let used = omens_used(action, omens, self.item.kind());
+        let before = std::mem::replace(&mut self.item, out.item.clone());
+        self.history.push(Step { item: before, spent: self.spent.clone(), omens: used });
         for u in &out.used {
             *self.spent.entry(u.clone()).or_default() += 1;
         }
+        self.undone.clear();
         self.version += 1;
         Ok(out)
     }
@@ -1384,12 +1573,36 @@ impl Session {
         !self.history.is_empty()
     }
 
-    pub fn undo(&mut self) {
-        if let Some((item, spent)) = self.history.pop() {
-            self.item = item;
-            self.spent = spent;
-            self.version += 1;
-        }
+    pub fn can_redo(&self) -> bool {
+        !self.undone.is_empty()
+    }
+
+    /// Goes back one step. Returns the omens that step used up, to put them back.
+    pub fn undo(&mut self) -> Option<Vec<Omen>> {
+        let step = self.history.pop()?;
+        let omens = step.omens.clone();
+        let now = Step {
+            item: std::mem::replace(&mut self.item, step.item),
+            spent: std::mem::replace(&mut self.spent, step.spent),
+            omens: step.omens,
+        };
+        self.undone.push(now);
+        self.version += 1;
+        Some(omens)
+    }
+
+    /// Takes the last step undone again, with the same result. Returns the omens it uses up.
+    pub fn redo(&mut self) -> Option<Vec<Omen>> {
+        let step = self.undone.pop()?;
+        let omens = step.omens.clone();
+        let before = Step {
+            item: std::mem::replace(&mut self.item, step.item),
+            spent: std::mem::replace(&mut self.spent, step.spent),
+            omens: step.omens,
+        };
+        self.history.push(before);
+        self.version += 1;
+        Some(omens)
     }
 
     pub fn steps(&self) -> usize {
@@ -1445,6 +1658,65 @@ mod tests {
         let lynx = d.mods.iter().position(|m| m.name == "of the Lynx" && m.text == ["+(9-12) to Dexterity"]).unwrap();
         let (tier, of) = boots.tier(lynx).unwrap();
         assert_eq!(of - tier, 1, "of the Lynx is the second lowest Dexterity tier");
+        // Every base has its picture; the Abyssal Lords' modifiers have groups of their own.
+        for k in &d.kinds {
+            assert!(k.bases.iter().all(|b| k.art_of(b).is_some_and(|a| a.starts_with("Art/"))), "{}", k.id);
+        }
+        let rings = &d.kinds[kind("rings")];
+        let lords: Vec<&ModGroup> = rings.groups.iter().filter(|g| g.desecrated).collect();
+        assert!(!lords.is_empty());
+        assert!(lords.iter().all(|g| g.tiers.iter().all(|&(id, w)| w == 0 && rings.desecrated.contains(&id))));
+        assert_eq!(rings.tier(rings.desecrated[0]).map(|(t, _)| t >= 1), Some(true));
+    }
+
+    /// The bone odds against many desecrations: how often each modifier is among the choices, and a target.
+    #[test]
+    fn bone_odds_match_the_reveals() {
+        let mut rng = Rng::new(11);
+        let cases = [
+            (rare("rings", 4, &mut rng), none(), Bone::Preserved),
+            (rare("rings", 6, &mut rng), with(&[Omen::Liege]), Bone::Ancient),
+            (rare("bows", 3, &mut rng), with(&[Omen::DextralNecromancy]), Bone::Preserved),
+        ];
+        let n = 6000;
+        for (it, omens, bone) in cases {
+            let k = it.kind();
+            // A usual modifier and one of the lords' as targets.
+            let targets: HashSet<usize> = [k.mods[5].0, k.desecrated[0]].into_iter().collect();
+            let action = Action::Desecrate(bone);
+            let odds = it.odds(&action, &omens, &targets).unwrap();
+            assert!(odds.exact);
+            let sum: f64 = odds.per_mod.values().sum();
+            assert!((sum - 3.0).abs() < 1e-9, "three choices: {sum}");
+            let (mut seen, mut hit) = (HashMap::<usize, f64>::new(), 0.0);
+            for _ in 0..n {
+                let out = it.apply(&action, &omens, &mut rng).unwrap().item;
+                let u = out.mods.iter().find_map(|m| m.unrevealed.as_ref()).unwrap();
+                for &id in &u.options {
+                    *seen.entry(id).or_default() += 1.0 / n as f64;
+                }
+                if u.options.iter().any(|id| targets.contains(id)) {
+                    hit += 1.0 / n as f64;
+                }
+            }
+            for (id, &p) in odds.per_mod.iter().chain(&seen) {
+                let (want, got) = (odds.per_mod.get(id).copied().unwrap_or(0.0), seen.get(id).copied().unwrap_or(0.0));
+                assert!(
+                    (want - got).abs() < 0.025,
+                    "{} {}: {want} worked out, {got} seen ({p})",
+                    k.id,
+                    data().mods[*id].name
+                );
+            }
+            assert!((odds.any - hit).abs() < 0.025, "{}: {} worked out, {hit} seen", k.id, odds.any);
+            let again = odds.rerolled.unwrap();
+            assert!(again >= odds.any && again <= 2.0 * odds.any + 1e-9);
+        }
+        // Ancient bones offer modifiers of level 40 or more.
+        let it = rare("rings", 3, &mut rng);
+        let odds = it.odds(&Action::Desecrate(Bone::Ancient), &none(), &HashSet::new()).unwrap();
+        assert!(odds.per_mod.keys().all(|&id| data().mods[id].lvl >= 40));
+        assert!(it.odds(&Action::Desecrate(Bone::Gnawed), &none(), &HashSet::new()).is_none(), "item level 82");
     }
 
     #[test]
@@ -1703,9 +1975,22 @@ Something no pool has";
         assert_eq!(s.spent["Greater Orb of Transmutation"], 1);
         assert_eq!(s.spent["Omen of Sinistral Coronation"], 1);
         assert!(!s.spent.contains_key("Omen of Light"));
-        s.undo();
+        let rare = s.item.clone();
+        assert_eq!(s.undo(), Some(vec![Omen::SinistralCoronation]), "the omen comes back");
         assert_eq!(s.item.rarity, Rarity::Magic);
         assert!(!s.spent.contains_key("Regal Orb"));
         assert_eq!(s.steps(), 1);
+        // Redo takes the same step again, with the same result.
+        assert!(s.can_redo());
+        assert_eq!(s.redo(), Some(vec![Omen::SinistralCoronation]));
+        assert_eq!(s.item, rare);
+        assert_eq!((s.steps(), s.spent["Regal Orb"]), (2, 1));
+        assert_eq!(s.redo(), None);
+        // A new step drops what was undone.
+        s.undo();
+        s.undo();
+        assert_eq!((s.steps(), s.item.rarity), (0, Rarity::Normal));
+        s.apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap();
+        assert!(!s.can_redo());
     }
 }

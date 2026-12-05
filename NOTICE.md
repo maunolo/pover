@@ -11,7 +11,7 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) | MIT; game text © Grinding Gear Games |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
 | `data/item-mods.json` | Modifier texts per item class from [poe2db](https://poe2db.tw/us/Modifiers), checked against the trade site's stat list; built by `tools/gen_item_mods.py` | Game text © Grinding Gear Games |
-| `data/craft-mods.json` | Prefixes and suffixes per item kind with their levels, families, spawn weights and roll ranges, the Abyssal Lords' desecrated modifiers and the essences, from [poe2db](https://poe2db.tw/us/Modifiers)'s modifier calculator; built by `tools/gen_craft_mods.py` | Game text © Grinding Gear Games |
+| `data/craft-mods.json` | Prefixes and suffixes per item kind with their levels, families, spawn weights and roll ranges, the Abyssal Lords' desecrated modifiers, the essences and the paths of the bases' pictures, from [poe2db](https://poe2db.tw/us/Modifiers)'s modifier calculator, and the paths of the currency pictures from the trade site's static list; built by `tools/gen_craft_mods.py` | Game text © Grinding Gear Games |
 | `data/augments.json` | Augments (runes, soul cores, idols...) and their effects per item group from [poe2db](https://poe2db.tw/us/Augment); built by `tools/gen_augments.py` | Game text © Grinding Gear Games |
 | `data/regex/*.json` | Bases, tablet and relic types and their modifiers, in English and Portuguese, from Guia do Exilado; generated from [poe2db](https://poe2db.tw/us/) by its `dataParser/import-poe2db-regex.mjs` | MIT; game text © Grinding Gear Games |
 
@@ -20,6 +20,10 @@ the Guia do Exilado TypeScript code to Rust, as are the map run log, the regex l
 tablet and relic search builders and the reading of items copied on a Portuguese client. The text input widget is
 adapted from the `input` example of
 [GPUI](https://github.com/zed-industries/zed) (Apache-2.0).
+
+The Crafting page shows pictures of currency and item bases. They are not part of Pover: it downloads them while
+running, from the official image server and from poe2db's, and keeps them in its cache folder. Game art © Grinding
+Gear Games.
 
 Path of Exile is a trademark of Grinding Gear Games. This project is not affiliated with GGG.
 

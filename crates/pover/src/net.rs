@@ -1,8 +1,10 @@
 //! Web requests on worker threads, so the UI never waits: one thread for the trade site (one request at a
-//! time, within its rate limits) and one for poe.ninja. Callers get a future with the answer's text.
+//! time, within its rate limits), one for poe.ninja and one for pictures. Callers get a future with the answer's
+//! text (pictures are saved to a file instead).
 //!
-//! Only public data is asked for: trade searches, listings and reference data from pathofexile.com, and
-//! prices from poe.ninja. No account, cookie or personal detail is sent.
+//! Only public data is asked for: trade searches, listings and reference data from pathofexile.com, prices
+//! from poe.ninja, and the pictures of currency and item bases (pathofexile.com and poe2db.tw image servers). No
+//! account, cookie or personal detail is sent.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -27,6 +29,10 @@ const MAX_WAIT: Duration = Duration::from_secs(12);
 const DATA_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 /// Gap between two poe.ninja requests.
 const NINJA_GAP: Duration = Duration::from_millis(250);
+/// Gap between two picture downloads.
+const IMAGE_GAP: Duration = Duration::from_millis(60);
+/// Largest picture kept.
+const IMAGE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Api {
@@ -35,6 +41,7 @@ pub enum Api {
     Exchange,
     Data,
     Ninja,
+    Image,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,6 +69,8 @@ struct Job {
     api: Api,
     url: String,
     body: Option<String>,
+    /// Save the answer's bytes to this file (pictures), answering with an empty text.
+    save: Option<PathBuf>,
     reply: oneshot::Sender<Answer>,
 }
 
@@ -69,22 +78,38 @@ struct Job {
 pub struct Net {
     trade: mpsc::Sender<Job>,
     ninja: mpsc::Sender<Job>,
+    images: mpsc::Sender<Job>,
 }
 
 impl Net {
     pub fn start() -> Self {
         let (trade, trade_rx) = mpsc::channel();
         let (ninja, ninja_rx) = mpsc::channel();
+        let (images, images_rx) = mpsc::channel();
         thread::Builder::new().name("net-trade".into()).spawn(move || worker(trade_rx)).expect("net thread");
         thread::Builder::new().name("net-ninja".into()).spawn(move || worker(ninja_rx)).expect("net thread");
-        Self { trade, ninja }
+        thread::Builder::new().name("net-images".into()).spawn(move || worker(images_rx)).expect("net thread");
+        Self { trade, ninja, images }
     }
 
     /// Queues a GET (no body) or a JSON POST.
     pub fn request(&self, api: Api, url: String, body: Option<String>) -> oneshot::Receiver<Answer> {
+        self.queue(api, url, body, None)
+    }
+
+    /// Queues the download of a picture into `file`.
+    pub fn download(&self, url: String, file: PathBuf) -> oneshot::Receiver<Answer> {
+        self.queue(Api::Image, url, None, Some(file))
+    }
+
+    fn queue(&self, api: Api, url: String, body: Option<String>, save: Option<PathBuf>) -> oneshot::Receiver<Answer> {
         let (reply, rx) = oneshot::channel();
-        let queue = if api == Api::Ninja { &self.ninja } else { &self.trade };
-        if queue.send(Job { api, url, body, reply }).is_err() {
+        let queue = match api {
+            Api::Ninja => &self.ninja,
+            Api::Image => &self.images,
+            _ => &self.trade,
+        };
+        if queue.send(Job { api, url, body, save, reply }).is_err() {
             log::error!("net: worker thread is gone");
         }
         rx
@@ -118,13 +143,18 @@ fn worker(rx: mpsc::Receiver<Job>) {
     .into_iter()
     .map(|(api, rules)| (api, RateLimiter::new(rules)))
     .collect();
-    let mut last_ninja: Option<Instant> = None;
+    let mut last: Option<Instant> = None;
     for job in rx {
-        if job.api == Api::Ninja {
-            if let Some(t) = last_ninja {
-                thread::sleep(NINJA_GAP.saturating_sub(t.elapsed()));
+        let gap = match job.api {
+            Api::Ninja => NINJA_GAP,
+            Api::Image => IMAGE_GAP,
+            _ => Duration::ZERO,
+        };
+        if !gap.is_zero() {
+            if let Some(t) = last {
+                thread::sleep(gap.saturating_sub(t.elapsed()));
             }
-            last_ninja = Some(Instant::now());
+            last = Some(Instant::now());
         }
         let answer = run(&agent, limits.get_mut(&job.api), &job);
         if let Err(err) = &answer {
@@ -167,6 +197,19 @@ fn run(agent: &ureq::Agent, limit: Option<&mut RateLimiter>, job: &Job) -> Answe
             return Err(NetError::Busy(secs));
         }
     }
+    if let Some(file) = &job.save {
+        if !(200..300).contains(&status) {
+            return Err(NetError::Status(status, String::new()));
+        }
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(IMAGE_MAX_BYTES)
+            .read_to_vec()
+            .map_err(|e| NetError::Failed(e.to_string()))?;
+        save(file, &bytes).map_err(|e| NetError::Failed(format!("{}: {e}", file.display())))?;
+        return Ok(String::new());
+    }
     let text = response
         .body_mut()
         .with_config()
@@ -178,6 +221,16 @@ fn run(agent: &ureq::Agent, limit: Option<&mut RateLimiter>, job: &Job) -> Answe
         return Err(NetError::Status(status, msg));
     }
     Ok(text)
+}
+
+/// Writes a file whole: to a temporary name first, so a half-written picture is never read.
+fn save(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let part = file.with_extension("part");
+    std::fs::write(&part, bytes)?;
+    std::fs::rename(&part, file)
 }
 
 // ---------------------------------------------------------------- reference data, cached on disk

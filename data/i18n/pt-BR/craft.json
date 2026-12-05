@@ -68,5 +68,15 @@
   "{}: {} · Prefixes {}/{} · Suffixes {}/{}": "{}: {} · Prefixos {}/{} · Sufixos {}/{}",
   "≈ {}": "≈ {}",
   "≥ {}": "≥ {}",
-  "Simulate crafting": "Simular criação"
+  "Simulate crafting": "Simular criação",
+  "Chance each modifier is among the three choices when it's revealed. The choices are a guess: the game doesn't publish them.": "Chance de cada modificador estar entre as três opções quando for revelado. As opções são um palpite: o jogo não as publica.",
+  "Click a currency for its odds. Double-click it, or drag it onto the item, to use it.": "Clique em uma moeda para ver as chances. Clique duas vezes, ou arraste-a até o item, para usá-la.",
+  "Click to switch it on.": "Clique para ativar.",
+  "Desecrated modifiers": "Modificadores {g:desecrated:pl:l}",
+  "Double-click a currency, or drag it onto the item. Ctrl+Z undoes a step, Ctrl+Y takes it again.": "Clique duas vezes em uma moeda, ou arraste-a até o item. Ctrl+Z desfaz um passo, Ctrl+Y refaz.",
+  "Double-click it, or drag it onto the item, to use it.": "Clique duas vezes, ou arraste até o item, para usar.",
+  "On: the next step it changes uses it up.": "Ativo: o próximo passo que ele altera o consome.",
+  "Redo": "Refazer",
+  "{} with the choices rolled again ({})": "{} rolando as opções de novo ({})",
+  "{}: {} to offer a target among the three choices": "{}: {} de chance de oferecer um alvo entre as três opções"
 }

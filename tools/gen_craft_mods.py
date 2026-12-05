@@ -11,7 +11,11 @@ What it keeps, for every item kind with a modifier calculator on poe2db (Boots_s
 - the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight, crafting tags
   and text with its roll ranges ("+(5-8) to Strength");
 - the desecrated modifiers only the Abyssal Lords give, and the essences that work on it with the modifier each one
-  adds (Perfect and corrupted essences remove a modifier first).
+  adds (Perfect and corrupted essences remove a modifier first);
+- its bases' pictures on poe2db's image server.
+
+And the pictures of currency, essences, omens and abyssal bones on the official image server, from the trade site's
+list (Pover uses the trade site's own list when it has it, these when not).
 
 Modifiers are shared by many item kinds, so they are listed once ("mods") and each kind points to them by index.
 
@@ -113,6 +117,12 @@ def lines_of(entry):
     return out
 
 
+def art_path(url):
+    """A picture's path on poe2db's image server ("Art/2DItems/Rings/Basetypes/IronRing.webp"), or ""."""
+    prefix = "https://cdn.poe2db.tw/image/"
+    return url[len(prefix):] if url.startswith(prefix + "Art/") else ""
+
+
 def tags_of(entry):
     return [t for b in entry.get("mod_no", []) for t in re.findall(r'data-tag="([^"]+)"', b)]
 
@@ -126,7 +136,8 @@ def mods_view(page):
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--trade", help="folder with trade-items.json (the app's cache folder); default: download it")
+    ap.add_argument("--trade", help="folder with trade-items.json and trade-static.json (the app's cache folder); "
+                                    "default: download them")
     ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "pover-poe2db"))
     ap.add_argument("--out", default=os.path.join(here, "..", "data", "craft-mods.json"))
     ap.add_argument("--max-age", type=float, default=12, help="hours a kept page stays good")
@@ -138,9 +149,18 @@ def main():
     if args.trade:
         with open(os.path.join(args.trade, "trade-items.json"), encoding="utf-8") as f:
             items = json.load(f)
+        with open(os.path.join(args.trade, "trade-static.json"), encoding="utf-8") as f:
+            statics = json.load(f)
     else:
         items = json.loads(fetch(TRADE + "items", os.path.join(args.cache, "trade-items.json")))
+        statics = json.loads(fetch(TRADE + "static", os.path.join(args.cache, "trade-static.json")))
     trade_bases = {e.get("type") for g in items["result"] for e in g["entries"]}
+    pictures = {}
+    for g in statics["result"]:
+        for e in g["entries"]:
+            text, image = e.get("text"), e.get("image")
+            if text and image and (g["id"] in ("Currency", "Essences", "Abyss") or text.startswith("Omen of")):
+                pictures.setdefault(text, image)
 
     index = fetch(POE2DB + "Modifiers", os.path.join(args.cache, "Modifiers.html"))
     names = sorted(set(re.findall(r'href="/us/([^"#]+)#ModifiersCalc"', index)))
@@ -178,13 +198,24 @@ def main():
 
         panes = re.split(r'(?=<div id="[^"]*" class="tab-pane)', page)
         bases_html = "".join(p for p in panes if re.match(r'<div id="\w*(?:Base)?Item"', p))
-        bases = []
-        for x in re.findall(r'<a class="whiteitem [^"]*"[^>]*>([^<]+)</a>', bases_html):
-            b = html.unescape(x).strip()
-            if b not in bases:
+        # Each base is listed twice, by its picture and by its name, both linking to its page.
+        bases, picture, page_of = [], {}, {}
+        for attrs, inner in re.findall(r'<a class="whiteitem[^"]*"([^>]*)>(.*?)</a>', bases_html, re.S):
+            href = re.search(r'href="([^"]+)"', attrs)
+            href = href.group(1) if href else ""
+            src = re.search(r'<img[^>]*src="([^"]+)"', inner)
+            if src:
+                picture.setdefault(href, src.group(1))
+                continue
+            b = html.unescape(inner).strip()
+            if b and "<" not in b and b not in bases:
                 bases.append(b)
+                page_of[b] = href
+        art = [art_path(picture.get(page_of.get(b, ""), "")) for b in bases]
         if jewel:
             bases = [link]
+            og = re.search(r'<meta property="og:image" content="([^"]+)"', page)
+            art = [art_path(og.group(1) if og else "")]
 
         pool = []
         for e in obj.get("normal") or []:
@@ -231,7 +262,7 @@ def main():
             report.append(f"{name}: no base on the trade site (not released?), skipped")
             continue
         kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
-                      "prefixes": max_p, "suffixes": max_s, "bases": bases, "mods": pool,
+                      "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "mods": pool,
                       "desecrated": desecrated, "essences": essences, **({"upcoming": True} if upcoming else {})})
 
     out = {
@@ -240,6 +271,7 @@ def main():
                   "the essences.",
         "mods": mods,
         "kinds": kinds,
+        "pictures": dict(sorted(pictures.items())),
     }
     # One modifier or item kind per line keeps the diffs readable.
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
@@ -250,13 +282,16 @@ def main():
         f.write("\n ],\n")
         f.write(' "kinds": [\n')
         f.write(",\n".join("  " + json.dumps(k, ensure_ascii=False) for k in kinds))
-        f.write("\n ]\n}\n")
+        f.write("\n ],\n")
+        f.write(' "pictures": {\n')
+        f.write(",\n".join(f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}" for k, v in out["pictures"].items()))
+        f.write("\n }\n}\n")
     for r in report:
         print(r)
     for k in kinds:
         print(f"{k['id']:<26} {len(k['bases']):>3} bases {len(k['mods']):>4} mods {len(k['desecrated']):>3} "
               f"desecrated {len(k['essences']):>3} essences")
-    print(f"{len(mods)} distinct modifiers")
+    print(f"{len(mods)} distinct modifiers, {len(pictures)} currency pictures")
 
 
 if __name__ == "__main__":

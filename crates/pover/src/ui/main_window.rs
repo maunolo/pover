@@ -157,7 +157,7 @@ impl Default for Pages {
 
 pub struct MainWindow {
     pub(crate) state: Entity<Pover>,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     pub(crate) tab: Tab,
     /// Act shown in the step list; `None` follows the current step.
     pub(crate) act_filter: Option<u32>,
@@ -332,7 +332,7 @@ impl MainWindow {
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
-            "craft" | "craft-reveal" | "craft-empty" => Tab::Craft,
+            "craft" | "craft-reveal" | "craft-bone" | "craft-empty" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             _ => Tab::Campaign,
@@ -340,7 +340,7 @@ impl MainWindow {
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
         }
-        if page == "craft" || page == "craft-reveal" {
+        if matches!(page, "craft" | "craft-reveal" | "craft-bone") {
             self.craft_demo(page, cx);
         }
         if page == "history-open"
@@ -406,9 +406,18 @@ impl MainWindow {
     /// ESC closes the window, but only a press that started here, and only once it is released. A key binding
     /// would also fire for the repeats of the ESC still held to open the window, which closed it right away;
     /// closing on release also keeps the rest of the press away from the game.
-    fn on_key_down(&mut self, ev: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() && !ev.is_held {
             self.state.update(cx, |s, _| s.windows.esc_armed = true);
+        }
+        // Crafting: Ctrl+Z undoes a step, Ctrl+Y (or Ctrl+Shift+Z) takes it again; not while typing.
+        let m = &ev.keystroke.modifiers;
+        if self.tab == Tab::Craft && m.control && !m.alt && self.focus.is_focused(window) {
+            match (ev.keystroke.key.as_str(), m.shift) {
+                ("z", false) => self.craft_undo(cx),
+                ("y", false) | ("z", true) => self.craft_redo(cx),
+                _ => {}
+            }
         }
     }
 

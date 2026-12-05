@@ -6,6 +6,7 @@ mod app;
 #[cfg(debug_assertions)]
 mod demo;
 mod hotkeys;
+mod images;
 mod instance;
 mod logger;
 mod market;

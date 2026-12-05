@@ -24,6 +24,7 @@ use pover_core::trade::{
 };
 use pover_core::trade_data::{ExchangeItem, TradeData, pick_league};
 
+use crate::images::Images;
 use crate::net::{self, Answer, Api, Net, NetError, Reference};
 use crate::overlay::{Placement, Slot};
 use crate::state::{Pover, now_ms};
@@ -70,13 +71,17 @@ pub struct Market {
     /// What it takes to read items copied on a Portuguese client.
     pub pt: Option<Arc<PtDicts>>,
     pub pt_load: Load,
+    /// Pictures of currency and item bases.
+    pub images: Images,
 }
 
 impl Market {
     pub fn new(config_dir: PathBuf) -> Self {
+        let dir = net::cache_dir(&config_dir);
         Self {
             net: Net::start(),
-            dir: net::cache_dir(&config_dir),
+            images: Images::new(&dir),
+            dir,
             data: None,
             data_load: Load::Idle,
             data_fetched: None,
