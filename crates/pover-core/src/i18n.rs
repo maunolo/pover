@@ -45,9 +45,40 @@ const PT_BR: &[(&str, &str)] = &[
     ("core", include_str!("../../../data/i18n/pt-BR/core.json")),
 ];
 
-static LANG: AtomicU8 = AtomicU8::new(0);
+/// Game words inside the Portuguese text, written `{g:waystone}`: they follow the game client, so a player on the
+/// English client reads "Waystone" in a Portuguese sentence, as the game shows it. `{g:waystone:pl}` is the plural;
+/// `:l` writes the Portuguese word in lower case (English game words keep the game's capitals).
+/// (key, English, English plural, Portuguese, Portuguese plural)
+pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
+    ("waystone", "Waystone", "Waystones", "Pedra-guia", "Pedras-guia"),
+    ("tablet", "Tablet", "Tablets", "Tábua", "Tábuas"),
+    ("relic", "Relic", "Relics", "Relíquia", "Relíquias"),
+    ("rune", "Rune", "Runes", "Runa", "Runas"),
+    ("soul_core", "Soul Core", "Soul Cores", "Núcleo d'Alma", "Núcleos d'Alma"),
+    ("idol", "Idol", "Idols", "Ídolo", "Ídolos"),
+    ("essence", "Essence", "Essences", "Essência", "Essências"),
+    ("omen", "Omen", "Omens", "Presságio", "Presságios"),
+    ("gem", "Gem", "Gems", "Gema", "Gemas"),
+    ("charm", "Charm", "Charms", "Patuá", "Patuás"),
+    ("flask", "Flask", "Flasks", "Frasco", "Frascos"),
+    ("currency", "Currency", "Currencies", "Moeda", "Moedas"),
+    ("spirit", "Spirit", "Spirit", "Espírito", "Espírito"),
+    ("quality", "Quality", "Quality", "Qualidade", "Qualidade"),
+    ("item_level", "Item Level", "Item Levels", "Nível do Item", "Níveis do Item"),
+    ("unique", "Unique", "Uniques", "Único", "Únicos"),
+    ("rare", "Rare", "Rares", "Raro", "Raros"),
+    ("magic", "Magic", "Magic", "Mágico", "Mágicos"),
+    ("normal", "Normal", "Normal", "Normal", "Normais"),
+    ("corrupted", "Corrupted", "Corrupted", "Corrompido", "Corrompidos"),
+    ("desecrated", "Desecrated", "Desecrated", "Profanado", "Profanados"),
+    ("fractured", "Fractured", "Fractured", "Fraturado", "Fraturados"),
+    ("unidentified", "Unidentified", "Unidentified", "Não identificado", "Não identificados"),
+];
 
-static PT: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+static LANG: AtomicU8 = AtomicU8::new(0);
+static GAME: AtomicU8 = AtomicU8::new(0);
+
+fn read_catalogs() -> HashMap<String, String> {
     let mut all = HashMap::new();
     for (part, text) in PT_BR {
         match serde_json::from_str::<HashMap<String, String>>(text) {
@@ -56,7 +87,44 @@ static PT: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         }
     }
     all
-});
+}
+
+/// The Portuguese text with its game words in the game client's language.
+fn catalog_for(game: Lang) -> HashMap<String, String> {
+    read_catalogs().into_iter().map(|(en, pt)| (en, game_words(&pt, game))).collect()
+}
+
+static PT_EN_GAME: LazyLock<HashMap<String, String>> = LazyLock::new(|| catalog_for(Lang::En));
+static PT_PT_GAME: LazyLock<HashMap<String, String>> = LazyLock::new(|| catalog_for(Lang::Pt));
+
+/// Puts the game words in place of their `{g:...}` markers.
+fn game_words(text: &str, game: Lang) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("{g:") {
+        out.push_str(&rest[..at]);
+        let Some(end) = rest[at..].find('}') else { break };
+        let mut parts = rest[at + 3..at + end].split(':');
+        let key = parts.next().unwrap_or_default();
+        let forms: Vec<&str> = parts.collect();
+        match GAME_TERMS.iter().find(|t| t.0 == key) {
+            Some(&(_, en, en_pl, pt, pt_pl)) => {
+                let plural = forms.contains(&"pl");
+                let word = match (game, plural) {
+                    (Lang::En, false) => en.to_string(),
+                    (Lang::En, true) => en_pl.to_string(),
+                    (Lang::Pt, false) => pt.to_string(),
+                    (Lang::Pt, true) => pt_pl.to_string(),
+                };
+                out.push_str(&if game == Lang::Pt && forms.contains(&"l") { word.to_lowercase() } else { word });
+            }
+            None => out.push_str(&rest[at..at + end + 1]),
+        }
+        rest = &rest[at + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
 
 /// Pover's language. The windows draw again with it at their next render.
 pub fn set_lang(lang: Lang) {
@@ -67,11 +135,21 @@ pub fn lang() -> Lang {
     if LANG.load(Ordering::Relaxed) == Lang::Pt as u8 { Lang::Pt } else { Lang::En }
 }
 
+/// The game client's language: the game words of Pover's Portuguese text follow it.
+pub fn set_game_lang(lang: Lang) {
+    GAME.store(lang as u8, Ordering::Relaxed);
+}
+
+pub fn game_lang() -> Lang {
+    if GAME.load(Ordering::Relaxed) == Lang::Pt as u8 { Lang::Pt } else { Lang::En }
+}
+
 /// The text in Pover's language (the English text when it has no translation).
 pub fn text(en: &'static str) -> &'static str {
-    match lang() {
-        Lang::En => en,
-        Lang::Pt => PT.get(en).map_or(en, String::as_str),
+    match (lang(), game_lang()) {
+        (Lang::En, _) => en,
+        (Lang::Pt, Lang::En) => PT_EN_GAME.get(en).map_or(en, String::as_str),
+        (Lang::Pt, Lang::Pt) => PT_PT_GAME.get(en).map_or(en, String::as_str),
     }
 }
 
@@ -172,10 +250,32 @@ mod tests {
     }
 
     #[test]
+    fn game_words_follow_the_client() {
+        let pt = "Copie uma {g:waystone}; {g:waystone:pl:l} e {g:tablet:pl} ({g:nothing})";
+        assert_eq!(game_words(pt, Lang::En), "Copie uma Waystone; Waystones e Tablets ({g:nothing})");
+        assert_eq!(game_words(pt, Lang::Pt), "Copie uma Pedra-guia; pedras-guia e Tábuas ({g:nothing})");
+    }
+
+    #[test]
+    fn every_game_word_is_known() {
+        let marker = regex::Regex::new(r"\{g:([a-z_]+)[^}]*\}").unwrap();
+        let mut unknown = Vec::new();
+        for (en, pt) in read_catalogs() {
+            for c in marker.captures_iter(&pt) {
+                if !GAME_TERMS.iter().any(|t| t.0 == &c[1]) {
+                    unknown.push(format!("{en:?}: {}", &c[0]));
+                }
+            }
+        }
+        assert!(unknown.is_empty(), "unknown game words:\n{}", unknown.join("\n"));
+    }
+
+    #[test]
     fn every_text_has_its_translation() {
+        let pt_catalog = read_catalogs();
         let mut missing = Vec::new();
         for (en, file) in used_texts() {
-            match PT.get(&en) {
+            match pt_catalog.get(&en) {
                 None => missing.push(format!("{file}: {en:?}")),
                 Some(pt) if slots(pt) != slots(&en) => missing.push(format!("{file}: {en:?} → {pt:?} (placeholders)")),
                 Some(_) => {}

@@ -202,6 +202,7 @@ impl Pover {
         let market = Market::new(dir.clone());
         let config: Config = db.load_config();
         i18n::set_lang(config.language.app);
+        i18n::set_game_lang(config.language.game);
         let data = if config.language.app == Lang::En { data } else { GameData::get(config.language.app) };
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
@@ -1144,7 +1145,9 @@ impl Pover {
     pub fn set_game_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
         self.config.language.game = lang;
         self.config.language.game_picked = true;
+        i18n::set_game_lang(lang);
         self.config_changed(cx);
+        cx.refresh_windows();
     }
 
     /// Saves a price check (a new one when `r.id` is 0) and puts it first on the History page. Returns its id.
