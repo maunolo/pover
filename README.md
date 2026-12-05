@@ -111,9 +111,10 @@ If the game runs as administrator, Pover must too, or Windows blocks its hotkeys
 
 Everything lives in `%APPDATA%\pover`:
 
-- `config.json`: settings (edited from the Settings page).
-- `state.json`: guide progress and timer runs.
-- `maps.json`: the map run history (the last 2000 runs).
+- `pover.db`: a SQLite database with everything you set and record. Saved regex searches, waystone profiles,
+  guide ticks, campaign runs (with their act splits) and map runs (the last 2000) have their own tables; the other
+  settings sit in `settings`, one JSON value per section. Versions up to 0.1.2 kept `config.json`, `state.json`
+  and `maps.json`: the first start of 0.2 imports them and renames them to `*.json.bak`.
 - `cache\`: the trade site's leagues, modifiers and item names, and poe.ninja's league list. Downloaded again once a
   day; delete the folder to force it.
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.

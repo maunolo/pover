@@ -152,6 +152,18 @@ pub fn match_bonus(data: &GameData, ctx: Context<'_>, text: &str, checked: impl 
         .copied()
 }
 
+/// Optionals a received bonus proves done: those in the bonus's own area (Ignagduk's +30 Spirit, the Venom
+/// Crypts' potion). Returns their keys for the saved checks.
+pub fn optionals_done_by(data: &GameData, bonus: &CampaignBonus) -> Vec<String> {
+    let Some(area) = bonus.area.as_deref() else { return Vec::new() };
+    data.steps
+        .iter()
+        .flat_map(|s| s.optionals.iter().enumerate().map(move |(i, o)| (s, i, o)))
+        .filter(|(_, _, o)| o.area.as_deref() == Some(area))
+        .map(|(s, i, _)| optional_key(&s.id, i))
+        .collect()
+}
+
 /// Step finished by a boss's dying words.
 pub fn boss_defeated(speaker: &str, text: &str) -> Option<&'static str> {
     let text = text.trim().to_lowercase();
@@ -199,6 +211,19 @@ impl Checks {
     /// New run for this character: nothing ticked.
     pub fn clear(&mut self, character: &str) {
         self.0.remove(&Self::who(character));
+    }
+
+    /// Every (character, key) ticked.
+    pub fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().flat_map(|(who, keys)| keys.iter().map(move |k| (who.as_str(), k.as_str())))
+    }
+
+    pub fn from_pairs(pairs: impl IntoIterator<Item = (String, String)>) -> Self {
+        let mut checks = Self::default();
+        for (who, key) in pairs {
+            checks.set(&who, &key, true);
+        }
+        checks
     }
 }
 
@@ -275,6 +300,19 @@ mod tests {
         let ctx = Context { act: 4, area: Some("g4_town"), step: Some("a4-17") };
         let yama = match_bonus(&d, ctx, "2 Passive Skill Points.", none).unwrap();
         assert_eq!(d.bonuses[yama.index].area.as_deref(), Some("g4_4_2"));
+    }
+
+    #[test]
+    fn bonuses_tick_their_optionals() {
+        let d = GameData::load();
+        let none = |_: &str| false;
+        let spirit = match_bonus(&d, at(3, Some("g3_7")), "+30 to [Spirit].", none).unwrap();
+        assert_eq!(optionals_done_by(&d, &d.bonuses[spirit.index]), vec![optional_key("a3-12", 0)]);
+        let potion = match_bonus(&d, at(3, Some("g3_town")), "25% increased [Stun] Threshold.", none).unwrap();
+        assert_eq!(optionals_done_by(&d, &d.bonuses[potion.index]), vec![optional_key("a3-03", 0)]);
+        // Act 1's spirit is not an optional.
+        let spirit1 = match_bonus(&d, at(1, Some("g1_12")), "+30 to [Spirit].", none).unwrap();
+        assert!(optionals_done_by(&d, &d.bonuses[spirit1.index]).is_empty());
     }
 
     #[test]

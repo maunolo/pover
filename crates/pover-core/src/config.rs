@@ -285,12 +285,49 @@ pub struct SavedSearch {
     pub variants: Vec<String>,
     /// Favorites appear first and are the ones in the quick menu.
     pub fav: bool,
+    /// What the regex builder made it from, so it can be opened there again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub builder: Option<BuilderPicks>,
 }
 
 impl Default for SavedSearch {
     fn default() -> Self {
-        Self { id: new_id(), name: String::new(), category: "Vendor".into(), variants: Vec::new(), fav: false }
+        Self {
+            id: new_id(),
+            name: String::new(),
+            category: "Vendor".into(),
+            variants: Vec::new(),
+            fav: false,
+            builder: None,
+        }
     }
+}
+
+/// The regex builder's choices behind a saved search.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BuilderPicks {
+    /// Item type ids, in catalog order.
+    pub types: Vec<String>,
+    /// Picked modifiers of each type, in pick order, with their minimum.
+    pub picks: BTreeMap<String, Vec<BuilderMod>>,
+    /// Every modifier must be on the item.
+    pub all: bool,
+    /// One search for every type.
+    pub joined: bool,
+    pub item_level: Option<u32>,
+    pub max_required_level: Option<u32>,
+    /// Saved as one search per type ("Save each"): the name typed before the type's.
+    pub each: bool,
+    /// The name typed in the builder (empty: named after the types).
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BuilderMod {
+    pub text: String,
+    pub min: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -308,6 +345,7 @@ impl Default for RegexConfig {
             category: "Vendor".into(),
             variants: variants.iter().map(|v| v.to_string()).collect(),
             fav: true,
+            builder: None,
         };
         Self {
             saved: vec![

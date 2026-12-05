@@ -3,6 +3,7 @@
 pub mod atlas;
 pub mod config;
 pub mod data;
+pub mod db;
 pub mod guide;
 pub mod hotkey;
 pub mod item;

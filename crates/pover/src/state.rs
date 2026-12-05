@@ -4,15 +4,16 @@
 //! through [`AppEvent`]s; a 200 ms tick on the UI thread follows the game focus, the clipboard and the
 //! overlays' auto-hide rules.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext, Context, Entity, WindowHandle};
 use pover_core::atlas::{MapHistory, MapTracker, map_id_of};
-use pover_core::config::{Config, JsonStore, SavedState};
+use pover_core::config::{Config, SavedState};
 use pover_core::data::{CAMPAIGN_ACTS, GameData, StepKind};
+use pover_core::db::{self, Db};
 use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
 use pover_core::item::{ParsedItem, looks_like_item, parse_item};
@@ -145,15 +146,15 @@ struct ClipWatch {
 pub struct Pover {
     pub data: &'static GameData,
     pub config: Config,
-    config_store: JsonStore,
-    state_store: JsonStore,
+    /// Settings, progress and runs (`pover.db`).
+    db: Db,
+    data_dir: PathBuf,
     pub guide: Guide,
     /// Bonuses received and optionals done, per character.
     pub checks: Checks,
     pub timer: CampaignTimer,
-    /// Endgame map runs (saved in `maps.json`).
+    /// Endgame map runs.
     pub maps: MapTracker,
-    maps_store: JsonStore,
     pub game: GameState,
     pub started: Instant,
     pub log_file: Option<PathBuf>,
@@ -190,13 +191,11 @@ pub struct Pover {
 
 impl Pover {
     pub fn new(data: &'static GameData, dir: PathBuf, hotkeys: Hotkeys, log_ctl: Arc<Mutex<LogControl>>) -> Self {
-        let config_store = JsonStore::new(&dir, "config");
-        let state_store = JsonStore::new(&dir, "state");
-        let maps_store = JsonStore::new(&dir, "maps");
+        let db = Db::open(&dir);
         let market = Market::new(dir.clone());
-        let config: Config = config_store.load();
-        let saved: SavedState = state_store.load();
-        let maps: MapHistory = maps_store.load();
+        let config: Config = db.load_config();
+        let saved: SavedState = db.load_state();
+        let maps: MapHistory = db.load_maps();
         {
             let mut ctl = log_ctl.lock().unwrap();
             ctl.manual = config.log.file.clone();
@@ -209,10 +208,9 @@ impl Pover {
             checks: saved.checks,
             timer: CampaignTimer::new(saved.timer),
             maps: MapTracker::new(maps),
-            maps_store,
             config,
-            config_store,
-            state_store,
+            db,
+            data_dir: dir,
             game: GameState::default(),
             started: Instant::now(),
             log_file: None,
@@ -350,6 +348,12 @@ impl Pover {
         if self.checks.set(&who, &progress::bonus_key(bonus), true) {
             log::info!("campaign bonus received: {}", bonus.title);
             self.mark_state_dirty();
+        }
+        for key in progress::optionals_done_by(self.data, bonus) {
+            if self.checks.set(&who, &key, true) {
+                log::info!("guide: optional {key} done ({})", bonus.title);
+                self.mark_state_dirty();
+            }
         }
         if hit.completes
             && !initial
@@ -1061,26 +1065,27 @@ impl Pover {
                 checks: self.checks.clone(),
                 timer: self.timer.state.clone(),
             };
-            if let Err(err) = self.state_store.save(&saved) {
+            if let Err(err) = self.db.save_state(&saved) {
                 log::error!("could not save progress: {err}");
             }
         }
         if self.maps_dirty_at.is_some_and(|t| force || now - t > Duration::from_secs(3)) {
             self.maps_dirty_at = None;
-            if let Err(err) = self.maps_store.save(&self.maps.history) {
+            if let Err(err) = self.db.save_maps(&self.maps.history) {
                 log::error!("could not save the map runs: {err}");
             }
         }
         if self.config_dirty_at.is_some_and(|t| force || now - t > Duration::from_millis(500)) {
             self.config_dirty_at = None;
-            if let Err(err) = self.config_store.save(&self.config) {
+            if let Err(err) = self.db.save_config(&self.config) {
                 log::error!("could not save settings: {err}");
             }
         }
     }
 
+    /// The database file, in the app data folder.
     pub fn config_path(&self) -> PathBuf {
-        self.config_store.path().to_path_buf()
+        self.db.path().map_or_else(|| self.data_dir.join(db::FILE), Path::to_path_buf)
     }
 
     pub fn quit(&mut self, cx: &mut Context<Self>) {
