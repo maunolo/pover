@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::data::{BonusCategory, CampaignBonus, GameData, GuideOptional, Step};
+use crate::tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RewardIcon {
@@ -112,7 +113,7 @@ pub fn parse_items(items: &str, only_important: bool) -> Vec<RewardItem> {
             let icon = ICONS.iter().find(|(re, _)| re.is_match(&name)).map_or(RewardIcon::Relic, |(_, i)| *i);
             let mut label = name;
             if let Some(l) = level {
-                label += &format!(" · lv. {l}");
+                label += &format!(" · {}", tr!("lv. {}", l));
             }
             if let Some(t) = tier {
                 label += &format!(" · T{t}");
@@ -191,16 +192,16 @@ impl BonusKind {
         }
     }
 
-    /// Hidden words the search also matches.
-    fn words(self) -> &'static str {
+    /// Hidden words the search also matches, in English and in Pover's language.
+    fn words(self) -> [&'static str; 2] {
         match self {
-            Self::Passive => "passive points",
-            Self::Spirit => "spirit",
-            Self::Resist => "resistance",
-            Self::Life => "life",
-            Self::Mana => "mana",
-            Self::Choice => "bonus choice",
-            Self::Other => "other",
+            Self::Passive => ["passive points", tr!("passive points")],
+            Self::Spirit => ["spirit", tr!("spirit")],
+            Self::Resist => ["resistance", tr!("resistance")],
+            Self::Life => ["life", tr!("life")],
+            Self::Mana => ["mana", tr!("mana")],
+            Self::Choice => ["bonus choice", tr!("bonus choice")],
+            Self::Other => ["other", tr!("other")],
         }
     }
 }
@@ -250,22 +251,27 @@ pub fn bonus_rows<'a>(data: &'a GameData, current: Option<&str>, finished: bool)
     rows
 }
 
-/// Rewards page search: every word must appear ("act 3" filters by act). Returns the act asked for, if any, and
-/// whether the bonus matches the words.
+/// Rewards page search: every word must appear ("act 3", or "ato 3" in Portuguese, filters by act). Returns the act
+/// asked for, if any, and whether the bonus matches the words.
 pub fn search_bonus(data: &GameData, row: &BonusRow, query: &str) -> (Option<u32>, bool) {
-    static ACT: LazyLock<Regex> = re!(r"\bact\s*([1-6])\b");
+    static ACT: LazyLock<Regex> = re!(r"\b(?:act|ato)\s*([1-6])\b");
     let q = query.trim().to_lowercase();
     let act = ACT.captures(&q).and_then(|c| c[1].parse().ok());
     let rest = ACT.replace(&q, " ");
     let b = row.bonus;
-    let mut hay = vec![row.kind.words().to_string(), b.title.clone(), b.place.clone(), b.how.clone()];
+    let mut hay: Vec<String> = row.kind.words().map(str::to_string).into();
+    hay.extend([b.title.clone(), b.place.clone(), b.how.clone()]);
     if let Some(a) = b.area.as_deref() {
         hay.push(data.area_name(a).to_string());
     }
     hay.extend(b.options.iter().cloned());
     hay.extend(b.warn.iter().cloned());
     let hay = hay.join(" ").to_lowercase();
-    let ok = rest.split_whitespace().map(|w| if w == "int" { "intelligence" } else { w }).all(|w| hay.contains(w));
+    // "int" alone is inside "points": it means intelligence.
+    let ok = rest.split_whitespace().all(|w| match w {
+        "int" => hay.contains("intelligence") || hay.contains("inteligência"),
+        _ => hay.contains(w),
+    });
     (act, ok)
 }
 
@@ -333,6 +339,7 @@ mod tests {
 
         let (act, ok) = search_bonus(&d, cold, "act 1 cold");
         assert_eq!((act, ok), (Some(1), true));
+        assert_eq!(search_bonus(&d, cold, "ato 1").0, Some(1));
         assert!(!search_bonus(&d, cold, "spirit").1);
         assert!(search_bonus(&d, cold, "resistance").1);
         let tattoo = rows.iter().find(|r| r.bonus.options.iter().any(|o| o.contains("Intelligence"))).unwrap();

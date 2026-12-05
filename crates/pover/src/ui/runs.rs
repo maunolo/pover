@@ -7,6 +7,7 @@ use gpui::{
     px, rgb,
 };
 use pover_core::timer::{TimerRun, TimerStatus, format_seconds, format_signed};
+use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::MainWindow;
@@ -85,24 +86,26 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format_seconds(total), "Total time", theme::TEXT))
+            .child(stat_card(format_seconds(total), tr!("Total time"), theme::TEXT))
             .child(stat_card(
-                if run.is_some() { format!("Act {current_act}") } else { "—".into() },
-                "Current act",
+                if run.is_some() { tr!("Act {}", current_act) } else { "—".into() },
+                tr!("Current act"),
                 theme::TEXT,
             ))
             .child(match &best {
-                Some(b) => stat_card(format_seconds(b.total()), "Best run", theme::GOLD),
-                None => stat_card(format!("{progress:.0}%"), "Progress", theme::TEXT),
+                Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::GOLD),
+                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::TEXT),
             })
-            .when_some(comparison, |d, c| d.child(stat_card(format_signed(c), "Against the record", diff_color(c))));
+            .when_some(comparison, |d, c| {
+                d.child(stat_card(format_signed(c), tr!("Against the record"), diff_color(c)))
+            });
 
         let status_text = match (status, reason) {
-            (TimerStatus::Idle, _) => "Stopped".to_string(),
-            (TimerStatus::Running, _) => "Running".into(),
-            (TimerStatus::Finished, _) => "Finished".into(),
-            (TimerStatus::Paused, Some(r)) => format!("Paused — {}", r.label()),
-            (TimerStatus::Paused, None) => "Paused".into(),
+            (TimerStatus::Idle, _) => tr!("Stopped").to_string(),
+            (TimerStatus::Running, _) => tr!("Running").into(),
+            (TimerStatus::Finished, _) => tr!("Finished").into(),
+            (TimerStatus::Paused, Some(r)) => tr!("Paused — {}", r.label()),
+            (TimerStatus::Paused, None) => tr!("Paused").into(),
         };
         let (toggle_state, export_state) = (self.state.clone(), self.state.clone());
         let reset_armed = self.armed("runs-reset");
@@ -125,16 +128,16 @@ impl MainWindow {
             .child(primary_button(
                 "runs-toggle",
                 match status {
-                    TimerStatus::Running => "❚❚ Pause",
-                    TimerStatus::Paused => "▶ Resume",
-                    _ => "▶ Start",
+                    TimerStatus::Running => tr!("❚❚ Pause"),
+                    TimerStatus::Paused => tr!("▶ Resume"),
+                    _ => tr!("▶ Start"),
                 },
                 move |_, _, cx| toggle_state.update(cx, |s, cx| s.timer_toggle(cx)),
             ))
             .when(run.is_some(), |d| {
                 d.child(button(
                     "runs-reset",
-                    if reset_armed { "Reset the run? Click again" } else { "↺ Reset" },
+                    if reset_armed { tr!("Reset the run? Click again") } else { tr!("↺ Reset") },
                     cx.listener(|this, _, _, cx| {
                         if this.confirmed("runs-reset", cx) {
                             this.state.update(cx, |s, cx| s.timer_reset(cx));
@@ -144,13 +147,13 @@ impl MainWindow {
             })
             .child(button(
                 "runs-csv",
-                "Export CSV",
+                tr!("Export CSV"),
                 cx.listener(move |this, _, _, cx| match export_state.read(cx).export_runs_csv() {
-                    Ok(path) => this.toast(format!("CSV saved to {}", path.display()), theme::GOOD, cx),
+                    Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::GOOD, cx),
                     Err(err) => this.toast(err, theme::DANGER, cx),
                 }),
             ))
-            .child(button("runs-folder", "Open folder", |_, _, _| {
+            .child(button("runs-folder", tr!("Open folder"), |_, _, _| {
                 if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
                     && std::fs::create_dir_all(&dir).is_ok()
                 {
@@ -165,11 +168,11 @@ impl MainWindow {
             .px(px(6.))
             .text_size(px(11.))
             .text_color(rgb(theme::FAINT))
-            .child(div().w(px(50.)).child("Act"))
-            .child(div().flex_1().child("Progress"))
-            .child(div().w(px(70.)).child("Current"))
-            .child(div().w(px(70.)).child("Record"))
-            .child(div().w(px(80.)).child("Difference"));
+            .child(div().w(px(50.)).child(tr!("Act")))
+            .child(div().flex_1().child(tr!("Progress")))
+            .child(div().w(px(70.)).child(tr!("Current")))
+            .child(div().w(px(70.)).child(tr!("Record")))
+            .child(div().w(px(80.)).child(tr!("Difference")));
         let table_rows = acts.iter().map(|r| {
             let on = r.act == view.current.map(|st| st.act).unwrap_or(0) && !view.finished;
             let diff = (r.secs > 0.0 && r.rec > 0.0).then_some(r.secs - r.rec);
@@ -192,7 +195,7 @@ impl MainWindow {
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(if on { theme::ACCENT } else { theme::TEXT }))
-                        .child(format!("Act {}", r.act)),
+                        .child(tr!("Act {}", r.act)),
                 )
                 .child(
                     div()
@@ -201,12 +204,11 @@ impl MainWindow {
                         .flex_col()
                         .gap(px(3.))
                         .child(progress_bar(pct, if r.done == r.total { theme::GOOD } else { theme::ACCENT }))
-                        .child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::FAINT))
-                                .child(format!("{} of {} steps", r.done, r.total)),
-                        ),
+                        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!(
+                            "{} of {} steps",
+                            r.done,
+                            r.total
+                        ))),
                 )
                 .child(cell(if r.secs > 0.0 { format_seconds(r.secs) } else { "—".into() }, 70., theme::TEXT))
                 .child(cell(if r.rec > 0.0 { format_seconds(r.rec) } else { "—".into() }, 70., theme::MUTED))
@@ -237,12 +239,12 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(section_title("Time per act"))
+                        .child(section_title(tr!("Time per act")))
                         .child(div().flex_1())
                         .child(div().size(px(8.)).bg(rgb(theme::ACCENT)))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child("Current"))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!("Current")))
                         .child(div().size(px(8.)).bg(rgb(theme::RAISED)))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child("Record")),
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!("Record"))),
                 )
                 .child(div().h(px(130.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
                     div()
@@ -258,7 +260,7 @@ impl MainWindow {
                                 .child(bar(r.secs, theme::ACCENT))
                                 .child(bar(r.rec, theme::RAISED)),
                         )
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("Act {}", r.act)))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Act {}", r.act)))
                 })))
         });
 
@@ -293,11 +295,11 @@ impl MainWindow {
                 )
                 .child(cell(format_seconds(r.total()), 70., if r.finished { theme::TEXT } else { theme::MUTED }))
                 .child(div().w(px(70.)).flex_none().child(if best_id.as_deref() == Some(id.as_str()) {
-                    chip("Record", theme::GOLD)
+                    chip(tr!("Record"), theme::GOLD)
                 } else if r.finished {
-                    chip("Finished", theme::GOOD)
+                    chip(tr!("Finished"), theme::GOOD)
                 } else {
-                    chip("Unfinished", theme::FAINT)
+                    chip(tr!("Unfinished"), theme::FAINT)
                 }))
                 .child(
                     div()
@@ -311,7 +313,7 @@ impl MainWindow {
                 )
                 .child(button(
                     gpui::ElementId::Name(key.clone().into()),
-                    if armed { "Delete? Click again" } else { "✕" },
+                    if armed { tr!("Delete? Click again") } else { "✕" },
                     cx.listener(move |this, _, _, cx| {
                         if this.confirmed(&key, cx) {
                             this.state.update(cx, |s, cx| s.delete_run(&id, cx));
@@ -321,13 +323,13 @@ impl MainWindow {
         });
         let past_panel = panel()
             .gap(px(2.))
-            .child(section_title(format!("Past runs ({})", history.len())))
+            .child(section_title(tr!("Past runs ({})", history.len())))
             .when(history.is_empty(), |d| {
                 d.child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(theme::MUTED))
-                        .child("Finished runs show up here, and the fastest becomes your record."),
+                        .child(tr!("Finished runs show up here, and the fastest becomes your record.")),
                 )
             })
             .children(past);
@@ -340,7 +342,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Campaign runs"))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Campaign runs")))
             .child(stats)
             .child(actions)
             .child(table)

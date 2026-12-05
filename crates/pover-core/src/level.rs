@@ -1,6 +1,8 @@
 //! Over/under-level indicator: character level against area level, both from the log.
 //! Same safe range Exile-UI uses for PoE2: 3 + level/16.
 
+use crate::tr;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelState {
     /// Not enough data (town, no level seen yet).
@@ -43,11 +45,11 @@ impl LevelInfo {
 
     pub fn state_label(&self) -> &'static str {
         match self.state {
-            LevelState::None => "No level data",
-            LevelState::Ok => "Good level",
-            LevelState::Edge => "On the edge",
-            _ if self.diff.unwrap_or(0) > 0 => "Above the area level",
-            _ => "Below the area level",
+            LevelState::None => tr!("No level data"),
+            LevelState::Ok => tr!("Good level"),
+            LevelState::Edge => tr!("On the edge"),
+            _ if self.diff.unwrap_or(0) > 0 => tr!("Above the area level"),
+            _ => tr!("Below the area level"),
         }
     }
 }
