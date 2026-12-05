@@ -9,6 +9,7 @@ use gpui::{
     App, AppContext, Bounds, Entity, TitlebarOptions, WindowBounds, WindowHandle, WindowKind, WindowOptions, px, size,
 };
 use pover_core::data::GameData;
+use pover_core::i18n::Lang;
 
 use crate::hotkeys::Hotkeys;
 use crate::overlay;
@@ -36,7 +37,8 @@ pub fn run(cx: &mut App) {
     text_input::bind_keys(cx);
 
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<AppEvent>();
-    let data: &'static GameData = Box::leak(Box::new(GameData::load()));
+    // English until the settings load (Pover::new switches to the saved language).
+    let data: &'static GameData = GameData::get(Lang::En);
     let log_ctl = Arc::new(Mutex::new(LogControl::default()));
     let hotkey_tx = tx.clone();
     let hotkeys = Hotkeys::spawn(move |action| {

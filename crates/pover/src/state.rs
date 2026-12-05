@@ -16,6 +16,7 @@ use pover_core::data::{CAMPAIGN_ACTS, GameData, StepKind};
 use pover_core::db::{self, Db};
 use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
+use pover_core::i18n::{self, Lang};
 use pover_core::item::{ParsedItem, looks_like_item, parse_item};
 use pover_core::log::{LogEvent, is_campaign_area};
 use pover_core::map::{MapInfo, MapMatcher, Verdict, verdict};
@@ -200,6 +201,8 @@ impl Pover {
         let db = Db::open(&dir);
         let market = Market::new(dir.clone());
         let config: Config = db.load_config();
+        i18n::set_lang(config.language.app);
+        let data = if config.language.app == Lang::En { data } else { GameData::get(config.language.app) };
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
         let price_log = db.load_price_checks();
@@ -1126,6 +1129,22 @@ impl Pover {
                 log::error!("could not save settings: {err}");
             }
         }
+    }
+
+    /// Pover's language: its text and the campaign guide, in every window.
+    pub fn set_app_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
+        self.config.language.app = lang;
+        i18n::set_lang(lang);
+        self.data = GameData::get(lang);
+        self.config_changed(cx);
+        cx.refresh_windows();
+    }
+
+    /// The game client's language, picked in Settings (it then stays, whatever items are copied).
+    pub fn set_game_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
+        self.config.language.game = lang;
+        self.config.language.game_picked = true;
+        self.config_changed(cx);
     }
 
     /// Saves a price check (a new one when `r.id` is 0) and puts it first on the History page. Returns its id.

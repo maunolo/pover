@@ -7,6 +7,7 @@ pub mod data;
 pub mod db;
 pub mod guide;
 pub mod hotkey;
+pub mod i18n;
 pub mod item;
 pub mod item_search;
 pub mod level;

@@ -7,6 +7,8 @@ use gpui::{
 };
 use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::Accelerator;
+use pover_core::i18n::Lang;
+use pover_core::tr;
 use pover_core::trade::{ListedWithin, ListingStatus, PricedIn};
 
 use crate::market::Load;
@@ -558,6 +560,45 @@ impl MainWindow {
                 flip(&st, |c| &mut c.window.check_updates),
             ));
 
+        // ---- languages
+        let lang_choice = |id: &'static str, lang: Lang, on: bool, game: bool| {
+            let st = st.clone();
+            choice(id, lang.name(), on, move |_, _, cx| {
+                st.update(cx, |s, cx| if game { s.set_game_lang(lang, cx) } else { s.set_app_lang(lang, cx) })
+            })
+        };
+        let languages = panel()
+            .child(section_title(tr!("Language")))
+            .child(row(
+                tr!("Pover"),
+                div()
+                    .flex()
+                    .gap(px(4.))
+                    .child(lang_choice("lang-app-en", Lang::En, c.language.app == Lang::En, false))
+                    .child(lang_choice("lang-app-pt", Lang::Pt, c.language.app == Lang::Pt, false)),
+            ))
+            .child(row(
+                tr!("Game client"),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(lang_choice("lang-game-en", Lang::En, c.language.game == Lang::En, true))
+                    .child(lang_choice("lang-game-pt", Lang::Pt, c.language.game == Lang::Pt, true))
+                    .when(!c.language.game_picked, |d| {
+                        d.child(
+                            div()
+                                .ml(px(4.))
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::FAINT))
+                                .child(tr!("set from the items you copy")),
+                        )
+                    }),
+            ))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                "The game client's language decides how copied items are read and the language of the regex searches."
+            )));
+
         div()
             .id("settings-page")
             .size_full()
@@ -568,6 +609,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Settings"))
             .child(updates)
+            .child(languages)
             .child(log_panel)
             .child(hotkeys)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))

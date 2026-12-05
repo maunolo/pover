@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 
 use crate::atlas::AtlasMap;
+use crate::i18n::Lang;
 
 const AREAS_JSON: &str = include_str!("../../../data/areas.json");
 const GUIDE_JSON: &str = include_str!("../../../data/guide.json");
@@ -218,8 +219,25 @@ struct AtlasFile {
 }
 
 impl GameData {
-    /// Loads the bundled data. The JSON is part of the binary, so a parse error is a build bug.
+    /// The bundled data with the guide in `lang`, loaded once per language.
+    pub fn get(lang: Lang) -> &'static Self {
+        static EN: OnceLock<GameData> = OnceLock::new();
+        static PT: OnceLock<GameData> = OnceLock::new();
+        match lang {
+            Lang::En => EN.get_or_init(|| Self::load_in(Lang::En)),
+            Lang::Pt => PT.get_or_init(|| Self::load_in(Lang::Pt)),
+        }
+    }
+
+    /// Loads the bundled data in English.
     pub fn load() -> Self {
+        Self::load_in(Lang::En)
+    }
+
+    /// Loads the bundled data. The guide and the campaign bonuses are written in Portuguese, with an English
+    /// version of their text on top. The JSON is part of the binary, so a parse error is a build bug.
+    pub fn load_in(lang: Lang) -> Self {
+        let english = lang == Lang::En;
         let areas: AreasFile = serde_json::from_str(AREAS_JSON).expect("data/areas.json");
         let guide: GuideFile = serde_json::from_str(GUIDE_JSON).expect("data/guide.json");
         let guide_en: HashMap<String, StepText> = serde_json::from_str(GUIDE_EN_JSON).expect("data/en/guide.json");
@@ -237,7 +255,7 @@ impl GameData {
                 act.steps.into_iter().map(move |s| (n, s))
             })
             .map(|(act, s)| {
-                let en = guide_en.get(&s.id);
+                let en = guide_en.get(&s.id).filter(|_| english);
                 Step {
                     act,
                     title: en.and_then(|t| t.title.clone()).unwrap_or(s.title),
@@ -248,7 +266,7 @@ impl GameData {
                         .map(|o| match o {
                             OptionalRaw::Text(text) => GuideOptional { text, items: None, reward: None, area: None },
                             OptionalRaw::Full { text, en, items, reward, area } => {
-                                GuideOptional { text: en.unwrap_or(text), items, reward, area }
+                                GuideOptional { text: en.filter(|_| english).unwrap_or(text), items, reward, area }
                             }
                         })
                         .collect(),
@@ -264,7 +282,7 @@ impl GameData {
 
         // The English file overrides the text of each bonus by position (only when the lists line up).
         let mut bonuses = bonuses.bonuses;
-        if bonuses_en.len() == bonuses.len() {
+        if english && bonuses_en.len() == bonuses.len() {
             for (b, en) in bonuses.iter_mut().zip(bonuses_en) {
                 if let Some(t) = en.title {
                     b.title = t;
@@ -368,5 +386,16 @@ mod tests {
         assert_eq!(d.atlas_map("augury").map(|m| m.name.as_str()), Some("Augury"));
         let beira = d.steps.iter().find(|s| s.id == "a1-05").unwrap();
         assert_eq!(beira.optionals[1].text, "Mysterious Camp");
+    }
+
+    #[test]
+    fn the_guide_in_portuguese_follows_the_same_steps() {
+        let en = GameData::get(Lang::En);
+        let pt = GameData::get(Lang::Pt);
+        assert_eq!(pt.steps[0].title, "Derrote The Bloated Miller");
+        let ids = |d: &GameData| d.steps.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(en), ids(pt), "switching language keeps the place in the guide");
+        assert_eq!(en.bonuses.len(), pt.bonuses.len());
+        assert!(en.bonuses.iter().zip(&pt.bonuses).any(|(a, b)| a.how != b.how));
     }
 }

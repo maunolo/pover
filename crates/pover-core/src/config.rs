@@ -22,6 +22,19 @@ pub struct Config {
     pub window: WindowConfig,
     pub trade: TradeConfig,
     pub economy: EconomyConfig,
+    pub language: LanguageConfig,
+}
+
+/// Pover's language, and the game client's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LanguageConfig {
+    /// Pover's own text and the campaign guide.
+    pub app: crate::i18n::Lang,
+    /// The game client: how copied items read, and the language of the regex searches. Pover sets it from the
+    /// items copied until the player picks one.
+    pub game: crate::i18n::Lang,
+    pub game_picked: bool,
 }
 
 impl Default for Config {
@@ -39,6 +52,7 @@ impl Default for Config {
             window: WindowConfig::default(),
             trade: TradeConfig::default(),
             economy: EconomyConfig::default(),
+            language: LanguageConfig::default(),
         }
     }
 }
