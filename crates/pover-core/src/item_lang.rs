@@ -424,6 +424,11 @@ impl PtDicts {
     pub fn pt_name(&self, en: &str) -> Option<&str> {
         self.en_names.get(&plain_name(en)).map(String::as_str)
     }
+
+    /// An item class as the Portuguese client writes it ("Bows" → "Arcos").
+    pub fn pt_class(&self, en: &str) -> Option<&str> {
+        self.classes.iter().find(|(_, e)| *e == en).map(|(pt, _)| pt.as_str())
+    }
 }
 
 /// The Portuguese text of a candidate with the numbers of `text` (its English text filled in), if it is that text.
@@ -468,14 +473,26 @@ pub fn pt_label(en: &str) -> Option<&'static str> {
 
 /// A property line as the Portuguese client writes it ("Armour: 147" → "Armadura: 147").
 pub fn pt_property(text: &str) -> String {
-    match text.split_once(':') {
-        Some((label, value)) => match pt_label(label.trim()) {
-            Some(pt) => format!("{pt}:{value}"),
-            None => text.to_string(),
-        },
-        None => text.to_string(),
+    let Some((label, value)) = text.split_once(':') else {
+        return text.to_string();
+    };
+    let Some(pt) = pt_label(label.trim()) else {
+        return text.to_string();
+    };
+    // "Requires: Level 55, 30 Dex" → "Requer: Nível 55, 30 Des".
+    if label.trim() == "Requires" {
+        let value = value.replace("Level", "Nível");
+        let value = EN_ATTR.replace_all(&value, |c: &regex::Captures| match &c[1] {
+            "Str" => "For",
+            "Dex" => "Des",
+            _ => "Int",
+        });
+        return format!("{pt}:{value}");
     }
+    format!("{pt}:{value}")
 }
+
+static EN_ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(Str|Dex|Int)\b").unwrap());
 
 // ---------------------------------------------------------------- headers and properties
 
@@ -983,6 +1000,7 @@ Corrompido";
         assert_eq!(pt_property("Armour: 147 (augmented)"), "Armadura: 147 (augmented)");
         assert_eq!(pt_property("Physical DPS: 120"), "DPS Físico: 120");
         assert_eq!(pt_property("Whatever: 1"), "Whatever: 1");
+        assert_eq!(pt_property("Requires: Level 55, 30 Dex, 12 Int"), "Requer: Nível 55, 30 Des, 12 Int");
     }
 
     #[test]

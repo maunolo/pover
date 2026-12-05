@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -12,13 +13,15 @@ use gpui::{
     StatefulInteractiveElement, Styled, StyledText, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::augment;
+use pover_core::i18n::{self, Lang};
 use pover_core::item::{ModKind, ParsedItem};
+use pover_core::item_lang::{self, PtDicts};
 use pover_core::ninja::value_label;
 use pover_core::score::{LineScore, line_score};
 use pover_core::tr;
 use pover_core::trade::{
     Confidence, Filter, FilterGroup, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section, SellerStatus,
-    age_label, currency_short, format_number,
+    Target, age_label, currency_short, format_number,
 };
 
 use crate::market::{AugmentEdit, BoundUndo, Market, Phase, PriceCheck};
@@ -133,6 +136,8 @@ type TypeBound = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 /// What the item's lines need besides the check.
 struct LineCtx {
     st: Entity<Pover>,
+    /// A Portuguese game client: the item's lines are shown as it writes them.
+    game: Option<Arc<PtDicts>>,
     /// Starts typing a number in a min or max box (line, max).
     type_bound: TypeBound,
     /// The box a number is typed in, with its input.
@@ -351,8 +356,10 @@ fn top_bar(p: &PriceCheck, st: &Entity<Pover>) -> Div {
 }
 
 /// The item's name and base, centered like the game's tooltip, with its states.
-fn head(item: &ParsedItem) -> Div {
+fn head(item: &ParsedItem, game: Option<&PtDicts>) -> Div {
     let color = rarity_color(&item.rarity);
+    // A Portuguese client: the names it shows (a rare's own name was never translated).
+    let named = |en: &str| game.and_then(|d| d.pt_name(en)).unwrap_or(en).to_string();
     let mut states: Vec<Div> = Vec::new();
     if item.corrupted {
         states.push(chip(tr!("Corrupted"), theme::DANGER));
@@ -383,7 +390,7 @@ fn head(item: &ParsedItem) -> Div {
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(color))
-                .child(SharedString::from(item.name.clone())),
+                .child(SharedString::from(named(&item.name))),
         )
         .when(!item.base.is_empty() && item.base != item.name, |d| {
             d.child(
@@ -392,7 +399,7 @@ fn head(item: &ParsedItem) -> Div {
                     .truncate()
                     .text_size(px(12.))
                     .text_color(rgba(theme::with_alpha(color, 0.85)))
-                    .child(SharedString::from(item.base.clone())),
+                    .child(SharedString::from(named(&item.base))),
             )
         })
         .when(!states.is_empty(), |d| {
@@ -656,7 +663,19 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
         tags.push(tag(tr!("not on the trade site"), theme::FAINT).into_any_element());
     }
 
-    let lines: Vec<&str> = f.text.split('\n').collect();
+    // A Portuguese client: each line as it writes it.
+    let shown = match &lc.game {
+        Some(d) => {
+            let id = match &f.target {
+                Target::Stat(id) => Some(id.as_str()),
+                _ => None,
+            };
+            let pt = |l: &str| if prop { item_lang::pt_property(l) } else { d.pt_stat(l, id) };
+            f.text.split('\n').map(pt).collect::<Vec<_>>().join("\n")
+        }
+        None => f.text.clone(),
+    };
+    let lines: Vec<&str> = shown.split('\n').collect();
     let last = lines.len().saturating_sub(1);
     let mut text = div().flex_1().min_w(px(0.)).py(px(1.)).flex().flex_col().justify_center();
     let mut tags = Some(tags);
@@ -1600,11 +1619,15 @@ impl Render for PricePopup {
                 let _ = me.update(cx, |this, cx| this.start_typing(i, max, window, cx));
             }),
             typing,
+            game: None,
         };
         let s = self.state.read(cx);
         let Some(p) = &s.price else {
             return overlay::fit(&self.slot, div().size(px(1.)));
         };
+        if i18n::game_lang() == Lang::Pt {
+            lc.game = s.market.pt.clone();
+        }
         let body =
             if p.bulk.is_some() { bulk_view(p, &s.market, &st) } else { search_view(p, &s.market, &st, &mut lc) };
         let content = div()
@@ -1621,7 +1644,10 @@ impl Render for PricePopup {
             .flex_col()
             .gap(px(8.))
             .child(top_bar(p, &st))
-            .child(head(&p.item))
+            .child(head(
+                &p.item,
+                (i18n::game_lang() == Lang::Pt).then(|| lc.game.as_deref().unwrap_or(PtDicts::offline())),
+            ))
             .child(body);
         overlay::fit(&self.slot, content)
     }

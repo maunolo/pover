@@ -5,7 +5,9 @@ use gpui::{
     App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
+use pover_core::i18n::{self, Lang};
 use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
+use pover_core::item_lang::PtDicts;
 use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, Verdict, skulls};
 use pover_core::tr;
 
@@ -388,11 +390,14 @@ impl Render for ItemPopup {
         };
         let item = &card.item;
         let expanded = self.expanded.as_deref() == Some(card.raw.as_str());
+        // A Portuguese client: the names as it writes them.
+        let game = (i18n::game_lang() == Lang::Pt).then(|| s.market.pt.as_deref().unwrap_or(PtDicts::offline()));
+        let named = |en: &str| game.and_then(|d| d.pt_name(en)).unwrap_or(en).to_string();
 
         let name_color = rarity_color(&item.rarity);
         let mut sub: Vec<String> = Vec::new();
         if !item.item_class.is_empty() {
-            sub.push(item.item_class.clone());
+            sub.push(game.and_then(|d| d.pt_class(&item.item_class)).unwrap_or(&item.item_class).to_string());
         }
         if let Some(l) = item.item_level {
             sub.push(format!("iLvl {l}"));
@@ -413,14 +418,14 @@ impl Render for ItemPopup {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(name_color))
-                            .child(SharedString::from(item.name.clone())),
+                            .child(SharedString::from(named(&item.name))),
                     )
                     .when(!item.base.is_empty() && item.base != item.name, |d| {
                         d.child(
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(theme::MUTED))
-                                .child(SharedString::from(item.base.clone())),
+                                .child(SharedString::from(named(&item.base))),
                         )
                     }),
             )

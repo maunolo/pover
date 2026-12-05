@@ -73,6 +73,13 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("desecrated", "Desecrated", "Desecrated", "Profanado", "Profanados"),
     ("fractured", "Fractured", "Fractured", "Fraturado", "Fraturados"),
     ("unidentified", "Unidentified", "Unidentified", "Não identificado", "Não identificados"),
+    ("fragment", "Fragment", "Fragments", "Fragmento", "Fragmentos"),
+    ("abyssal_bone", "Abyssal Bone", "Abyssal Bones", "Osso Abissal", "Ossos Abissais"),
+    ("uncut_gem", "Uncut Gem", "Uncut Gems", "Gema Bruta", "Gemas Brutas"),
+    ("lineage_gem", "Lineage Gem", "Lineage Gems", "Gema de Linhagem", "Gemas de Linhagem"),
+    ("expedition", "Expedition", "Expedition", "Expedição", "Expedição"),
+    ("delirium", "Delirium", "Delirium", "Delírio", "Delírio"),
+    ("breach", "Breach", "Breaches", "Fenda", "Fendas"),
 ];
 
 static LANG: AtomicU8 = AtomicU8::new(0);
