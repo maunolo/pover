@@ -1,5 +1,6 @@
-//! Debug builds only: `POVER_DEMO=hud,item,waystone,price,price-bulk,regex,macros` shows overlays without the game, so they
-//! can be checked by eye. The overlays then ignore focus and never auto-hide.
+//! Debug builds only: `POVER_DEMO=hud,item,waystone,price,price-bulk,regex,macros` shows overlays without the game,
+//! so they can be checked by eye (`pin`, `private` and `q20` change what `price` shows). The overlays then ignore
+//! focus and never auto-hide.
 
 use gpui::{App, Entity};
 use pover_core::item::parse_item;
@@ -107,6 +108,10 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     let custom = std::env::var("POVER_DEMO_ITEM").ok().and_then(|f| std::fs::read_to_string(f).ok());
                     let raw = custom.as_deref().unwrap_or(if part == "price" { BOW } else { DIVINE });
                     if let Some(item) = parse_item(raw) {
+                        // "private": as if a private league were set (no search, a link to the trade site).
+                        if what.split(',').any(|p| p.trim() == "private") {
+                            s.config.trade.private_league = "Demo League (PL12345)".into();
+                        }
                         s.open_price_check(item, true, cx);
                         // Off-screen: kept at the parking spot, where it can still be captured.
                         // Set before the next frame, so it never shows at the cursor.
@@ -117,6 +122,23 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                             if let Some(slot) = &s.windows.price {
                                 slot.show(park, cx);
                             }
+                        }
+                        // "pin": once the listings are in, pins the first one's preview and marks the second as
+                        // the player's own.
+                        if what.split(',').any(|p| p.trim() == "pin") {
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(std::time::Duration::from_secs(6)).await;
+                                let _ = this.update(cx, |s, cx| {
+                                    if let Some(p) = &mut s.price {
+                                        p.expanded = p.listings.first().map(|l| l.id.clone());
+                                        if let Some(l) = p.listings.get_mut(1) {
+                                            l.own = true;
+                                        }
+                                    }
+                                    cx.notify();
+                                });
+                            })
+                            .detach();
                         }
                         // "q20": once the first search is out, turns on the listing age, the currency and the
                         // 20% quality values (no second search).

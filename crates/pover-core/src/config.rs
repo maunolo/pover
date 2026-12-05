@@ -495,6 +495,12 @@ pub struct TradeConfig {
     pub spread: u32,
     /// What bulk items are priced in on the exchange ("exalted", "divine", "chaos").
     pub exchange_currency: String,
+    /// A private league, by its name on the trade site ("My League (PL12345)"). The site searches it only for
+    /// its logged-in members, so Pover builds the search and opens it in the browser. Empty: none.
+    pub private_league: String,
+    /// The player's trade account ("Name#1234"), to mark their own listings. Learned from a listing of the
+    /// character the game log shows, or typed in Settings.
+    pub account: String,
 }
 
 impl Default for TradeConfig {
@@ -507,6 +513,8 @@ impl Default for TradeConfig {
             priced_in: crate::trade::PricedIn::default(),
             spread: 10,
             exchange_currency: "exalted".into(),
+            private_league: String::new(),
+            account: String::new(),
         }
     }
 }

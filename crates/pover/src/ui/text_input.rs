@@ -50,6 +50,8 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    /// A box for one number (the price check's min and max).
+    small: bool,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -68,7 +70,21 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            small: false,
         }
+    }
+
+    /// Sized for one number.
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
+    /// Selects the whole text, so typing replaces it.
+    pub fn select_everything(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        cx.notify();
     }
 
     pub fn text(&self) -> &str {
@@ -561,18 +577,24 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .w_full()
-            .min_w(px(60.))
-            .h(px(28.))
-            .px_2()
             .items_center()
-            .rounded_md()
             .bg(rgb(theme::BG))
             .border_1()
             .border_color(rgb(if focused { theme::ACCENT_DIM } else { theme::BORDER }))
             .text_color(rgb(theme::TEXT))
-            .text_size(px(13.))
-            .line_height(px(18.))
             .overflow_hidden()
+            .map(|d| {
+                if self.small {
+                    d.h(px(20.))
+                        .px(px(4.))
+                        .rounded(px(3.))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .line_height(px(14.))
+                } else {
+                    d.min_w(px(60.)).h(px(28.)).px_2().rounded_md().text_size(px(13.)).line_height(px(18.))
+                }
+            })
             .child(TextElement { input: cx.entity() })
     }
 }

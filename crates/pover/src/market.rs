@@ -116,6 +116,19 @@ pub enum Phase {
     Searching,
     Done,
     Failed(String),
+    /// A private league: the site searches it only for its logged-in members, so the search opens in the
+    /// browser.
+    Private,
+}
+
+/// A line's bounds before a click on its min or max box.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundUndo {
+    pub line: usize,
+    pub max_box: bool,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub enabled: bool,
 }
 
 pub struct PriceCheck {
@@ -141,8 +154,11 @@ pub struct PriceCheck {
     pub loading_more: bool,
     /// Filters changed since the last search.
     pub dirty: bool,
-    /// Listing whose modifiers are shown.
+    /// Listing whose item is shown (clicked), and the one under the mouse.
     pub expanded: Option<String>,
+    pub hovered: Option<String>,
+    /// A min or max box before its last click: a double click types a number instead, so the click is undone.
+    pub bound_undo: Option<BoundUndo>,
     /// The league searched last (for the trade site link).
     pub league: String,
     /// The trade data was loaded again for this check (lines it did not know).
@@ -196,8 +212,23 @@ fn ninja_categories_for(group: &str) -> Vec<&'static str> {
 impl Pover {
     // ---------------------------------------------------------------- league and reference data
 
-    /// The trade league: the player's pick, else the current challenge league.
+    /// The trade league: a private league, else the player's pick, else the current challenge league.
     pub fn league(&self) -> String {
+        let private = self.config.trade.private_league.trim();
+        if !private.is_empty() {
+            return private.to_string();
+        }
+        self.public_league()
+    }
+
+    /// Searches go to a private league (opened in the browser).
+    pub fn private_league(&self) -> bool {
+        !self.config.trade.private_league.trim().is_empty()
+    }
+
+    /// The public league: the player's pick, else the current challenge league. poe.ninja's prices come from it
+    /// (it has none for private leagues).
+    pub fn public_league(&self) -> String {
         let picked = self.config.trade.league.trim();
         if !picked.is_empty() {
             return picked.to_string();
@@ -212,7 +243,7 @@ impl Pover {
 
     /// poe.ninja's URL slug for the league.
     pub fn league_slug(&self) -> String {
-        let league = self.league();
+        let league = self.public_league();
         self.market
             .ninja_leagues
             .iter()
@@ -322,6 +353,8 @@ impl Pover {
             loading_more: false,
             dirty: false,
             expanded: None,
+            hovered: None,
+            bound_undo: None,
             league: String::new(),
             refreshed: false,
             generation: 0,
@@ -393,6 +426,7 @@ impl Pover {
     /// Runs the search (or the exchange query) for the open price check.
     pub fn price_search(&mut self, cx: &mut Context<Self>) {
         let league = self.league();
+        let private = self.private_league();
         let Some(p) = self.price.as_mut() else { return };
         p.generation += 1;
         let generation = p.generation;
@@ -401,8 +435,14 @@ impl Pover {
         p.offers = None;
         p.listings.clear();
         p.expanded = None;
+        p.hovered = None;
         p.loading_more = false;
         p.league = league.clone();
+        if private {
+            p.phase = Phase::Private;
+            cx.notify();
+            return;
+        }
         if let Some(bulk) = &p.bulk {
             p.phase = Phase::Searching;
             let body = trade::exchange_body(&bulk.id, &[p.pay.as_str()], p.status).to_string();
@@ -486,7 +526,24 @@ impl Pover {
         let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
         p.loading_more = false;
         match answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_fetch(&t)) {
-            Ok(list) => {
+            Ok(mut list) => {
+                // The player's own listings: learn their account from a listing of the character they play.
+                let me = self.game.character.as_deref().map(str::to_lowercase).unwrap_or_default();
+                if self.config.trade.account.is_empty()
+                    && !me.is_empty()
+                    && let Some(l) =
+                        list.iter().find(|l| l.character.as_deref().map(str::to_lowercase) == Some(me.clone()))
+                {
+                    log::info!("price check: found a listing of the character played; marking its account as yours");
+                    self.config.trade.account = l.seller.clone();
+                    self.mark_config_dirty();
+                }
+                let account = self.config.trade.account.to_lowercase();
+                for l in &mut list {
+                    l.own = (!account.is_empty() && l.seller.to_lowercase() == account)
+                        || (!me.is_empty() && l.character.as_deref().map(str::to_lowercase) == Some(me.clone()));
+                }
+                let Some(p) = self.price.as_mut() else { return };
                 p.listings.extend(list);
                 p.phase = Phase::Done;
             }
@@ -555,7 +612,7 @@ impl Pover {
 
     /// Loads a poe.ninja table when missing or older than 30 minutes.
     pub fn ensure_ninja(&mut self, category: &str, cx: &mut Context<Self>) {
-        let league = self.league();
+        let league = self.public_league();
         if self.market.tables_league != league {
             self.market.tables.clear();
             self.market.tables_loading.clear();
@@ -613,7 +670,7 @@ impl Pover {
     /// Tables already shown were for another league: load them for the current one.
     fn reload_ninja_for_league(&mut self, cx: &mut Context<Self>) {
         let shown = !self.market.tables.is_empty() || !self.market.tables_loading.is_empty();
-        if shown && self.market.tables_league != self.league() {
+        if shown && self.market.tables_league != self.public_league() {
             self.ensure_all_ninja(cx);
         }
     }
@@ -640,7 +697,7 @@ impl Pover {
             return;
         }
         self.market.history_loading.insert(details_id.to_string());
-        let league = self.league();
+        let league = self.public_league();
         let url = ninja::details_api(&league, category, details_id);
         let rx = self.market.net.request(Api::Ninja, url, None);
         let id = details_id.to_string();

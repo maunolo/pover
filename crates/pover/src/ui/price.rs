@@ -3,44 +3,138 @@
 //! sold in bulk show the best exchange offers instead.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, HighlightStyle, InteractiveElement,
-    IntoElement, ParentElement, Render, ScrollWheelEvent, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledText, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, Focusable, FontWeight, HighlightStyle,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollWheelEvent, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
-use pover_core::item::ParsedItem;
+use pover_core::item::{ModKind, ParsedItem};
 use pover_core::ninja::value_label;
+use pover_core::score::{LineScore, line_score};
 use pover_core::trade::{
-    Confidence, Filter, FilterGroup, ListedWithin, ListingStatus, PricedIn, Section, SellerStatus, age_label,
-    currency_short, estimate, format_number,
+    Confidence, Filter, FilterGroup, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section, SellerStatus,
+    age_label, currency_short, estimate, format_number,
 };
 
-use crate::market::{Market, Phase, PriceCheck};
+use crate::market::{BoundUndo, Market, Phase, PriceCheck};
 use crate::overlay::{self, Slot};
 use crate::state::{Pover, now_ms};
 use crate::theme;
 use crate::ui::item::rarity_color;
+use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{button, chip, choice, icon_button, link, primary_button};
-use crate::win32::window::open_external;
+use crate::win32::focus;
+use crate::win32::window::{self as native, open_external};
 
 const WIDTH: f32 = 500.;
 /// Left gutter (tier marks) and the min / max boxes of a line.
 const GUTTER: f32 = 30.;
 const BOX: f32 = 46.;
+/// The score column.
+const SCORE: f32 = 30.;
 
 pub struct PricePopup {
     slot: Slot,
     state: Entity<Pover>,
+    /// The min or max box a number is typed in (line, max), and its input.
+    typing: Option<(usize, bool, Entity<TextInput>)>,
+    typing_subs: Vec<Subscription>,
     _observe: Subscription,
 }
 
 impl PricePopup {
     pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        Self { slot, state, _observe: observe }
+        let observe = cx.observe(&state, |this, state, cx| {
+            // The check closed or changed item while typing.
+            if this.typing.is_some() && state.read(cx).price.as_ref().is_none_or(|p| p.query.is_none()) {
+                this.stop_typing(false, cx);
+            }
+            cx.notify()
+        });
+        Self { slot, state, typing: None, typing_subs: Vec::new(), _observe: observe }
     }
+
+    /// A double click on a min or max box: the window takes the keyboard for a moment, to type the number.
+    /// Enter (or clicking elsewhere) keeps it, ESC leaves the box as it was; the game gets the keyboard back.
+    fn start_typing(&mut self, i: usize, max: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_typing(true, cx);
+        let Some(f) = self.state.read(cx).price.as_ref().and_then(|p| p.query.as_ref()).and_then(|q| q.filters.get(i))
+        else {
+            return;
+        };
+        let text = if max { f.max } else { f.min }.or(f.value).map(format_number).unwrap_or_default();
+        let hwnd = self.slot.hwnd();
+        native::set_activatable(hwnd, true);
+        if !focus::set_foreground(hwnd) {
+            // Windows refused: the keys would go to the game.
+            log::warn!("price check: could not take the keyboard to type a number");
+            native::set_activatable(hwnd, false);
+            return;
+        }
+        self.state.update(cx, |s, _| s.game.typing_in = hwnd);
+        let input = cx.new(|cx| TextInput::new(cx, "", text).small());
+        input.update(cx, |i, cx| i.select_everything(cx));
+        window.focus(&input.focus_handle(cx));
+        self.typing_subs = vec![
+            cx.subscribe(&input, |this, _, ev: &InputEvent, cx| {
+                if let InputEvent::Submit = ev {
+                    this.stop_typing(true, cx);
+                }
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.stop_typing(true, cx);
+                }
+            }),
+        ];
+        self.typing = Some((i, max, input));
+        cx.notify();
+    }
+
+    /// Ends typing: keeps the number (`apply`, when it reads as one; empty clears the bound) or not.
+    fn stop_typing(&mut self, apply: bool, cx: &mut Context<Self>) {
+        let Some((i, max, input)) = self.typing.take() else { return };
+        self.typing_subs.clear();
+        let text = input.read(cx).text().trim().replace(',', ".");
+        let value = if text.is_empty() { Some(None) } else { text.parse::<f64>().ok().map(Some) };
+        let hwnd = self.slot.hwnd();
+        native::set_activatable(hwnd, false);
+        let game = self.state.update(cx, |s, cx| {
+            s.game.typing_in = 0;
+            if let Some(v) = value.filter(|_| apply) {
+                s.price_edit(cx, |p| {
+                    if let Some(f) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) {
+                        if max {
+                            f.max = v;
+                        } else {
+                            f.min = v;
+                        }
+                        f.enabled = true;
+                    }
+                });
+            }
+            s.game.hwnd
+        });
+        // The game gets the keyboard back (unless the player clicked another window).
+        if focus::foreground_hwnd() == hwnd {
+            focus::set_foreground(game);
+        }
+        cx.notify();
+    }
+}
+
+type TypeBound = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
+
+/// What the item's lines need besides the check.
+struct LineCtx {
+    st: Entity<Pover>,
+    /// Starts typing a number in a min or max box (line, max).
+    type_bound: TypeBound,
+    /// The box a number is typed in, with its input.
+    typing: Option<(usize, bool, AnyElement)>,
 }
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -58,6 +152,19 @@ fn edit_and_search(state: &Entity<Pover>, f: impl Fn(&mut PriceCheck) + 'static)
         state.update(cx, |s, cx| {
             s.price_edit(cx, |p| f(p));
             s.price_search(cx);
+        })
+    })
+}
+
+/// Click handler that changes only what the window shows (the search is still the one listed).
+fn view(state: &Entity<Pover>, f: impl Fn(&mut PriceCheck) + 'static) -> OnClick {
+    let state = state.clone();
+    Box::new(move |_, _, cx| {
+        state.update(cx, |s, cx| {
+            if let Some(p) = &mut s.price {
+                f(p);
+            }
+            cx.notify();
         })
     })
 }
@@ -250,6 +357,14 @@ fn phase_line(p: &PriceCheck, st: &Entity<Pover>, searching: bool) -> Option<Div
     let line = match &p.phase {
         Phase::Waiting => small("Loading the trade site's data…", theme::MUTED),
         Phase::Searching if searching => small(format!("Searching {}…", p.league), theme::MUTED),
+        Phase::Private => small(
+            format!(
+                "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the page gets them all.",
+                p.league
+            ),
+            theme::MUTED,
+        )
+        .w_full(),
         Phase::Failed(err) => div()
             .flex()
             .items_center()
@@ -337,10 +452,15 @@ fn tag(text: impl Into<SharedString>, color: u32) -> Div {
 
 /// A min or max box. On a selected line: the mouse wheel moves the bound, a click sets it to the item's value or
 /// clears it. On other lines it shows on hover, and a click (or the wheel) selects the line.
-fn bound_box(i: usize, max: bool, f: &Filter, st: &Entity<Pover>) -> Stateful<Div> {
+fn bound_box(i: usize, max: bool, f: &Filter, lc: &mut LineCtx) -> AnyElement {
+    if let Some((_, _, input)) = lc.typing.take_if(|(ti, tm, _)| *ti == i && *tm == max) {
+        return div().w(px(BOX)).flex_none().child(input).into_any_element();
+    }
     let value = if max { f.max } else { f.min };
     let on = f.enabled;
-    let wheel = st.clone();
+    let wheel = lc.st.clone();
+    let click = lc.st.clone();
+    let type_bound = lc.type_bound.clone();
     let text = value.map(format_number).unwrap_or_else(|| if max { "max".into() } else { "min".into() });
     let cell = div()
         .id(ElementId::Name(format!("pc-{}-{i}", if max { "max" } else { "min" }).into()))
@@ -366,13 +486,34 @@ fn bound_box(i: usize, max: bool, f: &Filter, st: &Entity<Pover>) -> Stateful<Di
             .text_color(rgba(0))
             .group_hover("pc-line", |d| d.border_color(rgb(theme::BORDER)).text_color(rgb(theme::FAINT)))
     };
-    cell.on_click(edit_line(st, i, move |f| {
-        if f.enabled {
-            f.flip_bound(max);
-        } else {
-            f.enabled = true;
+    cell.on_click(move |ev: &ClickEvent, window: &mut Window, cx: &mut App| {
+        cx.stop_propagation();
+        if ev.click_count() >= 2 {
+            // A double click types the number: the first click is undone.
+            click.update(cx, |s, cx| {
+                s.price_edit(cx, |p| {
+                    let undo = p.bound_undo.take().filter(|u| (u.line, u.max_box) == (i, max));
+                    if let (Some(u), Some(f)) = (undo, p.query.as_mut().and_then(|q| q.filters.get_mut(i))) {
+                        (f.min, f.max, f.enabled) = (u.min, u.max, u.enabled);
+                    }
+                })
+            });
+            type_bound(i, max, window, cx);
+            return;
         }
-    }))
+        click.update(cx, |s, cx| {
+            s.price_edit(cx, |p| {
+                let Some(f) = p.query.as_mut().and_then(|q| q.filters.get_mut(i)) else { return };
+                let undo = BoundUndo { line: i, max_box: max, min: f.min, max: f.max, enabled: f.enabled };
+                if f.enabled {
+                    f.flip_bound(max);
+                } else {
+                    f.enabled = true;
+                }
+                p.bound_undo = Some(undo);
+            })
+        });
+    })
     .on_scroll_wheel(move |ev: &ScrollWheelEvent, _: &mut Window, cx: &mut App| {
         cx.stop_propagation();
         let y = ev.delta.pixel_delta(px(20.)).y;
@@ -388,10 +529,30 @@ fn bound_box(i: usize, max: bool, f: &Filter, st: &Entity<Pover>) -> Stateful<Di
             })
         });
     })
+    .into_any_element()
 }
 
-/// One line of the item: click to search for it (or drop it).
-fn item_line(i: usize, f: &Filter, st: &Entity<Pover>) -> Stateful<Div> {
+/// The score of a line, colored by how much it matters.
+fn score_cell(score: Option<LineScore>) -> Div {
+    let cell = div().w(px(SCORE)).flex_none().flex().justify_center().font_family(theme::FONT_MONO).text_size(px(11.));
+    match score {
+        Some(s) => {
+            let color = if s.value >= 7.0 {
+                theme::GOOD
+            } else if s.value >= 4.0 {
+                theme::TEXT
+            } else {
+                theme::FAINT
+            };
+            cell.text_color(rgb(color)).child(format!("{:.1}", s.value))
+        }
+        None => cell,
+    }
+}
+
+/// One line of the item: click to search for it (or drop it). `score` is Some when the item has a score column.
+fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineScore>>) -> Stateful<Div> {
+    let st = &lc.st.clone();
     let on = f.enabled;
     let searchable = f.searchable();
     let prop = is_property(f);
@@ -503,9 +664,10 @@ fn item_line(i: usize, f: &Filter, st: &Entity<Pover>) -> Stateful<Div> {
                 .child(gutter),
         )
         .child(text)
+        .when_some(score, |d, s| d.child(score_cell(s)))
         .map(|d| {
             if bounds {
-                d.child(bound_box(i, false, f, st)).child(bound_box(i, true, f, st))
+                d.child(bound_box(i, false, f, lc)).child(bound_box(i, true, f, lc))
             } else {
                 d.child(div().w(px(BOX * 2. + 6.)).flex_none())
             }
@@ -531,7 +693,8 @@ fn section_label(label: &str) -> Div {
 }
 
 /// The item as the game's tooltip shows it, one section after another.
-fn tooltip(filters: &[Filter], st: &Entity<Pover>) -> Stateful<Div> {
+fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -> Stateful<Div> {
+    let scored = scores.iter().any(Option::is_some);
     let mut sections: Vec<Div> = Vec::new();
     let mut i = 0;
     while i < filters.len() {
@@ -545,7 +708,7 @@ fn tooltip(filters: &[Filter], st: &Entity<Pover>) -> Stateful<Div> {
             sec = sec.child(section_label(section.label()));
         }
         while i < filters.len() && filters[i].section == section {
-            sec = sec.child(item_line(i, &filters[i], st));
+            sec = sec.child(item_line(i, &filters[i], lc, scored.then(|| scores.get(i).copied().flatten())));
             i += 1;
         }
         sections.push(sec);
@@ -568,8 +731,171 @@ fn tooltip(filters: &[Filter], st: &Entity<Pover>) -> Stateful<Div> {
                 .border_color(rgb(theme::BORDER))
                 .flex()
                 .justify_center()
-                .child(small("Click a line to search for it · scroll over min or max to change it", theme::FAINT)),
+                .flex_col()
+                .items_center()
+                .child(small(
+                    "Click a line to search for it · scroll over min or max, or double-click it to type",
+                    theme::FAINT,
+                ))
+                .when(scored, |d| {
+                    d.child(small("Score 0–10: how much a modifier tends to add to the price", theme::FAINT))
+                }),
         )
+}
+
+// ---------------------------------------------------------------- a listed item
+
+/// Text color of a listed item's line.
+fn listed_color(l: &ListedLine) -> u32 {
+    match (l.origin, l.kind) {
+        (Some("crafted"), _) => 0xc3ccff,
+        (Some("fractured"), _) => 0xdcc48e,
+        (_, ModKind::Desecrated) => 0xb9a5f7,
+        (_, ModKind::Implicit | ModKind::Rune | ModKind::Enchant) => 0x9fd3e6,
+        (_, ModKind::Unique) => 0xe8a15a,
+        _ => 0x8ea8ff,
+    }
+}
+
+/// A listed item as its tooltip shows it, shown over the item while the mouse is on its listing (or pinned by a
+/// click).
+fn listed_preview(l: &Listing, pinned: bool) -> Div {
+    let it = &l.item;
+    let color = rarity_color(&it.rarity);
+    let mut sections: Vec<Div> = Vec::new();
+    let section = |rows: Vec<Div>| div().flex().flex_col().px(px(10.)).py(px(4.)).children(rows);
+    let center = |text: String, color: u32| {
+        div().w_full().flex().justify_center().text_size(px(12.)).text_color(rgb(color)).child(text)
+    };
+
+    // Name and base.
+    let mut title = vec![];
+    if !it.name.is_empty() {
+        title.push(center(it.name.clone(), color).font_weight(FontWeight::SEMIBOLD).text_size(px(13.5)));
+    }
+    if !it.base.is_empty() {
+        title.push(center(it.base.clone(), color).font_weight(FontWeight::SEMIBOLD));
+    }
+    if title.is_empty() {
+        title.push(center(l.name.clone(), color));
+    }
+    sections.push(section(title));
+
+    // Properties, DPS and requirements.
+    let mut props: Vec<Div> = it
+        .properties
+        .iter()
+        .map(|line| {
+            let value_from = line.find(": ").map(|i| i + 2);
+            center(String::new(), theme::MUTED).child(line_text(line, value_from, theme::TEXT))
+        })
+        .collect();
+    if let Some((total, phys, ele)) = it.dps {
+        let mut parts = vec![format!("DPS {}", format_number(total.round()))];
+        if phys > 0.0 {
+            parts.push(format!("pDPS {}", format_number(phys.round())));
+        }
+        if ele > 0.0 {
+            parts.push(format!("eDPS {}", format_number(ele.round())));
+        }
+        props.push(center(parts.join(" · "), theme::GOLD));
+    }
+    if !it.requirements.is_empty() {
+        props.push(center(format!("Requires {}", it.requirements), theme::MUTED));
+    }
+    if let Some(lv) = l.ilvl {
+        props.push(center(format!("Item level {lv}"), theme::MUTED));
+    }
+    if !props.is_empty() {
+        sections.push(section(props));
+    }
+
+    // Modifiers, a section per kind: augments and implicits, then the rest.
+    let mut lines = it.lines.iter().peekable();
+    while lines.peek().is_some() {
+        let first = matches!(lines.peek().map(|l| l.kind), Some(ModKind::Enchant | ModKind::Rune | ModKind::Implicit));
+        let mut rows = Vec::new();
+        while let Some(line) =
+            lines.next_if(|l| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit) == first)
+        {
+            let mut row = div().flex().items_center().gap(px(5.)).child(
+                div()
+                    .w(px(GUTTER))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(9.5))
+                    .text_color(rgb(theme::FAINT))
+                    .child(line.tier.clone().unwrap_or_default()),
+            );
+            row = row.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(rgb(listed_color(line)))
+                    .children(line.text.split('\n').map(|t| div().child(t.to_string()))),
+            );
+            if let Some(origin) = line.origin {
+                row = row.child(tag(origin, listed_color(line)));
+            }
+            rows.push(row);
+        }
+        sections.push(div().flex().flex_col().py(px(4.)).pr(px(8.)).children(rows));
+    }
+    if it.sockets > 0 {
+        let s =
+            if it.sockets == 1 { "1 augment socket".to_string() } else { format!("{} augment sockets", it.sockets) };
+        sections.push(section(vec![center(s, theme::MUTED)]));
+    }
+    if l.corrupted {
+        sections.push(section(vec![center("Corrupted".into(), theme::DANGER)]));
+    }
+
+    // Who sells it.
+    let who = l.character.clone().unwrap_or_else(|| l.seller.clone());
+    let price = l
+        .price
+        .as_ref()
+        .map(|pr| format!("{} {}", format_number(pr.amount), currency_short(&pr.currency)))
+        .unwrap_or_else(|| "no price".into());
+    let mut foot = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .px(px(10.))
+        .py(px(5.))
+        .child(small(price, theme::GOLD).font_family(theme::FONT_MONO))
+        .child(dot(status_color(l.status)))
+        .child(small(who, theme::MUTED).flex_1().min_w(px(0.)).truncate());
+    if l.own {
+        foot = foot.child(tag("yours", theme::ACCENT));
+    }
+    if let Some(fee) = l.fee {
+        foot = foot.child(small(format!("gold fee {fee}"), theme::FAINT));
+    }
+    foot = foot.child(small(
+        if pinned { "click the listing again to close" } else { "click the listing to keep it" },
+        theme::FAINT,
+    ));
+
+    let mut card = div().flex().flex_col();
+    for (n, s) in sections.into_iter().enumerate() {
+        card = card.child(s.when(n > 0, |d| d.border_t_1().border_color(rgb(theme::BORDER))));
+    }
+    div()
+        .flex()
+        .flex_col()
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(if pinned { theme::ACCENT_DIM } else { theme::BORDER_HI }))
+        .bg(rgb(0x141619))
+        .child(card)
+        .child(foot.border_t_1().border_color(rgb(theme::BORDER)))
 }
 
 /// "Filters start at  exact | −5% | −10% | −20% | −30%".
@@ -623,6 +949,7 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         let prices: Vec<f64> = p
             .listings
             .iter()
+            .filter(|l| !l.own)
             .filter_map(|l| l.price.as_ref().and_then(|pr| market.to_exalted(pr.amount, &pr.currency)))
             .collect();
         let listed = if r.total >= 10_000 { "10000+ listed".to_string() } else { format!("{} listed", r.total) };
@@ -656,8 +983,16 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     } else if p.phase == Phase::Searching {
         value = Some(big("…".into(), theme::FAINT));
         sub.push(small(format!("Asking the trade site ({})", p.league), theme::MUTED));
+    } else if p.phase == Phase::Private {
+        label = "Private league";
+        value = Some(big("—".into(), theme::FAINT));
+        sub.push(small("Prices only on the trade site, logged in", theme::MUTED));
     }
-    if changed {
+    let private = p.phase == Phase::Private;
+    if p.phase == Phase::Done && p.listings.iter().any(|l| l.own) && !changed {
+        sub.push(small("your listings left out", theme::ACCENT));
+    }
+    if changed && !private {
         sub = vec![small("Search again to update the estimate.", theme::MUTED)];
     }
     let mut parts: Vec<Div> = Vec::new();
@@ -685,13 +1020,22 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 
     let search_label = if p.dirty { "Search again" } else { "Search" };
     let search = act(st, |s, cx| s.price_search(cx));
-    let mut right = div().flex_none().flex().flex_col().items_end().gap(px(6.)).child(if p.dirty {
-        primary_button("pc-search", search_label, search).into_any_element()
+    let mut right = div().flex_none().flex().flex_col().items_end().gap(px(6.));
+    if private {
+        // The search with the lines picked now, on the site.
+        if let Some(url) = p.trade_page() {
+            right =
+                right.child(primary_button("pc-site", "Search on the trade site", move |_, _, _| open_external(&url)));
+        }
     } else {
-        button("pc-search", search_label, search).into_any_element()
-    });
-    if let Some(url) = p.trade_page() {
-        right = right.child(link("pc-site", "Trade site ↗", move |_, _, _| open_external(&url)));
+        right = right.child(if p.dirty {
+            primary_button("pc-search", search_label, search).into_any_element()
+        } else {
+            button("pc-search", search_label, search).into_any_element()
+        });
+        if let Some(url) = p.trade_page() {
+            right = right.child(link("pc-site", "Trade site ↗", move |_, _, _| open_external(&url)));
+        }
     }
     div()
         .flex()
@@ -701,13 +1045,13 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .py(px(8.))
         .rounded(px(5.))
         .border_1()
-        .border_color(rgb(if p.dirty { theme::ACCENT_DIM } else { theme::BORDER }))
+        .border_color(rgb(if p.dirty && !private { theme::ACCENT_DIM } else { theme::BORDER }))
         .bg(rgb(theme::PANEL))
         .child(left)
         .child(right)
 }
 
-fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
+fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut LineCtx) -> Div {
     let mut view = div().flex().flex_col().gap(px(6.));
     let Some(q) = &p.query else {
         return view.children(phase_line(p, st, true));
@@ -845,9 +1189,14 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .child(div().flex().flex_wrap().gap(px(4.)).children(picks));
     }
 
-    // ---- the item
+    // ---- the item, or the listing under the mouse over it
+    let shown = p.hovered.as_ref().or(p.expanded.as_ref()).and_then(|id| p.listings.iter().find(|l| &l.id == id));
+    let preview = shown.map(|l| listed_preview(l, p.expanded.as_ref() == Some(&l.id)));
     if !q.filters.is_empty() {
-        let column = |label: &'static str| small(label, theme::FAINT).w(px(BOX)).flex_none().flex().justify_center();
+        let scores: Vec<Option<LineScore>> = q.filters.iter().map(|f| line_score(f, &p.item.item_class)).collect();
+        let scored = scores.iter().any(Option::is_some);
+        let column =
+            |label: &'static str, w: f32| small(label, theme::FAINT).w(px(w)).flex_none().flex().justify_center();
         view = view
             .child(
                 div()
@@ -856,10 +1205,16 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .gap(px(6.))
                     .pr(px(9.))
                     .child(div().flex_1().min_w(px(0.)).child(spread_control(p, st)))
-                    .child(column("min"))
-                    .child(column("max")),
+                    .when(scored, |d| d.child(column("score", SCORE)))
+                    .child(column("min", BOX))
+                    .child(column("max", BOX)),
             )
-            .child(tooltip(&q.filters, st));
+            .child(div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
+                // Over the item, the same size, so the listings under it stay where they are.
+                d.child(div().id("pc-preview").absolute().inset_0().overflow_y_scroll().child(card))
+            }));
+    } else if let Some(card) = preview {
+        view = view.child(card);
     }
 
     // ---- estimate and results
@@ -882,6 +1237,8 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
             .map(|pr| format!("{} {}", format_number(pr.amount), currency_short(&pr.currency)))
             .unwrap_or_else(|| "no price".into());
         let who = l.character.clone().unwrap_or_else(|| l.seller.clone());
+        let hover_st = st.clone();
+        let hover_id = l.id.clone();
         let mut line = div()
             .id(("pc-l", i))
             .flex()
@@ -904,6 +1261,7 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
             )
             .child(dot(status_color(l.status)))
             .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+            .when(l.own, |d| d.child(tag("yours", theme::ACCENT)))
             .when_some(l.ilvl, |d, lv| d.child(small(format!("i{lv}"), theme::FAINT)))
             .when(l.corrupted, |d| d.child(small("corr.", theme::DANGER)))
             .child(
@@ -914,33 +1272,35 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
                     .justify_end()
                     .child(small(age_label(&l.indexed, now), theme::FAINT)),
             );
-        line = if l.instant {
+        line = if l.own {
+            line
+        } else if l.instant {
             line.child(chip("Instant", theme::ACCENT).text_size(px(10.)))
         } else if let Some(w) = l.whisper.clone().filter(|_| l.status != SellerStatus::Offline) {
             line.child(button(("pc-w", i), "Whisper", whisper(st, w)))
         } else {
             line.child(small("offline", theme::FAINT))
         };
-        line = line.on_click(edit(st, move |p| {
-            p.expanded = if p.expanded.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
-        }));
-        let mut row = div().flex().flex_col().child(line);
-        if open {
-            row = row.child(
-                div()
-                    .ml(px(86.))
-                    .mb(px(4.))
-                    .pl(px(8.))
-                    .border_l_1()
-                    .border_color(rgb(theme::BORDER_HI))
-                    .flex()
-                    .flex_col()
-                    .child(small(l.name.clone(), theme::MUTED))
-                    .children(l.mods.iter().map(|m| small(m.clone(), theme::TEXT)))
-                    .when_some(l.fee, |d, fee| d.child(small(format!("Gold fee {fee}"), theme::FAINT))),
-            );
-        }
-        row
+        line = line
+            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.1))))
+            .on_click(view(st, move |p| {
+                p.expanded = if p.expanded.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+            }))
+            .on_hover(move |hovered: &bool, _: &mut Window, cx: &mut App| {
+                let (hovered, id) = (*hovered, hover_id.clone());
+                hover_st.update(cx, |s, cx| {
+                    let Some(p) = &mut s.price else { return };
+                    if hovered {
+                        p.hovered = Some(id);
+                    } else if p.hovered.as_ref() == Some(&id) {
+                        p.hovered = None;
+                    } else {
+                        return;
+                    }
+                    cx.notify();
+                });
+            });
+        line
     });
     let mut list = div().id("pc-list").max_h(px(180.)).overflow_y_scroll().flex().flex_col().children(rows);
     if p.loading_more {
@@ -1008,7 +1368,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     if let Some(r) = &p.offers {
         if r.offers.is_empty() {
             let msg = if market.ninja_item(&bulk.id).is_some() {
-                "No online seller on the trade site for this currency. Most currency trades at the in-game                  Currency Exchange, at about the poe.ninja rate above."
+                "No online seller on the trade site for this currency. Most currency trades at the in-game Currency Exchange, at about the poe.ninja rate above."
             } else {
                 "No online seller for this currency right now. Try another currency, or Any."
             };
@@ -1051,11 +1411,33 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 impl Render for PricePopup {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let st = self.state.clone();
+        let me = cx.entity().downgrade();
+        let typing = self.typing.as_ref().map(|(i, max, input)| {
+            // ESC leaves the box as it was.
+            let box_el = div()
+                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                    if ev.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        this.stop_typing(false, cx);
+                    }
+                }))
+                .child(input.clone())
+                .into_any_element();
+            (*i, *max, box_el)
+        });
+        let mut lc = LineCtx {
+            st: st.clone(),
+            type_bound: Rc::new(move |i, max, window, cx| {
+                let _ = me.update(cx, |this, cx| this.start_typing(i, max, window, cx));
+            }),
+            typing,
+        };
         let s = self.state.read(cx);
         let Some(p) = &s.price else {
             return overlay::fit(&self.slot, div().size(px(1.)));
         };
-        let body = if p.bulk.is_some() { bulk_view(p, &s.market, &st) } else { search_view(p, &s.market, &st) };
+        let body =
+            if p.bulk.is_some() { bulk_view(p, &s.market, &st) } else { search_view(p, &s.market, &st, &mut lc) };
         let content = div()
             .w(px(WIDTH))
             .p(px(10.))

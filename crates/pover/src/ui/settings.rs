@@ -111,7 +111,7 @@ impl MainWindow {
             .as_ref()
             .map(|r| r.version)
             .filter(|_| matches!(s.update.status, UpdateStatus::Available | UpdateStatus::InstallFailed(_)));
-        let auto_league = s.league();
+        let auto_league = s.public_league();
         let leagues: Vec<String> = s
             .market
             .data
@@ -422,6 +422,21 @@ impl MainWindow {
         let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
         let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
         let refresh = st.clone();
+        let private = self.input(
+            "tr:private",
+            "Its full name, e.g. My League (PL12345)",
+            &c.trade.private_league,
+            Box::new(|s, t| s.config.trade.private_league = t.trim().to_string()),
+            cx,
+        );
+        let account = self.input(
+            "tr:account",
+            "Found when one of your listings shows up",
+            &c.trade.account,
+            Box::new(|s, t| s.config.trade.account = t.trim().to_string()),
+            cx,
+        );
+
         let trade = panel()
             .child(section_title("Price check"))
             .child(toggle(
@@ -435,6 +450,14 @@ impl MainWindow {
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
+                    .child(row("Private league", private))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(
+                        "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above.",
+                    ))
+                    .child(row("Your account", account))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(
+                        "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it.",
+                    ))
                     .child(row("Listings", div().flex().flex_wrap().gap(px(4.)).children(statuses)))
                     .child(row("Listed", div().flex().flex_wrap().gap(px(4.)).children(listed)))
                     .child(row("Priced in", div().flex().flex_wrap().gap(px(4.)).children(priced)))

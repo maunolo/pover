@@ -221,6 +221,11 @@ pub fn game_window_exists() -> bool {
     unsafe { FindWindowW(w!("POEWindowClass"), PCWSTR::null()).is_ok_and(|h| !h.0.is_null()) }
 }
 
+/// The window in front now.
+pub fn foreground_hwnd() -> isize {
+    unsafe { GetForegroundWindow() }.0 as isize
+}
+
 /// Gives focus back to a remembered window (the game, after the main window hides).
 pub fn set_foreground(hwnd: isize) -> bool {
     hwnd != 0 && unsafe { SetForegroundWindow(HWND(hwnd as *mut _)).as_bool() }

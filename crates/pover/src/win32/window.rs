@@ -36,6 +36,15 @@ pub fn make_overlay(hwnd: isize) {
     }
 }
 
+/// Lets an overlay take the keyboard (to type in it), or makes clicks leave it inactive again.
+pub fn set_activatable(hwnd: isize, on: bool) {
+    unsafe {
+        let ex = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);
+        let ex = if on { ex & !(WS_EX_NOACTIVATE.0 as isize) } else { ex | WS_EX_NOACTIVATE.0 as isize };
+        SetWindowLongPtrW(h(hwnd), GWL_EXSTYLE, ex);
+    }
+}
+
 /// GPUI keeps an invisible resize frame around windows it draws the title bar for. Overlays want none: this
 /// subclass makes the client area the whole window, so the content sits exactly where we put the window and no
 /// invisible strip catches the player's clicks.

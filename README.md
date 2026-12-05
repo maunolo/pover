@@ -44,15 +44,25 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
   Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
-  it to set it to the item's value or clear it. A fractured line, or a desecrated one that can also roll normally
-  (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal modifier. Pick
-  the rarity, the base or the whole category, how far below the item's rolls the filters start, and search again.
-  No typing, so the game keeps the keyboard.
+  it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
+  until Enter or ESC, then gives it back to the game). A fractured line, or a desecrated one that can also roll
+  normally (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal
+  modifier. Pick the rarity, the base or the whole category, how far below the item's rolls the filters start, and
+  search again.
+- A **score** from 0 to 10 beside each modifier: how much it tends to add to the price, from the stat's weight on
+  that kind of item (movement speed on boots, skill levels on weapons...) and how good the roll is (its tier, then
+  where it sits in the range). A rough guide to pick lines with, not a measure of the market.
 - Keep only recent listings (last day, 3 days, week...) and listings priced in a given currency (exalted or divine,
   exalted, divine, chaos); the defaults are in Settings. **At 20% quality** prices a weapon's DPS or an armour's
   defences as if it had 20% quality, for an item you can still improve.
   Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
   one chat message). "Trade site" opens the same search in your browser.
+- Move the mouse over a listing to see its item in place of yours (properties, DPS, modifiers with their tiers);
+  click the listing to keep it there. Your own listings are marked "yours" and left out of the estimate: Pover
+  learns your account when a listing of the character you play shows up (or set it in Settings).
+- **Private leagues**: the trade site searches them only for their members, logged in, so with a private league set
+  in Settings the window builds the search from the lines you pick and opens it in your browser. poe.ninja prices
+  keep coming from the public league.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
 - **Economy page**: poe.ninja prices in 14 categories (currency, runes, soul cores, omens, essences...), with the
   7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The
@@ -144,7 +154,8 @@ Debug builds only:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
   `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
-  `q20` then turns on the listing age, currency and 20% quality options (without searching again).
+  `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
+  first listing's preview and marks the second as yours; `private` prices as if a private league were set.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
 - With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.

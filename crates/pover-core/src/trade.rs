@@ -1235,7 +1235,37 @@ pub struct Listing {
     pub name: String,
     pub ilvl: Option<u32>,
     pub corrupted: bool,
-    pub mods: Vec<String>,
+    /// The listed item, for the preview.
+    pub item: ListedItem,
+    /// The player's own listing (set by the app, which knows who plays).
+    pub own: bool,
+}
+
+/// A listed item as its tooltip shows it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ListedItem {
+    /// "Rare", "Unique", "Magic", "Normal"...
+    pub rarity: String,
+    pub name: String,
+    pub base: String,
+    /// "Physical Damage: 35-139", "Quality: +20%". The item class line comes first, without a value.
+    pub properties: Vec<String>,
+    /// "Level 79 · 89 Str · 89 Dex".
+    pub requirements: String,
+    /// Total, physical and elemental DPS (weapons).
+    pub dps: Option<(f64, f64, f64)>,
+    pub lines: Vec<ListedLine>,
+    pub sockets: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListedLine {
+    pub kind: ModKind,
+    /// Crafted, fractured or desecrated.
+    pub origin: Option<&'static str>,
+    pub text: String,
+    /// "P1", "S3"...
+    pub tier: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1285,17 +1315,78 @@ fn seller_status(account: &Value) -> SellerStatus {
     }
 }
 
-fn mod_texts(item: &Value) -> Vec<String> {
-    let mut out = Vec::new();
-    for key in ["enchantMods", "implicitMods", "fracturedMods", "explicitMods", "desecratedMods", "runeMods"] {
+/// The site's text markup: "[Critical|Critical Hit] Chance" → "Critical Hit Chance", "[Physical] Damage" →
+/// "Physical Damage".
+pub fn clean_markup(text: &str) -> String {
+    static MARKUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:[^\]|]*\|)?([^\]|]*)\]").unwrap());
+    MARKUP.replace_all(text, "$1").into_owned()
+}
+
+/// The listed item's tooltip: properties, requirements and every modifier with its tier.
+fn listed_item(item: &Value) -> ListedItem {
+    let values = |p: &Value| {
+        p["values"].as_array().into_iter().flatten().filter_map(|v| v[0].as_str()).collect::<Vec<_>>().join(", ")
+    };
+    let properties = item["properties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            let name = clean_markup(p["name"].as_str().unwrap_or_default());
+            let v = values(p);
+            if v.is_empty() { name } else { format!("{name}: {v}") }
+        })
+        .collect();
+    let requirements = item["requirements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            let name = clean_markup(p["name"].as_str().unwrap_or_default());
+            if name == "Level" { format!("Level {}", values(p)) } else { format!("{} {name}", values(p)) }
+        })
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let x = &item["extended"];
+    let dps = x["dps"].as_f64().map(|d| (d, x["pdps"].as_f64().unwrap_or(0.0), x["edps"].as_f64().unwrap_or(0.0)));
+    let mut lines = Vec::new();
+    let groups: [(&str, ModKind, Option<&'static str>); 8] = [
+        ("enchantMods", ModKind::Enchant, None),
+        ("runeMods", ModKind::Rune, None),
+        ("implicitMods", ModKind::Implicit, None),
+        ("fracturedMods", ModKind::Explicit, Some("fractured")),
+        ("explicitMods", ModKind::Explicit, None),
+        ("desecratedMods", ModKind::Explicit, Some("desecrated")),
+        ("craftedMods", ModKind::Explicit, Some("crafted")),
+        ("uniqueMods", ModKind::Unique, None),
+    ];
+    for (key, kind, origin) in groups {
         for m in item[key].as_array().into_iter().flatten() {
             let text = m.as_str().or_else(|| m["description"].as_str()).unwrap_or_default();
-            if !text.is_empty() {
-                out.push(text.to_string());
+            if text.is_empty() {
+                continue;
+            }
+            let tier = m["mods"][0]["tier"].as_str().filter(|t| !t.is_empty()).map(String::from);
+            let kind = match (kind, tier.as_deref().and_then(|t| t.chars().next())) {
+                (ModKind::Explicit, Some('P')) => ModKind::Prefix,
+                (ModKind::Explicit, Some('S')) => ModKind::Suffix,
+                (k, _) => k,
+            };
+            for line in clean_markup(text).lines() {
+                lines.push(ListedLine { kind, origin, text: line.to_string(), tier: tier.clone() });
             }
         }
     }
-    out
+    ListedItem {
+        rarity: item["rarity"].as_str().unwrap_or_default().to_string(),
+        name: item["name"].as_str().unwrap_or_default().to_string(),
+        base: item["typeLine"].as_str().unwrap_or_default().to_string(),
+        properties,
+        requirements,
+        dps,
+        lines,
+        sockets: item["sockets"].as_array().map_or(0, Vec::len),
+    }
 }
 
 pub fn parse_fetch(text: &str) -> Result<Vec<Listing>, String> {
@@ -1330,7 +1421,8 @@ pub fn parse_fetch(text: &str) -> Result<Vec<Listing>, String> {
             name,
             ilvl: item["ilvl"].as_u64().map(|i| i as u32),
             corrupted: item["corrupted"].as_bool().unwrap_or(false),
-            mods: mod_texts(item),
+            item: listed_item(item),
+            own: false,
         });
     }
     Ok(out)
@@ -1863,7 +1955,38 @@ Item Level: 80
         assert_eq!(l.len(), 2);
         assert_eq!(l[0].price, Some(Price { amount: 2.0, currency: "exalted".into() }));
         assert_eq!((l[0].status, l[0].instant), (SellerStatus::Online, false));
-        assert_eq!(l[0].mods, vec!["12% increased Rarity of Items found", "+102 to maximum Life"]);
+        let texts: Vec<&str> = l[0].item.lines.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, ["12% increased Rarity of Items found", "+102 to maximum Life"]);
+        assert_eq!(l[0].item.lines[0].kind, ModKind::Implicit);
+
+        // Today's answers: modifiers with their tier, text markup, properties and DPS.
+        let crossbow = r#"{"result":[{"id":"c","listing":{"indexed":"2026-06-18T10:41:11Z",
+            "price":{"amount":4,"currency":"exalted"},"account":{"name":"Seller#9","lastCharacterName":"Bolt"}},
+            "item":{"rarity":"Rare","name":"Dread Core","typeLine":"Siege Crossbow","ilvl":80,
+            "properties":[{"name":"[Crossbow]","values":[]},{"name":"[Physical] Damage","values":[["35-139",1]]},
+              {"name":"[Critical|Critical Hit] Chance","values":[["5.00%",0]]}],
+            "requirements":[{"name":"Level","values":[["79",0]]},{"name":"[Strength|Str]","values":[["89",0]]}],
+            "extended":{"dps":172.42,"pdps":172.42,"edps":0},
+            "implicitMods":[{"description":"[Grenade] Skills Fire an additional [Projectile|Projectile]","mods":[{}]}],
+            "explicitMods":[{"description":"21% increased [Physical] Damage","mods":[{"name":"Journeyman's","tier":"P7"}]},
+              {"description":"+28 to [Strength|Strength]","mods":[{"name":"of the Leviathan","tier":"S2"}]}],
+            "craftedMods":[{"description":"+3 to Level of all [Attack] Skills","mods":[{"tier":"S1"}]}]}}]}"#;
+        let it = &parse_fetch(crossbow).unwrap()[0].item;
+        assert_eq!((it.name.as_str(), it.base.as_str(), it.rarity.as_str()), ("Dread Core", "Siege Crossbow", "Rare"));
+        assert_eq!(it.properties, ["Crossbow", "Physical Damage: 35-139", "Critical Hit Chance: 5.00%"]);
+        assert_eq!(it.requirements, "Level 79 · 89 Str");
+        assert_eq!(it.dps, Some((172.42, 172.42, 0.0)));
+        let shown: Vec<(ModKind, Option<&str>, &str, Option<&str>)> =
+            it.lines.iter().map(|m| (m.kind, m.origin, m.text.as_str(), m.tier.as_deref())).collect();
+        assert_eq!(
+            shown,
+            [
+                (ModKind::Implicit, None, "Grenade Skills Fire an additional Projectile", None),
+                (ModKind::Prefix, None, "21% increased Physical Damage", Some("P7")),
+                (ModKind::Suffix, None, "+28 to Strength", Some("S2")),
+                (ModKind::Suffix, Some("crafted"), "+3 to Level of all Attack Skills", Some("S1")),
+            ]
+        );
         assert_eq!(
             (l[1].status, l[1].instant, l[1].fee, l[1].corrupted),
             (SellerStatus::Offline, true, Some(1458), true)

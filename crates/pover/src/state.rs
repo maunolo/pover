@@ -86,6 +86,9 @@ pub struct GameState {
     pub elevated: bool,
     pub last_seen: Option<Instant>,
     pub idle_secs: u32,
+    /// Our price window while a number is typed in it: the overlays act as if the game were still in front
+    /// (hotkeys stay off, so the keys reach the box).
+    pub typing_in: isize,
 }
 
 impl GameState {
@@ -471,6 +474,10 @@ impl Pover {
             log::info!("game window found ({}, class {})", fg.via, fg.class_name);
         }
         self.game.raw_focused = fg.game_focused;
+        if !fg.game_focused && fg.hwnd != 0 && fg.hwnd == self.game.typing_in {
+            self.game.focus_lost_at = None;
+            return false;
+        }
         if fg.game_focused {
             self.game.hwnd = fg.hwnd;
             self.game.elevated = fg.game_elevated;
@@ -1058,6 +1065,11 @@ impl Pover {
     // ---------------------------------------------------------------- config & persistence
 
     /// Call after changing `config` from the UI: saves soon and applies what depends on it.
+    /// Saves the settings soon (without redrawing).
+    pub(crate) fn mark_config_dirty(&mut self) {
+        self.config_dirty_at.get_or_insert(Instant::now());
+    }
+
     pub fn config_changed(&mut self, cx: &mut Context<Self>) {
         self.config_dirty_at.get_or_insert(Instant::now());
         {

@@ -75,6 +75,11 @@ impl Slot {
     }
 
     /// Where the window is right now (physical pixels), when shown.
+    /// The window's handle (0 before it opens).
+    pub fn hwnd(&self) -> isize {
+        self.0.borrow().hwnd
+    }
+
     pub fn rect(&self) -> Option<native::Rect> {
         let s = self.0.borrow();
         (s.placement != Placement::Hidden && s.hwnd != 0).then(|| native::window_rect(s.hwnd))
