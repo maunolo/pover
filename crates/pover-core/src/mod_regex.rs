@@ -717,11 +717,12 @@ pub enum ModKind {
 impl ModKind {
     pub const ALL: [ModKind; 3] = [ModKind::Base, ModKind::Tablet, ModKind::Relic];
 
+    /// Name of the builder, in Pover's language.
     pub fn label(self) -> &'static str {
         match self {
-            ModKind::Base => "Item bases",
-            ModKind::Tablet => "Tablets",
-            ModKind::Relic => "Relics",
+            ModKind::Base => crate::tr!("Item bases"),
+            ModKind::Tablet => crate::tr!("Tablets"),
+            ModKind::Relic => crate::tr!("Relics"),
         }
     }
 
@@ -820,15 +821,21 @@ pub const BASE_CLASSES: [Choice; 33] = [
 /// Groups of [`BASE_CLASSES`], in order.
 pub const CLASS_GROUPS: [&str; 6] = ["Armour", "Off-hand", "One-handed", "Two-handed", "Jewellery", "Other"];
 
-/// Armour attributes that split the bases of a class, with their labels.
-pub const ATTRS: [(&str, &str); 6] = [
-    ("str", "Strength"),
-    ("dex", "Dexterity"),
-    ("int", "Intelligence"),
-    ("str_dex", "Str/Dex"),
-    ("str_int", "Str/Int"),
-    ("dex_int", "Dex/Int"),
-];
+/// Armour attributes that split the bases of a class.
+pub const ATTRS: [&str; 6] = ["str", "dex", "int", "str_dex", "str_int", "dex_int"];
+
+/// Label of an armour attribute, in Pover's language.
+pub fn attr_label(attr: &str) -> &'static str {
+    match attr {
+        "str" => crate::tr!("Strength"),
+        "dex" => crate::tr!("Dexterity"),
+        "int" => crate::tr!("Intelligence"),
+        "str_dex" => crate::tr!("Str/Dex"),
+        "str_int" => crate::tr!("Str/Int"),
+        "dex_int" => crate::tr!("Dex/Int"),
+        _ => "",
+    }
+}
 
 pub fn base_class(id: &str) -> Option<&'static Choice> {
     BASE_CLASSES.iter().find(|c| c.id == id)
@@ -908,10 +915,10 @@ impl ModSelection {
             || !self.attr.is_empty()
     }
 
-    /// Armour classes split their bases by attribute: the ones used, in order.
+    /// Armour classes split their bases by attribute: the ones used, in order, with their labels.
     pub fn attrs(&self) -> Vec<(&'static str, &'static str)> {
         let Some(f) = self.file().filter(|_| self.kind == ModKind::Base) else { return Vec::new() };
-        ATTRS.into_iter().filter(|(a, _)| f.data.bases.iter().any(|b| b.sub == *a)).collect()
+        ATTRS.into_iter().filter(|a| f.data.bases.iter().any(|b| b.sub == *a)).map(|a| (a, attr_label(a))).collect()
     }
 
     /// The bases or types the list shows: of the attribute, and with `query` in the name.

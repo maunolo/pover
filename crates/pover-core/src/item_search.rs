@@ -125,20 +125,22 @@ pub enum ModGroup {
 }
 
 impl ModGroup {
+    /// Title of the section, in Pover's language.
     pub fn label(self) -> &'static str {
+        use crate::tr;
         match self {
-            Self::Life => "Life, mana and spirit",
-            Self::Resistances => "Resistances",
-            Self::Attributes => "Attributes",
-            Self::Speed => "Speed",
-            Self::Skills => "Skill levels",
-            Self::Damage => "Damage",
-            Self::Critical => "Critical hits",
-            Self::Defences => "Defences",
-            Self::Ailments => "Ailments and stun",
-            Self::Minions => "Minions and allies",
-            Self::Flasks => "Flasks and charms",
-            Self::Other => "Other",
+            Self::Life => tr!("Life, mana and spirit"),
+            Self::Resistances => tr!("Resistances"),
+            Self::Attributes => tr!("Attributes"),
+            Self::Speed => tr!("Speed"),
+            Self::Skills => tr!("Skill levels"),
+            Self::Damage => tr!("Damage"),
+            Self::Critical => tr!("Critical hits"),
+            Self::Defences => tr!("Defences"),
+            Self::Ailments => tr!("Ailments and stun"),
+            Self::Minions => tr!("Minions and allies"),
+            Self::Flasks => tr!("Flasks and charms"),
+            Self::Other => tr!("Other"),
         }
     }
 

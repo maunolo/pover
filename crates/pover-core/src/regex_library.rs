@@ -2,6 +2,7 @@
 //! modifiers of each weapon class. The quotes are part of the search text.
 
 use crate::config::SavedSearch;
+use crate::tr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryGroup {
@@ -12,8 +13,8 @@ pub enum LibraryGroup {
 impl LibraryGroup {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Essentials => "Essentials",
-            Self::Weapons => "Weapons",
+            Self::Essentials => tr!("Essentials"),
+            Self::Weapons => tr!("Weapons"),
         }
     }
 }
@@ -27,75 +28,92 @@ pub struct LibraryEntry {
     pub text: String,
 }
 
-const ESSENTIALS: [(&str, &str, &str, &str); 9] = [
-    ("lib-ms", "Boots with movement speed", "Boots with movement speed.", r#""s: boo" "movement speed""#),
-    (
-        "lib-res",
-        "Elemental resistances",
-        "Fire, cold, lightning or all resistances.",
-        r#""(fire|cold|lightning) res|all elemental res""#,
-    ),
-    ("lib-chaosres", "Chaos resistance", "Gear with chaos resistance.", r#""os res""#),
-    ("lib-life", "Maximum life", "Gear with maximum life.", r#""to maximum life""#),
-    (
-        "lib-adds",
-        "Adds physical and elemental damage",
-        "Adds Physical Damage or Adds Elemental Damage (weapons, rings, gloves).",
-        r#""adds.*phy|adds.*(fi|co|li)""#,
-    ),
-    ("lib-aspd", "Attack speed", "Gear with attack speed.", r#""ck sp""#),
-    ("lib-cspd", "Cast speed", "Gear with cast speed.", r#""st sp""#),
-    ("lib-gems", "+ level of skills", r#"Any "+# to Level of all ... Skills"."#, r#""^\+.*ills$""#),
-    (
-        "lib-spellskills",
-        "+ level of spell skills",
-        r#""+# to Level of all Spell Skills" and per-element spell skills."#,
-        r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
-    ),
-];
+/// Id, name, description (in Pover's language) and search of the essentials.
+fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9] {
+    [
+        ("lib-ms", tr!("Boots with movement speed"), tr!("Boots with movement speed."), r#""s: boo" "movement speed""#),
+        (
+            "lib-res",
+            tr!("Elemental resistances"),
+            tr!("Fire, cold, lightning or all resistances."),
+            r#""(fire|cold|lightning) res|all elemental res""#,
+        ),
+        ("lib-chaosres", tr!("Chaos resistance"), tr!("Gear with chaos resistance."), r#""os res""#),
+        ("lib-life", tr!("Maximum life"), tr!("Gear with maximum life."), r#""to maximum life""#),
+        (
+            "lib-adds",
+            tr!("Adds physical and elemental damage"),
+            tr!("Adds Physical Damage or Adds Elemental Damage (weapons, rings, gloves)."),
+            r#""adds.*phy|adds.*(fi|co|li)""#,
+        ),
+        ("lib-aspd", tr!("Attack speed"), tr!("Gear with attack speed."), r#""ck sp""#),
+        ("lib-cspd", tr!("Cast speed"), tr!("Gear with cast speed."), r#""st sp""#),
+        ("lib-gems", tr!("+ level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
+        (
+            "lib-spellskills",
+            tr!("+ level of spell skills"),
+            tr!("\"+# to Level of all Spell Skills\" and per-element spell skills."),
+            r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
+        ),
+    ]
+}
 
-/// Attack weapons: class name and its item class snippet.
-const ATTACK_CLASSES: [(&str, &str, &str); 15] = [
-    ("bow", "Bow", "s: bow"),
-    ("crossbow", "Crossbow", "s: cr"),
-    ("dagger", "Dagger", "s: da"),
-    ("sword1", "One Hand Sword", "s: one hand sw"),
-    ("sword2", "Two Hand Sword", "s: two hand sw"),
-    ("axe1", "One Hand Axe", "s: one hand ax"),
-    ("axe2", "Two Hand Axe", "s: two hand ax"),
-    ("mace1", "One Hand Mace", "s: one hand m"),
-    ("mace2", "Two Hand Mace", "s: two hand m"),
-    ("quarterstaff", "Quarterstaff", "s: qua"),
-    ("spear", "Spear", "s: spe"),
-    ("claw", "Claw", "s: cl"),
-    ("flail", "Flail", "s: fl"),
-    ("talisman", "Talisman", "s: ta"),
-    ("trap", "Trap", "s: tra"),
-];
+/// Attack weapons: id, class name (in Pover's language) and its item class snippet.
+fn attack_classes() -> [(&'static str, &'static str, &'static str); 15] {
+    [
+        ("bow", tr!("Bow"), "s: bow"),
+        ("crossbow", tr!("Crossbow"), "s: cr"),
+        ("dagger", tr!("Dagger"), "s: da"),
+        ("sword1", tr!("One Hand Sword"), "s: one hand sw"),
+        ("sword2", tr!("Two Hand Sword"), "s: two hand sw"),
+        ("axe1", tr!("One Hand Axe"), "s: one hand ax"),
+        ("axe2", tr!("Two Hand Axe"), "s: two hand ax"),
+        ("mace1", tr!("One Hand Mace"), "s: one hand m"),
+        ("mace2", tr!("Two Hand Mace"), "s: two hand m"),
+        ("quarterstaff", tr!("Quarterstaff"), "s: qua"),
+        ("spear", tr!("Spear"), "s: spe"),
+        ("claw", tr!("Claw"), "s: cl"),
+        ("flail", tr!("Flail"), "s: fl"),
+        ("talisman", tr!("Talisman"), "s: ta"),
+        ("trap", tr!("Trap"), "s: tra"),
+    ]
+}
 const ATTACK_MODS: &str = r#""adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#;
-const ATTACK_DESC: &str = "Added physical and elemental damage, physical damage, attack speed and +level of skills.";
 
-const SPELL_CLASSES: [(&str, &str, &str, &str); 4] = [
-    ("wand", "Wand", r#""s: wa" "ell da|st sp|^\+.*ills$""#, "Spell damage, cast speed and +level of skills."),
-    ("staff", "Staff", r#""s: st" "ell da|st sp|^\+.*ills$""#, "Spell damage, cast speed and +level of skills."),
-    (
-        "sceptre",
-        "Sceptre",
-        r#""s: sc" "o spi|^\+.*ills$|^\+.*ion sk.*ls$""#,
-        "Spirit, minion bonuses and +level of skills.",
-    ),
-    (
-        "focus",
-        "Focus",
-        r#""s: fo" "m ene|ell da|st sp|^\+.*ills$""#,
-        "Energy shield, spell damage, cast speed and +level of skills.",
-    ),
-];
+/// Spell weapons: id, class name, search and description.
+fn spell_classes() -> [(&'static str, &'static str, &'static str, &'static str); 4] {
+    [
+        (
+            "wand",
+            tr!("Wand"),
+            r#""s: wa" "ell da|st sp|^\+.*ills$""#,
+            tr!("Spell damage, cast speed and +level of skills."),
+        ),
+        (
+            "staff",
+            tr!("Staff"),
+            r#""s: st" "ell da|st sp|^\+.*ills$""#,
+            tr!("Spell damage, cast speed and +level of skills."),
+        ),
+        (
+            "sceptre",
+            tr!("Sceptre"),
+            r#""s: sc" "o spi|^\+.*ills$|^\+.*ion sk.*ls$""#,
+            tr!("Spirit, minion bonuses and +level of skills."),
+        ),
+        (
+            "focus",
+            tr!("Focus"),
+            r#""s: fo" "m ene|ell da|st sp|^\+.*ills$""#,
+            tr!("Energy shield, spell damage, cast speed and +level of skills."),
+        ),
+    ]
+}
 
-/// Every library search, essentials first.
+/// Every library search, essentials first, with names and descriptions in Pover's language.
 pub fn entries() -> Vec<LibraryEntry> {
-    let mut out: Vec<LibraryEntry> = ESSENTIALS
-        .iter()
+    let mut out: Vec<LibraryEntry> = essentials()
+        .into_iter()
         .map(|(id, name, desc, text)| LibraryEntry {
             id: id.to_string(),
             group: LibraryGroup::Essentials,
@@ -104,14 +122,15 @@ pub fn entries() -> Vec<LibraryEntry> {
             text: text.to_string(),
         })
         .collect();
-    out.extend(ATTACK_CLASSES.iter().map(|(id, name, cls)| LibraryEntry {
+    let attack_desc = tr!("Added physical and elemental damage, physical damage, attack speed and +level of skills.");
+    out.extend(attack_classes().into_iter().map(|(id, name, cls)| LibraryEntry {
         id: format!("lib-w-{id}"),
         group: LibraryGroup::Weapons,
         name: name.to_string(),
-        desc: ATTACK_DESC.to_string(),
+        desc: attack_desc.to_string(),
         text: format!("\"{cls}\" {ATTACK_MODS}"),
     }));
-    out.extend(SPELL_CLASSES.iter().map(|(id, name, text, desc)| LibraryEntry {
+    out.extend(spell_classes().into_iter().map(|(id, name, text, desc)| LibraryEntry {
         id: format!("lib-w-{id}"),
         group: LibraryGroup::Weapons,
         name: name.to_string(),

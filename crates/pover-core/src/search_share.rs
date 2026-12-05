@@ -39,12 +39,12 @@ pub struct Imported {
 
 /// The searches of an exported collection that are not saved yet.
 pub fn import(text: &str, have: &[SavedSearch]) -> Result<Imported, &'static str> {
-    const BAD: &str = "Invalid text: paste searches exported by Pover or Guia do Exilado.";
-    let v: Value = serde_json::from_str(text.trim()).map_err(|_| BAD)?;
+    let bad = crate::tr!("Invalid text: paste searches exported by Pover or Guia do Exilado.");
+    let v: Value = serde_json::from_str(text.trim()).map_err(|_| bad)?;
     if v["kind"] != KIND {
-        return Err(BAD);
+        return Err(bad);
     }
-    let items = v["items"].as_array().ok_or(BAD)?;
+    let items = v["items"].as_array().ok_or(bad)?;
     let clip = |s: &str, max: usize| s.trim().chars().take(max).collect::<String>();
     let found: Vec<SavedSearch> = items
         .iter()
@@ -64,7 +64,7 @@ pub fn import(text: &str, have: &[SavedSearch]) -> Result<Imported, &'static str
             }
             let category = clip(i["category"].as_str().unwrap_or_default(), MAX_CATEGORY);
             Some(SavedSearch {
-                name: if name.is_empty() { "Imported search".into() } else { name },
+                name: if name.is_empty() { crate::tr!("Imported search").into() } else { name },
                 category: if category.is_empty() { SavedSearch::default().category } else { category },
                 variants,
                 fav: i["fav"].as_bool().unwrap_or(false),
@@ -74,7 +74,7 @@ pub fn import(text: &str, have: &[SavedSearch]) -> Result<Imported, &'static str
         })
         .collect();
     if found.is_empty() {
-        return Err("No search in that text.");
+        return Err(crate::tr!("No search in that text."));
     }
     let mut seen: Vec<&[String]> = have.iter().map(|s| s.variants.as_slice()).collect();
     let mut added = Vec::new();

@@ -14,9 +14,10 @@ use pover_core::map_search::SEARCH_LIMIT;
 use pover_core::mod_regex::{
     BASE_CLASSES, CLASS_GROUPS, Lang, ModKind, ModMode, ModSelection, PREFIX, StatLine, type_name,
 };
+use pover_core::tr;
 
 use crate::theme;
-use crate::ui::builder::pick_line;
+use crate::ui::builder::{group_name, pick_line};
 use crate::ui::main_window::{MainWindow, RegexView};
 use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
 
@@ -57,7 +58,6 @@ fn kind_id(kind: ModKind) -> &'static str {
 /// Keys of the inputs.
 const USES_KEY: &str = "mr-uses";
 const ILVL_KEY: &str = "mr-ilvl";
-const NAME_HINT: &str = "Name (optional)";
 
 fn min_key(kind: ModKind, key: &str) -> String {
     format!("mr-min:{}:{key}", kind_id(kind))
@@ -98,7 +98,7 @@ impl MainWindow {
     /// Switch between the item modifier builder and the base, tablet and relic ones.
     pub(crate) fn builder_kinds(&mut self, cx: &mut Context<Self>) -> Div {
         let shown = self.pages.mod_regex.kind;
-        let options = [(None, "Item modifiers")].into_iter().chain(ModKind::ALL.map(|k| (Some(k), k.label())));
+        let options = [(None, tr!("Item modifiers"))].into_iter().chain(ModKind::ALL.map(|k| (Some(k), k.label())));
         div()
             .flex()
             .flex_none()
@@ -111,7 +111,7 @@ impl MainWindow {
             .children(options.map(|(kind, label)| {
                 let on = shown == kind;
                 div()
-                    .id(ElementId::Name(format!("mr-kind:{label}").into()))
+                    .id(ElementId::Name(format!("mr-kind:{}", kind.map_or("mods", kind_id)).into()))
                     .h(px(22.))
                     .px(px(10.))
                     .flex()
@@ -152,13 +152,13 @@ impl MainWindow {
         let kind = sel.kind;
         let text = |n: u32| if n > 0 { n.to_string() } else { String::new() };
         let mut boxes: Vec<(String, &str, String)> =
-            sel.mods.iter().map(|(key, min)| (min_key(kind, key), "min", text(*min))).collect();
+            sel.mods.iter().map(|(key, min)| (min_key(kind, key), tr!("min"), text(*min))).collect();
         match kind {
-            ModKind::Tablet => boxes.push((USES_KEY.into(), "any", text(sel.min_uses))),
-            ModKind::Base => boxes.push((ILVL_KEY.into(), "any", text(sel.min_item_level))),
+            ModKind::Tablet => boxes.push((USES_KEY.into(), tr!("any"), text(sel.min_uses))),
+            ModKind::Base => boxes.push((ILVL_KEY.into(), tr!("any"), text(sel.min_item_level))),
             ModKind::Relic => {}
         }
-        boxes.push((name_key(kind), NAME_HINT, name.to_string()));
+        boxes.push((name_key(kind), tr!("Name (optional)"), name.to_string()));
         boxes.push((base_query_key(kind), "", String::new()));
         boxes.push((mod_query_key(kind), "", String::new()));
         for (key, hint, value) in boxes {
@@ -242,7 +242,7 @@ impl MainWindow {
                 }
                 s.config_changed(cx);
             });
-            self.toast(format!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
+            self.toast(tr!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
             return;
         }
         let mut new = saved_search(&name, vec![search.text]);
@@ -251,7 +251,7 @@ impl MainWindow {
             s.config.regex.saved.insert(0, new);
             s.config_changed(cx);
         });
-        self.toast("Saved to My searches.", theme::GOOD, cx);
+        self.toast(tr!("Saved to My searches."), theme::GOOD, cx);
     }
 
     /// Back to nothing picked (the item class stays).
@@ -288,15 +288,15 @@ impl MainWindow {
 
     pub(crate) fn mod_regex_view(&mut self, kind: ModKind, cx: &mut Context<Self>) -> Div {
         let intro = match kind {
-            ModKind::Base => "Pick an item class and its bases, then the modifiers to look for.",
-            ModKind::Tablet => "Pick tablet types, then the modifiers to look for.",
-            ModKind::Relic => "Pick relic types, then the modifiers to look for.",
+            ModKind::Base => tr!("Pick an item class and its bases, then the modifiers to look for."),
+            ModKind::Tablet => tr!("Pick tablet types, then the modifiers to look for."),
+            ModKind::Relic => tr!("Pick relic types, then the modifiers to look for."),
         };
         let view = div().flex().flex_col().gap(px(8.)).child(
             div()
                 .text_size(px(12.))
                 .text_color(rgb(theme::MUTED))
-                .child(format!("{intro} Copy and paste in the stash search (Ctrl+F, Ctrl+V), or save it.")),
+                .child(tr!("{} Copy and paste in the stash search (Ctrl+F, Ctrl+V), or save it.", intro)),
         );
         let sel = self.mr_selection(kind, cx);
         if sel.file().is_none() {
@@ -305,7 +305,7 @@ impl MainWindow {
                     .py(px(12.))
                     .text_size(px(12.))
                     .text_color(rgb(theme::DANGER))
-                    .child("Couldn't read the modifiers."),
+                    .child(tr!("Couldn't read the modifiers.")),
             );
         }
         let classes = (kind == ModKind::Base).then(|| self.mr_classes(&sel, cx));
@@ -341,19 +341,19 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    .child(small_label(*g).w(px(100.)).flex_none().pt(px(4.)))
+                    .child(small_label(group_name(g)).w(px(100.)).flex_none().pt(px(4.)))
                     .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
             })
             .collect();
-        panel().child(section_title("Item class")).children(rows)
+        panel().child(section_title(tr!("Item class"))).children(rows)
     }
 
     /// Bases or types to pick, then the rarity and the uses or item level.
     fn mr_bases(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
         let title = match kind {
-            ModKind::Base => "Item base",
-            ModKind::Tablet => "Tablet type",
-            ModKind::Relic => "Relic type",
+            ModKind::Base => tr!("Item base"),
+            ModKind::Tablet => tr!("Tablet type"),
+            ModKind::Relic => tr!("Relic type"),
         };
         let header = div()
             .flex()
@@ -366,7 +366,7 @@ impl MainWindow {
         if kind == ModKind::Base {
             let attrs = sel.attrs();
             if !attrs.is_empty() {
-                let any = [("", "Any")].into_iter().chain(attrs);
+                let any = [("", tr!("Any"))].into_iter().chain(attrs);
                 p = p.child(div().flex().flex_wrap().gap(px(4.)).children(any.map(|(a, label)| {
                     choice(
                         ElementId::Name(format!("mra:{a}").into()),
@@ -379,7 +379,7 @@ impl MainWindow {
                     )
                 })));
             }
-            p = p.child(self.search_input(&base_query_key(kind), "Search bases…", cx));
+            p = p.child(self.search_input(&base_query_key(kind), tr!("Search bases…"), cx));
             query = self.query(&base_query_key(kind), cx);
         }
         let chips: Vec<_> = sel
@@ -399,7 +399,7 @@ impl MainWindow {
             })
             .collect();
         p = if chips.is_empty() {
-            p.child(small_label("No base matches.").py(px(4.)))
+            p.child(small_label(tr!("No base matches.")).py(px(4.)))
         } else {
             // Long base lists scroll on their own, so the modifiers stay close.
             p.child(
@@ -412,8 +412,12 @@ impl MainWindow {
         let rarities = kind.rarities();
         if !rarities.is_empty() {
             p = p.child(
-                div().flex().items_center().gap(px(4.)).child(small_label("Rarity").w(px(96.)).flex_none()).children(
-                    rarities.iter().map(|r| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(small_label(tr!("Rarity")).w(px(96.)).flex_none())
+                    .children(rarities.iter().map(|r| {
                         let id = r.id;
                         choice(
                             ElementId::Name(format!("mrr:{id}").into()),
@@ -424,13 +428,12 @@ impl MainWindow {
                                 cx.notify();
                             }),
                         )
-                    }),
-                ),
+                    })),
             );
         }
         let level = match kind {
-            ModKind::Tablet => Some(("Min uses left", USES_KEY)),
-            ModKind::Base => Some(("Min item level", ILVL_KEY)),
+            ModKind::Tablet => Some((tr!("Min uses left"), USES_KEY)),
+            ModKind::Base => Some((tr!("Min item level"), ILVL_KEY)),
             ModKind::Relic => None,
         };
         if let Some((label, key)) = level {
@@ -440,7 +443,7 @@ impl MainWindow {
                     .items_center()
                     .gap(px(4.))
                     .child(small_label(label).w(px(96.)).flex_none())
-                    .child(div().w(px(48.)).flex_none().child(self.search_input(key, "any", cx))),
+                    .child(div().w(px(48.)).flex_none().child(self.search_input(key, tr!("any"), cx))),
             );
         }
         p
@@ -448,31 +451,34 @@ impl MainWindow {
 
     /// Prefixes and suffixes to pick, with a minimum where the line has one number.
     fn mr_mods(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
-        let filter = self.search_input(&mod_query_key(kind), "Filter modifiers…", cx);
+        let filter = self.search_input(&mod_query_key(kind), tr!("Filter modifiers…"), cx);
         let groups = sel.groups(&self.query(&mod_query_key(kind), cx), lang());
         let picked = sel.picked().len();
         let mode = div().flex().gap(px(4.)).children(
-            [(ModMode::Any, "Any"), (ModMode::All, "All"), (ModMode::Affix, "One prefix and one suffix")].map(
-                |(m, label)| {
-                    choice(
-                        ElementId::Name(format!("mrm:{label}").into()),
-                        label,
-                        sel.mode == m,
-                        cx.listener(move |this, _, _, cx| {
-                            this.pages.mod_regex.sel_mut(kind).mode = m;
-                            cx.notify();
-                        }),
-                    )
-                },
-            ),
+            [
+                (ModMode::Any, tr!("Any")),
+                (ModMode::All, tr!("All")),
+                (ModMode::Affix, tr!("One prefix and one suffix")),
+            ]
+            .map(|(m, label)| {
+                choice(
+                    ElementId::Name(format!("mrm:{m:?}").into()),
+                    label,
+                    sel.mode == m,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.mod_regex.sel_mut(kind).mode = m;
+                        cx.notify();
+                    }),
+                )
+            }),
         );
         let mut list = div().flex().flex_col().gap(px(1.));
         if groups.is_empty() {
-            list = list.child(small_label("No modifier matches.").py(px(8.)));
+            list = list.child(small_label(tr!("No modifier matches.")).py(px(8.)));
         }
         for (generation, lines) in groups {
             let all_on = sel.group_on(&lines);
-            let title = if generation == PREFIX { "Prefixes" } else { "Suffixes" };
+            let title = if generation == PREFIX { tr!("Prefixes") } else { tr!("Suffixes") };
             let group = lines.clone();
             list = list.child(
                 div()
@@ -485,7 +491,7 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         ElementId::Name(format!("mrg:{generation}").into()),
-                        if all_on { "None" } else { "All" },
+                        if all_on { tr!("None") } else { tr!("All") },
                         cx.listener(move |this, _, _, cx| {
                             this.pages.mod_regex.sel_mut(kind).toggle_group(&group);
                             cx.notify();
@@ -503,8 +509,8 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(section_title("Modifiers"))
-                    .child(small_label(format!("{picked} picked")))
+                    .child(section_title(tr!("Modifiers")))
+                    .child(small_label(tr!("{} picked", picked)))
                     .child(div().flex_1())
                     .child(mode),
             )
@@ -526,13 +532,13 @@ impl MainWindow {
         if !(on && l.has_min()) {
             return row;
         }
-        row.child(div().w(px(56.)).flex_none().child(self.search_input(&min_key(kind, &l.key), "min", cx)))
-            .child(small_label(format!("up to {}", max_text(l.max))).w(px(64.)).flex_none())
+        row.child(div().w(px(56.)).flex_none().child(self.search_input(&min_key(kind, &l.key), tr!("min"), cx)))
+            .child(small_label(tr!("up to {}", max_text(l.max))).w(px(64.)).flex_none())
     }
 
     /// What is picked (each removable), the search with its length, Copy, and saving.
     fn mr_result(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
-        let name_input = self.search_input(&name_key(kind), NAME_HINT, cx);
+        let name_input = self.search_input(&name_key(kind), tr!("Name (optional)"), cx);
         let suggested = sel.suggested_name(lang());
         name_input.update(cx, |i, cx| i.set_placeholder(suggested, cx));
         let search = sel.search(lang());
@@ -547,14 +553,14 @@ impl MainWindow {
             chips.push((format!("r:{}", r.id), r.name(lang()).into(), theme::INFO));
         }
         if sel.min_uses > 0 {
-            chips.push(("uses".into(), format!("Uses left ≥ {}", sel.min_uses), theme::INFO));
+            chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::INFO));
         }
         if sel.min_item_level > 0 {
-            chips.push(("ilvl".into(), format!("Item level ≥ {}", sel.min_item_level), theme::INFO));
+            chips.push(("ilvl".into(), tr!("Item level ≥ {}", sel.min_item_level), theme::INFO));
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
-            let text = if min > 0 { format!("{} (min. {min})", l.text(lang())) } else { l.text(lang()).to_string() };
+            let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
             chips.push((format!("m:{}", l.key), text, theme::MUTED));
         }
         let chips = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().map(|(id, text, color)| {
@@ -568,12 +574,16 @@ impl MainWindow {
         }));
 
         let hint = match sel.mode {
-            ModMode::Any => "Items with at least one picked modifier.",
-            ModMode::All => "Items with every picked modifier.",
-            ModMode::Affix => "Items with a picked prefix and a picked suffix.",
+            ModMode::Any => tr!("Items with at least one picked modifier."),
+            ModMode::All => tr!("Items with every picked modifier."),
+            ModMode::Affix => tr!("Items with a picked prefix and a picked suffix."),
         };
         let card = if search.is_empty() {
-            let why = if sel.need_both() { "Pick at least one prefix and one suffix." } else { "Nothing picked yet." };
+            let why = if sel.need_both() {
+                tr!("Pick at least one prefix and one suffix.")
+            } else {
+                tr!("Nothing picked yet.")
+            };
             div()
                 .p(px(8.))
                 .rounded(px(4.))
@@ -619,7 +629,7 @@ impl MainWindow {
                         .when(!over, |d| {
                             d.child(button(
                                 "mr-copy",
-                                "Copy",
+                                tr!("Copy"),
                                 cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
                             ))
                         }),
@@ -640,18 +650,19 @@ impl MainWindow {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(theme::DANGER))
-                            .child("Too long for the game's search box: pick fewer modifiers or bases."),
+                            .child(tr!("Too long for the game's search box: pick fewer modifiers or bases.")),
                     )
                 })
         };
         let can_save = !search.is_empty() && !search.over;
         panel()
-            .child(div().flex().items_center().child(div().flex_1().child(section_title("Search"))).when(
+            // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
                 sel.has_selection(),
                 |d| {
                     d.child(link(
                         "mr-clear",
-                        "Clear selection",
+                        tr!("Clear selection"),
                         cx.listener(move |this, _, _, cx| this.mr_reset(kind, cx)),
                     ))
                 },
@@ -682,11 +693,11 @@ impl MainWindow {
                                 .min_w(px(0.))
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::ACCENT_HI))
-                                .child(format!("Editing \"{}\" from My searches.", old.name)),
+                                .child(tr!("Editing \"{}\" from My searches.", old.name)),
                         )
                         .child(link(
                             "mr-stop-edit",
-                            "Stop editing",
+                            tr!("Stop editing"),
                             cx.listener(|this, _, _, cx| {
                                 this.pages.mod_regex.editing = None;
                                 cx.notify();
@@ -703,19 +714,19 @@ impl MainWindow {
                     .when(can_save && editing.is_some(), |d| {
                         d.child(primary_button(
                             "mr-update",
-                            "Update",
+                            tr!("Update"),
                             cx.listener(move |this, _, _, cx| this.mr_save(kind, true, cx)),
                         ))
                         .child(button(
                             "mr-save",
-                            "Save as new",
+                            tr!("Save as new"),
                             cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
                         ))
                     })
                     .when(can_save && editing.is_none(), |d| {
                         d.child(primary_button(
                             "mr-save",
-                            "Save",
+                            tr!("Save"),
                             cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
                         ))
                     }),
