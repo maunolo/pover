@@ -20,8 +20,10 @@ use crate::ui::builder::pick_line;
 use crate::ui::main_window::{MainWindow, RegexView};
 use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
 
-/// Client language of the searches. English for now; `mod_regex` also has the Portuguese patterns and names.
-const LANG: Lang = Lang::En;
+/// The searches, names and modifiers in the game client's language (Settings → Language).
+fn lang() -> Lang {
+    pover_core::i18n::game_lang()
+}
 
 /// What the three builders hold while the window lives.
 #[derive(Debug, Default)]
@@ -89,7 +91,7 @@ fn small_label(text: impl Into<SharedString>) -> Div {
 
 /// Name of a base in the lists: the full name, or the short type name of tablets and relics.
 fn base_label(kind: ModKind, b: &pover_core::mod_regex::RegexBase) -> String {
-    if kind == ModKind::Base { b.name(LANG).to_string() } else { type_name(b, LANG) }
+    if kind == ModKind::Base { b.name(lang()).to_string() } else { type_name(b, lang()) }
 }
 
 impl MainWindow {
@@ -223,13 +225,13 @@ impl MainWindow {
     /// Saves the search, or (`update`) replaces the saved search opened here.
     fn mr_save(&mut self, kind: ModKind, update: bool, cx: &mut Context<Self>) {
         let sel = self.mr_selection(kind, cx);
-        let search = sel.search(LANG);
+        let search = sel.search(lang());
         // Over the game limit the search would be cut in the middle of a term and find the wrong items.
         if search.is_empty() || search.over {
             return;
         }
         let typed = self.query(&name_key(kind), cx);
-        let name = if typed.trim().is_empty() { sel.suggested_name(LANG) } else { typed.trim().to_string() };
+        let name = if typed.trim().is_empty() { sel.suggested_name(lang()) } else { typed.trim().to_string() };
         let builder = Some(BuilderPicks { mod_regex: Some(sel), ..Default::default() });
         if update && let Some(old) = self.mr_editing(kind, cx) {
             self.state.update(cx, |s, cx| {
@@ -330,7 +332,7 @@ impl MainWindow {
                     let id = c.id;
                     choice(
                         ElementId::Name(format!("mrc:{id}").into()),
-                        c.name(LANG),
+                        c.name(lang()),
                         sel.cls == id,
                         cx.listener(move |this, _, _, cx| this.mr_set_class(id, cx)),
                     )
@@ -381,7 +383,7 @@ impl MainWindow {
             query = self.query(&base_query_key(kind), cx);
         }
         let chips: Vec<_> = sel
-            .base_list(&query, LANG)
+            .base_list(&query, lang())
             .into_iter()
             .map(|b| {
                 let en = b.en.clone();
@@ -415,7 +417,7 @@ impl MainWindow {
                         let id = r.id;
                         choice(
                             ElementId::Name(format!("mrr:{id}").into()),
-                            r.name(LANG),
+                            r.name(lang()),
                             sel.rarity.iter().any(|x| x == id),
                             cx.listener(move |this, _, _, cx| {
                                 this.pages.mod_regex.sel_mut(kind).toggle_rarity(id);
@@ -447,7 +449,7 @@ impl MainWindow {
     /// Prefixes and suffixes to pick, with a minimum where the line has one number.
     fn mr_mods(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
         let filter = self.search_input(&mod_query_key(kind), "Filter modifiers…", cx);
-        let groups = sel.groups(&self.query(&mod_query_key(kind), cx), LANG);
+        let groups = sel.groups(&self.query(&mod_query_key(kind), cx), lang());
         let picked = sel.picked().len();
         let mode = div().flex().gap(px(4.)).children(
             [(ModMode::Any, "Any"), (ModMode::All, "All"), (ModMode::Affix, "One prefix and one suffix")].map(
@@ -516,7 +518,7 @@ impl MainWindow {
         let check = pick_line(
             ElementId::Name(format!("mrl:{}", l.key).into()),
             on,
-            l.text(LANG).to_string(),
+            l.text(lang()).to_string(),
             cx.listener(move |this, _, _, cx| this.mr_toggle_mod(kind, &key, cx)),
         );
         let row =
@@ -531,9 +533,9 @@ impl MainWindow {
     /// What is picked (each removable), the search with its length, Copy, and saving.
     fn mr_result(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
         let name_input = self.search_input(&name_key(kind), NAME_HINT, cx);
-        let suggested = sel.suggested_name(LANG);
+        let suggested = sel.suggested_name(lang());
         name_input.update(cx, |i, cx| i.set_placeholder(suggested, cx));
-        let search = sel.search(LANG);
+        let search = sel.search(lang());
         let editing = self.mr_editing(kind, cx);
 
         // Picks as chips; a click takes one out.
@@ -542,7 +544,7 @@ impl MainWindow {
             chips.push((format!("b:{}", b.en), base_label(kind, b), theme::ACCENT));
         }
         for r in kind.rarities().iter().filter(|r| sel.rarity.iter().any(|x| x == r.id)) {
-            chips.push((format!("r:{}", r.id), r.name(LANG).into(), theme::INFO));
+            chips.push((format!("r:{}", r.id), r.name(lang()).into(), theme::INFO));
         }
         if sel.min_uses > 0 {
             chips.push(("uses".into(), format!("Uses left ≥ {}", sel.min_uses), theme::INFO));
@@ -552,11 +554,13 @@ impl MainWindow {
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
-            let text = if min > 0 { format!("{} (min. {min})", l.text(LANG)) } else { l.text(LANG).to_string() };
+            let text = if min > 0 { format!("{} (min. {min})", l.text(lang())) } else { l.text(lang()).to_string() };
             chips.push((format!("m:{}", l.key), text, theme::MUTED));
         }
         let chips = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().map(|(id, text, color)| {
+            // A long modifier wraps inside the panel.
             chip(format!("{text}  ✕"), color)
+                .max_w_full()
                 .id(ElementId::Name(format!("mrx:{id}").into()))
                 .cursor_pointer()
                 .hover(|d| d.text_color(rgb(theme::TEXT)))

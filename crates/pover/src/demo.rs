@@ -183,6 +183,11 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     pover_core::i18n::set_lang(pover_core::i18n::Lang::Pt);
                     s.data = pover_core::data::GameData::get(pover_core::i18n::Lang::Pt);
                 }
+                // A Portuguese game client (game words, the builders' searches).
+                "game-pt" => {
+                    s.config.language.game = pover_core::i18n::Lang::Pt;
+                    pover_core::i18n::set_game_lang(pover_core::i18n::Lang::Pt);
+                }
                 "hud" => {
                     s.game.area_id = Some("g1_2".into());
                     s.game.area_level = Some(2);

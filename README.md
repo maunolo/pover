@@ -159,11 +159,12 @@ Requires Rust (stable, MSVC toolchain) on Windows. The Visual C++ runtime is lin
 Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
-  `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros` and `page:<name>` (Campaign is the default
-  page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
+  `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `pt` (Pover in
+  Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
+  `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
-  `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `history` (with sample checks;
-  `history-open` opens one), `help`, `settings`.
+  `library`, `builder`, `builder-joined`, `builder-traps`, `builder-bases`, `builder-tablets`, `builder-relics`,
+  `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.

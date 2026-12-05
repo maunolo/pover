@@ -14,21 +14,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::map_search::SEARCH_LIMIT;
 
-/// Game client language: the search must use the text the client shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Lang {
-    #[default]
-    En,
-    Pt,
-}
+/// The game client's language: the search must use the text the client shows.
+pub use crate::i18n::Lang;
 
-impl Lang {
-    fn index(self) -> usize {
-        match self {
-            Lang::En => 0,
-            Lang::Pt => 1,
-        }
+fn lang_index(lang: Lang) -> usize {
+    match lang {
+        Lang::En => 0,
+        Lang::Pt => 1,
     }
 }
 
@@ -685,7 +677,7 @@ pub struct ModFile {
 
 impl ModFile {
     pub fn tokens(&'static self, lang: Lang) -> &'static ModTokens<'static> {
-        self.tokens[lang.index()].get_or_init(|| ModTokens::new(&self.data, lang))
+        self.tokens[lang_index(lang)].get_or_init(|| ModTokens::new(&self.data, lang))
     }
 }
 
