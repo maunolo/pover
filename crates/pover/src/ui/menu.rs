@@ -6,6 +6,7 @@ use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
     Styled, Subscription, Window, div, px, rgb, rgba,
 };
+use pover_core::tr;
 
 use crate::overlay::{self, Slot};
 use crate::state::{MenuKind, Pover};
@@ -34,7 +35,7 @@ impl Render for QuickMenu {
         let entries = s.menu_entries(kind);
         let title = match kind {
             MenuKind::Macros => "Macros",
-            MenuKind::Regex if s.config.regex.quick.only_favorites => "Favorite RegEx",
+            MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite RegEx"),
             MenuKind::Regex => "RegEx",
         };
         let rows = entries.iter().enumerate().map(|(i, e)| {
@@ -88,8 +89,8 @@ impl Render for QuickMenu {
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
         let hint = match kind {
-            MenuKind::Macros => "1-9 send · Esc close",
-            MenuKind::Regex => "1-9 select · ↑↓ Enter · Esc close",
+            MenuKind::Macros => tr!("1-9 send · Esc close"),
+            MenuKind::Regex => tr!("1-9 select · ↑↓ Enter · Esc close"),
         };
         let content = div()
             .w(px(if kind == MenuKind::Regex { 280. } else { 200. }))

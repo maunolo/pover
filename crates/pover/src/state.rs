@@ -25,6 +25,7 @@ use pover_core::price_log::{self, PriceRecord};
 use pover_core::progress::{self, Checks};
 use pover_core::rewards::bonus_step;
 use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
+use pover_core::tr;
 
 use crate::hotkeys::{HotkeyAction, Hotkeys};
 use crate::market::{Market, PriceCheck};
@@ -992,13 +993,13 @@ impl Pover {
 
     /// Writes every campaign run to `Documents\Pover\pover-runs.csv`.
     pub fn export_runs_csv(&self) -> Result<PathBuf, String> {
-        let dir = shell::documents().ok_or("Documents folder not found")?.join("Pover");
+        let dir = shell::documents().ok_or(tr!("Documents folder not found"))?.join("Pover");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join("pover-runs.csv");
         let text = self.timer.csv(shell::date_time);
         std::fs::write(&path, text).map_err(|e| match e.kind() {
             std::io::ErrorKind::PermissionDenied => {
-                "The CSV could not be saved. If it is open (in Excel, for example), close it and export again."
+                tr!("The CSV could not be saved. If it is open (in Excel, for example), close it and export again.")
                     .to_string()
             }
             _ => e.to_string(),
@@ -1136,6 +1137,7 @@ impl Pover {
     pub fn set_app_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
         self.config.language.app = lang;
         i18n::set_lang(lang);
+        crate::tray::relabel();
         self.data = GameData::get(lang);
         self.config_changed(cx);
         cx.refresh_windows();

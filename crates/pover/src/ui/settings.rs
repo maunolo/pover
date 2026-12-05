@@ -15,7 +15,8 @@ use crate::market::Load;
 
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::main_window::{MainWindow, chip_ok, flip};
+use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
+use crate::ui::text_input::TextInput;
 use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle};
 use crate::update::UpdateStatus;
 use crate::win32::window::open_external;
@@ -69,18 +70,51 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
 /// Where a hotkey lives in the config.
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
-const HOTKEYS: [(&str, &str, HotkeyField); 10] = [
-    ("Previous step", "hk-prev", |h| &mut h.prev),
-    ("Next step", "hk-next", |h| &mut h.next),
-    ("Pause timer", "hk-pause", |h| &mut h.pause),
-    ("Show / hide HUD", "hk-hud", |h| &mut h.toggle_hud),
-    ("Omnikey (item info)", "hk-omni", |h| &mut h.omnikey),
-    ("Go to hideout", "hk-hideout", |h| &mut h.hideout),
-    ("Macro menu", "hk-macros", |h| &mut h.macro_menu),
-    ("Regex menu", "hk-regex", |h| &mut h.regex_menu),
-    ("Price check", "hk-price", |h| &mut h.price_check),
-    ("Price check (pinned)", "hk-price-pin", |h| &mut h.price_check_locked),
-];
+/// (label, id, field) of every hotkey, in Pover's language.
+fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 10] {
+    [
+        (tr!("Previous step"), "hk-prev", |h| &mut h.prev),
+        (tr!("Next step"), "hk-next", |h| &mut h.next),
+        (tr!("Pause timer"), "hk-pause", |h| &mut h.pause),
+        (tr!("Show / hide HUD"), "hk-hud", |h| &mut h.toggle_hud),
+        (tr!("Omnikey (item info)"), "hk-omni", |h| &mut h.omnikey),
+        (tr!("Go to hideout"), "hk-hideout", |h| &mut h.hideout),
+        (tr!("Macro menu"), "hk-macros", |h| &mut h.macro_menu),
+        (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
+        (tr!("Price check"), "hk-price", |h| &mut h.price_check),
+        (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
+    ]
+}
+
+/// The trade filters' names in Pover's language (their ids stay on the English names).
+fn status_label(status: ListingStatus) -> &'static str {
+    match status {
+        ListingStatus::Available => tr!("Instant + online"),
+        ListingStatus::Securable => tr!("Instant buyout"),
+        ListingStatus::Online => tr!("Online in person"),
+        ListingStatus::Any => tr!("Any"),
+    }
+}
+
+fn listed_label(listed: ListedWithin) -> &'static str {
+    match listed {
+        ListedWithin::AnyTime => tr!("Any time"),
+        ListedWithin::Day => tr!("Last day"),
+        ListedWithin::ThreeDays => tr!("Last 3 days"),
+        ListedWithin::Week => tr!("Last week"),
+        ListedWithin::TwoWeeks => tr!("Last 2 weeks"),
+        ListedWithin::Month => tr!("Last month"),
+    }
+}
+
+fn priced_label(priced: PricedIn) -> &'static str {
+    match priced {
+        PricedIn::Any => tr!("Any currency"),
+        PricedIn::ExaltedOrDivine => tr!("Exalted or divine"),
+        // Currency names stay as the game writes them.
+        PricedIn::Exalted | PricedIn::Divine | PricedIn::Chaos => priced.label(),
+    }
+}
 
 /// Click handler that changes a trade setting.
 fn set_trade(
@@ -97,6 +131,20 @@ fn set_trade(
 }
 
 impl MainWindow {
+    /// A text box of this page. The box is made once and kept; its placeholder follows a change of language.
+    fn field(
+        &mut self,
+        key: impl Into<String>,
+        placeholder: &'static str,
+        initial: &str,
+        apply: Apply,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextInput> {
+        let input = self.input(key, placeholder, initial, apply, cx);
+        input.update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+        input
+    }
+
     pub(crate) fn settings_page(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let st = self.state.clone();
         let s = self.state.read(cx);
@@ -123,25 +171,25 @@ impl MainWindow {
             })
             .unwrap_or_default();
         let data_note = match (&s.market.data, &s.market.data_load) {
-            (_, Load::Loading) => Some(("Loading the trade site's data…".to_string(), theme::MUTED)),
-            (_, Load::Failed(e)) => Some((format!("Could not load the trade site's data: {e}"), theme::DANGER)),
+            (_, Load::Loading) => Some((tr!("Loading the trade site's data…").to_string(), theme::MUTED)),
+            (_, Load::Failed(e)) => Some((tr!("Could not load the trade site's data: {}", e), theme::DANGER)),
             (None, Load::Idle) => {
-                Some(("Leagues show once the trade site's data is loaded.".to_string(), theme::FAINT))
+                Some((tr!("Leagues show once the trade site's data is loaded.").to_string(), theme::FAINT))
             }
             (Some(_), Load::Idle) => None,
         };
 
         // ---- game log
-        let manual = self.input(
+        let manual = self.field(
             "log:file",
-            "Automatic (newest Client.txt)",
+            tr!("Automatic (newest Client.txt)"),
             &c.log.file.as_ref().map(|p| p.display().to_string()).unwrap_or_default(),
             Box::new(|s, t| s.config.log.file = (!t.trim().is_empty()).then(|| t.trim().into())),
             cx,
         );
-        let character = self.input(
+        let character = self.field(
             "log:char",
-            "Any (the last one that levels up)",
+            tr!("Any (the last one that levels up)"),
             &c.log.character,
             Box::new(|s, t| s.config.log.character = t.trim().to_string()),
             cx,
@@ -191,17 +239,17 @@ impl MainWindow {
         };
         let log_status = match (&log_file, &log_error) {
             (_, Some(e)) => div().text_color(rgb(theme::DANGER)).child(e.clone()),
-            (Some(f), None) => div().text_color(rgb(theme::GOOD)).child(format!("Following {}", f.display())),
-            (None, None) => div().text_color(rgb(theme::WARN)).child("Looking for Client.txt…"),
+            (Some(f), None) => div().text_color(rgb(theme::GOOD)).child(tr!("Following {}", f.display())),
+            (None, None) => div().text_color(rgb(theme::WARN)).child(tr!("Looking for Client.txt…")),
         };
         let log_panel = panel()
-            .child(section_title("Game log"))
+            .child(section_title(tr!("Game log")))
             .child(log_status.font_family(theme::FONT_MONO).text_size(px(11.)))
             .child(row(
                 "Client.txt",
                 div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button(
                     "log-detect",
-                    "Detect",
+                    tr!("Detect"),
                     detect,
                 )),
             ))
@@ -210,22 +258,22 @@ impl MainWindow {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(theme::WARN))
-                        .child("No Client.txt found in the usual Steam / standalone / Epic folders.")
+                        .child(tr!("No Client.txt found in the usual Steam / standalone / Epic folders."))
                         .into_any_element()
                 } else {
                     div().flex().flex_col().children(picks).into_any_element()
                 })
             })
-            .child(row("Character", character));
+            .child(row(tr!("Character"), character));
 
         // ---- hotkeys
         let mut hk_rows = Vec::new();
-        for (label, key, field) in HOTKEYS {
+        for (label, key, field) in hotkey_fields() {
             let mut tmp = c.hotkeys.clone();
             let value = field(&mut tmp).clone();
-            let input = self.input(
+            let input = self.field(
                 format!("hk:{key}"),
-                "Not set",
+                tr!("Not set"),
                 &value,
                 Box::new(move |s, t| *field(&mut s.config.hotkeys) = t.trim().to_string()),
                 cx,
@@ -234,9 +282,9 @@ impl MainWindow {
             let note = if value.trim().is_empty() {
                 None
             } else if parsed.is_none() {
-                Some(chip_ok(false, "Unknown key"))
+                Some(chip_ok(false, tr!("Unknown key")))
             } else if parsed.is_some_and(|a| conflicts.contains(&a.label())) {
-                Some(chip_ok(false, "Taken by another program"))
+                Some(chip_ok(false, tr!("Taken by another program")))
             } else {
                 None
             };
@@ -251,40 +299,40 @@ impl MainWindow {
             ));
         }
         let hotkeys = panel()
-            .child(section_title("Hotkeys"))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                "Active only while the game is in front. Write keys like F5, Ctrl+Alt+D, Capslock. Hold ESC to open this window over the game.",
-            ))
+            .child(section_title(tr!("Hotkeys")))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                "Active only while the game is in front. Write keys like F5, Ctrl+Alt+D, Capslock. Hold ESC to open this window over the game."
+            )))
             .children(hk_rows);
 
         // ---- HUD
         let reset_pos = st.clone();
         let hud = panel()
-            .child(section_title("Campaign HUD"))
-            .child(toggle("h-on", "Show the HUD", c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
+            .child(section_title(tr!("Campaign HUD")))
+            .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
             .child(toggle(
                 "h-game",
-                "Only while the game is in front",
+                tr!("Only while the game is in front"),
                 c.hud.only_with_game,
                 flip(&st, |c| &mut c.hud.only_with_game),
             ))
             .child(toggle(
                 "h-camp",
-                "Hide outside the campaign",
+                tr!("Hide outside the campaign"),
                 c.hud.hide_outside_campaign,
                 flip(&st, |c| &mut c.hud.hide_outside_campaign),
             ))
-            .child(toggle("h-timer", "Show the timer", c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
+            .child(toggle("h-timer", tr!("Show the timer"), c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
             .child(stepper(
                 "h-op",
-                "Opacity",
+                tr!("Opacity"),
                 format!("{:.0}%", c.hud.opacity * 100.0),
                 nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
                 nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
             ))
             .child(stepper(
                 "h-sc",
-                "Size",
+                tr!("Size"),
                 format!("{:.0}%", c.hud.scale * 100.0),
                 nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
                 nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
@@ -299,9 +347,9 @@ impl MainWindow {
                             .flex_1()
                             .text_size(px(12.))
                             .text_color(rgb(theme::MUTED))
-                            .child("Drag the HUD by its top bar to move it."),
+                            .child(tr!("Drag the HUD by its top bar to move it.")),
                     )
-                    .child(button("h-pos", "Reset position", move |_, _, cx| {
+                    .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
                         reset_pos.update(cx, |s, cx| {
                             s.config.hud.position = None;
                             s.config_changed(cx);
@@ -329,51 +377,56 @@ impl MainWindow {
             }
         };
         let timer = panel()
-            .child(section_title("Speedrun timer"))
-            .child(toggle("t-on", "Timer on", c.timer.enabled, flip(&st, |c| &mut c.timer.enabled)))
+            .child(section_title(tr!("Speedrun timer")))
+            .child(toggle("t-on", tr!("Timer on"), c.timer.enabled, flip(&st, |c| &mut c.timer.enabled)))
             .child(toggle(
                 "t-auto",
-                "Start when the campaign starts",
+                tr!("Start when the campaign starts"),
                 c.timer.auto_start,
                 flip(&st, |c| &mut c.timer.auto_start),
             ))
             .child(toggle(
                 "t-focus",
-                "Pause when the game is not in front",
+                tr!("Pause when the game is not in front"),
                 c.timer.pause_on_focus_loss,
                 flip(&st, |c| &mut c.timer.pause_on_focus_loss),
             ))
             .child(toggle(
                 "t-hide",
-                "Pause in the hideout",
+                tr!("Pause in the hideout"),
                 c.timer.pause_in_hideout,
                 flip(&st, |c| &mut c.timer.pause_in_hideout),
             ))
-            .child(toggle("t-afk", "Pause when away", c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
+            .child(toggle("t-afk", tr!("Pause when away"), c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
             .when(c.timer.pause_afk, |d| {
-                d.child(stepper("t-afks", "Away after", format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus))
+                d.child(stepper("t-afks", tr!("Away after"), format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus))
             });
 
         // ---- items
         let items = panel()
-            .child(section_title("Items & waystones"))
+            .child(section_title(tr!("Items & waystones")))
             .child(toggle(
                 "i-on",
-                "Item popup after a copy in game (Ctrl+C)",
+                tr!("Item popup after a copy in game (Ctrl+C)"),
                 c.item_info.enabled,
                 flip(&st, |c| &mut c.item_info.enabled),
             ))
             .child(toggle(
                 "i-omni",
-                "Omnikey sends one Ctrl+Alt+C",
+                tr!("Omnikey sends one Ctrl+Alt+C"),
                 c.item_info.omnikey,
                 flip(&st, |c| &mut c.item_info.omnikey),
             ))
-            .child(toggle("i-map", "Waystone verdict", c.map_info.enabled, flip(&st, |c| &mut c.map_info.enabled)));
+            .child(toggle(
+                "i-map",
+                tr!("Waystone verdict"),
+                c.map_info.enabled,
+                flip(&st, |c| &mut c.map_info.enabled),
+            ));
 
         // ---- trade
         let mut league_picks = vec![
-            choice("tr-auto", format!("Auto ({auto_league})"), c.trade.league.is_empty(), {
+            choice("tr-auto", tr!("Auto ({})", auto_league), c.trade.league.is_empty(), {
                 let st = st.clone();
                 move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
             })
@@ -392,7 +445,7 @@ impl MainWindow {
         let statuses = ListingStatus::ALL.into_iter().map(|status| {
             choice(
                 ElementId::Name(format!("tr-st-{}", status.label()).into()),
-                status.label(),
+                status_label(status),
                 c.trade.status == status,
                 set_trade(&st, move |c| c.trade.status = status),
             )
@@ -400,7 +453,7 @@ impl MainWindow {
         let listed = ListedWithin::ALL.into_iter().map(|listed| {
             choice(
                 ElementId::Name(format!("tr-ls-{}", listed.label()).into()),
-                listed.label(),
+                listed_label(listed),
                 c.trade.listed == listed,
                 set_trade(&st, move |c| c.trade.listed = listed),
             )
@@ -408,7 +461,7 @@ impl MainWindow {
         let priced = PricedIn::ALL.into_iter().map(|priced| {
             choice(
                 ElementId::Name(format!("tr-pr-{}", priced.label()).into()),
-                priced.label(),
+                priced_label(priced),
                 c.trade.priced_in == priced,
                 set_trade(&st, move |c| c.trade.priced_in = priced),
             )
@@ -424,71 +477,71 @@ impl MainWindow {
         let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
         let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
         let refresh = st.clone();
-        let private = self.input(
+        let private = self.field(
             "tr:private",
-            "Its full name, e.g. My League (PL12345)",
+            tr!("Its full name, e.g. My League (PL12345)"),
             &c.trade.private_league,
             Box::new(|s, t| s.config.trade.private_league = t.trim().to_string()),
             cx,
         );
-        let account = self.input(
+        let account = self.field(
             "tr:account",
-            "Found when one of your listings shows up",
+            tr!("Found when one of your listings shows up"),
             &c.trade.account,
             Box::new(|s, t| s.config.trade.account = t.trim().to_string()),
             cx,
         );
 
         let trade = panel()
-            .child(section_title("Price check"))
+            .child(section_title(tr!("Price check")))
             .child(toggle(
                 "tr-on",
-                "Price check (trade site) and poe.ninja prices",
+                tr!("Price check (trade site) and poe.ninja prices"),
                 c.trade.enabled,
                 flip(&st, |c| &mut c.trade.enabled),
             ))
             .when(c.trade.enabled, |d| {
-                d.child(row("League", div().flex().flex_wrap().gap(px(4.)).children(league_picks)))
+                d.child(row(tr!("League"), div().flex().flex_wrap().gap(px(4.)).children(league_picks)))
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
-                    .child(row("Private league", private))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(
-                        "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above.",
-                    ))
-                    .child(row("Your account", account))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(
-                        "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it.",
-                    ))
-                    .child(row("Listings", div().flex().flex_wrap().gap(px(4.)).children(statuses)))
-                    .child(row("Listed", div().flex().flex_wrap().gap(px(4.)).children(listed)))
-                    .child(row("Priced in", div().flex().flex_wrap().gap(px(4.)).children(priced)))
+                    .child(row(tr!("Private league"), private))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above."
+                    )))
+                    .child(row(tr!("Your account"), account))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it."
+                    )))
+                    .child(row(tr!("Listings"), div().flex().flex_wrap().gap(px(4.)).children(statuses)))
+                    .child(row(tr!("Listed"), div().flex().flex_wrap().gap(px(4.)).children(listed)))
+                    .child(row(tr!("Priced in"), div().flex().flex_wrap().gap(px(4.)).children(priced)))
                     .child(stepper(
                         "tr-spread",
-                        "Filters start below the item's rolls by",
+                        tr!("Filters start below the item's rolls by"),
                         format!("{}%", c.trade.spread),
                         spread_minus,
                         spread_plus,
                     ))
-                    .child(row("Bulk items priced in", div().flex().gap(px(4.)).children(pays)))
+                    .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                                "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings).",
-                            ))
-                            .child(button("tr-refresh", "Download again", move |_, _, cx| {
+                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                                "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
+                            )))
+                            .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
                                 refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
                             })),
                     )
             });
 
         // ---- window
-        let title = self.input(
+        let title = self.field(
             "win:title",
-            "e.g. GeForce NOW",
+            tr!("e.g. GeForce NOW"),
             &c.window.game_title,
             Box::new(|s, t| s.config.window.game_title = t.trim().to_string()),
             cx,
@@ -496,20 +549,20 @@ impl MainWindow {
         let dir = config_path.parent().map(|p| p.display().to_string()).unwrap_or_default();
         let open_dir = dir.clone();
         let win = panel()
-            .child(section_title("Window"))
+            .child(section_title(tr!("Window")))
             .child(toggle(
                 "w-esc",
-                "Hold ESC in game to open Pover",
+                tr!("Hold ESC in game to open Pover"),
                 c.window.esc_menu,
                 flip(&st, |c| &mut c.window.esc_menu),
             ))
             .child(toggle(
                 "w-min",
-                "Start minimized to the tray",
+                tr!("Start minimized to the tray"),
                 c.window.start_minimized,
                 flip(&st, |c| &mut c.window.start_minimized),
             ))
-            .child(row("Streaming window title", title))
+            .child(row(tr!("Streaming window title"), title))
             .child(
                 div()
                     .flex()
@@ -523,11 +576,11 @@ impl MainWindow {
                             .text_color(rgb(theme::FAINT))
                             .child(dir),
                     )
-                    .child(button("w-dir", "Open folder", move |_, _, _| open_external(&open_dir))),
+                    .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
             );
 
         let updates = panel()
-            .child(section_title("Updates"))
+            .child(section_title(tr!("Updates")))
             .child(
                 div()
                     .flex()
@@ -542,20 +595,21 @@ impl MainWindow {
                     )
                     .when_some(update_to, |d, v| {
                         let (go, page) = (st.clone(), st.clone());
-                        d.child(link("w-upd-notes", "What's new", move |_, _, cx| page.read(cx).open_releases())).child(
-                            primary_button("w-upd-go", format!("Update to {v}"), move |_, _, cx| {
+                        d.child(link("w-upd-notes", tr!("What's new"), move |_, _, cx| page.read(cx).open_releases()))
+                            .child(primary_button("w-upd-go", tr!("Update to {}", v), move |_, _, cx| {
                                 go.update(cx, |s, cx| s.install_update(cx))
-                            }),
-                        )
+                            }))
                     })
                     .child({
                         let check = st.clone();
-                        button("w-upd-check", "Check now", move |_, _, cx| check.update(cx, |s, cx| s.check_update(cx)))
+                        button("w-upd-check", tr!("Check now"), move |_, _, cx| {
+                            check.update(cx, |s, cx| s.check_update(cx))
+                        })
                     }),
             )
             .child(toggle(
                 "w-upd",
-                "Look for a new version on GitHub at start and every 6 hours",
+                tr!("Look for a new version on GitHub at start and every 6 hours"),
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
             ));
@@ -607,7 +661,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Settings"))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
             .child(updates)
             .child(languages)
             .child(log_panel)

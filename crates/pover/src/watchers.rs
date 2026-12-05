@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use futures::channel::mpsc::UnboundedSender;
 use pover_core::log::LogTail;
 use pover_core::paths::resolve_log_file;
+use pover_core::tr;
 
 use crate::state::{AppEvent, LogControl};
 
@@ -61,17 +62,16 @@ fn run(ctl: Arc<Mutex<LogControl>>, tx: UnboundedSender<AppEvent>) {
                                     let _ = tx.unbounded_send(AppEvent::Log(events));
                                 }
                             }
-                            Err(err) => report(&mut reported, Some(p), Some(format!("Cannot read Client.txt: {err}"))),
+                            Err(err) => report(&mut reported, Some(p), Some(tr!("Cannot read Client.txt: {}", err))),
                         }
                         tail = Some(t);
                     }
                     None => {
                         tail = None;
                         let msg = match manual {
-                            Some(m) => format!("Client.txt not found at {}", m.display()),
-                            None => {
-                                "Client.txt not found: is the game installed? Pick the file in Settings".to_string()
-                            }
+                            Some(m) => tr!("Client.txt not found at {}", m.display()),
+                            None => tr!("Client.txt not found: is the game installed? Pick the file in Settings")
+                                .to_string(),
                         };
                         report(&mut reported, None, Some(msg));
                     }

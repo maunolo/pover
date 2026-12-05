@@ -6,6 +6,7 @@ use gpui::{
     px, rgb,
 };
 use pover_core::config::Hotkeys;
+use pover_core::tr;
 use pover_core::update::RELEASES_PAGE;
 
 use crate::theme;
@@ -15,45 +16,67 @@ use crate::win32::window::open_external;
 
 const REPO: &str = "https://github.com/maunolo/pover";
 
-/// (name, binding, what it does), most used first.
 /// Reads a hotkey from the config.
 type Binding = fn(&Hotkeys) -> &String;
 
-const HOTKEYS: [(&str, Binding, &str); 10] = [
-    (
-        "Price check",
-        |h| &h.price_check,
-        "Copies the item under the mouse and prices it on the trade site. Closes when the mouse moves away.",
-    ),
-    ("Price check (pinned)", |h| &h.price_check_locked, "The same, but the window stays until you close it."),
-    (
-        "Omnikey",
-        |h| &h.omnikey,
-        "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, or a waystone's verdict.",
-    ),
-    (
-        "Regex menu",
-        |h| &h.regex_menu,
-        "Your saved searches: press 1–9, or the arrows and Enter, to paste one into the stash or vendor search.",
-    ),
-    ("Macro menu", |h| &h.macro_menu, "Your chat macros: press 1–9 to send one."),
-    ("Go to hideout", |h| &h.hideout, "Sends /hideout in chat."),
-    ("Show / hide HUD", |h| &h.toggle_hud, "Shows or hides the campaign HUD."),
-    ("Pause timer", |h| &h.pause, "Pauses or resumes the speedrun timer."),
-    ("Previous step", |h| &h.prev, "Moves the campaign guide one step back."),
-    ("Next step", |h| &h.next, "Moves the campaign guide one step forward."),
-];
+/// (name, binding, what it does), most used first.
+fn hotkey_rows() -> [(&'static str, Binding, &'static str); 10] {
+    [
+        (
+            tr!("Price check"),
+            |h| &h.price_check,
+            tr!("Copies the item under the mouse and prices it on the trade site. Closes when the mouse moves away."),
+        ),
+        (
+            tr!("Price check (pinned)"),
+            |h| &h.price_check_locked,
+            tr!("The same, but the window stays until you close it."),
+        ),
+        (
+            "Omnikey",
+            |h| &h.omnikey,
+            tr!(
+                "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, or a waystone's verdict."
+            ),
+        ),
+        (
+            tr!("Regex menu"),
+            |h| &h.regex_menu,
+            tr!(
+                "Your saved searches: press 1–9, or the arrows and Enter, to paste one into the stash or vendor search."
+            ),
+        ),
+        (tr!("Macro menu"), |h| &h.macro_menu, tr!("Your chat macros: press 1–9 to send one.")),
+        (tr!("Go to hideout"), |h| &h.hideout, tr!("Sends /hideout in chat.")),
+        (tr!("Show / hide HUD"), |h| &h.toggle_hud, tr!("Shows or hides the campaign HUD.")),
+        (tr!("Pause timer"), |h| &h.pause, tr!("Pauses or resumes the speedrun timer.")),
+        (tr!("Previous step"), |h| &h.prev, tr!("Moves the campaign guide one step back.")),
+        (tr!("Next step"), |h| &h.next, tr!("Moves the campaign guide one step forward.")),
+    ]
+}
 
-/// Keys and clicks that are not settings.
-const OTHER: [(&str, &str); 7] = [
-    ("Hold ESC", "In game: brings Pover's window over the game. A short ESC still reaches the game."),
-    ("ESC", "In Pover's window: hides it again."),
-    ("Ctrl+F  Ctrl+V", "In game: pastes a search Pover copied into the stash or vendor search."),
-    ("Click a line", "Price check: searches for that line, or drops it."),
-    ("Scroll min / max", "Price check: changes the bound. A click sets it to the item's value or clears it."),
-    ("Drag the header", "Moves the campaign HUD or the price check."),
-    ("Tray icon", "Left click opens Pover, right click shows the menu."),
-];
+/// Keys and clicks that are not settings. Holding ESC says so when it is turned off.
+fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 7] {
+    [
+        (
+            tr!("Hold ESC"),
+            if esc_on {
+                tr!("In game: brings Pover's window over the game. A short ESC still reaches the game.")
+            } else {
+                tr!("Off: turn it on in Settings → Window.")
+            },
+        ),
+        ("ESC", tr!("In Pover's window: hides it again.")),
+        ("Ctrl+F  Ctrl+V", tr!("In game: pastes a search Pover copied into the stash or vendor search.")),
+        (tr!("Click a line"), tr!("Price check: searches for that line, or drops it.")),
+        (
+            tr!("Scroll min / max"),
+            tr!("Price check: changes the bound. A click sets it to the item's value or clears it."),
+        ),
+        (tr!("Drag the header"), tr!("Moves the campaign HUD or the price check.")),
+        (tr!("Tray icon"), tr!("Left click opens Pover, right click shows the menu.")),
+    ]
+}
 
 /// A key as a small key cap, or "off" when not set.
 fn keycap(key: &str) -> Div {
@@ -69,12 +92,12 @@ fn keycap(key: &str) -> Div {
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
         .text_color(rgb(if off { theme::FAINT } else { theme::TEXT }))
-        .child(if off { "off".to_string() } else { key.to_string() })
+        .child(if off { tr!("off").to_string() } else { key.to_string() })
 }
 
 /// One row: the key in a fixed column, then the name and what it does.
 fn key_row(key: Div, name: Option<&str>, text: &str) -> Div {
-    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(120.)).flex_none().flex().child(key)).child(
+    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(132.)).flex_none().flex().child(key)).child(
         div()
             .flex_1()
             .min_w(px(0.))
@@ -97,36 +120,34 @@ impl MainWindow {
         let keys = panel()
             .flex_1()
             .min_w(px(0.))
-            .child(div().flex().items_center().child(div().flex_1().child(section_title("Hotkeys"))).child(link(
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Hotkeys")))).child(link(
                 "help-settings",
-                "Change them in Settings",
+                tr!("Change them in Settings"),
                 cx.listener(|this, _, _, cx| {
                     this.tab = Tab::Settings;
                     cx.notify();
                 }),
             )))
-            .children(HOTKEYS.iter().map(|(name, key, text)| key_row(keycap(key(&hotkeys)), Some(*name), text)))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does \
-                 one thing, as GGG's rules ask.",
-            ));
+            .children(hotkey_rows().iter().map(|(name, key, text)| key_row(keycap(key(&hotkeys)), Some(*name), text)))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+                "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
+            )));
 
-        let other = panel().child(section_title("Other keys and clicks")).children(OTHER.iter().map(|(key, text)| {
-            let text = if *key == "Hold ESC" && !esc_on { "Off: turn it on in Settings → Window." } else { *text };
-            key_row(keycap(key), None, text)
-        }));
+        let other = panel()
+            .child(section_title(tr!("Other keys and clicks")))
+            .children(other_keys(esc_on).iter().map(|(key, text)| key_row(keycap(key), None, text)));
 
         let links = [
-            ("help-repo", "Pover on GitHub", REPO.to_string()),
-            ("help-news", "What's new in each version", RELEASES_PAGE.to_string()),
-            ("help-issue", "Report a problem or ask for a feature", format!("{REPO}/issues")),
-            ("help-trade", "Trade site", "https://www.pathofexile.com/trade2".to_string()),
-            ("help-ninja", "poe.ninja prices", "https://poe.ninja/poe2/economy".to_string()),
+            ("help-repo", tr!("Pover on GitHub"), REPO.to_string()),
+            ("help-news", tr!("What's new in each version"), RELEASES_PAGE.to_string()),
+            ("help-issue", tr!("Report a problem or ask for a feature"), format!("{REPO}/issues")),
+            ("help-trade", tr!("Trade site"), "https://www.pathofexile.com/trade2".to_string()),
+            ("help-ninja", tr!("poe.ninja prices"), "https://poe.ninja/poe2/economy".to_string()),
             ("help-db", "PoE2DB", "https://poe2db.tw/us/".to_string()),
         ];
         let open_dir = dir.clone();
         let links = panel()
-            .child(section_title("Links"))
+            .child(section_title(tr!("Links")))
             .children(links.into_iter().map(|(id, label, url)| {
                 link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.))
             }))
@@ -142,7 +163,7 @@ impl MainWindow {
                             .min_w(px(0.))
                             .flex()
                             .flex_col()
-                            .child(div().text_size(px(12.)).child("Settings, saved searches and runs"))
+                            .child(div().text_size(px(12.)).child(tr!("Settings, saved searches and runs")))
                             .child(
                                 div()
                                     .font_family(theme::FONT_MONO)
@@ -151,7 +172,7 @@ impl MainWindow {
                                     .child(dir),
                             ),
                     )
-                    .child(button("help-dir", "Open folder", move |_, _, _| open_external(&open_dir))),
+                    .child(button("help-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
             );
 
         div()
@@ -167,7 +188,7 @@ impl MainWindow {
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Help"))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)

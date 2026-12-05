@@ -74,6 +74,14 @@ impl TextInput {
         }
     }
 
+    /// The grey text shown while the box is empty (after a change of language).
+    pub fn set_placeholder(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        if self.placeholder.as_ref() != text {
+            self.placeholder = text.into();
+            cx.notify();
+        }
+    }
+
     /// Sized for one number.
     pub fn small(mut self) -> Self {
         self.small = true;

@@ -3,14 +3,26 @@
 use std::cell::RefCell;
 
 use futures::channel::mpsc::UnboundedSender;
+use pover_core::tr;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::state::AppEvent;
 use crate::theme;
 
+/// The icon and its menu items (open, HUD, quit), kept to name them again after a change of language.
+struct Tray {
+    _icon: TrayIcon,
+    items: [MenuItem; 3],
+}
+
 thread_local! {
-    static TRAY: RefCell<Option<TrayIcon>> = const { RefCell::new(None) };
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+/// The menu's text in Pover's language: open, HUD, quit.
+fn item_texts() -> [&'static str; 3] {
+    [tr!("Open Pover"), tr!("Show / hide HUD"), tr!("Quit")]
 }
 
 /// 32×32 app icon drawn in code: a teal rounded square with a dark "P".
@@ -48,9 +60,7 @@ pub fn icon_rgba() -> (Vec<u8>, u32) {
 
 pub fn install(tx: UnboundedSender<AppEvent>) {
     let menu = Menu::new();
-    let open = MenuItem::new("Open Pover", true, None);
-    let hud = MenuItem::new("Show / hide HUD", true, None);
-    let quit = MenuItem::new("Quit", true, None);
+    let [open, hud, quit] = item_texts().map(|text| MenuItem::new(text, true, None));
     if let Err(err) = menu.append_items(&[&open, &hud, &PredefinedMenuItem::separator(), &quit]) {
         log::error!("tray menu: {err}");
     }
@@ -94,7 +104,18 @@ pub fn install(tx: UnboundedSender<AppEvent>) {
             let _ = tx.unbounded_send(AppEvent::ShowMain);
         }
     }));
-    TRAY.with(|t| *t.borrow_mut() = Some(tray));
+    TRAY.with(|t| *t.borrow_mut() = Some(Tray { _icon: tray, items: [open, hud, quit] }));
+}
+
+/// Names the menu items again in Pover's language.
+pub fn relabel() {
+    TRAY.with(|t| {
+        if let Some(tray) = t.borrow().as_ref() {
+            for (item, text) in tray.items.iter().zip(item_texts()) {
+                item.set_text(text);
+            }
+        }
+    });
 }
 
 /// Removes the icon right away (otherwise it lingers until the mouse passes over it).
