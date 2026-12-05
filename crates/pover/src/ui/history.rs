@@ -7,6 +7,7 @@ use gpui::{
     Styled, div, px, rgb, rgba,
 };
 use pover_core::price_log::PriceRecord;
+use pover_core::tr;
 use pover_core::trade::Confidence;
 
 use crate::state::now_ms;
@@ -28,9 +29,9 @@ fn day_label(ms: u64, now: u64) -> String {
     let day = |t: u64| local_time(t).map(|(y, m, d, _, _)| (y, m, d));
     let this = day(ms);
     if this.is_some() && this == day(now) {
-        "Today".into()
+        tr!("Today").into()
     } else if this.is_some() && this == day(now.saturating_sub(DAY_MS)) {
-        "Yesterday".into()
+        tr!("Yesterday").into()
     } else {
         this.map(|(y, m, d)| format!("{d:02}/{m:02}/{y}")).unwrap_or_default()
     }
@@ -49,7 +50,7 @@ fn confidence_color(c: Confidence) -> u32 {
 
 impl MainWindow {
     pub(crate) fn history_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search_input("history", "Filter by name, base, item class or line…", cx);
+        let search = self.search_input("history", tr!("Filter by name, base, item class or line…"), cx);
         let query = self.query("history", cx);
         let st = self.state.clone();
         let s = self.state.read(cx);
@@ -64,13 +65,13 @@ impl MainWindow {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Price checks"))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Price checks")))
             .when(total > 0, |d| d.child(chip(total.to_string(), theme::MUTED)))
             .child(div().flex_1())
             .when(total > 0, |d| {
                 d.child(button(
                     "history-clear",
-                    if clear_armed { "Clear every check? Click again" } else { "Clear all" },
+                    if clear_armed { tr!("Clear every check? Click again") } else { tr!("Clear all") },
                     cx.listener(move |this, _, _, cx| {
                         if this.confirmed("history-clear", cx) {
                             this.pages.history_open.clear();
@@ -81,17 +82,17 @@ impl MainWindow {
             });
         let page = page.child(header);
         if total == 0 {
-            return page.child(panel().child(section_title("Nothing here yet")).child(
-                div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(format!(
-                    "Every price check lands here with its estimate, so you can see what an item was worth and \
-                         open the same search again. Hover an item in game and press {hotkey}."
+            return page.child(panel().child(section_title(tr!("Nothing here yet"))).child(
+                div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(tr!(
+                    "Every price check lands here with its estimate, so you can see what an item was worth and open the same search again. Hover an item in game and press {}.",
+                    hotkey
                 )),
             ));
         }
         // A long list must not squeeze the filter box.
         let page = page.child(div().flex_none().child(search));
         if records.is_empty() {
-            return page.child(small("No check matches the filter.", theme::MUTED));
+            return page.child(small(tr!("No check matches the filter."), theme::MUTED));
         }
 
         let now = now_ms();
@@ -136,8 +137,14 @@ impl MainWindow {
             facts.push(small(c.label(), confidence_color(c)));
         }
         if !r.private {
-            let listed = if r.listed >= 10_000 { "10000+ listed".to_string() } else { format!("{} listed", r.listed) };
-            facts.push(small(if r.bulk { format!("{} offers", r.listed) } else { listed }, theme::FAINT));
+            let text = match (r.bulk, r.listed) {
+                (true, 1) => tr!("1 offer").to_string(),
+                (true, n) => tr!("{} offers", n),
+                (false, 10_000..) => tr!("10000+ listed").to_string(),
+                (false, 1) => tr!("1 listed").to_string(),
+                (false, n) => tr!("{} listed", n),
+            };
+            facts.push(small(text, theme::FAINT));
         }
         let mut facts_row = div().flex().items_center().justify_end().gap(px(6.));
         for (n, f) in facts.into_iter().enumerate() {
@@ -188,7 +195,7 @@ impl MainWindow {
                                     .text_color(rgb(rarity_color(&r.rarity)))
                                     .child(r.name.clone()),
                             )
-                            .when(r.bulk, |d| d.child(chip("bulk", theme::ACCENT).text_size(px(9.5)))),
+                            .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::ACCENT).text_size(px(9.5)))),
                     )
                     .child(small(about.join(" · "), theme::FAINT).truncate()),
             )
@@ -215,7 +222,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(2.))
-                    .child(link(("hist-site", id as usize), "Trade site ↗", move |_, _, _| open_external(&url)))
+                    .child(link(("hist-site", id as usize), tr!("Trade site ↗"), move |_, _, _| open_external(&url)))
                     .child(icon_button(("hist-del", id as usize), "✕", move |_, _, cx| {
                         cx.stop_propagation();
                         del.update(cx, |s, cx| s.delete_price_record(id, cx));
@@ -236,7 +243,7 @@ impl MainWindow {
             .child(summary);
         if open {
             let lines = if r.lines.is_empty() {
-                vec![small("Searched by base and rarity only.", theme::MUTED)]
+                vec![small(tr!("Searched by base and rarity only."), theme::MUTED)]
             } else {
                 r.lines.iter().map(|l| small(l.clone(), theme::TEXT)).collect()
             };
@@ -248,9 +255,9 @@ impl MainWindow {
                     .pl(px(56.))
                     .pr(px(10.))
                     .pb(px(8.))
-                    .child(small(if r.bulk { "Exchange" } else { "Lines searched" }, theme::FAINT))
+                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::FAINT))
                     .children(lines)
-                    .child(small(format!("Checked {}", crate::win32::shell::date_time(r.at)), theme::FAINT)),
+                    .child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::FAINT)),
             );
         }
         row

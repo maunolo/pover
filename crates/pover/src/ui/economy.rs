@@ -7,6 +7,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::ninja::{self, NinjaItem, Rates, value_label};
+use pover_core::tr;
 use pover_core::trade::format_number;
 
 use crate::market::Market;
@@ -113,7 +114,7 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 div()
                     .text_size(px(12.))
                     .text_color(rgb(theme::MUTED))
-                    .child(format!("1 divine buys {}", format_number(1.0 / item.divine))),
+                    .child(tr!("1 divine buys {}", format_number(1.0 / item.divine))),
             );
         }
     }
@@ -124,11 +125,11 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
             .items_center()
             .gap(px(6.))
             .text_size(px(12.))
-            .child(div().text_color(rgb(theme::FAINT)).child("Last 7 days"))
+            .child(div().text_color(rgb(theme::FAINT)).child(tr!("Last 7 days")))
             .child(div().text_color(rgb(color)).child(change)),
     );
 
-    card = card.child(section_title("History"));
+    card = card.child(section_title(tr!("History")));
     match market.history.get(&item.details_id) {
         Some(Ok(h)) if !h.points.is_empty() => {
             let recent: Vec<&(String, f64)> = h.points.iter().rev().take(60).rev().collect();
@@ -149,44 +150,45 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                         .child(first)
                         .child(last),
                 )
-                .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(format!(
-                    "Low {} · high {} {unit}",
+                .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
+                    "Low {} · high {} {}",
                     format_number(lo),
-                    format_number(hi)
+                    format_number(hi),
+                    unit
                 )));
         }
         Some(Ok(_)) => {
-            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child("No history yet."))
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!("No history yet.")))
         }
         Some(Err(err)) => card = card.child(div().text_size(px(12.)).text_color(rgb(theme::DANGER)).child(err.clone())),
         None if market.history_loading.contains(&item.details_id) => {
-            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child("Loading…"))
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!("Loading…")))
         }
         None => {}
     }
     if !item.details_id.is_empty() {
         let url = ninja::item_page(league_slug, &item.category, &item.details_id);
-        card = card.child(link("eco-site", "Open on poe.ninja ↗", move |_, _, _| open_external(&url)));
+        card = card.child(link("eco-site", tr!("Open on poe.ninja ↗"), move |_, _, _| open_external(&url)));
     }
     card
 }
 
 impl MainWindow {
     pub(crate) fn economy_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let search = self.search_input("economy", "Search an item (e.g. divine, soul core, omen)", cx);
+        let search = self.search_input("economy", tr!("Search an item (e.g. divine, soul core, omen)"), cx);
         let query = self.query("economy", cx).trim().to_lowercase();
         let amount_input = self.search_input("eco-amount", "1", cx);
         let typed_amount = self.query("eco-amount", cx);
         let st = self.state.clone();
         let s = self.state.read(cx);
         let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
-        let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Economy");
+        let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Economy"));
         if !s.config.trade.enabled {
             return page.child(title).child(
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(theme::MUTED))
-                    .child("Prices are off. Turn on \"Price check and poe.ninja prices\" in Settings."),
+                    .child(tr!("Prices are off. Turn on \"Price check and poe.ninja prices\" in Settings.")),
             );
         }
         let m = &s.market;
@@ -200,9 +202,9 @@ impl MainWindow {
         let updated = match m.loaded_at() {
             Some(t) => {
                 let mins = t.elapsed().as_secs() / 60;
-                if mins == 0 { "updated just now".to_string() } else { format!("updated {mins} min ago") }
+                if mins == 0 { tr!("updated just now").to_string() } else { tr!("updated {} min ago", mins) }
             }
-            None if !m.tables_loading.is_empty() => "loading…".to_string(),
+            None if !m.tables_loading.is_empty() => tr!("loading…").to_string(),
             None => String::new(),
         };
         let refresh = st.clone();
@@ -216,7 +218,9 @@ impl MainWindow {
                 div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("poe.ninja · {updated}")),
             )
             .child(link("eco-ninja", "poe.ninja ↗", |_, _, _| open_external("https://poe.ninja/poe2/economy")))
-            .child(button("eco-refresh", "Refresh", move |_, _, cx| refresh.update(cx, |s, cx| s.refresh_ninja(cx))));
+            .child(button("eco-refresh", tr!("Refresh"), move |_, _, cx| {
+                refresh.update(cx, |s, cx| s.refresh_ninja(cx))
+            }));
 
         // ---- base rates
         let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
@@ -233,7 +237,7 @@ impl MainWindow {
 
         // ---- categories
         let mut cats = vec![
-            choice("eco-fav", format!("★ Favorites ({})", favorites.len()), cat == FAVORITES, {
+            choice("eco-fav", tr!("★ Favorites ({})", favorites.len()), cat == FAVORITES, {
                 cx.listener(|this, _, _, cx| {
                     this.pages.eco_cat = FAVORITES.into();
                     cx.notify();
@@ -298,9 +302,9 @@ impl MainWindow {
         let amount =
             if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
-            (None, _) => ("Type a number, like 2.5".to_string(), theme::WARN),
-            (_, None) if rates.is_none() => ("Loading prices…".to_string(), theme::MUTED),
-            (_, None) => ("poe.ninja has no price for it.".to_string(), theme::FAINT),
+            (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::WARN),
+            (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::MUTED),
+            (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::FAINT),
             (Some(a), Some(from)) => {
                 let parts: Vec<String> = units
                     .iter()
@@ -337,7 +341,7 @@ impl MainWindow {
         let converter = panel()
             .w(px(440.))
             .flex_none()
-            .child(section_title("Convert"))
+            .child(section_title(tr!("Convert")))
             .child(
                 div()
                     .flex()
@@ -359,7 +363,7 @@ impl MainWindow {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::FAINT))
-                        .child("Click an item in the table to convert it too."),
+                        .child(tr!("Click an item in the table to convert it too.")),
                 )
             });
 
@@ -388,11 +392,11 @@ impl MainWindow {
             .pb(px(2.))
             .text_size(px(11.))
             .child(div().w(px(18.)))
-            .child(div().flex_1().text_color(rgb(theme::FAINT)).child("Item"))
+            .child(div().flex_1().text_color(rgb(theme::FAINT)).child(tr!("Item")))
             .child(div().w(px(60.)).flex_none())
-            .child(sort_head("eco-s-change", "7 days", EcoSort::Change, 64., cx))
-            .child(sort_head("eco-s-volume", "Volume", EcoSort::Volume, 70., cx))
-            .child(sort_head("eco-s-value", "Value", EcoSort::Value, 96., cx));
+            .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
+            .child(sort_head("eco-s-volume", tr!("Volume"), EcoSort::Volume, 70., cx))
+            .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx));
         let rows: Vec<_> = items
             .iter()
             .take(200)
@@ -478,15 +482,15 @@ impl MainWindow {
         let empty = if !rows.is_empty() {
             None
         } else if let Some(err) = &m.ninja_error {
-            Some((format!("poe.ninja did not answer: {err}"), theme::DANGER))
+            Some((tr!("poe.ninja did not answer: {}", err), theme::DANGER))
         } else if !query.is_empty() {
-            Some(("Nothing matches. Only loaded categories are searched.".to_string(), theme::FAINT))
+            Some((tr!("Nothing matches. Only loaded categories are searched.").to_string(), theme::FAINT))
         } else if cat == FAVORITES {
-            Some(("Star items (☆) to keep them here.".to_string(), theme::FAINT))
+            Some((tr!("Star items (☆) to keep them here.").to_string(), theme::FAINT))
         } else if m.tables_loading.contains(cat.as_str()) {
-            Some(("Loading prices…".to_string(), theme::MUTED))
+            Some((tr!("Loading prices…").to_string(), theme::MUTED))
         } else {
-            Some(("No prices loaded. Press Refresh.".to_string(), theme::FAINT))
+            Some((tr!("No prices loaded. Press Refresh.").to_string(), theme::FAINT))
         };
         let table = panel()
             .flex_1()
@@ -511,8 +515,8 @@ impl MainWindow {
                     .child(table)
                     .children(picked.map(|p| detail(p, m, rates, &slug))),
             )
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(SharedString::from(
-                "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs.",
-            )))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(SharedString::from(tr!(
+                "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs."
+            ))))
     }
 }

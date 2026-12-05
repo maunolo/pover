@@ -25,8 +25,24 @@ pub const CATEGORIES: [(&str, &str); 14] = [
     ("Verisium", "Verisium"),
 ];
 
+/// A category's name in Pover's language ("Ritual" → "Omens").
 pub fn category_label(kind: &str) -> &str {
-    CATEGORIES.iter().find(|(k, _)| *k == kind).map_or(kind, |(_, l)| l)
+    match kind {
+        "Currency" => crate::tr!("Currency"),
+        "Fragments" => crate::tr!("Fragments"),
+        "Runes" => crate::tr!("Runes"),
+        "SoulCores" => crate::tr!("Soul Cores"),
+        "Idols" => crate::tr!("Idols"),
+        "Essences" => crate::tr!("Essences"),
+        "Ritual" => crate::tr!("Omens"),
+        "Abyss" => crate::tr!("Abyssal Bones"),
+        "UncutGems" => crate::tr!("Uncut Gems"),
+        "LineageSupportGems" => crate::tr!("Lineage Gems"),
+        "Expedition" => crate::tr!("Expedition"),
+        "Delirium" => crate::tr!("Delirium"),
+        "Breach" => crate::tr!("Breach"),
+        _ => CATEGORIES.iter().find(|(k, _)| *k == kind).map_or(kind, |(_, l)| l),
+    }
 }
 
 /// poe.ninja names its categories like the trade site's exchange groups, so a group the list above does not have
@@ -202,7 +218,7 @@ pub fn parse_details(text: &str) -> Result<History, String> {
         .find(|p| p.id == "divine")
         .or_else(|| raw.pairs.iter().find(|p| p.id == "exalted"))
         .or_else(|| raw.pairs.first())
-        .ok_or("poe.ninja has no history for this item")?;
+        .ok_or(crate::tr!("poe.ninja has no history for this item"))?;
     let mut points: Vec<(String, f64)> =
         pair.history.iter().map(|p| (p.timestamp.chars().take(10).collect(), p.rate)).collect();
     points.sort_by(|a, b| a.0.cmp(&b.0));

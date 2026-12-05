@@ -7,6 +7,7 @@ use gpui::{
 };
 use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
 use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, Verdict, skulls};
+use pover_core::tr;
 
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
@@ -117,7 +118,7 @@ fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
         .cursor_pointer()
         .hover(|s| s.border_color(rgb(theme::ACCENT)).bg(rgba(theme::with_alpha(theme::ACCENT, 0.18))))
         .child(div().text_color(rgb(theme::ACCENT)).child("¤"))
-        .child(div().flex_1().child("Price check"))
+        .child(div().flex_1().child(tr!("Price check")))
         .when(!hotkey.is_empty(), |d| {
             d.child(
                 div()
@@ -162,12 +163,12 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
 fn short_prop(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
     match label {
-        "Item Rarity" => "Rarity",
-        "Item Quantity" => "Quantity",
-        "Monster Pack Size" | "Pack Size" => "Pack size",
-        "Monster Rarity" => "Rare monsters",
-        "Waystone Drop Chance" => "Waystones",
-        "Monster Effectiveness" => "Effectiveness",
+        "Item Rarity" => tr!("Rarity"),
+        "Item Quantity" => tr!("Quantity"),
+        "Monster Pack Size" | "Pack Size" => tr!("Pack size"),
+        "Monster Rarity" => tr!("Rare monsters"),
+        "Waystone Drop Chance" => tr!("Waystones"),
+        "Monster Effectiveness" => tr!("Effectiveness"),
         other => other,
     }
 }
@@ -225,7 +226,7 @@ fn waystone(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
-        Some(t) => format!("Waystone Tier {t}"),
+        Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
     let mut card = div().flex().flex_col().gap(px(6.)).child(
@@ -260,7 +261,7 @@ fn waystone(
                         .text_color(rgb(theme::DANGER))
                         .text_size(px(10.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Corrupted"),
+                        .child(tr!("Corrupted")),
                 )
             }),
     );
@@ -280,7 +281,11 @@ fn waystone(
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::DANGER))
                     .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
-                    .child(format!("{} dangerous modifier{}", v.key.len(), if v.key.len() == 1 { "" } else { "s" })),
+                    .child(if v.key.len() == 1 {
+                        tr!("1 dangerous modifier").to_string()
+                    } else {
+                        tr!("{} dangerous modifiers", v.key.len())
+                    }),
             )
             .children(v.key.iter().map(|h| mod_line(h, theme::TEXT)));
     }
@@ -291,7 +296,7 @@ fn waystone(
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::GOLD))
-                    .child(format!("★ {} farm criteria met", v.farm_hits)),
+                    .child(tr!("★ {} farm criteria met", v.farm_hits)),
             )
             .children(v.wanted.iter().map(|h| mod_line(h, theme::GOLD)));
     }
@@ -320,9 +325,9 @@ fn waystone(
                 .cursor_pointer()
                 .hover(|s| s.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
                 .child(if expanded {
-                    "Hide modifiers ⌃".to_string()
+                    tr!("Hide modifiers ⌃").to_string()
                 } else {
-                    format!("Show all modifiers ({more}) ⌄")
+                    tr!("Show all modifiers ({}) ⌄", more)
                 })
                 .on_click(toggle),
         );
@@ -358,7 +363,7 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
             div()
                 .flex()
                 .gap(px(4.))
-                .child(div().flex_1().child(tile("t-mods", "≡", "Modifiers", !mods.is_empty(), {
+                .child(div().flex_1().child(tile("t-mods", "≡", tr!("Modifiers"), !mods.is_empty(), {
                     let mods = mods.clone();
                     move || open_external(&poe2db_url(&mods))
                 })))
@@ -426,9 +431,9 @@ impl Render for ItemPopup {
                     .text_size(px(11.))
                     .text_color(rgb(theme::FAINT))
                     .child(sub.join(" · "))
-                    .when(item.unidentified, |d| d.child(chip("Unidentified", theme::WARN)))
-                    .when(item.corrupted && !item.is_waystone(), |d| d.child(chip("Corrupted", theme::DANGER)))
-                    .when(item.mirrored, |d| d.child(chip("Mirrored", theme::INFO))),
+                    .when(item.unidentified, |d| d.child(chip(tr!("Unidentified"), theme::WARN)))
+                    .when(item.corrupted && !item.is_waystone(), |d| d.child(chip(tr!("Corrupted"), theme::DANGER)))
+                    .when(item.mirrored, |d| d.child(chip(tr!("Mirrored"), theme::INFO))),
             );
 
         let content = div()
@@ -465,7 +470,9 @@ impl Render for ItemPopup {
                             move |_, _, cx| st2.update(cx, |s, cx| s.next_map_profile(false, cx)),
                         ))
                         .when(risks > 1 || farms > 1, |d| {
-                            d.child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child("click to switch"))
+                            d.child(
+                                div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("click to switch")),
+                            )
                         });
                     d.child(waystone(info, v, expanded, row, toggle))
                 }

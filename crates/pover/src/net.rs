@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use futures::channel::oneshot;
 use pover_core::ninja::{self, NinjaLeague};
 use pover_core::rate_limit::RateLimiter;
+use pover_core::tr;
 use pover_core::trade::{data_api, site_error};
 use pover_core::trade_data::TradeData;
 
@@ -46,10 +47,10 @@ pub enum NetError {
 impl fmt::Display for NetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Busy(s) => write!(f, "Too many requests: try again in {s}s"),
-            Self::Status(code, msg) if msg.is_empty() => write!(f, "The site answered {code}"),
+            Self::Busy(s) => f.write_str(&tr!("Too many requests: try again in {}s", s)),
+            Self::Status(code, msg) if msg.is_empty() => f.write_str(&tr!("The site answered {}", code)),
             Self::Status(code, msg) => write!(f, "{msg} ({code})"),
-            Self::Failed(msg) => write!(f, "No answer: {msg}"),
+            Self::Failed(msg) => f.write_str(&tr!("No answer: {}", msg)),
         }
     }
 }
@@ -91,7 +92,7 @@ impl Net {
     /// Same, waiting for the answer (worker threads only, never the UI thread).
     pub fn blocking(&self, api: Api, url: String) -> Answer {
         futures::executor::block_on(self.request(api, url, None))
-            .unwrap_or_else(|_| Err(NetError::Failed("request dropped".into())))
+            .unwrap_or_else(|_| Err(NetError::Failed(tr!("request dropped").into())))
     }
 }
 
@@ -126,7 +127,7 @@ fn worker(rx: mpsc::Receiver<Job>) {
         }
         let answer = run(&agent, limits.get_mut(&job.api), &job);
         if let Err(err) = &answer {
-            log::warn!("net: {:?} failed: {err}", job.api);
+            log::warn!("net: {:?} failed: {err:?}", job.api);
         }
         let _ = job.reply.send(answer);
     }
