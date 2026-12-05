@@ -4,6 +4,8 @@ use std::fmt;
 
 use serde_json::Value;
 
+use crate::tr;
+
 /// The latest release, from GitHub's API (no login: 60 requests an hour per address, Pover checks every 6 hours).
 pub const LATEST_API: &str = "https://api.github.com/repos/maunolo/pover/releases/latest";
 /// Where people download Pover by hand.
@@ -57,12 +59,12 @@ pub struct Release {
 
 /// Reads GitHub's answer for the latest release.
 pub fn parse_latest(json: &str) -> Result<Release, String> {
-    let v: Value = serde_json::from_str(json).map_err(|e| format!("release: {e}"))?;
+    let v: Value = serde_json::from_str(json).map_err(|e| tr!("release: {}", e))?;
     if let Some(msg) = v["message"].as_str() {
         return Err(format!("GitHub: {msg}"));
     }
-    let tag = v["tag_name"].as_str().ok_or("release: no tag")?;
-    let version = Version::parse(tag).ok_or_else(|| format!("release: odd tag {tag:?}"))?;
+    let tag = v["tag_name"].as_str().ok_or(tr!("release: no tag"))?;
+    let version = Version::parse(tag).ok_or_else(|| tr!("release: odd tag {}", format!("{tag:?}")))?;
     let page = v["html_url"].as_str().filter(|u| u.starts_with("https://github.com/")).unwrap_or(RELEASES_PAGE);
     let download = v["assets"].as_array().into_iter().flatten().find_map(|a| {
         if !a["name"].as_str()?.eq_ignore_ascii_case(ASSET) {

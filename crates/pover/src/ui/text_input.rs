@@ -91,7 +91,7 @@ impl TextInput {
         &self.content
     }
 
-    /// Changes the faint text shown while the box is empty.
+    /// Changes the faint text shown while the box is empty (a suggestion, or after a change of language).
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
         let placeholder: SharedString = placeholder.into();
         if placeholder != self.placeholder {

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use futures::channel::oneshot;
 use gpui::Context;
+use pover_core::tr;
 use pover_core::update::{self as core, Download, LATEST_API, MAX_SIZE, RELEASES_PAGE, Release, Version};
 use sha2::{Digest, Sha256};
 
@@ -45,11 +46,11 @@ impl UpdateStatus {
     pub fn describe(&self, release: Option<&Release>) -> (String, bool) {
         let newer = release.map(|r| r.version.to_string()).unwrap_or_default();
         match self {
-            Self::Unknown => (format!("Version {}.", current()), false),
-            Self::Checking => ("Checking for updates…".into(), false),
-            Self::Latest => (format!("Version {} is the latest.", current()), false),
-            Self::Available => (format!("Version {newer} is out (you have {}).", current()), false),
-            Self::Installing => (format!("Downloading version {newer}…"), false),
+            Self::Unknown => (tr!("Version {}.", current()), false),
+            Self::Checking => (tr!("Checking for updates…").into(), false),
+            Self::Latest => (tr!("Version {} is the latest.", current()), false),
+            Self::Available => (tr!("Version {} is out (you have {}).", newer, current()), false),
+            Self::Installing => (tr!("Downloading version {}…", newer), false),
             Self::Failed(err) | Self::InstallFailed(err) => (err.clone(), true),
         }
     }
@@ -94,7 +95,7 @@ fn target_exe() -> Result<PathBuf, String> {
             .map(PathBuf::from)
             .ok_or_else(|| "debug build: set POVER_UPDATE_EXE to the exe to replace".into());
     }
-    std::env::current_exe().map_err(|e| format!("can't find Pover's exe: {e}"))
+    std::env::current_exe().map_err(|e| tr!("can't find Pover's exe: {}", e))
 }
 
 /// `pover.exe` → `pover.old.exe` (what an update moves aside), `pover.new.exe` (the download).
@@ -112,19 +113,19 @@ fn sha256(bytes: &[u8]) -> String {
 pub fn install(download: &Download) -> Result<PathBuf, String> {
     let exe = target_exe()?;
     let mut response =
-        agent(Duration::from_secs(600)).get(&download.url).call().map_err(|e| format!("download failed: {e}"))?;
+        agent(Duration::from_secs(600)).get(&download.url).call().map_err(|e| tr!("download failed: {}", e))?;
     let bytes =
-        response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().map_err(|e| format!("download failed: {e}"))?;
+        response.body_mut().with_config().limit(MAX_SIZE).read_to_vec().map_err(|e| tr!("download failed: {}", e))?;
     if bytes.len() as u64 != download.size {
-        return Err(format!("download cut short: {} bytes of {}", bytes.len(), download.size));
+        return Err(tr!("download cut short: {} bytes of {}", bytes.len(), download.size));
     }
     if let Some(want) = &download.sha256
         && sha256(&bytes) != *want
     {
-        return Err("the download is not the file GitHub lists (SHA-256 differs)".into());
+        return Err(tr!("the download is not the file GitHub lists (SHA-256 differs)").into());
     }
     if !bytes.starts_with(b"MZ") {
-        return Err("the download is not a Windows program".into());
+        return Err(tr!("the download is not a Windows program").into());
     }
     swap(&exe, &bytes)?;
     Ok(exe)
@@ -134,16 +135,16 @@ pub fn install(download: &Download) -> Result<PathBuf, String> {
 fn swap(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     let (new, old) = (sibling(exe, "new"), sibling(exe, "old"));
     let dir = exe.parent().map(|d| d.display().to_string()).unwrap_or_default();
-    fs::write(&new, bytes).map_err(|e| format!("can't write to {dir}: {e}"))?;
+    fs::write(&new, bytes).map_err(|e| tr!("can't write to {}: {}", dir, e))?;
     let _ = fs::remove_file(&old);
     if let Err(e) = fs::rename(exe, &old) {
         let _ = fs::remove_file(&new);
-        return Err(format!("can't move the running exe aside: {e}"));
+        return Err(tr!("can't move the running exe aside: {}", e));
     }
     if let Err(e) = fs::rename(&new, exe) {
         let _ = fs::rename(&old, exe);
         let _ = fs::remove_file(&new);
-        return Err(format!("can't put the new exe in place: {e}"));
+        return Err(tr!("can't put the new exe in place: {}", e));
     }
     Ok(())
 }
@@ -195,7 +196,7 @@ impl Pover {
             let _ = tx.send(latest());
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.await.unwrap_or_else(|_| Err("check stopped".into()));
+            let result = rx.await.unwrap_or_else(|_| Err(tr!("check stopped").into()));
             let _ = this.update(cx, |s, cx| {
                 s.update.status = match result {
                     Ok(release) if release.version > current() => {
@@ -214,7 +215,7 @@ impl Pover {
                     }
                     Err(err) => {
                         log::warn!("update check: {err}");
-                        UpdateStatus::Failed(format!("Could not check for updates: {err}"))
+                        UpdateStatus::Failed(tr!("Could not check for updates: {}", err))
                     }
                 };
                 // Debug: install what was found at once (`POVER_UPDATE_AUTO`, with `POVER_UPDATE_EXE`), to test.
@@ -248,7 +249,7 @@ impl Pover {
             let _ = tx.send(install(&download));
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.await.unwrap_or_else(|_| Err("update stopped".into()));
+            let result = rx.await.unwrap_or_else(|_| Err(tr!("update stopped").into()));
             let _ = this.update(cx, |s, cx| s.on_installed(result, cx));
         })
         .detach();
@@ -260,7 +261,7 @@ impl Pover {
             Ok(exe) => exe,
             Err(err) => {
                 log::warn!("update: {err}");
-                self.update.status = UpdateStatus::InstallFailed(format!("Update failed: {err}"));
+                self.update.status = UpdateStatus::InstallFailed(tr!("Update failed: {}", err));
                 cx.notify();
                 return;
             }
@@ -281,7 +282,7 @@ impl Pover {
             Err(err) => {
                 log::warn!("update: could not start {}: {err}", exe.display());
                 self.update.status =
-                    UpdateStatus::InstallFailed(format!("Updated, but could not start it ({err}): start Pover again."));
+                    UpdateStatus::InstallFailed(tr!("Updated, but could not start it ({}): start Pover again.", err));
                 cx.notify();
             }
         }

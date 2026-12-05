@@ -8,6 +8,7 @@ use gpui::{
 use pover_core::data::StepKind;
 use pover_core::level::LevelState;
 use pover_core::rewards::{RewardIcon, RewardItem};
+use pover_core::tr;
 
 use crate::theme;
 
@@ -278,11 +279,11 @@ pub fn panel() -> Div {
 /// Step kind tag: "BOSS", "QUEST", ... in the kind's color.
 pub fn kind_tag(kind: &StepKind) -> Div {
     let (label, color) = match kind {
-        StepKind::Boss => ("BOSS", theme::TAG_BOSS),
-        StepKind::Quest => ("QUEST", theme::TAG_QUEST),
-        StepKind::Travel => ("TRAVEL", theme::TAG_TRAVEL),
-        StepKind::Optional => ("OPTIONAL", theme::MUTED),
-        StepKind::Town => ("TOWN", theme::TAG_TOWN),
+        StepKind::Boss => (tr!("BOSS"), theme::TAG_BOSS),
+        StepKind::Quest => (tr!("QUEST"), theme::TAG_QUEST),
+        StepKind::Travel => (tr!("TRAVEL"), theme::TAG_TRAVEL),
+        StepKind::Optional => (tr!("OPTIONAL"), theme::MUTED),
+        StepKind::Town => (tr!("TOWN"), theme::TAG_TOWN),
     };
     chip(label, color).font_weight(FontWeight::SEMIBOLD).text_size(px(10.))
 }
@@ -303,7 +304,20 @@ pub fn highlighted(text: &str, target: Option<std::ops::Range<usize>>) -> Styled
     }
 }
 
-const TITLE_VERBS: [&str; 11] = [
+/// The verbs that start a step title, in English and in the guide's Portuguese (longer ones first).
+const TITLE_VERBS: [&str; 23] = [
+    "Abra o portão e derrote",
+    "Complete os rituais e derrote",
+    "Derrote",
+    "Atravesse até",
+    "Atravesse",
+    "Viaje para",
+    "Navegue para",
+    "Siga para",
+    "Entre no",
+    "Entre na",
+    "Suba até",
+    "Conclua",
     "Open the gate and defeat",
     "Complete the rituals and defeat",
     "Defeat",
@@ -318,7 +332,7 @@ const TITLE_VERBS: [&str; 11] = [
 ];
 
 /// The part of a step title to highlight: the explicit target, or what follows the verb up to " and ", " to "
-/// or " in " (but not " in the ...").
+/// or " in " (but not " in the ..."); in Portuguese up to " e ", " até ", " para " or " em ".
 pub fn title_target(title: &str, target: Option<&str>) -> Option<std::ops::Range<usize>> {
     if let Some(t) = target.filter(|t| !t.is_empty())
         && let Some(i) = title.find(t)
@@ -330,7 +344,7 @@ pub fn title_target(title: &str, target: Option<&str>) -> Option<std::ops::Range
     let start = verb.len() + (title[verb.len()..].len() - title[verb.len()..].trim_start().len());
     let after = &title[start..];
     let mut cut = after.len();
-    for pat in [" and ", " to "] {
+    for pat in [" and ", " to ", " e ", " até ", " para ", " em "] {
         if let Some(i) = after.find(pat) {
             cut = cut.min(i);
         }
@@ -402,5 +416,17 @@ mod tests {
         assert_eq!(hl("Head to Clearfell in the north"), Some("Clearfell in the north"));
         assert_eq!(hl("Head to Clearfell in Ogham"), Some("Clearfell"));
         assert_eq!(hl("Collect the reward"), None);
+    }
+
+    #[test]
+    fn finds_the_target_in_portuguese() {
+        assert_eq!(hl("Derrote Asinia e pegue a primeira chave"), Some("Asinia"));
+        assert_eq!(hl("Viaje para Traitor's Passage"), Some("Traitor's Passage"));
+        assert_eq!(hl("Atravesse Kedge Bay até Journey's End"), Some("Kedge Bay"));
+        assert_eq!(hl("Atravesse até The Bone Pits"), Some("The Bone Pits"));
+        assert_eq!(hl("Entre no Mausoleum of the Praetor"), Some("Mausoleum of the Praetor"));
+        assert_eq!(hl("Derrote Viper Napuatzi em Utzaal"), Some("Viper Napuatzi"));
+        assert_eq!(hl("Complete os rituais e derrote The King in the Mists"), Some("The King in the Mists"));
+        assert_eq!(hl("Fale com Una"), None);
     }
 }
