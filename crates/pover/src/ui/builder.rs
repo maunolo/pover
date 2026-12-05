@@ -13,6 +13,7 @@ use pover_core::item_search::{
     ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, level_terms, saved_search,
 };
 use pover_core::map_search::SEARCH_LIMIT;
+use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::MainWindow;
@@ -137,14 +138,30 @@ pub(crate) fn pick_line(
 
 /// Title of the joined search: "Boots + Rings", or how many types.
 fn joined_title(types: &[&str]) -> String {
-    if types.len() <= 3 { types.join(" + ") } else { format!("{} item types", types.len()) }
+    if types.len() <= 3 { types.join(" + ") } else { tr!("{} item types", types.len()) }
+}
+
+/// Name of a group of item types or classes ("Armour", "One-handed"...) in Pover's language.
+pub(crate) fn group_name(group: &str) -> SharedString {
+    let name = match group {
+        "Armour" => tr!("Armour"),
+        "Off-hand" => tr!("Off-hand"),
+        "One-handed" => tr!("One-handed"),
+        "Two-handed" => tr!("Two-handed"),
+        "Weapons" => tr!("Weapons"),
+        "Jewellery" => tr!("Jewellery"),
+        "Jewels & flasks" => tr!("Jewels & flasks"),
+        "Other" => tr!("Other"),
+        _ => return SharedString::from(group.to_string()),
+    };
+    SharedString::from(name)
 }
 
 /// Name of the saved search: the typed one, else the types ("Boots, Rings").
 fn save_name(typed: &str, types: &[&str]) -> String {
     match typed.trim() {
         "" if types.len() <= 3 => types.join(", "),
-        "" => "Custom search".into(),
+        "" => tr!("Custom search").into(),
         t => t.to_string(),
     }
 }
@@ -166,13 +183,13 @@ impl MainWindow {
         self.pages.builder = b;
         let levels = if joined { [("75", ILVL_KEY), ("65", REQ_KEY)].as_slice() } else { &[] };
         for (min, key) in levels {
-            self.search_input(key, "any", cx);
+            self.search_input(key, tr!("any"), cx);
             self.set_query(key, min, cx);
         }
         for (key, min) in
             [(min_key("boots", "+# to maximum Life"), "80"), (min_key("boots", "#% increased Movement Speed"), "25")]
         {
-            self.search_input(&key, "min", cx);
+            self.search_input(&key, tr!("min"), cx);
             self.set_query(&key, min, cx);
         }
     }
@@ -232,14 +249,14 @@ impl MainWindow {
         self.pages.builder = b;
         let levels = [(ILVL_KEY, p.item_level), (REQ_KEY, p.max_required_level)];
         for (key, value) in levels.iter().map(|(k, v)| (k.to_string(), v.map(|n| n.to_string()).unwrap_or_default())) {
-            self.search_input(&key, "any", cx);
+            self.search_input(&key, tr!("any"), cx);
             self.set_query(&key, &value, cx);
         }
         for (key, value) in mins {
-            self.search_input(&key, "min", cx);
+            self.search_input(&key, tr!("min"), cx);
             self.set_query(&key, &value, cx);
         }
-        self.search_input("builder-name", "Name (optional)", cx);
+        self.search_input("builder-name", tr!("Name (optional)"), cx);
         self.set_query("builder-name", &search.name, cx);
         self.pages.regex_view = crate::ui::main_window::RegexView::Builder;
         cx.notify();
@@ -273,7 +290,7 @@ impl MainWindow {
             }
             s.config_changed(cx);
         });
-        self.toast(format!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
+        self.toast(tr!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
     }
 
     /// Minimum typed for a picked modifier (none when empty or 0).
@@ -356,7 +373,7 @@ impl MainWindow {
             s.config_changed(cx);
         });
         let msg =
-            if n == 1 { "Saved to My searches.".to_string() } else { format!("Saved {n} searches to My searches.") };
+            if n == 1 { tr!("Saved to My searches.").to_string() } else { tr!("Saved {} searches to My searches.", n) };
         self.toast(msg, theme::GOOD, cx);
     }
 
@@ -372,10 +389,9 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(kinds)
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them \
-                 into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them.",
-            ))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them."
+            )))
             .child(types_panel);
         if self.pages.builder.types.is_empty() {
             return view.child(
@@ -383,7 +399,7 @@ impl MainWindow {
                     .py(px(12.))
                     .text_size(px(12.))
                     .text_color(rgb(theme::FAINT))
-                    .child("Pick one or more item types above."),
+                    .child(tr!("Pick one or more item types above.")),
             );
         }
         let mods = self.builder_mods(cx);
@@ -410,7 +426,7 @@ impl MainWindow {
                 let chips = catalog().types.iter().filter(|t| &t.group == g).map(|t| {
                     let on = b.types.contains(&t.id);
                     let n = b.picked(&t.id).len();
-                    let name = if t.upcoming { format!("{} (new)", t.name) } else { t.name.clone() };
+                    let name = if t.upcoming { tr!("{} (new)", t.name) } else { t.name.clone() };
                     let label = if on && n > 0 { format!("{name} · {n}") } else { name };
                     let id = t.id.clone();
                     choice(
@@ -434,19 +450,19 @@ impl MainWindow {
                             .pt(px(4.))
                             .text_size(px(11.))
                             .text_color(rgb(theme::FAINT))
-                            .child(g.clone()),
+                            .child(group_name(g)),
                     )
                     .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
             })
             .collect();
         let any = !b.types.is_empty();
         panel()
-            .child(div().flex().items_center().child(div().flex_1().child(section_title("Item types"))).when(
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Item types")))).when(
                 any,
                 |d| {
                     d.child(link(
                         "bld-clear",
-                        "Clear all",
+                        tr!("Clear all"),
                         cx.listener(|this, _, _, cx| {
                             this.pages.builder = BuilderState::default();
                             this.set_query(ILVL_KEY, "", cx);
@@ -461,7 +477,7 @@ impl MainWindow {
 
     /// Modifier list of the type being edited, with the type tabs and a filter.
     fn builder_mods(&mut self, cx: &mut Context<Self>) -> Div {
-        let filter = self.search_input("builder", "Filter modifiers…", cx);
+        let filter = self.search_input("builder", tr!("Filter modifiers…"), cx);
         let q = self.query("builder", cx).trim().to_lowercase();
         let b = &self.pages.builder;
         let Some(t) = b.active.as_deref().and_then(|id| catalog().get(id)) else {
@@ -499,8 +515,9 @@ impl MainWindow {
             list = list.child(self.builder_row(t, i, on, multi, cx));
         }
         if shown == 0 {
-            list = list
-                .child(div().py(px(8.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child("No modifier matches."));
+            list = list.child(
+                div().py(px(8.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!("No modifier matches.")),
+            );
         }
 
         panel()
@@ -509,18 +526,15 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(section_title(format!("Modifiers on {}", t.name)))
-                    .when(t.upcoming, |d| d.child(chip("next league", theme::WARN)))
+                    .child(section_title(tr!("Modifiers on {}", t.name)))
+                    .when(t.upcoming, |d| d.child(chip(tr!("next league"), theme::WARN)))
                     .child(div().flex_1())
                     .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
-                            .child(format!("{} picked", picked.len())),
+                        div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("{} picked", picked.len())),
                     ),
             )
             .when(t.upcoming, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(format!(
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
                     "{} come with the next league. These modifiers are from the game files and may change at launch.",
                     t.name
                 )))
@@ -546,8 +560,8 @@ impl MainWindow {
         let mut row =
             div().flex().items_center().gap(px(6.)).min_h(px(22.)).child(div().flex_1().min_w(px(0.)).child(check));
         row = match m.source {
-            ModSource::Desecrated => row.child(chip("desecrated", theme::TAG_TOWN)),
-            ModSource::Essence => row.child(chip("essence", theme::INFO)),
+            ModSource::Desecrated => row.child(chip(tr!("desecrated"), theme::TAG_TOWN)),
+            ModSource::Essence => row.child(chip(tr!("essence"), theme::INFO)),
             ModSource::Normal => row,
         };
         if !on {
@@ -561,7 +575,7 @@ impl MainWindow {
         // Fixed columns (min, All types, snippet) so they line up from one modifier to the next.
         let mut min = div().w(px(64.)).flex_none();
         if t.min_token(i, 1).is_some() {
-            min = min.child(self.search_input(&min_key(&t.id, &m.text), "min", cx));
+            min = min.child(self.search_input(&min_key(&t.id, &m.text), tr!("min"), cx));
         }
         row = row.child(min);
         let mut everywhere = div().w(px(56.)).flex_none();
@@ -569,13 +583,13 @@ impl MainWindow {
             let text = m.text.clone();
             everywhere = everywhere.child(link(
                 ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                "All types",
+                tr!("All types"),
                 cx.listener(move |this, _, _, cx| {
                     let n = this.pages.builder.add_everywhere(&text);
                     let msg = match n {
-                        0 => "Already on every picked type that can roll it.".to_string(),
-                        1 => "Added to 1 more type.".to_string(),
-                        n => format!("Added to {n} more types."),
+                        0 => tr!("Already on every picked type that can roll it.").to_string(),
+                        1 => tr!("Added to 1 more type.").to_string(),
+                        n => tr!("Added to {} more types.", n),
                     };
                     this.toast(msg, if n == 0 { theme::MUTED } else { theme::GOOD }, cx);
                     cx.notify();
@@ -630,7 +644,7 @@ impl MainWindow {
                     )
                     .child(button(
                         ElementId::Name(id.into()),
-                        "Copy",
+                        tr!("Copy"),
                         cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
                     )),
             )
@@ -651,24 +665,27 @@ impl MainWindow {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::DANGER))
-                        .child("Too long for the game's search box: pick fewer modifiers or types."),
+                        .child(tr!("Too long for the game's search box: pick fewer modifiers or types.")),
                 )
             })
     }
 
     /// The search of each picked type (or the joined one), the any/all and per type/joined switches, and saving.
     fn builder_results(&mut self, cx: &mut Context<Self>) -> Div {
-        let name_input = self.search_input("builder-name", "Name (optional)", cx);
+        let name_input = self.search_input("builder-name", tr!("Name (optional)"), cx);
         let label = |text: &'static str| div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(text);
+        // The two levels share a line, or take one each when their labels are too long for it. The boxes are as
+        // wide as the input is at least.
+        let level = |text: &'static str, input| {
+            div().flex().items_center().gap(px(6.)).child(label(text)).child(div().w(px(60.)).flex_none().child(input))
+        };
         let levels = div()
             .flex()
-            .items_center()
+            .flex_wrap()
+            .justify_between()
             .gap(px(6.))
-            .child(label("Min item level"))
-            .child(div().w(px(42.)).flex_none().child(self.search_input(ILVL_KEY, "any", cx)))
-            .child(div().flex_1())
-            .child(label("Max required level"))
-            .child(div().w(px(42.)).flex_none().child(self.search_input(REQ_KEY, "any", cx)));
+            .child(level(tr!("Min item level"), self.search_input(ILVL_KEY, tr!("any"), cx)))
+            .child(level(tr!("Max required level"), self.search_input(REQ_KEY, tr!("any"), cx)));
         let editing = self.builder_editing(cx);
         let b = &self.pages.builder;
         let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
@@ -699,38 +716,50 @@ impl MainWindow {
                     }),
                 ))
         };
-        let mode = switch(("bld-any", "Any modifier", !all), ("bld-all", "All modifiers", all), |b, on| b.all = on, cx);
-        let join =
-            switch(("bld-each", "Separate", !joined), ("bld-joined", "Joined", joined), |b, on| b.joined = on, cx);
-        let mut hint =
-            if all { "Items with every picked modifier." } else { "Items with at least one picked modifier." }
-                .to_string();
+        let mode = switch(
+            ("bld-any", tr!("Any modifier"), !all),
+            ("bld-all", tr!("All modifiers"), all),
+            |b, on| b.all = on,
+            cx,
+        );
+        let join = switch(
+            ("bld-each", tr!("Separate"), !joined),
+            ("bld-joined", tr!("Joined"), joined),
+            |b, on| b.joined = on,
+            cx,
+        );
+        let mut hint = if all {
+            tr!("Items with every picked modifier.")
+        } else {
+            tr!("Items with at least one picked modifier.")
+        }
+        .to_string();
         if joined {
-            hint.push_str(" One search for every type, each with its own modifiers.");
+            hint = format!("{hint} {}", tr!("One search for every type, each with its own modifiers."));
         }
         let cards: Vec<Div> = match self.builder_joined(cx) {
             Some(s) => {
                 let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
                 let title = joined_title(&names);
-                let none = "No modifiers picked: this finds every item of these types.".to_string();
+                let none = tr!("No modifiers picked: this finds every item of these types.").to_string();
                 vec![self.search_card("bcopy:joined".into(), title, &s, none, cx)]
             }
             None => searches
                 .iter()
                 .map(|(t, s)| {
-                    let none = format!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
+                    let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
                     self.search_card(format!("bcopy:{}", t.id), t.name.clone(), s, none, cx)
                 })
                 .collect(),
         };
         panel()
-            .child(div().flex().items_center().child(div().flex_1().child(section_title("Searches"))).child(mode))
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Searches")))).child(mode))
             .when(multi, |d| {
                 d.child(
                     div()
                         .flex()
                         .items_center()
-                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child("Item types"))
+                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Item types")))
                         .child(join),
                 )
             })
@@ -752,11 +781,11 @@ impl MainWindow {
                                 .flex_1()
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::ACCENT_HI))
-                                .child(format!("Editing \"{}\" from My searches.", old.name)),
+                                .child(tr!("Editing \"{}\" from My searches.", old.name)),
                         )
                         .child(link(
                             "bld-stop-edit",
-                            "Stop editing",
+                            tr!("Stop editing"),
                             cx.listener(|this, _, _, cx| {
                                 this.pages.builder.editing = None;
                                 cx.notify();
@@ -773,19 +802,19 @@ impl MainWindow {
                     .when(editing.is_some(), |d| {
                         d.child(primary_button(
                             "bld-update",
-                            "Update",
+                            tr!("Update"),
                             cx.listener(|this, _, _, cx| this.builder_update(cx)),
                         ))
                         .child(button(
                             "bld-save",
-                            "Save as new",
+                            tr!("Save as new"),
                             cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
                         ))
                     })
                     .when(editing.is_none(), |d| {
                         d.child(primary_button(
                             "bld-save",
-                            "Save",
+                            tr!("Save"),
                             cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
                         ))
                     }),
@@ -796,14 +825,12 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(
-                            div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                                "Save keeps one search with a variant per type. Or save a search for each type:",
-                            ),
-                        )
+                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+                            "Save keeps one search with a variant per type. Or save a search for each type:"
+                        )))
                         .child(button(
                             "bld-save-each",
-                            "Save each",
+                            tr!("Save each"),
                             cx.listener(|this, _, _, cx| this.builder_save(true, cx)),
                         )),
                 )

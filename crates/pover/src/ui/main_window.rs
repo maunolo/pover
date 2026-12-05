@@ -17,6 +17,7 @@ use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::search_share;
 use pover_core::timer::{TimerStatus, format_seconds};
+use pover_core::tr;
 
 use crate::state::Pover;
 use crate::theme;
@@ -156,6 +157,8 @@ pub struct MainWindow {
     /// Act shown in the step list; `None` follows the current step.
     pub(crate) act_filter: Option<u32>,
     inputs: HashMap<String, Entity<TextInput>>,
+    /// Placeholder each input was last asked for, so a language switch reaches the inputs already made.
+    hints: HashMap<String, String>,
     pub(crate) show_log_candidates: bool,
     pub(crate) pages: Pages,
     /// Short message at the bottom (copied, saved...), with its color.
@@ -178,6 +181,7 @@ impl MainWindow {
             tab: Tab::Campaign,
             act_filter: None,
             inputs: HashMap::new(),
+            hints: HashMap::new(),
             show_log_candidates: false,
             pages: Pages::default(),
             toast: None,
@@ -189,9 +193,10 @@ impl MainWindow {
     /// A text input for a page filter (search boxes, forms): its text stays in the window, nothing is saved.
     pub(crate) fn search_input(&mut self, key: &str, placeholder: &str, cx: &mut Context<Self>) -> Entity<TextInput> {
         let key = format!("q:{key}");
-        if let Some(input) = self.inputs.get(&key) {
-            return input.clone();
+        if let Some(input) = self.kept_input(&key, placeholder, cx) {
+            return input;
         }
+        self.hints.insert(key.clone(), placeholder.to_string());
         let input = cx.new(|cx| TextInput::new(cx, SharedString::from(placeholder.to_string()), ""));
         cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
             if let InputEvent::Changed = event {
@@ -212,9 +217,23 @@ impl MainWindow {
         self.set_input_text(&format!("q:{key}"), text, cx);
     }
 
+    /// The input already made for `key`, with `placeholder` when it was asked for another one before (the text
+    /// of a placeholder changes with the language).
+    fn kept_input(&mut self, key: &str, placeholder: &str, cx: &mut Context<Self>) -> Option<Entity<TextInput>> {
+        let input = self.inputs.get(key)?.clone();
+        if let Some(hint) = self.hints.get_mut(key)
+            && hint != placeholder
+        {
+            *hint = placeholder.to_string();
+            input.update(cx, |i, cx| i.set_placeholder(placeholder.to_string(), cx));
+        }
+        Some(input)
+    }
+
     /// Forgets inputs bound to values that just changed underneath them (a profile switch).
     pub(crate) fn drop_inputs(&mut self, prefix: &str) {
         self.inputs.retain(|k, _| !k.starts_with(prefix));
+        self.hints.retain(|k, _| !k.starts_with(prefix));
     }
 
     /// Shows a short message for a moment.
@@ -238,7 +257,7 @@ impl MainWindow {
     /// Copies a search for the game and says how to use it.
     pub(crate) fn copy_search(&mut self, text: String, cx: &mut Context<Self>) {
         self.state.update(cx, |s, _| s.copy_text(text));
-        self.toast("Copied! In game: Ctrl+F then Ctrl+V.", theme::GOOD, cx);
+        self.toast(tr!("Copied! In game: Ctrl+F then Ctrl+V."), theme::GOOD, cx);
     }
 
     /// Two-click guard for destructive buttons: the first click arms `key`, the second returns true.
@@ -274,9 +293,10 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
         let key = key.into();
-        if let Some(input) = self.inputs.get(&key) {
-            return input.clone();
+        if let Some(input) = self.kept_input(&key, placeholder, cx) {
+            return input;
         }
+        self.hints.insert(key.clone(), placeholder.to_string());
         let placeholder = SharedString::from(placeholder.to_string());
         let initial = SharedString::from(initial.to_string());
         let input = cx.new(|cx| TextInput::new(cx, placeholder, initial));
@@ -436,7 +456,7 @@ impl Render for MainWindow {
         let nav = |tab: Tab, glyph: &'static str, label: &'static str, cx: &mut Context<Self>| {
             let on = self.tab == tab;
             div()
-                .id(label)
+                .id(("nav", tab as usize))
                 .h(px(28.))
                 .px(px(8.))
                 .flex()
@@ -474,24 +494,24 @@ impl Render for MainWindow {
 
         let (log_text, log_color) = match (&s.log_file, &s.log_error) {
             (_, Some(err)) => (err.clone(), theme::DANGER),
-            (Some(_), None) => ("Client.txt · Following your game".to_string(), theme::GOOD),
-            (None, None) => ("Looking for Client.txt…".to_string(), theme::WARN),
+            (Some(_), None) => (tr!("Client.txt · Following your game").to_string(), theme::GOOD),
+            (None, None) => (tr!("Looking for Client.txt…").to_string(), theme::WARN),
         };
         let (game_text, game_color) = if s.game.elevated {
-            ("Game runs as administrator: run Pover as administrator too", theme::DANGER)
+            (tr!("Game runs as administrator: run Pover as administrator too"), theme::DANGER)
         } else if s.game.raw_focused || s.game.focused {
-            ("Game focused", theme::GOOD)
+            (tr!("Game focused"), theme::GOOD)
         } else if s.game.missing(s.started) {
-            ("Game not found", theme::WARN)
+            (tr!("Game not found"), theme::WARN)
         } else {
-            ("Game in background", theme::MUTED)
+            (tr!("Game in background"), theme::MUTED)
         };
 
         // A newer Pover: one click downloads it and restarts.
         let update = s.update.release.as_ref().map(|r| r.version).and_then(|v| match &s.update.status {
-            UpdateStatus::Available => Some((format!("Update to {v}"), theme::ACCENT, true)),
-            UpdateStatus::InstallFailed(_) => Some((format!("Update to {v} failed · Retry"), theme::DANGER, true)),
-            UpdateStatus::Installing => Some((format!("Updating to {v}…"), theme::FAINT, false)),
+            UpdateStatus::Available => Some((tr!("Update to {}", v), theme::ACCENT, true)),
+            UpdateStatus::InstallFailed(_) => Some((tr!("Update to {} failed · Retry", v), theme::DANGER, true)),
+            UpdateStatus::Installing => Some((tr!("Updating to {}…", v), theme::FAINT, false)),
             _ => None,
         });
         let update = update.map(|(label, color, active)| {
@@ -595,8 +615,9 @@ impl Render for MainWindow {
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.hide_main(true, cx))),
             );
 
+        // As wide as its longest label needs (the Portuguese ones are longer), never narrower than 150.
         let sidebar = div()
-            .w(px(150.))
+            .min_w(px(150.))
             .flex_none()
             .p(px(6.))
             .flex()
@@ -605,18 +626,23 @@ impl Render for MainWindow {
             .bg(rgb(theme::SIDE))
             .border_r_1()
             .border_color(rgb(theme::BORDER))
-            .child(nav(Tab::Campaign, "▦", "Campaign", cx))
-            .child(nav(Tab::Rewards, "◆", "Rewards", cx))
-            .child(nav(Tab::Runs, "◷", "Runs", cx))
-            .child(nav(Tab::Maps, "◎", "Maps", cx))
+            .child(nav(Tab::Campaign, "▦", tr!("Campaign"), cx))
+            .child(nav(Tab::Rewards, "◆", tr!("Rewards"), cx))
+            .child(nav(Tab::Runs, "◷", tr!("Runs"), cx))
+            .child(nav(Tab::Maps, "◎", tr!("Maps"), cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
             .when(trade_on, |d| {
-                d.child(nav(Tab::Economy, "¤", "Economy", cx)).child(nav(Tab::History, "☰", "Price checks", cx))
+                d.child(nav(Tab::Economy, "¤", tr!("Economy"), cx)).child(nav(
+                    Tab::History,
+                    "☰",
+                    tr!("Price checks"),
+                    cx,
+                ))
             })
             .child(div().flex_1())
-            .child(nav(Tab::Help, "?", "Help", cx))
-            .child(nav(Tab::Settings, "⚙", "Settings", cx));
+            .child(nav(Tab::Help, "?", tr!("Help"), cx))
+            .child(nav(Tab::Settings, "⚙", tr!("Settings"), cx));
 
         let s = self.state.read(cx);
         let status = div()
@@ -635,9 +661,7 @@ impl Render for MainWindow {
             .child(div().flex_1().overflow_hidden().text_color(rgb(theme::MUTED)).child(log_text))
             .when(!s.hotkey_conflicts.is_empty(), |d| {
                 d.child(
-                    div()
-                        .text_color(rgb(theme::WARN))
-                        .child(format!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
+                    div().text_color(rgb(theme::WARN)).child(tr!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
                 )
             })
             .child(div().text_color(rgb(game_color)).child(format!("◈ {game_text}")));
@@ -692,8 +716,8 @@ impl MainWindow {
         let act = self.act_filter.unwrap_or(current_act);
         let last_act = s.data.last_act().max(1);
 
-        let acts =
-            div().flex().items_center().gap(px(4.)).child(section_title("Act")).children((1..=last_act).map(|a| {
+        let acts = div().flex().items_center().gap(px(4.)).child(section_title(tr!("Act"))).children(
+            (1..=last_act).map(|a| {
                 let on = a == act;
                 div()
                     .id(("act", a as usize))
@@ -717,16 +741,17 @@ impl MainWindow {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
                     }))
-            }));
+            }),
+        );
 
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
         let done_in_act = in_act.iter().filter(|(i, _)| *i < view.index || view.finished).count();
-        let counter = div()
-            .font_family(theme::FONT_MONO)
-            .text_size(px(11.))
-            .text_color(rgb(theme::MUTED))
-            .child(format!("{} of {} steps", done_in_act.min(in_act.len()), in_act.len()));
+        let counter = div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
+            "{} of {} steps",
+            done_in_act.min(in_act.len()),
+            in_act.len()
+        ));
 
         let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
             let color = if *i == view.index && !view.finished {
@@ -821,7 +846,7 @@ impl MainWindow {
                     text = text.child(check(
                         ("optional", n),
                         optional_key(&st.id, n),
-                        format!("(optional) {}", o.text),
+                        tr!("(optional) {}", o.text),
                         theme::MUTED,
                     ));
                 }
@@ -838,15 +863,15 @@ impl MainWindow {
                             .items_center()
                             .gap(px(8.))
                             .text_size(px(12.))
-                            .child(div().text_color(rgb(theme::GOLD)).child("◆ Vendor"))
-                            .child(
-                                div()
-                                    .text_color(rgb(theme::MUTED))
-                                    .child(format!("{favs} favorite search{}", if favs == 1 { "" } else { "es" })),
-                            )
+                            .child(div().text_color(rgb(theme::GOLD)).child(tr!("◆ Vendor")))
+                            .child(div().text_color(rgb(theme::MUTED)).child(if favs == 1 {
+                                tr!("1 favorite search").to_string()
+                            } else {
+                                tr!("{} favorite searches", favs)
+                            }))
                             .child(link(
                                 "vendor-open",
-                                format!("Open with {} →", if key.is_empty() { "F6".to_string() } else { key }),
+                                tr!("Open with {} →", if key.is_empty() { "F6".to_string() } else { key }),
                                 cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.tab = Tab::Regex;
@@ -906,11 +931,11 @@ impl MainWindow {
         let status = s.timer.status(&s.config.timer, &env);
         let reason = s.timer.pause_reason(&s.config.timer, &env);
         let (label, color) = match (status, reason) {
-            (TimerStatus::Running, _) => ("● RUNNING".to_string(), theme::GOOD),
+            (TimerStatus::Running, _) => (tr!("● RUNNING").to_string(), theme::GOOD),
             (TimerStatus::Paused, Some(r)) => (format!("❚❚ {}", r.label().to_uppercase()), theme::WARN),
-            (TimerStatus::Paused, None) => ("❚❚ PAUSED".into(), theme::WARN),
-            (TimerStatus::Finished, _) => ("✓ FINISHED".into(), theme::ACCENT),
-            (TimerStatus::Idle, _) => ("NOT STARTED".into(), theme::FAINT),
+            (TimerStatus::Paused, None) => (tr!("❚❚ PAUSED").into(), theme::WARN),
+            (TimerStatus::Finished, _) => (tr!("✓ FINISHED").into(), theme::ACCENT),
+            (TimerStatus::Idle, _) => (tr!("NOT STARTED").into(), theme::FAINT),
         };
         let last_act = s.data.last_act();
         // The record run's time for each act (the Runs page compares with the same run).
@@ -934,7 +959,7 @@ impl MainWindow {
                     div()
                         .w(px(46.))
                         .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
-                        .child(format!("Act {a}")),
+                        .child(tr!("Act {}", a)),
                 )
                 .child(
                     div()
@@ -946,7 +971,7 @@ impl MainWindow {
         }));
         panel()
             .child(
-                div().flex().child(section_title("Timer")).child(div().flex_1()).child(
+                div().flex().child(section_title(tr!("Timer"))).child(div().flex_1()).child(
                     div()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(10.))
@@ -970,7 +995,7 @@ impl MainWindow {
                     .pt(px(4.))
                     .border_t_1()
                     .border_color(rgb(theme::BORDER))
-                    .child(section_title("Act"))
+                    .child(section_title(tr!("Act")))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -986,16 +1011,16 @@ impl MainWindow {
                     .gap(px(6.))
                     .child(div().flex_1().child(primary_button(
                         "t-pause",
-                        if status == TimerStatus::Running { "❚❚ Pause" } else { "▶ Start" },
+                        if status == TimerStatus::Running { tr!("❚❚ Pause") } else { tr!("▶ Start") },
                         move |_, _, cx| toggle_state.update(cx, |s, cx| s.timer_toggle(cx)),
                     )))
-                    .child(div().flex_1().child(button("t-reset", "↺ Reset", move |_, _, cx| {
+                    .child(div().flex_1().child(button("t-reset", tr!("↺ Reset"), move |_, _, cx| {
                         reset_state.update(cx, |s, cx| s.timer_reset(cx))
                     }))),
             )
             .child(splits)
             .when(!s.config.timer.enabled, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child("Timer is off in Settings"))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child(tr!("Timer is off in Settings")))
             })
     }
 
@@ -1004,9 +1029,9 @@ impl MainWindow {
         let info = LevelInfo::new(s.game.char_level, s.game.area_level);
         let color = level_color(&info.state);
         let line = match (info.char_level, info.area_level) {
-            (Some(c), Some(a)) => format!("Lv. {c} · Area {a} · {}", info.state_label()),
-            (Some(c), None) => format!("Lv. {c}"),
-            _ => "Waiting for the game log".to_string(),
+            (Some(c), Some(a)) => tr!("Lv. {} · Area {} · {}", c, a, info.state_label()),
+            (Some(c), None) => tr!("Lv. {}", c),
+            _ => tr!("Waiting for the game log").to_string(),
         };
         let scale = div().flex().gap(px(2.)).children((-6..=4).map(|d: i32| {
             let on = info.diff == Some(d)
@@ -1037,7 +1062,7 @@ impl MainWindow {
         }));
         panel()
             .child(
-                div().flex().child(section_title("Area level")).child(div().flex_1()).child(
+                div().flex().child(section_title(tr!("Area level"))).child(div().flex_1()).child(
                     div()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
@@ -1054,7 +1079,7 @@ impl MainWindow {
             )
             .when(info.diff.is_some(), |d| d.child(scale))
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("Recommended: {rec}")))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Recommended: {}", rec)))
             })
     }
 
@@ -1065,26 +1090,28 @@ impl MainWindow {
         let reset = st.clone();
         panel()
             .child(section_title("Overlay"))
-            .child(toggle("o-hud", "Campaign HUD", c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
             .child(toggle(
                 "o-auto",
-                "Auto-advance from log",
+                tr!("Auto-advance from log"),
                 c.guide.auto_advance,
                 flip(st, |c| &mut c.guide.auto_advance),
             ))
             .child(toggle(
                 "o-opt",
-                "Show optional steps",
+                tr!("Show optional steps"),
                 c.guide.show_optionals,
                 flip(st, |c| &mut c.guide.show_optionals),
             ))
             .child(toggle(
                 "o-league",
-                "League start route",
+                tr!("League start route"),
                 c.guide.league_start,
                 flip(st, |c| &mut c.guide.league_start),
             ))
-            .child(button("o-reset", "Restart the guide", move |_, _, cx| reset.update(cx, |s, cx| s.guide_reset(cx))))
+            .child(button("o-reset", tr!("Restart the guide"), move |_, _, cx| {
+                reset.update(cx, |s, cx| s.guide_reset(cx))
+            }))
     }
 }
 
@@ -1108,9 +1135,9 @@ impl MainWindow {
             div()
                 .flex()
                 .gap(px(4.))
-                .child(tab("rx-mine", "My searches", RegexView::Mine, cx))
-                .child(tab("rx-lib", "Library", RegexView::Library, cx))
-                .child(tab("rx-build", "Builder", RegexView::Builder, cx))
+                .child(tab("rx-mine", tr!("My searches"), RegexView::Mine, cx))
+                .child(tab("rx-lib", tr!("Library"), RegexView::Library, cx))
+                .child(tab("rx-build", tr!("Builder"), RegexView::Builder, cx))
         };
         if view != RegexView::Mine {
             let body = if view == RegexView::Library { self.library_view(cx) } else { self.builder_view(cx) };
@@ -1127,19 +1154,19 @@ impl MainWindow {
         }
         let switch = switch(cx);
         let import = self.pages.regex_import.then(|| {
-            let input = self.search_input("rx-import", "Paste searches exported by Pover or Guia do Exilado", cx);
-            panel().child(section_title("Import searches")).child(input).child(
+            let input = self.search_input("rx-import", tr!("Paste searches exported by Pover or Guia do Exilado"), cx);
+            panel().child(section_title(tr!("Import searches"))).child(input).child(
                 div()
                     .flex()
                     .gap(px(6.))
                     .child(primary_button(
                         "rx-imp-ok",
-                        "Import",
+                        tr!("Import"),
                         cx.listener(|this, _, _, cx| this.import_searches(cx)),
                     ))
                     .child(button(
                         "rx-imp-cancel",
-                        "Cancel",
+                        tr!("Cancel"),
                         cx.listener(|this, _, _, cx| {
                             this.pages.regex_import = false;
                             cx.notify();
@@ -1152,19 +1179,26 @@ impl MainWindow {
             .gap(px(10.))
             .child(link(
                 "rx-imp",
-                "Import",
+                tr!("Import"),
                 cx.listener(|this, _, _, cx| {
                     this.pages.regex_import = !this.pages.regex_import;
                     this.set_query("rx-import", "", cx);
                     cx.notify();
                 }),
             ))
-            .child(link("rx-exp", "Export", cx.listener(|this, _, _, cx| this.export_searches(cx))));
+            .child(link("rx-exp", tr!("Export"), cx.listener(|this, _, _, cx| this.export_searches(cx))));
         let s = self.state.read(cx);
         let searches: Vec<SavedSearch> = s.config.regex.saved.clone();
         let q = s.config.regex.quick.clone();
         let hotkey = s.config.hotkeys.regex_menu.clone();
         let st = self.state.clone();
+        // The example follows the game client: the search matches the item text as the game writes it.
+        let example = if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt {
+            "\"velocidade de movimento\""
+        } else {
+            "\"movement speed\""
+        };
+        let variant_hint = tr!("Regex, e.g. {}", example);
 
         let mut rows = Vec::new();
         for (n, search) in searches.iter().enumerate() {
@@ -1173,7 +1207,7 @@ impl MainWindow {
                 let id = id.clone();
                 self.input(
                     format!("rx:{id}:name"),
-                    "Name",
+                    tr!("Name"),
                     &search.name,
                     Box::new(move |s, t| {
                         if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
@@ -1189,7 +1223,7 @@ impl MainWindow {
                     let text = search.variants.get(vi).cloned().unwrap_or_default();
                     self.input(
                         format!("rx:{id}:v{vi}"),
-                        "Regex, e.g. \"movement speed\"",
+                        &variant_hint,
                         &text,
                         Box::new(move |s, t| {
                             if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
@@ -1235,7 +1269,7 @@ impl MainWindow {
                             .when_some(open_id, |d, open_id| {
                                 d.child(link(
                                     ("rx-open", n),
-                                    "Open in builder",
+                                    tr!("Open in builder"),
                                     cx.listener(move |this, _, _, cx| this.builder_open(&open_id, cx)),
                                 ))
                             })
@@ -1270,7 +1304,7 @@ impl MainWindow {
                                     .child(format!("{}/250", text.chars().count())),
                             )
                     }))
-                    .child(div().flex().child(button(("rx-add-v", n), "+ Variant", move |_, _, cx| {
+                    .child(div().flex().child(button(("rx-add-v", n), tr!("+ Variant"), move |_, _, cx| {
                         add_state.update(cx, |s, cx| {
                             if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == add_id) {
                                 x.variants.resize(len.max(1) + 1, String::new());
@@ -1298,23 +1332,23 @@ impl MainWindow {
                     .child(switch)
                     .child(div().flex_1())
                     .child(share)
-                    .child(primary_button("rx-new", "+ New search", move |_, _, cx| {
+                    .child(primary_button("rx-new", tr!("+ New search"), move |_, _, cx| {
                         add.update(cx, |s, cx| {
-                            s.config.regex.saved.push(SavedSearch { name: "New search".into(), variants: vec![String::new()], fav: true, ..Default::default() });
+                            s.config.regex.saved.push(SavedSearch { name: tr!("New search").into(), variants: vec![String::new()], fav: true, ..Default::default() });
                             s.config_changed(cx);
                         })
                     })),
             )
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
                 "Press {} in game with a stash or vendor open: pick a search with 1–9 and it is pasted into the search box. Starred searches come first.",
-                if hotkey.is_empty() { "the regex menu hotkey".to_string() } else { hotkey }
+                if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
             )))
             .child(
                 panel()
-                    .child(section_title("Quick menu"))
-                    .child(toggle("q-fav", "Only starred searches", q.only_favorites, flip(&st, |c| &mut c.regex.quick.only_favorites)))
-                    .child(toggle("q-close", "Close after a pick", q.close_after, flip(&st, |c| &mut c.regex.quick.close_after)))
-                    .child(toggle("q-last", "Start on the last pick", q.remember, flip(&st, |c| &mut c.regex.quick.remember))),
+                    .child(section_title(tr!("Quick menu")))
+                    .child(toggle("q-fav", tr!("Only starred searches"), q.only_favorites, flip(&st, |c| &mut c.regex.quick.only_favorites)))
+                    .child(toggle("q-close", tr!("Close after a pick"), q.close_after, flip(&st, |c| &mut c.regex.quick.close_after)))
+                    .child(toggle("q-last", tr!("Start on the last pick"), q.remember, flip(&st, |c| &mut c.regex.quick.remember))),
             )
             .children(import)
             .children(rows)
@@ -1324,16 +1358,17 @@ impl MainWindow {
     fn export_searches(&mut self, cx: &mut Context<Self>) {
         let saved = &self.state.read(cx).config.regex.saved;
         if saved.is_empty() {
-            self.toast("No saved search to export.", theme::MUTED, cx);
+            self.toast(tr!("No saved search to export."), theme::MUTED, cx);
             return;
         }
         let (n, text) = (saved.len(), search_share::export(saved));
         self.state.update(cx, |s, _| s.copy_text(text));
-        self.toast(
-            format!("{} copied. Paste them wherever you want to share them.", searches_count(n)),
-            theme::GOOD,
-            cx,
-        );
+        let msg = if n == 1 {
+            tr!("1 search copied. Paste it wherever you want to share it.").to_string()
+        } else {
+            tr!("{} searches copied. Paste them wherever you want to share them.", n)
+        };
+        self.toast(msg, theme::GOOD, cx);
     }
 
     /// Adds the searches pasted in the import box (those not saved yet) at the top.
@@ -1350,9 +1385,11 @@ impl MainWindow {
                 });
                 self.pages.regex_import = false;
                 let msg = match (n, skipped) {
-                    (0, _) => "Those searches are already saved.".to_string(),
-                    (n, 0) => format!("{} imported.", searches_count(n)),
-                    (n, s) => format!("{} imported, {s} already saved.", searches_count(n)),
+                    (0, _) => tr!("Those searches are already saved.").to_string(),
+                    (1, 0) => tr!("1 search imported.").to_string(),
+                    (n, 0) => tr!("{} searches imported.", n),
+                    (1, s) => tr!("1 search imported, {} already saved.", s),
+                    (n, s) => tr!("{} searches imported, {} already saved.", n, s),
                 };
                 self.toast(msg, theme::GOOD, cx);
             }
@@ -1360,11 +1397,6 @@ impl MainWindow {
         }
         cx.notify();
     }
-}
-
-/// "1 search", "3 searches".
-fn searches_count(n: usize) -> String {
-    if n == 1 { "1 search".into() } else { format!("{n} searches") }
 }
 
 // -------------------------------------------------------------------- chat macros
@@ -1384,7 +1416,7 @@ impl MainWindow {
                 let id = id.clone();
                 self.input(
                     format!("mc:{id}:label"),
-                    "Label",
+                    tr!("Label"),
                     &m.label,
                     Box::new(move |s, t| {
                         if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
@@ -1398,7 +1430,7 @@ impl MainWindow {
                 let id = id.clone();
                 self.input(
                     format!("mc:{id}:cmd"),
-                    "/command",
+                    tr!("/command"),
                     &m.command,
                     Box::new(move |s, t| {
                         if let Some(x) = s.config.macros.iter_mut().find(|x| x.id == id) {
@@ -1445,19 +1477,19 @@ impl MainWindow {
                 div()
                     .flex()
                     .items_center()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Chat macros"))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Chat macros")))
                     .child(div().flex_1())
-                    .child(primary_button("mc-new", "+ New macro", move |_, _, cx| {
+                    .child(primary_button("mc-new", tr!("+ New macro"), move |_, _, cx| {
                         add.update(cx, |s, cx| {
-                            s.config.macros.push(ChatMacro { label: "New macro".into(), command: "/".into(), ..Default::default() });
+                            s.config.macros.push(ChatMacro { label: tr!("New macro").into(), command: "/".into(), ..Default::default() });
                             s.config_changed(cx);
                         })
                     })),
             )
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",
-                if hotkey.is_empty() { "The macro menu hotkey".to_string() } else { hotkey },
-                if hideout.is_empty() { "The hideout hotkey".to_string() } else { hideout },
+                if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey },
+                if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout },
             )))
             .child(panel().gap(px(4.)).children(rows))
     }
