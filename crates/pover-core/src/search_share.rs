@@ -17,7 +17,14 @@ const MAX_VARIANT: usize = 500;
 pub fn export(searches: &[SavedSearch]) -> String {
     let items: Vec<Value> = searches
         .iter()
-        .map(|s| json!({ "name": s.name, "category": s.category, "variants": s.variants, "fav": s.fav }))
+        .map(|s| {
+            let mut item = json!({ "name": s.name, "category": s.category, "variants": s.variants, "fav": s.fav });
+            // Pover only: the regex builder's picks, to open the search in the builder.
+            if let Some(b) = s.builder.as_ref().and_then(|b| serde_json::to_value(b).ok()) {
+                item["builder"] = b;
+            }
+            item
+        })
         .collect();
     json!({ "app": "pover", "kind": KIND, "items": items }).to_string()
 }
@@ -61,6 +68,7 @@ pub fn import(text: &str, have: &[SavedSearch]) -> Result<Imported, &'static str
                 category: if category.is_empty() { SavedSearch::default().category } else { category },
                 variants,
                 fav: i["fav"].as_bool().unwrap_or(false),
+                builder: i.get("builder").and_then(|b| serde_json::from_value(b.clone()).ok()),
                 ..Default::default()
             })
         })
@@ -112,6 +120,28 @@ mod tests {
         // Again into the same list: nothing new.
         let again = import(&text, &mine).unwrap();
         assert_eq!((again.added.len(), again.skipped), (0, 2));
+    }
+
+    #[test]
+    fn builder_picks_travel_along() {
+        let mut built = search("Boots", &["x"], true);
+        built.builder = Some(crate::config::BuilderPicks {
+            types: vec!["boots".into()],
+            picks: [(
+                "boots".to_string(),
+                vec![crate::config::BuilderMod { text: "+# to maximum Life".into(), min: Some(80) }],
+            )]
+            .into(),
+            item_level: Some(75),
+            ..Default::default()
+        });
+        let got = import(&export(std::slice::from_ref(&built)), &[]).unwrap();
+        assert_eq!(got.added[0].builder, built.builder);
+        // Garbage in the field is dropped, the search kept.
+        let text = r#"{"kind":"regex-collection","items":[{"name":"A","variants":["a"],"builder":{"types":5}}]}"#;
+        let got = import(text, &[]).unwrap();
+        assert_eq!(got.added.len(), 1);
+        assert_eq!(got.added[0].builder, None);
     }
 
     #[test]

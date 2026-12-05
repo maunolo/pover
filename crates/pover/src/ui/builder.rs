@@ -8,7 +8,7 @@ use gpui::{
     App, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
-use pover_core::config::SavedSearch;
+use pover_core::config::{BuilderMod, BuilderPicks, SavedSearch};
 use pover_core::item_search::{
     ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, level_terms, saved_search,
 };
@@ -18,7 +18,8 @@ use crate::theme;
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
 
-/// What the builder holds while the window lives. Not saved: Save turns it into saved searches.
+/// What the builder holds while the window lives. Save turns it into saved searches, which keep these picks so
+/// they can be opened here again.
 #[derive(Debug, Default)]
 pub(crate) struct BuilderState {
     /// Picked item types, in catalog order.
@@ -31,6 +32,8 @@ pub(crate) struct BuilderState {
     pub all: bool,
     /// One search for every type (each still with its own modifiers), instead of one per type.
     pub joined: bool,
+    /// Id of the saved search opened here: Update replaces it.
+    pub editing: Option<String>,
 }
 
 impl BuilderState {
@@ -174,6 +177,99 @@ impl MainWindow {
         }
     }
 
+    /// The picks as kept with a saved search: every picked type, or only `only`.
+    fn builder_record(&self, only: Option<&str>, cx: &App) -> BuilderPicks {
+        let b = &self.pages.builder;
+        let level = |key: &str| self.query(key, cx).trim().parse::<u32>().ok().filter(|n| *n > 0);
+        let types: Vec<String> = b.types.iter().filter(|t| only.is_none_or(|o| o == t.as_str())).cloned().collect();
+        let picks = types
+            .iter()
+            .map(|t| {
+                let mods = b
+                    .picked(t)
+                    .iter()
+                    .map(|text| BuilderMod { text: text.clone(), min: self.builder_min(t, text, cx) })
+                    .collect();
+                (t.clone(), mods)
+            })
+            .collect();
+        BuilderPicks {
+            types,
+            picks,
+            all: b.all,
+            joined: b.joined && only.is_none(),
+            item_level: level(ILVL_KEY),
+            max_required_level: level(REQ_KEY),
+        }
+    }
+
+    /// Opens a saved search in the builder with the picks it was made from; Update then replaces it.
+    pub(crate) fn builder_open(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(search) = self.state.read(cx).config.regex.saved.iter().find(|s| s.id == id).cloned() else {
+            return;
+        };
+        let Some(p) = search.builder else { return };
+        let mut b = BuilderState { all: p.all, joined: p.joined, editing: Some(search.id), ..Default::default() };
+        // Types the game dropped since are left out.
+        for t in p.types.iter().filter(|t| catalog().get(t).is_some()) {
+            b.toggle_type(t);
+        }
+        b.active = b.types.first().cloned();
+        let mut mins = Vec::new();
+        for (t, mods) in &p.picks {
+            let Some(item_type) = catalog().get(t) else { continue };
+            for m in mods.iter().filter(|m| item_type.index_of(&m.text).is_some()) {
+                b.picks.entry(t.clone()).or_default().push(m.text.clone());
+                mins.push((min_key(t, &m.text), m.min.map(|n| n.to_string()).unwrap_or_default()));
+            }
+        }
+        self.pages.builder = b;
+        let levels = [(ILVL_KEY, p.item_level), (REQ_KEY, p.max_required_level)];
+        for (key, value) in levels.iter().map(|(k, v)| (k.to_string(), v.map(|n| n.to_string()).unwrap_or_default())) {
+            self.search_input(&key, "any", cx);
+            self.set_query(&key, &value, cx);
+        }
+        for (key, value) in mins {
+            self.search_input(&key, "min", cx);
+            self.set_query(&key, &value, cx);
+        }
+        self.search_input("builder-name", "Name (optional)", cx);
+        self.set_query("builder-name", &search.name, cx);
+        self.pages.regex_view = crate::ui::main_window::RegexView::Builder;
+        cx.notify();
+    }
+
+    /// The saved search opened here, if it still exists.
+    fn builder_editing(&self, cx: &App) -> Option<SavedSearch> {
+        let id = self.pages.builder.editing.as_deref()?;
+        self.state.read(cx).config.regex.saved.iter().find(|s| s.id == id).cloned()
+    }
+
+    /// Replaces the saved search opened here with the current picks, keeping its place, star and category.
+    fn builder_update(&mut self, cx: &mut Context<Self>) {
+        let Some(old) = self.builder_editing(cx) else { return };
+        let searches = self.builder_searches(cx);
+        if searches.is_empty() {
+            return;
+        }
+        let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+        let name = save_name(&self.query("builder-name", cx), &names);
+        let variants = match self.builder_joined(cx) {
+            Some(joined) => vec![joined.text],
+            None => searches.iter().map(|(_, s)| s.text.clone()).collect(),
+        };
+        let builder = Some(self.builder_record(None, cx));
+        self.state.update(cx, |s, cx| {
+            if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == old.id) {
+                x.name = name;
+                x.variants = variants;
+                x.builder = builder;
+            }
+            s.config_changed(cx);
+        });
+        self.toast(format!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
+    }
+
     /// Minimum typed for a picked modifier (none when empty or 0).
     fn builder_min(&self, type_id: &str, text: &str, cx: &App) -> Option<u32> {
         self.query(&min_key(type_id, text), cx).trim().parse().ok().filter(|n| *n > 0)
@@ -217,15 +313,19 @@ impl MainWindow {
 
     /// Saves the searches: one saved search with a variant per type (or the joined search), or one per type
     /// (`each`).
-    fn builder_save(&mut self, each: bool, cx: &mut Context<Self>) {
+    pub(crate) fn builder_save(&mut self, each: bool, cx: &mut Context<Self>) {
         let searches = self.builder_searches(cx);
         if searches.is_empty() {
             return;
         }
         let typed = self.query("builder-name", cx);
         let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+        let with_picks = |mut s: SavedSearch, picks: BuilderPicks| {
+            s.builder = Some(picks);
+            s
+        };
         let new: Vec<SavedSearch> = if let Some(joined) = self.builder_joined(cx).filter(|_| !each) {
-            vec![saved_search(&save_name(&typed, &names), vec![joined.text])]
+            vec![with_picks(saved_search(&save_name(&typed, &names), vec![joined.text]), self.builder_record(None, cx))]
         } else if each {
             searches
                 .iter()
@@ -235,11 +335,12 @@ impl MainWindow {
                     } else {
                         format!("{} · {}", typed.trim(), t.name)
                     };
-                    saved_search(&name, vec![s.text.clone()])
+                    with_picks(saved_search(&name, vec![s.text.clone()]), self.builder_record(Some(&t.id), cx))
                 })
                 .collect()
         } else {
-            vec![saved_search(&save_name(&typed, &names), searches.iter().map(|(_, s)| s.text.clone()).collect())]
+            let variants = searches.iter().map(|(_, s)| s.text.clone()).collect();
+            vec![with_picks(saved_search(&save_name(&typed, &names), variants), self.builder_record(None, cx))]
         };
         let n = new.len();
         self.state.update(cx, |s, cx| {
@@ -556,6 +657,7 @@ impl MainWindow {
             .child(div().flex_1())
             .child(label("Max required level"))
             .child(div().w(px(42.)).flex_none().child(self.search_input(REQ_KEY, "any", cx)));
+        let editing = self.builder_editing(cx);
         let b = &self.pages.builder;
         let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
@@ -623,12 +725,58 @@ impl MainWindow {
             .child(levels)
             .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(hint))
             .children(cards)
+            .when_some(editing.as_ref(), |d, old| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(px(4.))
+                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::ACCENT_HI))
+                                .child(format!("Editing \"{}\" from My searches.", old.name)),
+                        )
+                        .child(link(
+                            "bld-stop-edit",
+                            "Stop editing",
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.builder.editing = None;
+                                cx.notify();
+                            }),
+                        )),
+                )
+            })
             .child(
-                div().flex().items_center().gap(px(6.)).child(div().flex_1().child(name_input)).child(primary_button(
-                    "bld-save",
-                    "Save",
-                    cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                )),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().flex_1().child(name_input))
+                    .when(editing.is_some(), |d| {
+                        d.child(primary_button(
+                            "bld-update",
+                            "Update",
+                            cx.listener(|this, _, _, cx| this.builder_update(cx)),
+                        ))
+                        .child(button(
+                            "bld-save",
+                            "Save as new",
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        ))
+                    })
+                    .when(editing.is_none(), |d| {
+                        d.child(primary_button(
+                            "bld-save",
+                            "Save",
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        ))
+                    }),
             )
             .when(multi && !joined, |d| {
                 d.child(

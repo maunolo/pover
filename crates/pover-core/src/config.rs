@@ -317,10 +317,6 @@ pub struct BuilderPicks {
     pub joined: bool,
     pub item_level: Option<u32>,
     pub max_required_level: Option<u32>,
-    /// Saved as one search per type ("Save each"): the name typed before the type's.
-    pub each: bool,
-    /// The name typed in the builder (empty: named after the types).
-    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

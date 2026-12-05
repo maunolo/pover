@@ -293,7 +293,8 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "regex-import" | "library" | "builder" | "builder-joined" | "builder-traps" => Tab::Regex,
+            "regex" | "regex-import" | "library" | "builder" | "builder-joined" | "builder-traps" | "builder-edit"
+            | "regex-built" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "help" => Tab::Help,
@@ -305,12 +306,28 @@ impl MainWindow {
         }
         self.pages.regex_view = match page {
             "library" => RegexView::Library,
-            "builder" | "builder-joined" | "builder-traps" => RegexView::Builder,
+            "builder" | "builder-joined" | "builder-traps" | "builder-edit" => RegexView::Builder,
             _ => RegexView::Mine,
         };
         self.pages.regex_import = page == "regex-import";
         if page.starts_with("builder") {
             self.builder_demo(page == "builder-joined", cx);
+        }
+        // A search saved from the builder, listed in My searches ("regex-built") or opened again ("builder-edit").
+        if page == "builder-edit" || page == "regex-built" {
+            self.builder_demo(true, cx);
+            self.set_query("builder-name", "Boots and rings", cx);
+            self.builder_save(false, cx);
+            self.pages.builder = Default::default();
+            for key in ["bld-ilvl", "bld-req", "builder-name"] {
+                self.set_query(key, "", cx);
+            }
+            if page == "builder-edit" {
+                let id = self.state.read(cx).config.regex.saved[0].id.clone();
+                self.builder_open(&id, cx);
+            } else {
+                self.pages.regex_view = RegexView::Mine;
+            }
         }
         if page == "builder-traps" {
             let b = &mut self.pages.builder;
@@ -1151,6 +1168,7 @@ impl MainWindow {
             let (fav_id, del_id, add_id) = (id.clone(), id.clone(), id.clone());
             let len = search.variants.len();
             let fav = search.fav;
+            let open_id = search.builder.is_some().then(|| id.clone());
             rows.push(
                 panel()
                     .child(
@@ -1175,6 +1193,13 @@ impl MainWindow {
                                     }),
                             )
                             .child(div().flex_1().child(name))
+                            .when_some(open_id, |d, open_id| {
+                                d.child(link(
+                                    ("rx-open", n),
+                                    "Open in builder",
+                                    cx.listener(move |this, _, _, cx| this.builder_open(&open_id, cx)),
+                                ))
+                            })
                             .child(icon_button(("rx-del", n), "✕", move |_, _, cx| {
                                 del_state.update(cx, |s, cx| {
                                     s.config.regex.saved.retain(|x| x.id != del_id);

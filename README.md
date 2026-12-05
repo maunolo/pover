@@ -75,7 +75,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
   value, plus a minimum item level and a maximum required level. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
   that still looks for each type's own modifiers, to paste once at a vendor. Copy it, or save the searches as one
-  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu. Types announced for
+  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu. A search saved
+  from the builder keeps its picks: **Open in builder** (My searches) brings them back to change it, and **Update**
+  replaces it in place. Exported searches carry their picks too. Types announced for
   the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may change at
   launch.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
