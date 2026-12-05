@@ -57,6 +57,8 @@ pub struct Market {
     /// League of the tables and histories.
     pub tables_league: String,
     pub ninja_error: Option<String>,
+    /// Exchange groups tried on poe.ninja that it has no prices for.
+    pub ninja_missing: HashSet<String>,
     pub rates: Option<Rates>,
     /// Item histories by details id.
     pub history: HashMap<String, Result<History, String>>,
@@ -77,6 +79,7 @@ impl Market {
             tables_loading: HashSet::new(),
             tables_league: String::new(),
             ninja_error: None,
+            ninja_missing: HashSet::new(),
             rates: None,
             history: HashMap::new(),
             history_loading: HashSet::new(),
@@ -218,11 +221,54 @@ fn dropped<T>(r: Result<Answer, T>) -> Answer {
 }
 
 /// poe.ninja categories that may price an exchange group ("Vaal" holds soul cores and idols).
-fn ninja_categories_for(group: &str) -> Vec<&'static str> {
-    if let Some((k, _)) = ninja::CATEGORIES.iter().find(|(k, _)| *k == group) {
-        return vec![*k];
+fn ninja_categories_for(group: &str) -> Vec<String> {
+    match group {
+        "Vaal" => vec!["SoulCores".into(), "Idols".into()],
+        "Misc" => Vec::new(),
+        _ => vec![group.to_string()],
     }
-    if group == "Vaal" { vec!["SoulCores", "Idols"] } else { Vec::new() }
+}
+
+impl Market {
+    /// poe.ninja's categories: the known ones, then exchange groups of the trade site it turned out to have prices
+    /// for (a new league's).
+    pub fn ninja_categories(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> =
+            ninja::CATEGORIES.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
+        if let Some(d) = &self.data {
+            for (id, label) in d.exchange_groups.iter().filter(|(id, _)| ninja::try_group(id)) {
+                if self.tables.get(id).is_some_and(|(_, items)| !items.is_empty()) {
+                    out.push((id.clone(), label.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Exchange groups to try on poe.ninja: the known categories and the trade site's other groups.
+    fn ninja_to_load(&self) -> Vec<String> {
+        let mut out: Vec<String> = ninja::CATEGORIES.iter().map(|(k, _)| k.to_string()).collect();
+        if let Some(d) = &self.data {
+            out.extend(
+                d.exchange_groups
+                    .iter()
+                    .filter(|(id, _)| ninja::try_group(id) && !self.ninja_missing.contains(id))
+                    .map(|(id, _)| id.clone()),
+            );
+        }
+        out
+    }
+
+    /// A category's name: "Ritual" → "Omens", or the trade site's label of a group.
+    pub fn category_label(&self, kind: &str) -> String {
+        if !ninja::try_group(kind) {
+            return ninja::category_label(kind).to_string();
+        }
+        self.data
+            .as_ref()
+            .and_then(|d| d.exchange_groups.iter().find(|(id, _)| id == kind))
+            .map_or_else(|| kind.to_string(), |(_, label)| label.clone())
+    }
 }
 
 impl Pover {
@@ -405,7 +451,7 @@ impl Pover {
             let group = ex.group.clone();
             p.bulk = Some(ex.clone());
             for cat in ninja_categories_for(&group) {
-                self.ensure_ninja(cat, cx);
+                self.ensure_ninja(&cat, cx);
             }
         } else {
             let query = trade::build_query(&p.item, &data, p.spread as f64 / 100.0);
@@ -681,7 +727,7 @@ impl Pover {
             self.market.tables_league = league.clone();
         }
         let fresh = self.market.tables.get(category).is_some_and(|(at, _)| at.elapsed() < NINJA_MAX_AGE);
-        if fresh || self.market.tables_loading.contains(category) {
+        if fresh || self.market.tables_loading.contains(category) || self.market.ninja_missing.contains(category) {
             return;
         }
         self.market.tables_loading.insert(category.to_string());
@@ -695,7 +741,15 @@ impl Pover {
                     return; // the league changed meanwhile
                 }
                 s.market.tables_loading.remove(&category);
-                match answer.map_err(|e| e.to_string()).and_then(|t| ninja::parse_overview(&t, &category)) {
+                let parsed = answer.map_err(|e| e.to_string()).and_then(|t| ninja::parse_overview(&t, &category));
+                // A trade site group poe.ninja may not have: tried once, quietly.
+                if ninja::try_group(&category) && !parsed.as_ref().is_ok_and(|o| !o.items.is_empty()) {
+                    log::info!("poe.ninja has no prices for {category}");
+                    s.market.ninja_missing.insert(category);
+                    cx.notify();
+                    return;
+                }
+                match parsed {
                     Ok(o) => {
                         if o.rates.is_some() {
                             s.market.rates = o.rates;
@@ -736,8 +790,8 @@ impl Pover {
     }
 
     pub fn ensure_all_ninja(&mut self, cx: &mut Context<Self>) {
-        for (cat, _) in ninja::CATEGORIES {
-            self.ensure_ninja(cat, cx);
+        for cat in self.market.ninja_to_load() {
+            self.ensure_ninja(&cat, cx);
         }
     }
 

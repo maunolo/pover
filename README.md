@@ -67,9 +67,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   in Settings the window builds the search from the lines you pick and opens it in your browser. poe.ninja prices
   keep coming from the public league.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
-- **Economy page**: poe.ninja prices in 14 categories (currency, runes, soul cores, omens, essences...), with the
-  7-day trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The
-  converter turns an amount of divine, exalted or chaos orbs, or of the item you click, into the others.
+- **Economy page**: poe.ninja prices in every category it has (currency, runes, soul cores, omens, essences...,
+  and a new league's own, found from the trade site's currency groups without updating Pover), with the 7-day
+  trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The converter turns
+  an amount of divine, exalted or chaos orbs, or of the item you click, into the others.
 
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from

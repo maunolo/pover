@@ -29,6 +29,12 @@ pub fn category_label(kind: &str) -> &str {
     CATEGORIES.iter().find(|(k, _)| *k == kind).map_or(kind, |(_, l)| l)
 }
 
+/// poe.ninja names its categories like the trade site's exchange groups, so a group the list above does not have
+/// (a new league's) is tried too. These are not: the trade site's "Vaal" group is poe.ninja's soul cores and idols.
+pub fn try_group(group: &str) -> bool {
+    !CATEGORIES.iter().any(|(k, _)| *k == group) && !matches!(group, "Vaal" | "Misc")
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NinjaItem {
     pub id: String,

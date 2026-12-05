@@ -958,7 +958,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             f.mark = mark.clone();
             f.set_spread(spread);
             if matches!(group, FilterGroup::Fractured | FilterGroup::Desecrated)
-                && !m.name.as_deref().is_some_and(desecration_only)
+                && !desecration_only(m, &item.item_class)
             {
                 f.normal = stat
                     .id
@@ -1172,9 +1172,30 @@ fn state_field(group: FilterGroup) -> Option<&'static str> {
     }
 }
 
-/// Desecrated modifiers only desecration gives, by affix name: the Abyssal Lords' (Amanamu's, of Kurgal...),
-/// and the jewel and waystone ones. Other desecrated modifiers are base modifiers that also roll normally.
-fn desecration_only(name: &str) -> bool {
+/// A desecrated modifier only desecration gives (the Abyssal Lords'...), with no normal modifier to price the item
+/// as. The regex builder's data says which modifiers of an item class roll normally and which only come from
+/// desecration (`tools/gen_item_mods.py` keeps it up to date); classes it does not have go by affix name.
+fn desecration_only(m: &ItemMod, item_class: &str) -> bool {
+    use crate::item_search::{ModSource, catalog, simplify};
+    let lines: Vec<String> = m.lines.iter().map(|l| simplify(l)).collect();
+    let mods: Vec<&crate::item_search::ItemMod> = catalog()
+        .types
+        .iter()
+        .filter(|t| t.class.eq_ignore_ascii_case(item_class))
+        .flat_map(|t| t.mods.iter())
+        .filter(|x| lines.contains(&simplify(&x.text)))
+        .collect();
+    if mods.iter().any(|x| x.source == ModSource::Normal) {
+        return false;
+    }
+    if mods.iter().any(|x| x.source == ModSource::Desecrated) {
+        return true;
+    }
+    m.name.as_deref().is_some_and(desecration_only_name)
+}
+
+/// By affix name: the Abyssal Lords' (Amanamu's, of Kurgal...), and the jewel and waystone ones.
+fn desecration_only_name(name: &str) -> bool {
     const LORDS: [&str; 3] = ["Amanamu", "Kurgal", "Ulaman"];
     const NAMES: [&str; 10] = [
         "Lightless",
@@ -2225,6 +2246,33 @@ Item Level: 80
         // A dropped line asks nothing about fractures.
         q.filters[i].enabled = false;
         assert!(misc(&q).is_null());
+    }
+
+    #[test]
+    fn desecration_only_modifiers_come_from_the_catalog() {
+        let item = parse_item(
+            "Item Class: Rings
+Rarity: Rare
+Doom Loop
+Gold Ring
+--------
+Item Level: 81
+--------
+{ Desecrated Prefix Modifier (Tier: 1) — Life }
++102(100-119) to maximum Life
+{ Desecrated Suffix Modifier — Elemental, Fire, Chaos, Resistance }
++15(13-17)% to Fire and Chaos Resistances",
+        )
+        .unwrap();
+        // No affix names: the regex builder's data knows life rolls normally on rings, the hybrid only from
+        // desecration.
+        assert!(!desecration_only(&item.mods[0], "Rings"));
+        assert!(desecration_only(&item.mods[1], "Rings"));
+        // A class the data does not have goes by name.
+        let mut lord = item.mods[0].clone();
+        lord.name = Some("of Kurgal".into());
+        assert!(desecration_only(&lord, "Waystones"));
+        assert!(!desecration_only(&item.mods[0], "Waystones"));
     }
 
     #[test]

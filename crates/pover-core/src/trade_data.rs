@@ -62,6 +62,8 @@ struct RawFlags {
 #[derive(Deserialize)]
 struct RawStaticGroup {
     id: String,
+    #[serde(default)]
+    label: Option<String>,
     entries: Vec<RawStatic>,
 }
 
@@ -120,6 +122,8 @@ pub struct TradeData {
     exchange_by_text: HashMap<String, usize>,
     /// Item categories of the trade site: (id, name), "weapon.onesword" / "One-Handed Sword".
     pub categories: Vec<(String, String)>,
+    /// Groups of the currency exchange with items: (id, label), "Abyss" / "Abyssal Bones".
+    pub exchange_groups: Vec<(String, String)>,
 }
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").unwrap());
@@ -164,6 +168,7 @@ impl TradeData {
             exchange: Vec::new(),
             exchange_by_text: HashMap::new(),
             categories: Vec::new(),
+            exchange_groups: Vec::new(),
         };
         for group in groups.result {
             for e in group.entries {
@@ -183,6 +188,10 @@ impl TradeData {
             }
         }
         for group in statics.result {
+            if group.entries.iter().any(|e| e.id != "sep") {
+                let label = group.label.clone().unwrap_or_else(|| group.id.clone());
+                data.exchange_groups.push((group.id.clone(), label));
+            }
             for e in group.entries.into_iter().filter(|e| e.id != "sep") {
                 data.exchange_by_text.entry(e.text.to_lowercase()).or_insert(data.exchange.len());
                 data.exchange.push(ExchangeItem { id: e.id, text: e.text, group: group.id.clone(), image: e.image });

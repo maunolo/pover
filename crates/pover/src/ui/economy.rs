@@ -88,10 +88,7 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 .flex_col()
                 .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(item.name.clone()))
                 .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
-                        .child(ninja::category_label(&item.category).to_string()),
+                    div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(market.category_label(&item.category)),
                 ),
         )
         .child(
@@ -244,16 +241,16 @@ impl MainWindow {
             })
             .into_any_element(),
         ];
-        for (kind, label) in ninja::CATEGORIES {
-            let loading = m.tables_loading.contains(kind);
-            let text = if loading { format!("{label} …") } else { label.to_string() };
+        for (kind, label) in m.ninja_categories() {
+            let loading = m.tables_loading.contains(&kind);
+            let text = if loading { format!("{label} …") } else { label.clone() };
             cats.push(
                 choice(ElementId::Name(format!("eco-c-{kind}").into()), text, cat == kind, {
                     let st = st.clone();
                     cx.listener(move |this, _, _, cx| {
-                        this.pages.eco_cat = kind.into();
+                        this.pages.eco_cat = kind.clone();
                         this.pages.eco_pick = None;
-                        st.update(cx, |s, cx| s.ensure_ninja(kind, cx));
+                        st.update(cx, |s, cx| s.ensure_ninja(&kind, cx));
                         cx.notify();
                     })
                 })
@@ -431,7 +428,7 @@ impl MainWindow {
                                     div()
                                         .text_size(px(10.))
                                         .text_color(rgb(theme::FAINT))
-                                        .child(ninja::category_label(&item.category).to_string()),
+                                        .child(m.category_label(&item.category)),
                                 )
                             }),
                     )
