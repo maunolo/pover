@@ -52,10 +52,10 @@ impl ListingStatus {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Available => "Instant + online",
-            Self::Securable => "Instant buyout",
-            Self::Online => "Online in person",
-            Self::Any => "Any",
+            Self::Available => crate::tr!("Instant + online"),
+            Self::Securable => crate::tr!("Instant buyout"),
+            Self::Online => crate::tr!("Online in person"),
+            Self::Any => crate::tr!("Any"),
         }
     }
 }
@@ -91,12 +91,12 @@ impl ListedWithin {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::AnyTime => "Any time",
-            Self::Day => "Last day",
-            Self::ThreeDays => "Last 3 days",
-            Self::Week => "Last week",
-            Self::TwoWeeks => "Last 2 weeks",
-            Self::Month => "Last month",
+            Self::AnyTime => crate::tr!("Any time"),
+            Self::Day => crate::tr!("Last day"),
+            Self::ThreeDays => crate::tr!("Last 3 days"),
+            Self::Week => crate::tr!("Last week"),
+            Self::TwoWeeks => crate::tr!("Last 2 weeks"),
+            Self::Month => crate::tr!("Last month"),
         }
     }
 }
@@ -129,8 +129,8 @@ impl PricedIn {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Any => "Any currency",
-            Self::ExaltedOrDivine => "Exalted or divine",
+            Self::Any => crate::tr!("Any currency"),
+            Self::ExaltedOrDivine => crate::tr!("Exalted or divine"),
             Self::Exalted => "Exalted",
             Self::Divine => "Divine",
             Self::Chaos => "Chaos",
@@ -185,13 +185,13 @@ impl Section {
     pub fn label(self) -> &'static str {
         match self {
             Self::Stats | Self::Item => "",
-            Self::Enchant => "Enchants",
-            Self::Augment => "Augments",
-            Self::Implicit => "Implicit",
-            Self::Prefix => "Prefixes",
-            Self::Suffix => "Suffixes",
-            Self::Modifier => "Modifiers",
-            Self::Total => "Totals",
+            Self::Enchant => crate::tr!("Enchants"),
+            Self::Augment => crate::tr!("Augments"),
+            Self::Implicit => crate::tr!("Implicit"),
+            Self::Prefix => crate::tr!("Prefixes"),
+            Self::Suffix => crate::tr!("Suffixes"),
+            Self::Modifier => crate::tr!("Modifiers"),
+            Self::Total => crate::tr!("Totals"),
         }
     }
 }
@@ -1094,7 +1094,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             };
             if raised > v {
                 let label = f.text.split_once(": ").map_or(f.label.as_str(), |(l, _)| l);
-                let text = format!("{label}: {} (at 20% quality)", format_number(raised));
+                let text = crate::tr!("{}: {} (at 20% quality)", label, format_number(raised));
                 f.quality_swap = Some((raised, text));
             }
         }
@@ -1107,15 +1107,19 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         .filter(|m| !matches!(m.kind, ModKind::Implicit | ModKind::Rune | ModKind::Enchant | ModKind::Unique))
         .collect();
     if rare && item.advanced && !affixes.is_empty() && affixes.iter().all(|m| m.kind != ModKind::Explicit) {
-        for (kind, text, label) in [
-            (ModKind::Prefix, "# Empty Prefix Modifiers", "open prefix"),
-            (ModKind::Suffix, "# Empty Suffix Modifiers", "open suffix"),
-        ] {
+        for (kind, text) in
+            [(ModKind::Prefix, "# Empty Prefix Modifiers"), (ModKind::Suffix, "# Empty Suffix Modifiers")]
+        {
             let open = 3usize.saturating_sub(affixes.iter().filter(|m| m.kind == kind).count());
             if open > 0
                 && let Some(stat) = data.stat_by_text("pseudo", text)
             {
-                let label = format!("{open} {label}{}", if open > 1 { "es" } else { "" });
+                let label = match (kind, open) {
+                    (ModKind::Prefix, 1) => crate::tr!("1 open prefix").to_string(),
+                    (ModKind::Prefix, n) => crate::tr!("{} open prefixes", n),
+                    (_, 1) => crate::tr!("1 open suffix").to_string(),
+                    (_, n) => crate::tr!("{} open suffixes", n),
+                };
                 let mut f = Filter::new(Target::Stat(stat.id.clone()), FilterGroup::Pseudo, label, Some(open as f64));
                 f.min = Some(open as f64);
                 f.enabled = false;
@@ -1350,7 +1354,7 @@ pub fn parse_search(text: &str) -> Result<SearchResult, String> {
     if let Some(msg) = site_error(text) {
         return Err(msg);
     }
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("bad answer: {e}"))?;
+    let v: Value = serde_json::from_str(text).map_err(|e| crate::tr!("bad answer: {}", e))?;
     let ids: Vec<String> = v["result"]
         .as_array()
         .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
@@ -1448,7 +1452,7 @@ pub fn parse_fetch(text: &str) -> Result<Vec<Listing>, String> {
     if let Some(msg) = site_error(text) {
         return Err(msg);
     }
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("bad answer: {e}"))?;
+    let v: Value = serde_json::from_str(text).map_err(|e| crate::tr!("bad answer: {}", e))?;
     let mut out = Vec::new();
     for r in v["result"].as_array().into_iter().flatten().filter(|r| !r.is_null()) {
         let l = &r["listing"];
@@ -1516,7 +1520,7 @@ pub fn parse_exchange(text: &str) -> Result<ExchangeResult, String> {
     if let Some(msg) = site_error(text) {
         return Err(msg);
     }
-    let v: Value = serde_json::from_str(text).map_err(|e| format!("bad answer: {e}"))?;
+    let v: Value = serde_json::from_str(text).map_err(|e| crate::tr!("bad answer: {}", e))?;
     let entries: Vec<&Value> = match &v["result"] {
         Value::Object(map) => map.values().collect(),
         Value::Array(list) => list.iter().collect(),
@@ -1569,9 +1573,9 @@ pub enum Confidence {
 impl Confidence {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Low => "low confidence",
-            Self::Medium => "medium confidence",
-            Self::High => "high confidence",
+            Self::Low => crate::tr!("low confidence"),
+            Self::Medium => crate::tr!("medium confidence"),
+            Self::High => crate::tr!("high confidence"),
         }
     }
 }
@@ -1656,7 +1660,7 @@ pub fn age_label(iso: &str, now_unix: i64) -> String {
         0..3600 => format!("{}m", s / 60),
         3600..86400 => format!("{}h", s / 3600),
         86400..1_209_600 => format!("{}d", s / 86400),
-        _ => format!("{}w", s / 604_800),
+        _ => crate::tr!("{}w", s / 604_800),
     }
 }
 

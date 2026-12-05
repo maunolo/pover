@@ -17,6 +17,7 @@ use pover_core::item::ParsedItem;
 use pover_core::item_lang::{self, PtDicts};
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
 use pover_core::price_log::PriceRecord;
+use pover_core::tr;
 use pover_core::trade::{
     self, Estimate, ExchangeResult, FETCH_PAGE, Filter, ListedWithin, Listing, ListingFilter, ListingStatus,
     PriceQuery, PricedIn, SearchResult,
@@ -253,7 +254,7 @@ impl PriceCheck {
             (Some(bulk), _) => {
                 let body = trade::exchange_body(&bulk.id, &[self.pay.as_str()], self.status);
                 let listed = self.offers.as_ref().map_or(0, |o| o.total);
-                (trade::exchange_link(&self.league, &body), listed, vec![format!("Paid in {}", self.pay)])
+                (trade::exchange_link(&self.league, &body), listed, vec![tr!("Paid in {}", self.pay)])
             }
             (None, Some(q)) => {
                 let url = trade::search_link(&self.league, &q.search_body(self.listing_filter()));
@@ -300,7 +301,7 @@ fn filter_line(f: &Filter) -> String {
 }
 
 fn dropped<T>(r: Result<Answer, T>) -> Answer {
-    r.unwrap_or_else(|_| Err(NetError::Failed("request dropped".into())))
+    r.unwrap_or_else(|_| Err(NetError::Failed(tr!("request dropped").into())))
 }
 
 /// poe.ninja categories that may price an exchange group ("Vaal" holds soul cores and idols).
@@ -317,7 +318,7 @@ impl Market {
     /// for (a new league's).
     pub fn ninja_categories(&self) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> =
-            ninja::CATEGORIES.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
+            ninja::CATEGORIES.iter().map(|(k, _)| (k.to_string(), ninja::category_label(k).to_string())).collect();
         if let Some(d) = &self.data {
             for (id, label) in d.exchange_groups.iter().filter(|(id, _)| ninja::try_group(id)) {
                 if self.tables.get(id).is_some_and(|(_, items)| !items.is_empty()) {
@@ -409,7 +410,7 @@ impl Pover {
             let _ = tx.send(net::load_reference(&net, &dir, refresh));
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.await.unwrap_or_else(|_| Err("loading stopped".into()));
+            let result = rx.await.unwrap_or_else(|_| Err(tr!("loading stopped").into()));
             let _ = this.update(cx, |s, cx| s.on_reference(result, cx));
         })
         .detach();
@@ -446,7 +447,7 @@ impl Pover {
                     }
                 } else {
                     if let Some(p) = &mut self.price {
-                        p.phase = Phase::Failed(format!("Could not load the trade site's data: {err}"));
+                        p.phase = Phase::Failed(tr!("Could not load the trade site's data: {}", err));
                     }
                     self.market.data_load = Load::Failed(err);
                 }

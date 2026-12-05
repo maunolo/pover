@@ -51,9 +51,9 @@ impl PriceRecord {
     pub fn value_label(&self) -> String {
         match self.value {
             Some(v) => format!("≈ {}", self.money(v)),
-            None if self.private => "private league".into(),
-            None if self.listed == 0 => "nothing listed".into(),
-            None => "no price".into(),
+            None if self.private => crate::tr!("private league").into(),
+            None if self.listed == 0 => crate::tr!("nothing listed").into(),
+            None => crate::tr!("no price").into(),
         }
     }
 
