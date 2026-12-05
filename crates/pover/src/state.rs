@@ -534,6 +534,34 @@ impl Pover {
         cx.notify();
     }
 
+    /// Switches to the next risk (`risk`) or farm profile from the waystone popup and judges the waystone again.
+    pub fn next_map_profile(&mut self, risk: bool, cx: &mut Context<Self>) {
+        use pover_core::map_profiles::{self as profiles, Farm, Risk};
+        let m = &mut self.config.map_info;
+        let (names, active) = if risk {
+            (profiles::names::<Risk>(m), m.profile.clone())
+        } else {
+            (profiles::names::<Farm>(m), m.farm_profile.clone())
+        };
+        if names.len() < 2 {
+            return;
+        }
+        let next = names.iter().position(|n| *n == active).map_or(0, |i| (i + 1) % names.len());
+        if risk {
+            profiles::switch::<Risk>(m, &names[next]);
+        } else {
+            profiles::switch::<Farm>(m, &names[next]);
+        }
+        if let Some(card) = &mut self.item
+            && card.map.is_some()
+        {
+            let info = MapMatcher::new(&self.data.map_mods).parse(&card.item, &self.config.map_info);
+            let v = verdict(&info);
+            card.map = Some((info, v));
+        }
+        self.config_changed(cx);
+    }
+
     pub fn hide_item(&mut self) {
         self.item = None;
         if let Some(slot) = &self.windows.item {

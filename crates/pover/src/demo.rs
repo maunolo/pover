@@ -91,10 +91,15 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     s.game.char_level = Some(4);
                     s.game.on_login = false;
                 }
-                "item" | "waystone" if !offscreen => {
+                "item" | "waystone" => {
                     let raw = if part == "item" { BOW } else { WAYSTONE };
                     if let Some(item) = parse_item(raw) {
                         s.show_item(item, raw.to_string(), cx);
+                        // Off-screen: parked where it can be captured, before it is drawn at the cursor.
+                        if offscreen && let Some(slot) = &s.windows.item {
+                            let (x, y) = crate::overlay::PARK;
+                            slot.show(crate::overlay::Placement::At { x, y }, cx);
+                        }
                     }
                 }
                 "price" | "price-bulk" => {

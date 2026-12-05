@@ -186,10 +186,42 @@ fn mod_line(hit: &MapModHit, color: u32) -> Div {
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
 
+/// A profile the verdict used: "☠ Default". With other profiles to go to, a click switches to the next one.
+fn profile_pill(
+    id: &'static str,
+    symbol: &'static str,
+    color: u32,
+    name: &str,
+    others: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .min_w(px(0.))
+        .px(px(6.))
+        .h(px(20.))
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .text_size(px(11.))
+        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
+        .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::TEXT)).child(name.to_string()))
+        .when(others, |d| {
+            d.cursor_pointer()
+                .hover(|s| s.bg(rgb(theme::PANEL_HI)))
+                .child(div().text_color(rgb(theme::FAINT)).child("⇄"))
+                .on_click(on_click)
+        })
+}
+
 fn waystone(
     info: &MapInfo,
     v: &Verdict,
     expanded: bool,
+    profiles: impl IntoElement,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
@@ -232,6 +264,7 @@ fn waystone(
                 )
             }),
     );
+    card = card.child(profiles);
     if !info.summary.is_empty() {
         card = card.child(div().flex().gap(px(4.)).children(
             info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), short_prop(&st.prop).to_string(), st.ok)),
@@ -411,7 +444,31 @@ impl Render for ItemPopup {
             .flex_col()
             .gap(px(8.))
             .map(|d| match &card.map {
-                Some((info, v)) => d.child(waystone(info, v, expanded, toggle)),
+                Some((info, v)) => {
+                    use pover_core::map_profiles::{self as profiles, Farm, Risk};
+                    let m = &s.config.map_info;
+                    let (risks, farms) = (profiles::names::<Risk>(m).len(), profiles::names::<Farm>(m).len());
+                    let (st1, st2) = (self.state.clone(), self.state.clone());
+                    let row = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(profile_pill("ws-risk", "☠", theme::DANGER, &m.profile, risks > 1, move |_, _, cx| {
+                            st1.update(cx, |s, cx| s.next_map_profile(true, cx))
+                        }))
+                        .child(profile_pill(
+                            "ws-farm",
+                            "★",
+                            theme::GOLD,
+                            &m.farm_profile,
+                            farms > 1,
+                            move |_, _, cx| st2.update(cx, |s, cx| s.next_map_profile(false, cx)),
+                        ))
+                        .when(risks > 1 || farms > 1, |d| {
+                            d.child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child("click to switch"))
+                        });
+                    d.child(waystone(info, v, expanded, row, toggle))
+                }
                 None => d.child(header),
             })
             .when(s.config.trade.enabled, |d| d.child(price_tile(&self.state, &s.config.hotkeys.price_check)))

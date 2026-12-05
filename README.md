@@ -34,6 +34,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Item popup**: copy an item in game (omnikey, CapsLock by default, sends Ctrl+Alt+C) to get links to the Wiki,
   PoE2DB, the modifier list and Craft of Exile. ESC or moving the mouse away closes it.
 - **Waystone verdict**: copy a waystone to see its risk, the dangerous modifiers and how it fits your farm criteria.
+  The popup names the risk and farm profiles it used; click one to switch to your next profile and judge it again.
 
 **Prices**
 - **Price check** (Ctrl+D over an item): Pover copies the item (one Ctrl+Alt+C) and searches the official trade
