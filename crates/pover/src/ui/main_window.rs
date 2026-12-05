@@ -426,7 +426,15 @@ impl Render for MainWindow {
                     d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))).border_l_2().border_color(rgb(theme::ACCENT))
                 })
                 .hover(|d| d.text_color(rgb(theme::TEXT)))
-                .child(div().w(px(14.)).text_color(rgb(if on { theme::ACCENT } else { theme::FAINT })).child(glyph))
+                .child(
+                    div()
+                        .w(px(14.))
+                        .flex()
+                        .justify_center()
+                        .font_family(theme::FONT_SYMBOL)
+                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .child(glyph),
+                )
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.tab = tab;
@@ -534,27 +542,31 @@ impl Render for MainWindow {
             .child(
                 div()
                     .id("min")
-                    .w(px(40.))
+                    .w(px(44.))
                     .h_full()
                     .flex()
                     .items_center()
                     .justify_center()
+                    .font_family(theme::FONT_CAPTION)
+                    .text_size(px(10.))
                     .text_color(rgb(theme::MUTED))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
-                    .child("—")
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+                    .child("\u{E921}")
                     .on_click(|_, window, _| window.minimize_window()),
             )
             .child(
                 div()
                     .id("close")
-                    .w(px(40.))
+                    .w(px(44.))
                     .h_full()
                     .flex()
                     .items_center()
                     .justify_center()
+                    .font_family(theme::FONT_CAPTION)
+                    .text_size(px(10.))
                     .text_color(rgb(theme::MUTED))
-                    .hover(|d| d.bg(rgb(theme::DANGER)).text_color(rgb(0xffffff)))
-                    .child("×")
+                    .hover(|d| d.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff)))
+                    .child("\u{E8BB}")
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.hide_main(true, cx))),
             );
 

@@ -42,6 +42,8 @@ pub const FONT_UI: &str = "Bahnschrift";
 pub const FONT_MONO: &str = "Cascadia Mono";
 /// Symbols drawn in one color (the skull would otherwise come from the color emoji font and ignore its color).
 pub const FONT_SYMBOL: &str = "Segoe UI Symbol";
+/// Windows' own caption button glyphs (minimize, close).
+pub const FONT_CAPTION: &str = "Segoe MDL2 Assets";
 
 /// `rgb` hex with an alpha from 0.0 to 1.0, for `gpui::rgba`.
 pub fn with_alpha(hex: u32, alpha: f32) -> u32 {
