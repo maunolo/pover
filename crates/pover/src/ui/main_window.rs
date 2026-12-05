@@ -23,6 +23,7 @@ use crate::theme;
 use crate::ui::builder::BuilderState;
 use crate::ui::economy::EcoSort;
 use crate::ui::hud::bonus_color;
+use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
     button, check_line, chip, choice, highlighted, icon_button, kind_tag, level_color, link, panel, primary_button,
@@ -99,6 +100,8 @@ pub(crate) struct Pages {
     pub regex_view: RegexView,
     pub lib_filter: Option<LibFilter>,
     pub builder: BuilderState,
+    /// Item base, tablet and relic builders.
+    pub mod_regex: ModRegexState,
     /// My searches: the import box is open.
     pub regex_import: bool,
     /// Destructive button waiting for its second click.
@@ -134,6 +137,7 @@ impl Default for Pages {
             regex_view: RegexView::Mine,
             lib_filter: None,
             builder: BuilderState::default(),
+            mod_regex: ModRegexState::default(),
             regex_import: false,
             confirm: None,
             eco_cat: "Currency".into(),
@@ -299,7 +303,7 @@ impl MainWindow {
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
             "regex" | "regex-import" | "library" | "builder" | "builder-joined" | "builder-traps" | "builder-edit"
-            | "regex-built" => Tab::Regex,
+            | "regex-built" | "builder-bases" | "builder-tablets" | "builder-relics" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
@@ -317,11 +321,20 @@ impl MainWindow {
         }
         self.pages.regex_view = match page {
             "library" => RegexView::Library,
-            "builder" | "builder-joined" | "builder-traps" | "builder-edit" => RegexView::Builder,
+            "builder" | "builder-joined" | "builder-traps" | "builder-edit" | "builder-bases" | "builder-tablets"
+            | "builder-relics" => RegexView::Builder,
             _ => RegexView::Mine,
         };
         self.pages.regex_import = page == "regex-import";
-        if page.starts_with("builder") {
+        let kind = match page {
+            "builder-bases" => Some(pover_core::mod_regex::ModKind::Base),
+            "builder-tablets" => Some(pover_core::mod_regex::ModKind::Tablet),
+            "builder-relics" => Some(pover_core::mod_regex::ModKind::Relic),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            self.mod_regex_demo(kind, cx);
+        } else if page.starts_with("builder") {
             self.builder_demo(page == "builder-joined", cx);
         }
         // A search saved from the builder, listed in My searches ("regex-built") or opened again ("builder-edit").

@@ -91,6 +91,15 @@ impl TextInput {
         &self.content
     }
 
+    /// Changes the faint text shown while the box is empty.
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let placeholder: SharedString = placeholder.into();
+        if placeholder != self.placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+
     /// Replaces the text without emitting [`InputEvent::Changed`].
     pub fn set_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text: SharedString = text.into();

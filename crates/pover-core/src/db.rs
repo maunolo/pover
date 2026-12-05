@@ -805,6 +805,49 @@ mod tests {
     }
 
     #[test]
+    fn builder_picks_round_trip() {
+        use crate::config::{BuilderMod, BuilderPicks};
+        use crate::mod_regex::{ModKind, ModMode, ModSelection};
+        let mut db = Db::memory();
+        let mut tablet = ModSelection::new(ModKind::Tablet, "rings");
+        tablet.toggle_base("Abyss Tablet");
+        tablet.toggle_rarity("rare");
+        tablet.mods.insert("#% increased Pack Size in Map".into(), 5);
+        tablet.mode = ModMode::Affix;
+        tablet.min_uses = 3;
+        let mut base = ModSelection::new(ModKind::Base, "helmets");
+        base.set_attr("int");
+        base.min_item_level = 80;
+        let mods = BuilderPicks {
+            types: vec!["boots".into()],
+            picks: [("boots".to_string(), vec![BuilderMod { text: "+# to maximum Life".into(), min: Some(80) }])]
+                .into(),
+            all: true,
+            ..Default::default()
+        };
+        let mut cfg = Config::default();
+        cfg.regex.saved = [mods, BuilderPicks { mod_regex: Some(tablet), ..Default::default() }]
+            .into_iter()
+            .chain([BuilderPicks { mod_regex: Some(base), ..Default::default() }])
+            .map(|b| SavedSearch {
+                name: "x".into(),
+                variants: vec!["\"a\"".into()],
+                builder: Some(b),
+                ..Default::default()
+            })
+            .collect();
+        db.save_config(&cfg).unwrap();
+        assert_eq!(db.load_config().regex.saved, cfg.regex.saved);
+        // A row saved before the other builders existed still loads as item modifier picks.
+        let old = r#"{"types":["rings"],"picks":{"rings":[{"text":"+# to maximum Life","min":40}]},"all":false,
+            "joined":false,"itemLevel":75,"maxRequiredLevel":null}"#;
+        db.conn.execute("UPDATE regex_searches SET builder = ?1 WHERE position = 0", [old]).unwrap();
+        let back = db.load_config().regex.saved[0].builder.clone().unwrap();
+        assert_eq!((back.types, back.item_level, back.mod_regex), (vec!["rings".to_string()], Some(75), None));
+        assert_eq!(back.picks["rings"][0].min, Some(40));
+    }
+
+    #[test]
     fn a_bad_section_keeps_its_defaults_only() {
         let mut db = Db::memory();
         let cfg = sample_config();

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use crate::mod_regex::ModSelection;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
@@ -331,6 +333,9 @@ pub struct BuilderPicks {
     pub joined: bool,
     pub item_level: Option<u32>,
     pub max_required_level: Option<u32>,
+    /// Made in the item base, tablet or relic builder instead (the fields above are then empty).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_regex: Option<ModSelection>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
