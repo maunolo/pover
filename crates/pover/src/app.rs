@@ -88,6 +88,10 @@ pub fn run(cx: &mut App) {
         if s.config.trade.enabled {
             s.ensure_trade_data(false, cx);
         }
+        // A Portuguese client: its items are read as soon as they are copied.
+        if s.config.language.game == pover_core::i18n::Lang::Pt {
+            s.ensure_pt_dicts(cx);
+        }
     });
 
     let pump = state.clone();

@@ -1,4 +1,4 @@
-//! Debug builds only: `POVER_DEMO=hud,item,waystone,price,price-bulk,regex,macros` shows overlays without the game,
+//! Debug builds only: `POVER_DEMO=hud,item,waystone,waystone-pt,price,price-bulk,price-pt,regex,macros` shows overlays without the game,
 //! so they can be checked by eye (`pin`, `private`, `augs`, `augset` and `q20` change what `price` shows). The
 //! overlays then ignore focus and never auto-hide.
 
@@ -54,6 +54,45 @@ Players are periodically Cursed with Temporal Chains
 Totally new thing nobody knows
 --------
 Corrupted";
+
+/// The bow and a waystone as a Portuguese client copies them.
+const BOW_PT: &str = "Classe do Item: Arcos
+Raridade: Raro
+Ruína Sombria
+Arco Curto de Madeira de Cobra
+--------
+Dano Físico: 40-80
+Chance de Golpe Crítico: 5.00%
+--------
+Requer: Nível 55, 30 Des
+--------
+Nível do Item: 70
+--------
+{ Modificador de Prefixo \"Temperado\" (Nível: 2) }
+Adiciona de 12(10-15) a 22(20-25) de dano físico
+{ Modificador de Sufixo \"da Caçada\" }
+Chance de golpe crítico aumentada em 15%";
+
+const WAYSTONE_PT: &str = "Classe do Item: Pedras-guia
+Raridade: Raro
+Refúgio Sombrio
+Pedra-guia (Nível 15)
+--------
+Nível da Pedra-guia: 15
+Raridade de Itens: +45%
+Raridade de Monstros: +30%
+Chance de obtenção de Pedra-guia: +120%
+--------
+Nível do Item: 79
+--------
+{ Modificador de Prefixo \"Amaldiçoado\" (Nível: 1) }
+Jogadores são periodicamente amaldiçoados com Grilhões Temporais
+{ Modificador de Sufixo \"do Ouro\" }
+Ouro encontrado nesta área aumentado em 20%
+{ Modificador de Sufixo \"do Mistério\" }
+Coisa totalmente nova que ninguém conhece
+--------
+Corrompido";
 
 /// "history": a few price checks of the last days, for the Price checks page.
 fn sample_checks(s: &mut Pover) {
@@ -150,8 +189,13 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     s.game.char_level = Some(4);
                     s.game.on_login = false;
                 }
-                "item" | "waystone" => {
-                    let raw = if part == "item" { BOW } else { WAYSTONE };
+                "item" | "waystone" | "waystone-pt" => {
+                    let raw = match part {
+                        "item" => BOW,
+                        "waystone" => WAYSTONE,
+                        _ => WAYSTONE_PT,
+                    };
+                    let raw = &s.demo_pt_text(raw);
                     if let Some(item) = parse_item(raw) {
                         s.show_item(item, raw.to_string(), cx);
                         // Off-screen: parked where it can be captured, before it is drawn at the cursor.
@@ -161,10 +205,16 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         }
                     }
                 }
-                "price" | "price-bulk" => {
-                    // POVER_DEMO_ITEM: a file with an item's copied text, to price that one instead.
+                "price" | "price-bulk" | "price-pt" => {
+                    // POVER_DEMO_ITEM: a file with an item's copied text, to price that one instead (it may be one
+                    // copied on a Portuguese client).
                     let custom = std::env::var("POVER_DEMO_ITEM").ok().and_then(|f| std::fs::read_to_string(f).ok());
-                    let raw = custom.as_deref().unwrap_or(if part == "price" { BOW } else { DIVINE });
+                    let raw = custom.as_deref().unwrap_or(match part {
+                        "price" => BOW,
+                        "price-bulk" => DIVINE,
+                        _ => BOW_PT,
+                    });
+                    let raw = &s.demo_pt_text(raw);
                     if let Some(item) = parse_item(raw) {
                         // "private": as if a private league were set (no search, a link to the trade site).
                         if what.split(',').any(|p| p.trim() == "private") {

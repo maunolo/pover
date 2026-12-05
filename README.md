@@ -35,6 +35,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   PoE2DB, the modifier list and Craft of Exile. ESC or moving the mouse away closes it.
 - **Waystone verdict**: copy a waystone to see its risk, the dangerous modifiers and how it fits your farm criteria.
   The popup names the risk and farm profiles it used; click one to switch to your next profile and judge it again.
+- **Portuguese game client**: items copied on a Portuguese client are read too (popup, waystones and price checks).
+  Pover turns them into the English client's text with the trade site's lists in both languages (the same modifier
+  ids), downloaded once a day, and sets the game language in Settings from the first item copied.
 
 **Prices**
 - **Price check** (Ctrl+D over an item): Pover copies the item (one Ctrl+Alt+C) and searches the official trade
@@ -156,12 +159,14 @@ Requires Rust (stable, MSVC toolchain) on Windows. The Visual C++ runtime is lin
 Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
-  `hud`, `item`, `waystone`, `price`, `price-bulk`, `regex`, `macros` and `page:<name>` (Campaign is the default
+  `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros` and `page:<name>` (Campaign is the default
   page), for example `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
   `library`, `builder`, `builder-joined`, `builder-traps`, `macros`, `economy`, `history` (with sample checks;
   `history-open` opens one), `help`, `settings`.
-- `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file.
+- `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
+  (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
+  the log shows them in English.
   `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
   first listing's preview and marks the second as yours; `private` prices as if a private league were set; `augs`
   opens the first socket's augment list and `augset` puts an Iron Rune in it.

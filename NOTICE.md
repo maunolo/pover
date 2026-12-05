@@ -7,13 +7,15 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/guide.json`, `data/en/guide.json` | [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) campaign guide | MIT |
 | `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db) | MIT |
 | `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb) | MIT |
-| `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI | MIT |
+| `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI; Portuguese patterns from the Portuguese trade site | MIT |
+| `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) | MIT; game text © Grinding Gear Games |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
 | `data/item-mods.json` | Modifier texts per item class from [poe2db](https://poe2db.tw/us/Modifiers), checked against the trade site's stat list; built by `tools/gen_item_mods.py` | Game text © Grinding Gear Games |
 | `data/augments.json` | Augments (runes, soul cores, idols...) and their effects per item group from [poe2db](https://poe2db.tw/us/Augment); built by `tools/gen_augments.py` | Game text © Grinding Gear Games |
 
 Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
-the Guia do Exilado TypeScript code to Rust, as are the map run log and the regex library searches. The text input widget is adapted from the `input` example of
+the Guia do Exilado TypeScript code to Rust, as are the map run log, the regex library searches and the reading of
+items copied on a Portuguese client. The text input widget is adapted from the `input` example of
 [GPUI](https://github.com/zed-industries/zed) (Apache-2.0).
 
 Path of Exile is a trademark of Grinding Gear Games. This project is not affiliated with GGG.

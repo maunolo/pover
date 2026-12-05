@@ -237,7 +237,10 @@ impl<'a> MapMatcher<'a> {
         Self {
             defs: defs
                 .iter()
-                .map(|d| (d, d.patterns.iter().map(|p| p.iter().map(|l| normalize_mod_line(l)).collect()).collect()))
+                .map(|d| {
+                    let pats = d.patterns.iter().chain(&d.pt_patterns);
+                    (d, pats.map(|p| p.iter().map(|l| normalize_mod_line(l)).collect()).collect())
+                })
                 .collect(),
         }
     }

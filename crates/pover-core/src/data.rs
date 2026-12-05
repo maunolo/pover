@@ -135,6 +135,10 @@ pub struct MapModDef {
     #[serde(rename = "type")]
     pub kind: MapModType,
     pub patterns: Vec<Vec<String>>,
+    /// The same patterns as the Portuguese client writes them (from the Portuguese trade site), for when a line
+    /// could not be translated.
+    #[serde(default, rename = "ptPatterns")]
+    pub pt_patterns: Vec<Vec<String>>,
 }
 
 pub struct GameData {

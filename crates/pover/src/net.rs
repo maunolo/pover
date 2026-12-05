@@ -12,9 +12,10 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use futures::channel::oneshot;
+use pover_core::item_lang::PtDicts;
 use pover_core::ninja::{self, NinjaLeague};
 use pover_core::rate_limit::RateLimiter;
-use pover_core::trade::{data_api, site_error};
+use pover_core::trade::{data_api, data_api_br, site_error};
 use pover_core::trade_data::TradeData;
 
 /// A generic client name: the sites see an overlay, not who runs it.
@@ -243,6 +244,18 @@ pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference,
         data.categories.len()
     );
     Ok(Reference { data, ninja_leagues, fetched })
+}
+
+/// What it takes to read items copied on a Portuguese client: the trade site's stat and item lists in Portuguese
+/// with the English ones (blocking: run on a thread). Cached for a day like the rest.
+pub fn load_pt(net: &Net, dir: &Path) -> Result<PtDicts, String> {
+    let en = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), false);
+    let br = |name: &str| cached(net, Api::Data, data_api_br(name), &dir.join(format!("trade-br-{name}.json")), false);
+    let started = Instant::now();
+    let (pt_stats, pt_items, pt_static) = (br("stats")?, br("items")?, br("static")?);
+    let d = PtDicts::from_trade(&pt_stats, &en("stats")?, &pt_items, &en("items")?, &pt_static, &en("static")?)?;
+    log::info!("portuguese item text: ready in {:.1}s", started.elapsed().as_secs_f32());
+    Ok(d)
 }
 
 pub fn cache_dir(config_dir: &Path) -> PathBuf {

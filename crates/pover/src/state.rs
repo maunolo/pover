@@ -18,6 +18,7 @@ use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
 use pover_core::i18n::{self, Lang};
 use pover_core::item::{ParsedItem, looks_like_item, parse_item};
+use pover_core::item_lang;
 use pover_core::log::{LogEvent, is_campaign_area};
 use pover_core::map::{MapInfo, MapMatcher, Verdict, verdict};
 use pover_core::paths::LogCandidate;
@@ -62,6 +63,8 @@ const GAME_MISSING_AFTER: Duration = Duration::from_secs(8);
 /// The item popup closes when the cursor moves this far (physical pixels) from where it opened.
 const ITEM_MOVE_CLOSE: i32 = 220;
 const ITEM_TIMEOUT: Duration = Duration::from_secs(30);
+/// An item copied on a Portuguese client is still read when the Portuguese lists come within this.
+const PT_COPY_WAIT: Duration = Duration::from_secs(20);
 const MACRO_MENU_TIMEOUT: Duration = Duration::from_secs(15);
 const REGEX_MENU_TIMEOUT: Duration = Duration::from_secs(30);
 /// Hold ESC this long to open the main window over the game.
@@ -177,6 +180,8 @@ pub struct Pover {
     pub update: Updater,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
     pub(crate) pending_price: Option<(bool, Instant)>,
+    /// An item copied on a Portuguese client before Pover could read it: (text, price check pinned?, when).
+    pub(crate) pending_pt_copy: Option<(String, Option<bool>, Instant)>,
     /// HUD hidden with the toggle hotkey or the tray.
     pub hud_hidden: bool,
     pub hotkey_conflicts: Vec<String>,
@@ -234,6 +239,7 @@ impl Pover {
             price_log,
             update: Updater::default(),
             pending_price: None,
+            pending_pt_copy: None,
             hud_hidden: false,
             hotkey_conflicts: Vec::new(),
             windows: Windows::default(),
@@ -521,9 +527,27 @@ impl Pover {
         if (!self.config.item_info.enabled && price.is_none()) || !self.game.raw_focused {
             return;
         }
-        let Some(text) = clipboard::read_text() else {
+        let Some(mut text) = clipboard::read_text() else {
             return;
         };
+        if item_lang::is_pt_item(&text) {
+            self.detect_game_lang(Lang::Pt, cx);
+            match self.translate_pt(&text, cx) {
+                Some(en) => text = en,
+                None => {
+                    // Read once the Portuguese lists are in.
+                    self.pending_pt_copy = Some((text, price, now));
+                    return;
+                }
+            }
+        } else if looks_like_item(&text) {
+            self.detect_game_lang(Lang::En, cx);
+        }
+        self.read_item(text, price, cx);
+    }
+
+    /// An item copied in game, in English: its popup, or the price check when `price` is set.
+    fn read_item(&mut self, text: String, price: Option<bool>, cx: &mut Context<Self>) {
         if !looks_like_item(&text) {
             return;
         }
@@ -533,6 +557,32 @@ impl Pover {
                 None => self.show_item(item, text, cx),
             }
         }
+    }
+
+    /// The Portuguese copy that waited for the lists, unless it is old news by now.
+    pub(crate) fn read_pending_pt_copy(&mut self, cx: &mut Context<Self>) {
+        let Some((text, price, at)) = self.pending_pt_copy.take() else {
+            return;
+        };
+        if at.elapsed() > PT_COPY_WAIT {
+            return;
+        }
+        if let Some(en) = self.translate_pt(&text, cx) {
+            self.read_item(en, price, cx);
+        }
+    }
+
+    /// The game client's language, from an item copied in it, until one is picked in Settings.
+    fn detect_game_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
+        let l = &mut self.config.language;
+        if l.game_picked || l.game == lang {
+            return;
+        }
+        log::info!("game client language: {} (from a copied item)", lang.name());
+        l.game = lang;
+        i18n::set_game_lang(lang);
+        self.config_changed(cx);
+        cx.refresh_windows();
     }
 
     pub fn show_item(&mut self, item: ParsedItem, raw: String, cx: &mut Context<Self>) {
@@ -1146,6 +1196,9 @@ impl Pover {
         self.config.language.game = lang;
         self.config.language.game_picked = true;
         i18n::set_game_lang(lang);
+        if lang == Lang::Pt {
+            self.ensure_pt_dicts(cx);
+        }
         self.config_changed(cx);
         cx.refresh_windows();
     }

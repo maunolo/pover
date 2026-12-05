@@ -14,6 +14,7 @@ use futures::channel::oneshot;
 use gpui::Context;
 use pover_core::augment;
 use pover_core::item::ParsedItem;
+use pover_core::item_lang::{self, PtDicts};
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
 use pover_core::price_log::PriceRecord;
 use pover_core::trade::{
@@ -65,6 +66,9 @@ pub struct Market {
     pub history: HashMap<String, Result<History, String>>,
     pub history_loading: HashSet<String>,
     searches: HashMap<String, (Instant, SearchResult)>,
+    /// What it takes to read items copied on a Portuguese client.
+    pub pt: Option<Arc<PtDicts>>,
+    pub pt_load: Load,
 }
 
 impl Market {
@@ -85,6 +89,8 @@ impl Market {
             history: HashMap::new(),
             history_loading: HashSet::new(),
             searches: HashMap::new(),
+            pt: None,
+            pt_load: Load::Idle,
         }
     }
 
@@ -419,6 +425,11 @@ impl Pover {
                     self.market.ninja_leagues = r.ninja_leagues;
                 }
                 self.market.data_load = Load::Idle;
+                // The site is back: the Portuguese lists that could not load are tried again.
+                if matches!(self.market.pt_load, Load::Failed(_)) {
+                    self.market.pt_load = Load::Idle;
+                    self.ensure_pt_dicts(cx);
+                }
                 self.reload_ninja_for_league(cx);
                 if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) && self.prepare_price(cx) {
                     self.price_search(cx);
@@ -442,6 +453,67 @@ impl Pover {
             }
         }
         cx.notify();
+    }
+
+    /// Loads what it takes to read items copied on a Portuguese client (from the disk cache when fresh). A copy that
+    /// came before it was ready is read then.
+    pub fn ensure_pt_dicts(&mut self, cx: &mut Context<Self>) {
+        if self.market.pt_load == Load::Loading || self.market.pt.is_some() {
+            return;
+        }
+        self.market.pt_load = Load::Loading;
+        let (net, dir) = (self.market.net.clone(), self.market.dir.clone());
+        let (tx, rx) = oneshot::channel();
+        thread::spawn(move || {
+            let _ = tx.send(net::load_pt(&net, &dir));
+        });
+        cx.spawn(async move |this, cx| {
+            let result = rx.await.unwrap_or_else(|_| Err("loading stopped".into()));
+            let _ = this.update(cx, |s, cx| {
+                match result {
+                    Ok(d) => {
+                        s.market.pt = Some(Arc::new(d));
+                        s.market.pt_load = Load::Idle;
+                    }
+                    Err(err) => {
+                        // Labels and names are still read; the modifier lines stay in Portuguese.
+                        log::warn!("portuguese item text: {err}");
+                        s.market.pt_load = Load::Failed(err);
+                    }
+                }
+                s.read_pending_pt_copy(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Demo runs: a Portuguese item's text in English, loading the lists right away (blocking).
+    pub(crate) fn demo_pt_text(&mut self, raw: &str) -> String {
+        if !item_lang::is_pt_item(raw) {
+            return raw.to_string();
+        }
+        if self.market.pt.is_none() {
+            match net::load_pt(&self.market.net, &self.market.dir) {
+                Ok(d) => self.market.pt = Some(Arc::new(d)),
+                Err(err) => log::warn!("demo: {err}"),
+            }
+        }
+        let d = self.market.pt.clone();
+        let en = item_lang::translate(raw, d.as_deref().unwrap_or(PtDicts::offline()));
+        log::info!("demo: the item in English:\n{en}");
+        en
+    }
+
+    /// The English text of an item copied on a Portuguese client, or `None` while what it takes is loading.
+    pub(crate) fn translate_pt(&mut self, text: &str, cx: &mut Context<Self>) -> Option<String> {
+        if let Some(d) = &self.market.pt {
+            return Some(item_lang::translate(text, d));
+        }
+        if matches!(self.market.pt_load, Load::Failed(_)) {
+            return Some(item_lang::translate(text, PtDicts::offline()));
+        }
+        self.ensure_pt_dicts(cx);
+        None
     }
 
     // ---------------------------------------------------------------- price check

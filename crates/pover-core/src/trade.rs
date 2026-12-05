@@ -1678,6 +1678,12 @@ pub fn data_api(what: &str) -> String {
     format!("{SITE}/api/trade2/data/{what}")
 }
 
+/// The same list on the Portuguese trade site (same ids, Portuguese text): to read items copied on a Portuguese
+/// client.
+pub fn data_api_br(what: &str) -> String {
+    format!("https://br.pathofexile.com/api/trade2/data/{what}")
+}
+
 /// The search on the trade site, for the browser.
 pub fn search_page(league: &str, query_id: &str) -> String {
     format!("{SITE}/trade2/search/poe2/{}/{}", encode(league), encode(query_id))
