@@ -717,8 +717,7 @@ impl MainWindow {
                 }
                 let chips = classes.into_iter().map(|cls| {
                     let first = kinds.iter().position(|k| k.cls == cls).unwrap_or(0);
-                    let upcoming = kinds[first].upcoming;
-                    let label = if upcoming { tr!("{} (new)", class_name(cls)) } else { class_name(cls) };
+                    let label = class_name(cls);
                     let same = current.cls == cls;
                     choice(
                         ElementId::Name(format!("crc:{cls}").into()),
@@ -994,12 +993,10 @@ impl MainWindow {
         }
 
         // Omens, by the step they change.
-        let groups: [(OmenFor, String); 7] = [
+        let groups: [(OmenFor, String); 5] = [
             (OmenFor::Exalted, game_name("Exalted Orb")),
             (OmenFor::Chaos, game_name("Chaos Orb")),
             (OmenFor::Annulment, game_name("Orb of Annulment")),
-            (OmenFor::Regal, game_name("Regal Orb")),
-            (OmenFor::Alchemy, game_name("Orb of Alchemy")),
             (OmenFor::Essence, tr!("Perfect essence").to_string()),
             (OmenFor::Desecration, i18n::game_word("abyssal_bone")),
         ];

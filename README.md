@@ -83,7 +83,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine and Fracturing orbs, essences (Perfect and corrupted ones too), abyssal bones and the omens that change them
-  (Sinistral, Dextral, Greater, Homogenising, Whittling, Light, Crystallisation, Necromancy, the Abyssal Lords...).
+  (Sinistral, Dextral and Greater Exaltation, Erasure, Whittling, Annulment, Light, Crystallisation, Necromancy, the
+  Abyssal Lords and Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer
+  drop (Greater Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left
+  out.
 - The currency is on the left with its pictures, the item in the middle with its art, and its modifiers on the
   right. Click a currency to see its odds; **double-click** it, or **drag it onto the item**, to use it. Omens stay
   on until the step they change uses them up.

@@ -45,9 +45,6 @@ pub struct ModDef {
     pub lvl: u32,
     /// Lines with their roll ranges: "+(9-12) to Dexterity".
     pub text: Vec<String>,
-    /// Crafting tags (life, attribute, fire...): a Homogenising omen adds a modifier sharing one.
-    #[serde(default)]
-    pub tags: Vec<String>,
     /// Abyssal Lord of a desecrated modifier only they give: "amanamu", "kurgal" or "ulaman".
     #[serde(default)]
     pub lord: String,
@@ -86,9 +83,6 @@ pub struct KindDef {
     pub desecrated: Vec<usize>,
     #[serde(default)]
     pub essences: Vec<EssenceDef>,
-    /// Announced for the next league, not in the game yet.
-    #[serde(default)]
-    pub upcoming: bool,
     /// The pool by kind of modifier, each with its tiers.
     #[serde(skip)]
     pub groups: Vec<ModGroup>,
@@ -475,25 +469,20 @@ impl Action {
     }
 }
 
-/// What an omen changes, and which step uses it up.
+/// What an omen changes, and which step uses it up. Only the crafting omens a player can get in the current
+/// leagues: Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, and the Homogenising
+/// ones are Standard-only since 0.4.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Omen {
     SinistralExaltation,
     DextralExaltation,
     GreaterExaltation,
-    HomogenisingExaltation,
     SinistralErasure,
     DextralErasure,
     Whittling,
     SinistralAnnulment,
     DextralAnnulment,
-    GreaterAnnulment,
     Light,
-    SinistralCoronation,
-    DextralCoronation,
-    HomogenisingCoronation,
-    SinistralAlchemy,
-    DextralAlchemy,
     SinistralCrystallisation,
     DextralCrystallisation,
     SinistralNecromancy,
@@ -510,8 +499,6 @@ pub enum OmenFor {
     Exalted,
     Chaos,
     Annulment,
-    Regal,
-    Alchemy,
     Essence,
     Desecration,
     Reveal,
@@ -519,23 +506,16 @@ pub enum OmenFor {
 
 impl Omen {
     /// The omens kept on with a toggle (Abyssal Echoes is used from the reveal choices instead).
-    pub const TOGGLES: [Omen; 23] = [
+    pub const TOGGLES: [Omen; 16] = [
         Omen::SinistralExaltation,
         Omen::DextralExaltation,
         Omen::GreaterExaltation,
-        Omen::HomogenisingExaltation,
         Omen::SinistralErasure,
         Omen::DextralErasure,
         Omen::Whittling,
         Omen::SinistralAnnulment,
         Omen::DextralAnnulment,
-        Omen::GreaterAnnulment,
         Omen::Light,
-        Omen::SinistralCoronation,
-        Omen::DextralCoronation,
-        Omen::HomogenisingCoronation,
-        Omen::SinistralAlchemy,
-        Omen::DextralAlchemy,
         Omen::SinistralCrystallisation,
         Omen::DextralCrystallisation,
         Omen::SinistralNecromancy,
@@ -550,19 +530,12 @@ impl Omen {
             Omen::SinistralExaltation => "Omen of Sinistral Exaltation",
             Omen::DextralExaltation => "Omen of Dextral Exaltation",
             Omen::GreaterExaltation => "Omen of Greater Exaltation",
-            Omen::HomogenisingExaltation => "Omen of Homogenising Exaltation",
             Omen::SinistralErasure => "Omen of Sinistral Erasure",
             Omen::DextralErasure => "Omen of Dextral Erasure",
             Omen::Whittling => "Omen of Whittling",
             Omen::SinistralAnnulment => "Omen of Sinistral Annulment",
             Omen::DextralAnnulment => "Omen of Dextral Annulment",
-            Omen::GreaterAnnulment => "Omen of Greater Annulment",
             Omen::Light => "Omen of Light",
-            Omen::SinistralCoronation => "Omen of Sinistral Coronation",
-            Omen::DextralCoronation => "Omen of Dextral Coronation",
-            Omen::HomogenisingCoronation => "Omen of Homogenising Coronation",
-            Omen::SinistralAlchemy => "Omen of Sinistral Alchemy",
-            Omen::DextralAlchemy => "Omen of Dextral Alchemy",
             Omen::SinistralCrystallisation => "Omen of Sinistral Crystallisation",
             Omen::DextralCrystallisation => "Omen of Dextral Crystallisation",
             Omen::SinistralNecromancy => "Omen of Sinistral Necromancy",
@@ -577,11 +550,9 @@ impl Omen {
     pub fn works_on(self) -> OmenFor {
         use Omen::*;
         match self {
-            SinistralExaltation | DextralExaltation | GreaterExaltation | HomogenisingExaltation => OmenFor::Exalted,
+            SinistralExaltation | DextralExaltation | GreaterExaltation => OmenFor::Exalted,
             SinistralErasure | DextralErasure | Whittling => OmenFor::Chaos,
-            SinistralAnnulment | DextralAnnulment | GreaterAnnulment | Light => OmenFor::Annulment,
-            SinistralCoronation | DextralCoronation | HomogenisingCoronation => OmenFor::Regal,
-            SinistralAlchemy | DextralAlchemy => OmenFor::Alchemy,
+            SinistralAnnulment | DextralAnnulment | Light => OmenFor::Annulment,
             SinistralCrystallisation | DextralCrystallisation => OmenFor::Essence,
             SinistralNecromancy | DextralNecromancy | Sovereign | Liege | Blackblooded => OmenFor::Desecration,
             AbyssalEchoes => OmenFor::Reveal,
@@ -595,8 +566,6 @@ impl Omen {
         pair(SinistralExaltation, DextralExaltation)
             || pair(SinistralErasure, DextralErasure)
             || pair(SinistralAnnulment, DextralAnnulment)
-            || pair(SinistralCoronation, DextralCoronation)
-            || pair(SinistralAlchemy, DextralAlchemy)
             || pair(SinistralCrystallisation, DextralCrystallisation)
             || pair(SinistralNecromancy, DextralNecromancy)
             || pair(Sovereign, Liege)
@@ -620,8 +589,6 @@ fn omen_for(action: &Action) -> Option<OmenFor> {
         Action::Exalted(_) => Some(OmenFor::Exalted),
         Action::Chaos(_) => Some(OmenFor::Chaos),
         Action::Annulment => Some(OmenFor::Annulment),
-        Action::Regal(_) => Some(OmenFor::Regal),
-        Action::Alchemy => Some(OmenFor::Alchemy),
         Action::Essence(_) => Some(OmenFor::Essence),
         Action::Desecrate(_) => Some(OmenFor::Desecration),
         _ => None,
@@ -726,17 +693,14 @@ struct Draw {
     /// Prefix, suffix allowed.
     gens: [bool; 2],
     min_lvl: u32,
-    /// Must share a crafting tag with a modifier already there.
-    homog: bool,
 }
 
 /// What an orb does: it may change the rarity, drop every modifier, remove some and add some.
 struct Plan {
     rarity: Rarity,
     clear: bool,
-    /// Positions that can be removed, and how many are.
+    /// Positions that can be removed: one of them is.
     remove: Vec<usize>,
-    removals: usize,
     draws: Vec<Draw>,
 }
 
@@ -842,10 +806,6 @@ impl CraftItem {
         self.mods.iter().filter_map(|m| m.def()).flat_map(|d| d.fam.iter().map(String::as_str)).collect()
     }
 
-    fn tags(&self) -> HashSet<&'static str> {
-        self.mods.iter().filter_map(|m| m.def()).flat_map(|d| d.tags.iter().map(String::as_str)).collect()
-    }
-
     /// Whether the pool modifier could join the item (level, family, room), ignoring the currency.
     fn fits(&self, d: &ModDef, fams: &HashSet<&str>) -> bool {
         d.lvl <= self.ilvl && !d.fam.iter().any(|f| fams.contains(f.as_str()))
@@ -856,7 +816,6 @@ impl CraftItem {
         let mods = &data().mods;
         let fams = self.families();
         let room = [self.room(PREFIX), self.room(SUFFIX)];
-        let tags = draw.homog.then(|| self.tags()).filter(|t| !t.is_empty());
         self.kind()
             .mods
             .iter()
@@ -864,11 +823,7 @@ impl CraftItem {
             .filter(|&(id, _)| {
                 let d = &mods[id];
                 let g = affix_index(d.affix);
-                draw.gens[g]
-                    && room[g]
-                    && d.lvl >= draw.min_lvl
-                    && self.fits(d, &fams)
-                    && tags.as_ref().is_none_or(|t| d.tags.iter().any(|x| t.contains(x.as_str())))
+                draw.gens[g] && room[g] && d.lvl >= draw.min_lvl && self.fits(d, &fams)
             })
             .collect()
     }
@@ -914,42 +869,31 @@ impl CraftItem {
     /// What an orb that adds or removes modifiers will do, or why it can't be used.
     fn plan(&self, action: &Action, omens: &BTreeSet<Omen>) -> Result<Plan, &'static str> {
         let min_lvl = min_level(action);
-        let draw = |gens: [bool; 2], homog: bool| Draw { gens, min_lvl, homog };
-        let mut plan = Plan { rarity: self.rarity, clear: false, remove: Vec::new(), removals: 0, draws: Vec::new() };
+        let draw = |gens: [bool; 2]| Draw { gens, min_lvl };
+        let mut plan = Plan { rarity: self.rarity, clear: false, remove: Vec::new(), draws: Vec::new() };
         match action {
             Action::Transmutation(_) => {
                 self.need(&[Rarity::Normal])?;
                 plan.rarity = Rarity::Magic;
-                plan.draws.push(draw(gens(true, true), false));
+                plan.draws.push(draw(gens(true, true)));
             }
             Action::Augmentation(_) => {
                 self.need(&[Rarity::Magic])?;
                 if !self.room(PREFIX) && !self.room(SUFFIX) {
                     return Err(Self::no_room(gens(true, true)));
                 }
-                plan.draws.push(draw(gens(true, true), false));
+                plan.draws.push(draw(gens(true, true)));
             }
             Action::Regal(_) => {
                 self.need(&[Rarity::Magic])?;
                 plan.rarity = Rarity::Rare;
-                let allowed = Self::sided(omens, Omen::SinistralCoronation, Omen::DextralCoronation);
-                plan.draws.push(draw(allowed, omens.contains(&Omen::HomogenisingCoronation)));
+                plan.draws.push(draw(gens(true, true)));
             }
             Action::Alchemy => {
                 self.need(&[Rarity::Normal, Rarity::Magic])?;
                 plan.rarity = Rarity::Rare;
                 plan.clear = true;
-                let (p, s) = match Self::sided(omens, Omen::SinistralAlchemy, Omen::DextralAlchemy) {
-                    [true, false] => (3, 1),
-                    [false, true] => (1, 3),
-                    _ => (0, 0),
-                };
-                if p + s == 0 {
-                    plan.draws = vec![draw(gens(true, true), false); 4];
-                } else {
-                    plan.draws =
-                        [vec![draw(gens(true, false), false); p], vec![draw(gens(false, true), false); s]].concat();
-                }
+                plan.draws = vec![draw(gens(true, true)); 4];
             }
             Action::Exalted(_) => {
                 self.need(&[Rarity::Rare])?;
@@ -957,9 +901,8 @@ impl CraftItem {
                 if !((allowed[0] && self.room(PREFIX)) || (allowed[1] && self.room(SUFFIX))) {
                     return Err(Self::no_room(allowed));
                 }
-                let homog = omens.contains(&Omen::HomogenisingExaltation);
                 let n = if omens.contains(&Omen::GreaterExaltation) { 2 } else { 1 };
-                plan.draws = vec![draw(allowed, homog); n];
+                plan.draws = vec![draw(allowed); n];
             }
             Action::Chaos(_) => {
                 self.need(&[Rarity::Rare])?;
@@ -977,8 +920,7 @@ impl CraftItem {
                     return Err(tr!("There is no modifier it can remove."));
                 }
                 plan.remove = remove;
-                plan.removals = 1;
-                plan.draws.push(draw(gens(true, true), false));
+                plan.draws.push(draw(gens(true, true)));
             }
             Action::Annulment => {
                 self.need(&[Rarity::Magic, Rarity::Rare])?;
@@ -990,7 +932,6 @@ impl CraftItem {
                 if remove.is_empty() {
                     return Err(tr!("There is no modifier it can remove."));
                 }
-                plan.removals = if omens.contains(&Omen::GreaterAnnulment) { 2 } else { 1 }.min(remove.len());
                 plan.remove = remove;
             }
             _ => unreachable!("not an orb that adds or removes"),
@@ -998,7 +939,7 @@ impl CraftItem {
         Ok(plan)
     }
 
-    /// The item after the plan's removals (positions picked from `plan.remove`), rarity change and clear.
+    /// The item after the plan's removal (a position picked from `plan.remove`), rarity change and clear.
     fn without(&self, plan: &Plan, gone: &[usize]) -> CraftItem {
         let mut it = self.clone();
         it.rarity = plan.rarity;
@@ -1015,14 +956,7 @@ impl CraftItem {
     }
 
     fn run(&self, plan: &Plan, rng: &mut Rng) -> Result<CraftItem, &'static str> {
-        let mut pool = plan.remove.clone();
-        let mut gone = Vec::new();
-        for _ in 0..plan.removals {
-            if pool.is_empty() {
-                break;
-            }
-            gone.push(pool.swap_remove(rng.below(pool.len())));
-        }
+        let gone: Vec<usize> = plan.remove.get(rng.below(plan.remove.len())).copied().into_iter().collect();
         let mut it = self.without(plan, &gone);
         let mut added = 0;
         for d in &plan.draws {
@@ -1306,9 +1240,9 @@ impl CraftItem {
             }
             return Some(odds);
         }
-        // Every removal is as likely; Greater Annulment does not add, so removals here are one at most.
+        // Every removal is as likely.
         let removals: Vec<Vec<usize>> =
-            if plan.removals == 0 { vec![Vec::new()] } else { plan.remove.iter().map(|&i| vec![i]).collect() };
+            if plan.remove.is_empty() { vec![Vec::new()] } else { plan.remove.iter().map(|&i| vec![i]).collect() };
         let share = 1.0 / removals.len() as f64;
         for gone in removals {
             let it = self.without(&plan, &gone);
@@ -1793,12 +1727,15 @@ mod tests {
             let chaos = it.apply(&Action::Chaos(Grade::Normal), &with(&[Omen::DextralErasure]), &mut rng).unwrap().item;
             assert_eq!(chaos.mods.len(), it.mods.len());
             assert!(chaos.count(SUFFIX) <= s, "only a suffix leaves");
-            let gone = it.apply(&Action::Annulment, &with(&[Omen::GreaterAnnulment]), &mut rng).unwrap().item;
-            assert_eq!(gone.mods.len(), it.mods.len() - 2);
+            let p = it.count(PREFIX);
+            let gone = it.apply(&Action::Annulment, &with(&[Omen::SinistralAnnulment]), &mut rng);
+            match gone {
+                Ok(o) => assert_eq!((o.item.mods.len(), o.item.count(PREFIX)), (it.mods.len() - 1, p - 1)),
+                Err(_) => assert_eq!(p, 0),
+            }
         }
-        let alch =
-            item("amulets", 82).apply(&Action::Alchemy, &with(&[Omen::SinistralAlchemy]), &mut rng).unwrap().item;
-        assert_eq!((alch.count(PREFIX), alch.count(SUFFIX)), (3, 1));
+        let alch = item("amulets", 82).apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        assert_eq!((alch.rarity, alch.mods.len()), (Rarity::Rare, 4));
         // An omen for another orb stays on.
         let o = item("amulets", 82).apply(&Action::Alchemy, &with(&[Omen::Whittling]), &mut rng).unwrap();
         assert_eq!(o.used, ["Orb of Alchemy"]);
@@ -1888,7 +1825,7 @@ mod tests {
         let sum: f64 = one.per_mod.values().sum();
         assert!((sum - 1.0).abs() < 1e-9, "{sum}");
         // A target's chance is its share of the weights.
-        let pool = it.candidates(Draw { gens: [true, true], min_lvl: 0, homog: false });
+        let pool = it.candidates(Draw { gens: [true, true], min_lvl: 0 });
         let total: f64 = pool.iter().map(|&(_, w)| w as f64).sum();
         let (id, w) = pool[0];
         let hit = it.odds(&Action::Exalted(Grade::Normal), &none(), &HashSet::from([id])).unwrap();
@@ -1971,22 +1908,25 @@ Something no pool has";
         let mut rng = Rng::new(9);
         let mut s = Session::new(item("belts", 82));
         s.apply(&Action::Transmutation(Grade::Greater), &none(), &mut rng).unwrap();
-        s.apply(&Action::Regal(Grade::Normal), &with(&[Omen::SinistralCoronation, Omen::Light]), &mut rng).unwrap();
-        assert_eq!(s.spent["Greater Orb of Transmutation"], 1);
-        assert_eq!(s.spent["Omen of Sinistral Coronation"], 1);
-        assert!(!s.spent.contains_key("Omen of Light"));
+        s.apply(&Action::Regal(Grade::Normal), &none(), &mut rng).unwrap();
         let rare = s.item.clone();
-        assert_eq!(s.undo(), Some(vec![Omen::SinistralCoronation]), "the omen comes back");
-        assert_eq!(s.item.rarity, Rarity::Magic);
-        assert!(!s.spent.contains_key("Regal Orb"));
-        assert_eq!(s.steps(), 1);
+        s.apply(&Action::Exalted(Grade::Normal), &with(&[Omen::SinistralExaltation, Omen::Light]), &mut rng).unwrap();
+        assert_eq!(s.spent["Greater Orb of Transmutation"], 1);
+        assert_eq!(s.spent["Omen of Sinistral Exaltation"], 1);
+        assert!(!s.spent.contains_key("Omen of Light"));
+        let exalted = s.item.clone();
+        assert_eq!(s.undo(), Some(vec![Omen::SinistralExaltation]), "the omen comes back");
+        assert_eq!(s.item, rare);
+        assert!(!s.spent.contains_key("Exalted Orb"));
+        assert_eq!(s.steps(), 2);
         // Redo takes the same step again, with the same result.
         assert!(s.can_redo());
-        assert_eq!(s.redo(), Some(vec![Omen::SinistralCoronation]));
-        assert_eq!(s.item, rare);
-        assert_eq!((s.steps(), s.spent["Regal Orb"]), (2, 1));
+        assert_eq!(s.redo(), Some(vec![Omen::SinistralExaltation]));
+        assert_eq!(s.item, exalted);
+        assert_eq!((s.steps(), s.spent["Exalted Orb"]), (3, 1));
         assert_eq!(s.redo(), None);
         // A new step drops what was undone.
+        s.undo();
         s.undo();
         s.undo();
         assert_eq!((s.steps(), s.item.rarity), (0, Rarity::Normal));

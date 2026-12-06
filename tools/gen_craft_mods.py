@@ -8,14 +8,16 @@ Run it before each league launch (and after big patches), then check the result 
 
 What it keeps, for every item kind with a modifier calculator on poe2db (Boots_str, Bows, Ruby...):
 - its item class, attribute variant and base names;
-- the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight, crafting tags
-  and text with its roll ranges ("+(5-8) to Strength");
+- the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight and text with
+  its roll ranges ("+(5-8) to Strength");
 - the desecrated modifiers only the Abyssal Lords give, and the essences that work on it with the modifier each one
   adds (Perfect and corrupted essences remove a modifier first);
 - its bases' pictures on poe2db's image server.
 
-And the pictures of currency, essences, omens and abyssal bones on the official image server, from the trade site's
-list (Pover uses the trade site's own list when it has it, these when not).
+And the pictures of currency, essences, the crafting omens and abyssal bones on the official image server, from the
+trade site's list (Pover uses the trade site's own list when it has it, these when not).
+
+Only item classes the trade site has bases for are kept: the Crafting page shows what can be crafted in game now.
 
 Modifiers are shared by many item kinds, so they are listed once ("mods") and each kind points to them by index.
 
@@ -80,8 +82,17 @@ CLASSES = {
 
 LORDS = ("amanamu", "kurgal", "ulaman")
 
-# Item classes kept before the trade site has their bases: announced for the next league (as in gen_item_mods.py).
-UPCOMING = {"Traps"}
+# The omens the Crafting page offers (`Omen` in crates/pover-core/src/craft.rs): the crafting omens a player can get
+# in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, and the
+# Homogenising ones are Standard-only since 0.4.0.
+OMENS = {
+    "Omen of Sinistral Exaltation", "Omen of Dextral Exaltation", "Omen of Greater Exaltation",
+    "Omen of Sinistral Erasure", "Omen of Dextral Erasure", "Omen of Whittling",
+    "Omen of Sinistral Annulment", "Omen of Dextral Annulment", "Omen of Light",
+    "Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation",
+    "Omen of Sinistral Necromancy", "Omen of Dextral Necromancy",
+    "Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes",
+}
 TRADE = "https://www.pathofexile.com/api/trade2/data/"
 
 
@@ -123,10 +134,6 @@ def art_path(url):
     return url[len(prefix):] if url.startswith(prefix + "Art/") else ""
 
 
-def tags_of(entry):
-    return [t for b in entry.get("mod_no", []) for t in re.findall(r'data-tag="([^"]+)"', b)]
-
-
 def mods_view(page):
     i = page.index("new ModsView(") + len("new ModsView(")
     obj, _ = json.JSONDecoder().raw_decode(page[i:])
@@ -159,7 +166,7 @@ def main():
     for g in statics["result"]:
         for e in g["entries"]:
             text, image = e.get("text"), e.get("image")
-            if text and image and (g["id"] in ("Currency", "Essences", "Abyss") or text.startswith("Omen of")):
+            if text and image and (g["id"] in ("Currency", "Essences", "Abyss") or text in OMENS):
                 pictures.setdefault(text, image)
 
     index = fetch(POE2DB + "Modifiers", os.path.join(args.cache, "Modifiers.html"))
@@ -224,7 +231,7 @@ def main():
             if w <= 0 or gen not in (1, 2):
                 continue
             rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
-                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "tags": tags_of(e)}
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e)}
             if not rec["text"] or any("[" in t for t in rec["text"]):
                 continue
             pool.append([add_mod(rec), w])
@@ -236,7 +243,7 @@ def main():
                 continue
             lord = next((l for l in LORDS if f"{l}_mod" in (e.get("fossil_no") or [])), "")
             rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
-                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "tags": tags_of(e), "lord": lord}
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "lord": lord}
             if rec["text"] and not any("[" in t for t in rec["text"]):
                 desecrated.append(add_mod(rec))
 
@@ -248,7 +255,7 @@ def main():
                 if gen not in (1, 2) or not ess:
                     continue
                 rec = {"name": ess, "gen": gen, "fam": e.get("ModFamilyList") or [], "lvl": int(e.get("Level") or 0),
-                       "text": lines_of(e), "tags": tags_of(e), "essence": True}
+                       "text": lines_of(e), "essence": True}
                 if not rec["text"] or any("[" in t for t in rec["text"]):
                     report.append(f"{name}: {ess}: no game text")
                     continue
@@ -257,13 +264,12 @@ def main():
         if not pool:
             report.append(f"{name}: no spawn weights on poe2db, skipped")
             continue
-        upcoming = not set(bases) & trade_bases
-        if upcoming and cls not in UPCOMING:
+        if not set(bases) & trade_bases:
             report.append(f"{name}: no base on the trade site (not released?), skipped")
             continue
         kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
                       "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "mods": pool,
-                      "desecrated": desecrated, "essences": essences, **({"upcoming": True} if upcoming else {})})
+                      "desecrated": desecrated, "essences": essences})
 
     out = {
         "source": "Generated by tools/gen_craft_mods.py from poe2db.tw modifier calculator pages: the prefixes and "
