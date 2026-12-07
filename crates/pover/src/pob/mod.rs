@@ -4,6 +4,7 @@
 //! crashes or hangs (loading the build again), and stops it after a while unused so it doesn't hold memory while
 //! the player only maps.
 
+pub mod account;
 pub mod host;
 pub mod session;
 pub mod upgrades;
@@ -239,9 +240,16 @@ impl Loaded {
     }
 }
 
+/// Whether `request` calculates with the build loaded (the others load their own, or need none).
+fn needs_build(request: &Request) -> bool {
+    !matches!(request, Request::Ping | Request::Load { .. } | Request::Import { .. } | Request::Classes { .. })
+}
+
 fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
     let mut worker: Option<Worker> = None;
     let mut loaded = Loaded::default();
+    // An import replaced the worker's build: the build loaded is loaded again before the next calculation.
+    let mut stale = false;
     loop {
         let job = match jobs.recv_timeout(IDLE) {
             Ok(job) => job,
@@ -253,7 +261,28 @@ fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         };
+        if stale && needs_build(&job.request) {
+            stale = false;
+            // (A new worker loads it anyway.)
+            if let Some(w) = worker.as_mut() {
+                for r in loaded.replay() {
+                    match w.ask(&r) {
+                        Ok(Ok(_)) => {}
+                        Ok(Err(e)) => log::warn!("Path of Building could not load the build again: {e}"),
+                        Err(_) => {
+                            worker = None;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         let answer = run_job(dir, documents, &mut worker, &loaded, &job.request);
+        match &job.request {
+            Request::Import { .. } => stale = true,
+            Request::Load { .. } if answer.is_ok() => stale = false,
+            _ => {}
+        }
         if answer.is_ok() {
             loaded.remember(&job.request);
         }
@@ -273,7 +302,7 @@ fn run_job(
     loop {
         if worker.is_none() {
             let mut fresh = Worker::start(dir, documents)?;
-            if !matches!(request, Request::Load { .. }) {
+            if needs_build(request) {
                 for r in loaded.replay() {
                     fresh.ask(&r).map_err(Failure::message)??;
                 }

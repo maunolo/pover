@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::Context;
 use pover_core::item_lang;
 use pover_core::pob::{self, BuildFile, Compare, Install, InstallError, Request, Selection, Summary};
+use pover_core::pob_account;
 use pover_core::tr;
 
 use super::Pob;
@@ -40,6 +41,9 @@ pub struct PobState {
     pub popup: Option<(String, Option<Result<Compare, String>>)>,
     /// Upgrades of a slot searched on trade.
     pub upgrades: super::upgrades::Upgrades,
+    /// The character the build shown was imported from (PoB's hash of its name), and the account's characters.
+    pub character_hash: Option<String>,
+    pub characters: super::account::Characters,
     /// Bumped by every load and pick: answers to an older one are dropped.
     pub(crate) generation: u64,
     /// When the build file loaded was last saved, when Pover last looked, and a newer save seen once (loaded
@@ -163,6 +167,7 @@ impl Pover {
         }
         self.config.pob.build = Some(path);
         self.config_changed(cx);
+        self.pob.character_hash = pob_account::build_character(&xml);
         self.pob.build_modified = modified;
         self.pob.build_saved = None;
         self.pob_load(xml, name, again, cx);
@@ -197,6 +202,7 @@ impl Pover {
                 self.config.pob.selection = Selection { boss, ..Default::default() };
                 self.config.pob.build = None;
                 self.config_changed(cx);
+                self.pob.character_hash = pob_account::build_character(&xml);
                 self.pob.build_modified = None;
                 self.pob_load(xml, tr!("Imported build").to_string(), false, cx);
             }

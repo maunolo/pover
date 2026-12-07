@@ -148,7 +148,7 @@ fn read_head(path: &Path) -> String {
 }
 
 /// The value of `name` on the first `<element ...>` in `xml`, unescaped.
-fn attr(xml: &str, element: &str, name: &str) -> Option<String> {
+pub(crate) fn attr(xml: &str, element: &str, name: &str) -> Option<String> {
     let open = format!("<{element} ");
     let start = xml.find(&open)? + open.len();
     let tag = &xml[start..start + xml[start..].find('>')?];
@@ -313,6 +313,28 @@ pub enum Request {
     Weights {
         slot: String,
     },
+    /// Imports a character from pathofexile.com into a build as PoB's Import/Export tab does (passive tree and
+    /// jewels, then items and skills, with PoB's default options), answering the build's XML for Pover to save
+    /// ([`Imported`]). `xml` is the build imported into, none for a new one. The worker's build is then gone:
+    /// the next calculation loads one again.
+    Import {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        xml: Option<String>,
+        name: String,
+        character: serde_json::Value,
+        /// The sets and main skill picked in Pover: imported into, and saved as PoB's own picks.
+        selection: Selection,
+    },
+    /// PoB's names for the classes the character list gives (the game's own names, like "Witch1").
+    Classes {
+        names: Vec<String>,
+    },
+}
+
+/// A character imported into a build.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Imported {
+    pub xml: String,
 }
 
 /// One line to the worker.

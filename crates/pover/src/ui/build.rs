@@ -9,9 +9,11 @@ use gpui::{
 };
 use pover_core::item::ModKind;
 use pover_core::pob::{self, BossKind, BuildSet, Compare, Selection, SlotCompare, StatChange, Stats, Summary};
+use pover_core::pob_account;
 use pover_core::tr;
 use pover_core::trade::{self, SellerStatus};
 
+use crate::pob::account::Characters;
 use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
 use crate::theme;
 use crate::ui::item::rarity_color;
@@ -243,6 +245,9 @@ impl MainWindow {
         .collect::<Vec<_>>()
         .join(" · ");
         let from_file = s.config.pob.build.is_some();
+        let linked = s.pob.character_hash.is_some();
+        let updating = s.pob.characters.importing.is_some();
+        let status = character_status(&s.pob.characters);
         panel().child(
             div()
                 .flex()
@@ -251,6 +256,13 @@ impl MainWindow {
                 .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(name))
                 .child(text(who, theme::MUTED))
                 .child(div().flex_1())
+                .when(linked, |d| {
+                    d.child(primary_button(
+                        "pob-update-character",
+                        if updating { tr!("Importing…") } else { tr!("Update from character") },
+                        cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_update_character(cx))),
+                    ))
+                })
                 .when(from_file, |d| {
                     d.child(button(
                         "pob-reload",
@@ -274,14 +286,112 @@ impl MainWindow {
                     }),
                 )),
         )
+        .children(status)
         .when(from_file, |d| {
             d.child(small(
-                tr!(
-                    "Pover loads this build again whenever Path of Building saves it. For your character's latest gear, import it in Path of Building (Import/Export Build › character import) and save."
-                ),
+                if linked {
+                    tr!(
+                        "Update from character imports your character's latest gear, skills and passive tree from pathofexile.com, as Path of Building's import does, and saves the build for Path of Building too. Pover also loads the build again whenever Path of Building saves it."
+                    )
+                } else {
+                    tr!(
+                        "Pover loads this build again whenever Path of Building saves it. To keep it up to date with a character, import the character (Change build › Your characters)."
+                    )
+                },
                 theme::FAINT,
             ))
         })
+    }
+
+    /// The account's characters (with PoB's sign-in), each imported into its own build.
+    fn pob_characters_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let s = self.state.read(cx);
+        let c = &s.pob.characters;
+        let list = c.list.clone();
+        let listing = c.listing;
+        let importing = c.importing.clone();
+        let status = character_status(c);
+        let linked = s.pob.character_hash.clone();
+        let mut rows = div().flex().flex_col().gap(px(2.));
+        for (i, ch) in list.iter().flatten().enumerate() {
+            let what = [
+                Some(ch.class.clone()).filter(|c| !c.is_empty()),
+                ch.level.map(|l| tr!("level {}", l)),
+                ch.league.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            let this_build = linked.as_deref() == Some(pob_account::character_hash(&ch.name).as_str());
+            let busy_here = importing.as_deref() == Some(ch.name.as_str());
+            let name = ch.name.clone();
+            rows = rows.child(
+                div()
+                    .id(("pob-character", i))
+                    .h(px(26.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(3.))
+                    .cursor_pointer()
+                    .border_1()
+                    .border_color(rgb(theme::BORDER))
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::TEXT))
+                            .truncate()
+                            .child(ch.name.clone()),
+                    )
+                    .when(this_build, |d| d.child(chip(tr!("this build"), theme::ACCENT)))
+                    .child(small(what, theme::MUTED))
+                    .child(small(if busy_here { tr!("Importing…") } else { tr!("Import") }, theme::ACCENT_HI))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let name = name.clone();
+                        this.pages.pob_skills_open = false;
+                        this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
+                    })),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .pt(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(section_title(tr!("Your characters")))
+                    .child(div().flex_1())
+                    .child(button(
+                        "pob-characters",
+                        if listing {
+                            tr!("Listing…")
+                        } else if list.is_some() {
+                            tr!("List again")
+                        } else {
+                            tr!("List my characters")
+                        },
+                        cx.listener(move |this, _, _, cx| {
+                            this.state.update(cx, |s, cx| s.pob_characters(true, cx));
+                        }),
+                    )),
+            )
+            .child(small(
+                tr!(
+                    "Imports a character from pathofexile.com into its own build, as Path of Building's import does (with Path of Building's sign-in), and saves it in Path of Building's builds."
+                ),
+                theme::FAINT,
+            ))
+            .child(rows)
+            .children(status)
     }
 
     /// The player's builds, and a box for a build code.
@@ -292,6 +402,7 @@ impl MainWindow {
         let filter_input = self.search_input("pob-builds", tr!("Filter builds…"), cx);
         let code_input = self.search_input("pob-code", tr!("Paste a build code (Import/Export Build › Generate)"), cx);
         let filter = self.query("pob-builds", cx).to_lowercase();
+        let characters = self.pob_characters_view(cx);
         let s = self.state.read(cx);
         let current = s.config.pob.build.clone();
         let builds = s.pob.builds.clone();
@@ -396,6 +507,7 @@ impl MainWindow {
                     this.state.update(cx, |s, cx| s.pob_load_code(&code, cx));
                 }),
             )))
+            .child(characters)
     }
 
     /// The build's numbers, and what to calculate them for.
@@ -911,7 +1023,9 @@ fn upgrade_detail(
 impl MainWindow {
     /// Debug demo: "build" loads the most recent build, "build-compare" also compares a ring with it,
     /// "build-missing" points Pover at a folder without PoB, "build-upgrades" picks the first ring for upgrades
-    /// and "build-upgrades-search" also searches them on trade (one real search).
+    /// and "build-upgrades-search" also searches them on trade (one real search). "build-characters" shows made-up
+    /// characters; "build-update-character" updates the build from its character (pathofexile.com, with PoB's
+    /// sign-in, and saves the build: point POVER_DEMO_BUILD at a copy).
     #[cfg(debug_assertions)]
     pub(crate) fn build_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         self.state.update(cx, |s, cx| {
@@ -931,6 +1045,28 @@ impl MainWindow {
             if page == "build-compare" {
                 s.pob_compare_text(DEMO_RING.to_string(), cx);
             }
+            if page == "build-update-character" {
+                s.pob_update_character(cx);
+            }
+            if page == "build-characters" {
+                // Made-up characters: the list as pathofexile.com gives it, with PoB's class names.
+                s.pob.characters.list = Some(
+                    [
+                        ("Demo_Mapper", "Infernalist", 92, "Standard"),
+                        ("Demo_Second", "Gemling Legionnaire", 71, "Rise of the Abyssal"),
+                        ("Demo_Fresh", "Monk", 12, "Rise of the Abyssal"),
+                    ]
+                    .into_iter()
+                    .map(|(name, class, level, league)| pover_core::pob_account::Character {
+                        name: name.into(),
+                        class: class.into(),
+                        level: Some(level),
+                        league: Some(league.into()),
+                    })
+                    .collect(),
+                );
+                s.pob.characters.saved = Some(("Demo_Mapper".into(), true));
+            }
             if page.starts_with("build-upgrades") {
                 s.pob_upgrade_slot("Ring 1".into(), cx);
                 if page == "build-upgrades-search" {
@@ -943,6 +1079,9 @@ impl MainWindow {
         });
         if page == "build-upgrades-open" {
             self.pages.pob_upgrade_open = Some("demo".into());
+        }
+        if page == "build-characters" {
+            self.pages.pob_pick_open = true;
         }
     }
 }
@@ -976,6 +1115,36 @@ Item Level: 80
 Adds 10 to 20 Physical Damage to Attacks
 +30% to Critical Damage Bonus
 ";
+
+/// Where an import of the account's characters is at.
+fn character_status(c: &Characters) -> Vec<Div> {
+    let mut out = Vec::new();
+    if let Some(name) = &c.importing {
+        out.push(text(
+            if name.is_empty() {
+                tr!("Importing your character from pathofexile.com…").to_string()
+            } else {
+                tr!("Importing {} from pathofexile.com…", name)
+            },
+            theme::WARN,
+        ));
+    }
+    if let Some(e) = &c.error {
+        out.push(text(e.clone(), theme::DANGER));
+    }
+    if let Some((file, pob_open)) = &c.saved {
+        out.push(text(tr!("Imported and saved in Path of Building's builds as {}", file), theme::GOOD));
+        if *pob_open {
+            out.push(text(
+                tr!(
+                    "Path of Building is open: open the build again there before saving it, or it saves its old copy over the import"
+                ),
+                theme::WARN,
+            ));
+        }
+    }
+    out
+}
 
 fn pob_rarity(rarity: &str) -> &'static str {
     match rarity {

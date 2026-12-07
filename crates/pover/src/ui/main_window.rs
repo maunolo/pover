@@ -429,7 +429,9 @@ impl MainWindow {
             | "build-missing"
             | "build-upgrades"
             | "build-upgrades-search"
-            | "build-upgrades-open" => Tab::Build,
+            | "build-upgrades-open"
+            | "build-characters"
+            | "build-update-character" => Tab::Build,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {

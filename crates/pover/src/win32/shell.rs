@@ -1,9 +1,12 @@
-//! Known folders and local time.
+//! Known folders, local time, and whether a program is running.
 
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, SYSTEMTIME};
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
@@ -39,4 +42,28 @@ pub fn date_time(ms: u64) -> String {
 /// "04/12".
 pub fn day_month(ms: u64) -> String {
     local_time(ms).map(|(_, mo, d, _, _)| format!("{d:02}/{mo:02}")).unwrap_or_default()
+}
+
+/// Whether a process runs one of these programs (file names, any case).
+pub fn running(exe_names: &[String]) -> bool {
+    if exe_names.is_empty() {
+        return false;
+    }
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return false };
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = false;
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+        while more {
+            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+            if exe_names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                found = true;
+                break;
+            }
+            more = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+        found
+    }
 }

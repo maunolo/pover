@@ -336,8 +336,8 @@ function commands.summary()
 end
 
 -- Picks what to calculate: { group, skill, item_set, spec, skill_set, loadout, boss }, any of them.
-function commands.set(p)
-	needBuild()
+-- The loadout, sets and main skill picked (the boss is Pover's own).
+local function applySelection(p)
 	if p.loadout then
 		local loadout = build:GetLoadoutByName(p.loadout)
 		if not loadout then
@@ -366,6 +366,11 @@ function commands.set(p)
 		end
 		build.modFlag = true
 	end
+end
+
+function commands.set(p)
+	needBuild()
+	applySelection(p)
 	if BOSS_KINDS[p.boss] then
 		state.boss = p.boss
 	end
@@ -599,6 +604,65 @@ function commands.weights(p)
 		current_offence = num(wornOffence - blankOffence),
 		current_defence = num(wornDefence - blankDefence),
 	})
+end
+
+-- A character from pathofexile.com imported into a build (p.xml, or a new build), as PoB's Import/Export tab does
+-- it with its default options: passive tree and jewels, then items and skills, the jewels, equipment and skills
+-- there before replaced; into the sets picked in Pover (p.selection), which the build is saved with. Answers the
+-- build's XML; Pover saves it. The build is then no longer the one Pover loaded.
+function commands.import(p)
+	local char = p.character
+	if type(char) ~= "table" or type(char.name) ~= "string" or type(char.passives) ~= "table" then
+		error("no character to import")
+	end
+	state.loaded = false
+	state.context = nil
+	local xml = type(p.xml) == "string" and p.xml ~= "" and p.xml or nil
+	loadBuildFromXML(xml, p.name or char.name)
+	local tab = build.importTab
+	if not tab then
+		error("Path of Building could not open the build")
+	end
+	-- Into the sets and main skill Pover shows, which the build is saved with.
+	if type(p.selection) == "table" then
+		local ok, err = pcall(applySelection, p.selection)
+		if not ok then
+			io.stderr:write("import: selection not applied: ", tostring(err), "\n")
+		end
+		settle()
+	end
+	tab.controls.charImportTreeClearJewels.state = true
+	tab.controls.charImportItemsClearItems.state = true
+	tab.controls.charImportItemsClearSkills.state = true
+	tab.controls.charImportItemsIgnoreWeaponSwap.state = false
+	-- What PoB notes when it downloads the character: the build is that character's from now on.
+	tab.lastRealm = "PoE2"
+	tab.lastCharacterHash = common.sha1(char.name)
+	tab.lastLeague = char.league or tab.lastLeague
+	char.jewels = char.jewels or { }
+	char.equipment = char.equipment or { }
+	char.skills = char.skills or { }
+	tab:ImportPassiveTreeAndJewels(char)
+	tab:ImportItemsAndSkills(char)
+	settle()
+	-- The tab PoB opens the build on, as it was (Pover shows PoB's notes tab meanwhile, the cheapest to draw).
+	build.viewMode = xml and xml:match('<Build%s[^>]-viewMode="([^"]*)"') or "TREE"
+	local saved = build:SaveDB(p.name or char.name)
+	if type(saved) ~= "string" or saved == "" then
+		error("Path of Building could not save the build")
+	end
+	return obj({ xml = saved })
+end
+
+-- PoB's names for the game's class names in the character list ("Witch1" is an Infernalist).
+function commands.classes(p)
+	local tree = main:LoadTree(latestTreeVersion)
+	local out = obj()
+	for _, name in ipairs(p.names or { }) do
+		local known = tree and tree.internalAscendNameMap and tree.internalAscendNameMap[name]
+		out[name] = known and known.ascendClass and known.ascendClass.name or name
+	end
+	return out
 end
 
 function pover_handle(line)

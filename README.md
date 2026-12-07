@@ -124,8 +124,14 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   pinnacle or uber), with your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the
   builds PoB saved, or paste a build code; change the main skill, the loadout or the tree, item and skill sets as
   in PoB. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
-  saves it: to compare against your character's latest gear, import the character in PoB (Import/Export Build) and
-  save.
+  saves it.
+- **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
+  (Import/Export Build › Authorize, once). PoB itself imports it (passive tree and jewels, then items and skills,
+  with its default options) and Pover saves the build in PoB's builds folder, so PoB opens the same build Pover
+  shows. "Update from character" imports a build's character again, into that build (into the sets and main skill
+  picked in Pover); "Your characters" (under Change build) imports any of your characters into its own build. When
+  PoB's sign-in has expired, Pover renews it and saves the renewed one back for PoB, so PoB stays signed in too;
+  renewing waits until PoB is closed (it would save its old sign-in over the new one when it closes).
 - **Compare an item**: copy an item in game (Ctrl+C) and compare it: PoB puts it in each slot it fits and shows
   what changes on maps and against bosses, every stat PoB lists, and the best slot. Items copied on a Portuguese
   client are read in English first.
@@ -142,7 +148,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   your price check's league, seller status and listing age.
 - PoB runs headless in a second Pover process, at low priority, started on the first visit to the page and stopped
   after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
-  (upgrade searches go through Pover's own trade queue, within the site's rate limits).
+  (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
+  downloaded by Pover and the build PoB makes of it saved by Pover).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
 
 **Maps (endgame)**
@@ -193,6 +200,8 @@ and which window is in front.
 Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
+The only use of an account is importing your characters on the Build page, when you ask for it: with Path of
+Building's own sign-in to pathofexile.com (from PoB's settings), sent to pathofexile.com only.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
 The Crafting page downloads the pictures it shows once, into the cache folder: currency from the official image
 server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
@@ -244,7 +253,9 @@ Debug builds only:
   enchantment), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and opened, without searching), `build-upgrades-search` (a real
-  upgrade search), `help`, `settings`.
+  upgrade search), `build-characters` (made-up characters to import), `build-update-character` (updates the build
+  from its character for real, with PoB's sign-in, and saves it: point `POVER_DEMO_BUILD` at a copy), `help`,
+  `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -305,7 +316,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray). `src/pob/` runs Path of Building:
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
-  `session.rs` is the Build page's state and `upgrades.rs` the upgrade search.
+  `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
+  (PoB's sign-in, read from and renewed into its `Settings.xml`).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
