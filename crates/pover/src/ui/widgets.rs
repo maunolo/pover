@@ -2,8 +2,9 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
+    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
+    svg,
 };
 use pover_core::data::StepKind;
 use pover_core::level::LevelState;
@@ -169,8 +170,17 @@ pub fn choice(
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    choice_frame(id, on, on_click).child(label.into())
+}
+
+fn choice_frame(
+    id: impl Into<ElementId>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     div()
         .id(id.into())
+        .group(CHOICE_GROUP)
         .h(px(22.))
         .px(px(8.))
         .flex()
@@ -184,8 +194,40 @@ pub fn choice(
         .text_size(px(12.))
         .cursor_pointer()
         .hover(|d| d.border_color(rgb(theme::BORDER_HI)).text_color(rgb(theme::TEXT)))
-        .child(label.into())
         .on_click(on_click)
+}
+
+/// Hover group of a choice chip, so its icon lights up with its label.
+const CHOICE_GROUP: &str = "choice";
+
+/// An icon of `ui::icons` in a colour (its room when there is none, so names stay aligned).
+pub fn type_icon(path: Option<&'static str>, size: f32, color: u32) -> AnyElement {
+    match path {
+        Some(p) => svg().path(p).size(px(size)).flex_none().text_color(rgb(color)).into_any_element(),
+        None => div().size(px(size)).flex_none().into_any_element(),
+    }
+}
+
+/// A chip that can be picked, with an icon before its label: item types and tabs of the regex page.
+pub fn icon_choice(
+    id: impl Into<ElementId>,
+    icon: Option<&'static str>,
+    label: impl Into<SharedString>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let color = if on { theme::ACCENT_HI } else { theme::MUTED };
+    let mark = match icon {
+        Some(p) => svg()
+            .path(p)
+            .size(px(16.))
+            .flex_none()
+            .text_color(rgb(color))
+            .group_hover(CHOICE_GROUP, |s| s.text_color(rgb(theme::TEXT)))
+            .into_any_element(),
+        None => type_icon(None, 16., color),
+    };
+    choice_frame(id, on, on_click).h(px(26.)).pl(px(7.)).gap(px(6.)).child(mark).child(label.into())
 }
 
 /// Big number with a label under it.

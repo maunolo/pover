@@ -1,5 +1,5 @@
-//! Regex builder: pick item types, then the modifiers to look for on each. Every type gets its own search, or one
-//! search takes them all, ready to copy or to keep as a saved search (snippets from `pover_core::item_search`).
+//! Vendor regex builder: pick item types, then the modifiers to look for on each. Every type gets its own search, or
+//! one search takes them all, ready to copy or to keep in the library (snippets from `pover_core::item_search`).
 
 use std::collections::HashMap;
 
@@ -16,8 +16,9 @@ use pover_core::map_search::SEARCH_LIMIT;
 use pover_core::tr;
 
 use crate::theme;
-use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
+use crate::ui::icons::icon;
+use crate::ui::main_window::{MainWindow, RegexView};
+use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, section_title};
 
 /// What the builder holds while the window lives. Save turns it into saved searches, which keep these picks so
 /// they can be opened here again.
@@ -218,20 +219,30 @@ impl MainWindow {
             item_level: level(ILVL_KEY),
             max_required_level: level(REQ_KEY),
             mod_regex: None,
+            waystone: None,
         }
     }
 
-    /// Opens a saved search in the builder with the picks it was made from; Update then replaces it.
+    /// Opens a saved search in the builder it was made in, with its picks; Update then replaces it. One typed by
+    /// hand opens in the library.
     pub(crate) fn builder_open(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(search) = self.state.read(cx).config.regex.saved.iter().find(|s| s.id == id).cloned() else {
             return;
         };
-        let Some(mut p) = search.builder.clone() else { return };
+        let Some(mut p) = search.builder.clone() else {
+            self.pages.regex_edit = Some(search.id);
+            self.pages.regex_view = RegexView::Library;
+            cx.notify();
+            return;
+        };
+        if let Some(w) = p.waystone.take() {
+            self.waystone_open(&search, w, cx);
+            return;
+        }
         if let Some(sel) = p.mod_regex.take() {
             self.mod_regex_open(&search, sel, cx);
             return;
         }
-        self.pages.mod_regex.kind = None;
         let mut b = BuilderState { all: p.all, joined: p.joined, editing: Some(search.id), ..Default::default() };
         // Types the game dropped since are left out.
         for t in p.types.iter().filter(|t| catalog().get(t).is_some()) {
@@ -258,7 +269,7 @@ impl MainWindow {
         }
         self.search_input("builder-name", tr!("Name (optional)"), cx);
         self.set_query("builder-name", &search.name, cx);
-        self.pages.regex_view = crate::ui::main_window::RegexView::Builder;
+        self.pages.regex_view = RegexView::Vendor;
         cx.notify();
     }
 
@@ -290,7 +301,7 @@ impl MainWindow {
             }
             s.config_changed(cx);
         });
-        self.toast(tr!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
+        self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
     }
 
     /// Minimum typed for a picked modifier (none when empty or 0).
@@ -373,22 +384,16 @@ impl MainWindow {
             s.config_changed(cx);
         });
         let msg =
-            if n == 1 { tr!("Saved to My searches.").to_string() } else { tr!("Saved {} searches to My searches.", n) };
+            if n == 1 { tr!("Saved to the library.").to_string() } else { tr!("Saved {} searches to the library.", n) };
         self.toast(msg, theme::GOOD, cx);
     }
 
     pub(crate) fn builder_view(&mut self, cx: &mut Context<Self>) -> Div {
-        // Item modifiers here; item bases, tablets and relics in `ui::mod_regex`.
-        let kinds = div().flex().child(self.builder_kinds(cx));
-        if let Some(kind) = self.pages.mod_regex.kind {
-            return div().flex().flex_col().gap(px(8.)).child(kinds).child(self.mod_regex_view(kind, cx));
-        }
         let types_panel = self.builder_types(cx);
         let mut view = div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(kinds)
             .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
                 "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them."
             )))
@@ -416,7 +421,7 @@ impl MainWindow {
         view
     }
 
-    /// Item type chips by group.
+    /// Item type chips by group, with their icons.
     fn builder_types(&mut self, cx: &mut Context<Self>) -> Div {
         let b = &self.pages.builder;
         let rows: Vec<Div> = catalog()
@@ -429,8 +434,9 @@ impl MainWindow {
                     let name = if t.upcoming { tr!("{} (new)", t.name) } else { t.name.clone() };
                     let label = if on && n > 0 { format!("{name} · {n}") } else { name };
                     let id = t.id.clone();
-                    choice(
+                    icon_choice(
                         ElementId::Name(format!("bt:{}", t.id).into()),
+                        icon(&t.name),
                         label,
                         on,
                         cx.listener(move |this, _, _, cx| {
@@ -781,7 +787,7 @@ impl MainWindow {
                                 .flex_1()
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::ACCENT_HI))
-                                .child(tr!("Editing \"{}\" from My searches.", old.name)),
+                                .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(
                             "bld-stop-edit",
@@ -825,7 +831,7 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
                             "Save keeps one search with a variant per type. Or save a search for each type:"
                         )))
                         .child(button(

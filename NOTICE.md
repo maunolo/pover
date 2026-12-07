@@ -21,6 +21,11 @@ tablet and relic search builders and the reading of items copied on a Portuguese
 adapted from the `input` example of
 [GPUI](https://github.com/zed-industries/zed) (Apache-2.0).
 
+The icons of item classes, tablet and relic types and the regex page's tabs (`assets/icons/`, fetched by
+`tools/gen_type_icons.py`) are from [game-icons.net](https://game-icons.net), by Lorc, Delapouite, Carl Olsen, Lucas
+and Willdabeast, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Pover keeps only their shapes (the
+black background square is removed) and tints them with its theme.
+
 The Crafting page shows pictures of currency and item bases. They are not part of Pover: it downloads them while
 running, from the official image server and from poe2db's, and keeps them in its cache folder. Game art © Grinding
 Gear Games.

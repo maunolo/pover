@@ -6,13 +6,14 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
-use pover_core::config::{ChatMacro, Config, SavedSearch};
+use pover_core::config::{ChatMacro, Config};
 use pover_core::data::{CAMPAIGN_ACTS, MapModType, StepKind};
 use pover_core::level::{LevelInfo, LevelState};
+use pover_core::mod_regex::ModKind;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::search_share;
@@ -28,8 +29,8 @@ use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, choice, highlighted, icon_button, kind_tag, level_color, link, panel, primary_button,
-    reward_chip, section_title, title_target, toggle,
+    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, panel,
+    primary_button, reward_chip, section_title, title_target, toggle,
 };
 use crate::update::UpdateStatus;
 
@@ -65,20 +66,78 @@ pub enum ProfileForm {
     Rename,
 }
 
-/// View of the Regex tab.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Tab of the Regex page: the library of saved searches, then a builder for each kind of search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum RegexView {
-    Mine,
     Library,
-    Builder,
+    /// Item modifiers at vendors and in the stash, for many item types at once.
+    Vendor,
+    Waystones,
+    Tablets,
+    Relics,
+    /// An item class, its bases, rarity and modifiers.
+    Bases,
 }
 
+impl RegexView {
+    pub const ALL: [RegexView; 6] = [
+        RegexView::Library,
+        RegexView::Vendor,
+        RegexView::Waystones,
+        RegexView::Tablets,
+        RegexView::Relics,
+        RegexView::Bases,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RegexView::Library => tr!("Library"),
+            RegexView::Vendor => tr!("Vendor"),
+            RegexView::Waystones => tr!("Waystones"),
+            RegexView::Tablets => tr!("Tablets"),
+            RegexView::Relics => tr!("Relics"),
+            RegexView::Bases => tr!("Item bases"),
+        }
+    }
+
+    /// The icon on its tab.
+    pub fn icon(self) -> Option<&'static str> {
+        crate::ui::icons::icon(match self {
+            RegexView::Library => "library",
+            RegexView::Vendor => "vendor",
+            RegexView::Waystones => "waystones",
+            RegexView::Tablets => "tablets",
+            RegexView::Relics => "relics",
+            RegexView::Bases => "item-bases",
+        })
+    }
+
+    /// The item base, tablet and relic builders' kind.
+    pub fn mod_kind(self) -> Option<ModKind> {
+        match self {
+            RegexView::Tablets => Some(ModKind::Tablet),
+            RegexView::Relics => Some(ModKind::Relic),
+            RegexView::Bases => Some(ModKind::Base),
+            _ => None,
+        }
+    }
+
+    pub fn of_kind(kind: ModKind) -> Self {
+        match kind {
+            ModKind::Tablet => RegexView::Tablets,
+            ModKind::Relic => RegexView::Relics,
+            ModKind::Base => RegexView::Bases,
+        }
+    }
+}
+
+/// Which saved searches the library shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibFilter {
-    Favorites,
     All,
-    Essentials,
-    Weapons,
+    Favorites,
+    /// Those made in a builder (`Library`: typed by hand, imported or ready-made).
+    Of(RegexView),
 }
 
 /// What the pages remember while the window lives (filters, open sections). Not saved.
@@ -102,11 +161,15 @@ pub(crate) struct Pages {
     pub atlas_follow: bool,
     pub atlas_level: u32,
     pub regex_view: RegexView,
-    pub lib_filter: Option<LibFilter>,
+    pub lib_filter: LibFilter,
+    /// Library: the search typed by hand that is open for editing.
+    pub regex_edit: Option<String>,
+    /// Waystone builder: the saved search opened there (Update replaces it).
+    pub waystone_editing: Option<String>,
     pub builder: BuilderState,
     /// Item base, tablet and relic builders.
     pub mod_regex: ModRegexState,
-    /// My searches: the import box is open.
+    /// Library: the import box is open.
     pub regex_import: bool,
     /// Destructive button waiting for its second click.
     pub confirm: Option<String>,
@@ -139,8 +202,10 @@ impl Default for Pages {
             atlas_pick: None,
             atlas_follow: true,
             atlas_level: 0,
-            regex_view: RegexView::Mine,
-            lib_filter: None,
+            regex_view: RegexView::Library,
+            lib_filter: LibFilter::All,
+            regex_edit: None,
+            waystone_editing: None,
             builder: BuilderState::default(),
             mod_regex: ModRegexState::default(),
             regex_import: false,
@@ -327,8 +392,20 @@ impl MainWindow {
             "rewards" => Tab::Rewards,
             "runs" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
-            "regex" | "regex-import" | "library" | "builder" | "builder-joined" | "builder-traps" | "builder-edit"
-            | "regex-built" | "builder-bases" | "builder-tablets" | "builder-relics" => Tab::Regex,
+            "regex"
+            | "regex-import"
+            | "library"
+            | "builder"
+            | "builder-joined"
+            | "builder-traps"
+            | "builder-edit"
+            | "regex-built"
+            | "builder-bases"
+            | "builder-tablets"
+            | "builder-relics"
+            | "builder-waystones"
+            | "builder-edit-tablets"
+            | "builder-edit-waystones" => Tab::Regex,
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
@@ -349,10 +426,12 @@ impl MainWindow {
             self.pages.history_open.insert(r.id);
         }
         self.pages.regex_view = match page {
-            "library" => RegexView::Library,
-            "builder" | "builder-joined" | "builder-traps" | "builder-edit" | "builder-bases" | "builder-tablets"
-            | "builder-relics" => RegexView::Builder,
-            _ => RegexView::Mine,
+            "builder" | "builder-joined" | "builder-traps" | "builder-edit" => RegexView::Vendor,
+            "builder-bases" => RegexView::Bases,
+            "builder-tablets" => RegexView::Tablets,
+            "builder-relics" => RegexView::Relics,
+            "builder-waystones" => RegexView::Waystones,
+            _ => RegexView::Library,
         };
         self.pages.regex_import = page == "regex-import";
         let kind = match page {
@@ -363,10 +442,24 @@ impl MainWindow {
         };
         if let Some(kind) = kind {
             self.mod_regex_demo(kind, cx);
-        } else if page.starts_with("builder") {
+        } else if page.starts_with("builder") && !page.starts_with("builder-edit-") {
             self.builder_demo(page == "builder-joined", cx);
         }
-        // A search saved from the builder, listed in My searches ("regex-built") or opened again ("builder-edit").
+        // A tablet and a waystone search saved, then listed ("regex-built") or opened again with Edit.
+        if matches!(page, "regex-built" | "builder-edit-tablets" | "builder-edit-waystones") {
+            self.mod_regex_demo(pover_core::mod_regex::ModKind::Tablet, cx);
+            self.mr_save(pover_core::mod_regex::ModKind::Tablet, false, cx);
+            self.waystone_save(false, cx);
+            let saved = &self.state.read(cx).config.regex.saved;
+            let id = |i: usize| saved.get(i).map(|s| s.id.clone()).unwrap_or_default();
+            let (waystone, tablet) = (id(0), id(1));
+            match page {
+                "builder-edit-tablets" => self.builder_open(&tablet, cx),
+                "builder-edit-waystones" => self.builder_open(&waystone, cx),
+                _ => {}
+            }
+        }
+        // A search saved from the builder, listed in the library ("regex-built") or opened again ("builder-edit").
         if page == "builder-edit" || page == "regex-built" {
             self.builder_demo(true, cx);
             self.set_query("builder-name", "Boots and rings", cx);
@@ -379,7 +472,7 @@ impl MainWindow {
                 let id = self.state.read(cx).config.regex.saved[0].id.clone();
                 self.builder_open(&id, cx);
             } else {
-                self.pages.regex_view = RegexView::Mine;
+                self.pages.regex_view = RegexView::Library;
             }
         }
         if page == "builder-traps" {
@@ -895,7 +988,7 @@ impl MainWindow {
                                 cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.tab = Tab::Regex;
-                                    this.pages.regex_view = RegexView::Mine;
+                                    this.pages.regex_view = RegexView::Library;
                                     cx.notify();
                                 }),
                             )),
@@ -1138,204 +1231,25 @@ impl MainWindow {
 // -------------------------------------------------------------------- regex searches
 
 impl MainWindow {
+    /// Regex page: the library, and a builder for each kind of search (tabs with their icons).
     fn regex_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let view = self.pages.regex_view;
-        let switch = |cx: &mut Context<Self>| {
-            let tab = |id: &'static str, label: &'static str, to: RegexView, cx: &mut Context<Self>| {
-                choice(
-                    id,
-                    label,
-                    view == to,
-                    cx.listener(move |this, _, _, cx| {
-                        this.pages.regex_view = to;
-                        cx.notify();
-                    }),
-                )
-            };
-            div()
-                .flex()
-                .gap(px(4.))
-                .child(tab("rx-mine", tr!("My searches"), RegexView::Mine, cx))
-                .child(tab("rx-lib", tr!("Library"), RegexView::Library, cx))
-                .child(tab("rx-build", tr!("Builder"), RegexView::Builder, cx))
+        let tabs = div().flex().flex_wrap().gap(px(4.)).children(RegexView::ALL.map(|v| {
+            let id = ElementId::Name(format!("rx-tab:{v:?}").into());
+            let click = cx.listener(move |this, _, _, cx| {
+                this.pages.regex_view = v;
+                cx.notify();
+            });
+            icon_choice(id, v.icon(), v.label(), view == v, click)
+        }));
+        let body = match view {
+            RegexView::Library => self.library_view(cx),
+            RegexView::Vendor => self.builder_view(cx),
+            RegexView::Waystones => self.waystone_view(cx),
+            RegexView::Tablets | RegexView::Relics | RegexView::Bases => {
+                self.mod_regex_view(view.mod_kind().unwrap_or(ModKind::Base), cx)
+            }
         };
-        if view != RegexView::Mine {
-            let body = if view == RegexView::Library { self.library_view(cx) } else { self.builder_view(cx) };
-            return div()
-                .id("regex-page")
-                .size_full()
-                .overflow_y_scroll()
-                .p(px(10.))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(div().flex().items_center().child(switch(cx)))
-                .child(body);
-        }
-        let switch = switch(cx);
-        let import = self.pages.regex_import.then(|| {
-            let input = self.search_input("rx-import", tr!("Paste searches exported by Pover or Guia do Exilado"), cx);
-            panel().child(section_title(tr!("Import searches"))).child(input).child(
-                div()
-                    .flex()
-                    .gap(px(6.))
-                    .child(primary_button(
-                        "rx-imp-ok",
-                        tr!("Import"),
-                        cx.listener(|this, _, _, cx| this.import_searches(cx)),
-                    ))
-                    .child(button(
-                        "rx-imp-cancel",
-                        tr!("Cancel"),
-                        cx.listener(|this, _, _, cx| {
-                            this.pages.regex_import = false;
-                            cx.notify();
-                        }),
-                    )),
-            )
-        });
-        let share = div()
-            .flex()
-            .gap(px(10.))
-            .child(link(
-                "rx-imp",
-                tr!("Import"),
-                cx.listener(|this, _, _, cx| {
-                    this.pages.regex_import = !this.pages.regex_import;
-                    this.set_query("rx-import", "", cx);
-                    cx.notify();
-                }),
-            ))
-            .child(link("rx-exp", tr!("Export"), cx.listener(|this, _, _, cx| this.export_searches(cx))));
-        let s = self.state.read(cx);
-        let searches: Vec<SavedSearch> = s.config.regex.saved.clone();
-        let q = s.config.regex.quick.clone();
-        let hotkey = s.config.hotkeys.regex_menu.clone();
-        let st = self.state.clone();
-        // The example follows the game client: the search matches the item text as the game writes it.
-        let example = if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt {
-            "\"velocidade de movimento\""
-        } else {
-            "\"movement speed\""
-        };
-        let variant_hint = tr!("Regex, e.g. {}", example);
-
-        let mut rows = Vec::new();
-        for (n, search) in searches.iter().enumerate() {
-            let id = search.id.clone();
-            let name = {
-                let id = id.clone();
-                self.input(
-                    format!("rx:{id}:name"),
-                    tr!("Name"),
-                    &search.name,
-                    Box::new(move |s, t| {
-                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
-                            x.name = t.to_string();
-                        }
-                    }),
-                    cx,
-                )
-            };
-            let variants: Vec<_> = (0..search.variants.len().max(1))
-                .map(|vi| {
-                    let id = id.clone();
-                    let text = search.variants.get(vi).cloned().unwrap_or_default();
-                    self.input(
-                        format!("rx:{id}:v{vi}"),
-                        &variant_hint,
-                        &text,
-                        Box::new(move |s, t| {
-                            if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
-                                while x.variants.len() <= vi {
-                                    x.variants.push(String::new());
-                                }
-                                x.variants[vi] = t.to_string();
-                            }
-                        }),
-                        cx,
-                    )
-                })
-                .collect();
-            let (fav_state, del_state, add_state) = (st.clone(), st.clone(), st.clone());
-            let (fav_id, del_id, add_id) = (id.clone(), id.clone(), id.clone());
-            let len = search.variants.len();
-            let fav = search.fav;
-            let open_id = search.builder.is_some().then(|| id.clone());
-            rows.push(
-                panel()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .id(("fav", n))
-                                    .text_size(px(15.))
-                                    .cursor_pointer()
-                                    .text_color(rgb(if fav { theme::GOLD } else { theme::FAINT }))
-                                    .child(if fav { "★" } else { "☆" })
-                                    .on_click(move |_, _, cx| {
-                                        fav_state.update(cx, |s, cx| {
-                                            if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == fav_id) {
-                                                x.fav = !x.fav;
-                                            }
-                                            s.config_changed(cx);
-                                        })
-                                    }),
-                            )
-                            .child(div().flex_1().child(name))
-                            .when_some(open_id, |d, open_id| {
-                                d.child(link(
-                                    ("rx-open", n),
-                                    tr!("Open in builder"),
-                                    cx.listener(move |this, _, _, cx| this.builder_open(&open_id, cx)),
-                                ))
-                            })
-                            .child(icon_button(("rx-del", n), "✕", move |_, _, cx| {
-                                del_state.update(cx, |s, cx| {
-                                    s.config.regex.saved.retain(|x| x.id != del_id);
-                                    s.config_changed(cx);
-                                })
-                            })),
-                    )
-                    .children(variants.into_iter().enumerate().map(|(vi, input)| {
-                        let text = searches[n].variants.get(vi).cloned().unwrap_or_default();
-                        let ok = text.len() <= 250;
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .w(px(16.))
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::FAINT))
-                                    .child(format!("{}", vi + 1)),
-                            )
-                            .child(div().flex_1().font_family(theme::FONT_MONO).child(input))
-                            .child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if ok { theme::FAINT } else { theme::DANGER }))
-                                    .child(format!("{}/250", text.chars().count())),
-                            )
-                    }))
-                    .child(div().flex().child(button(("rx-add-v", n), tr!("+ Variant"), move |_, _, cx| {
-                        add_state.update(cx, |s, cx| {
-                            if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == add_id) {
-                                x.variants.resize(len.max(1) + 1, String::new());
-                            }
-                            s.config_changed(cx);
-                        })
-                    }))),
-            );
-        }
-
-        let add = st.clone();
         div()
             .id("regex-page")
             .size_full()
@@ -1348,34 +1262,15 @@ impl MainWindow {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .child(switch)
-                    .child(div().flex_1())
-                    .child(share)
-                    .child(primary_button("rx-new", tr!("+ New search"), move |_, _, cx| {
-                        add.update(cx, |s, cx| {
-                            s.config.regex.saved.push(SavedSearch { name: tr!("New search").into(), variants: vec![String::new()], fav: true, ..Default::default() });
-                            s.config_changed(cx);
-                        })
-                    })),
+                    .gap(px(10.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Regex")))
+                    .child(tabs),
             )
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
-                "Press {} in game with a stash or vendor open: pick a search with 1–9 and it is pasted into the search box. Starred searches come first.",
-                if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
-            )))
-            .child(
-                panel()
-                    .child(section_title(tr!("Quick menu")))
-                    .child(toggle("q-fav", tr!("Only starred searches"), q.only_favorites, flip(&st, |c| &mut c.regex.quick.only_favorites)))
-                    .child(toggle("q-close", tr!("Close after a pick"), q.close_after, flip(&st, |c| &mut c.regex.quick.close_after)))
-                    .child(toggle("q-last", tr!("Start on the last pick"), q.remember, flip(&st, |c| &mut c.regex.quick.remember))),
-            )
-            .children(import)
-            .children(rows)
+            .child(body)
     }
 
     /// Copies every saved search as one line of text, to share.
-    fn export_searches(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn export_searches(&mut self, cx: &mut Context<Self>) {
         let saved = &self.state.read(cx).config.regex.saved;
         if saved.is_empty() {
             self.toast(tr!("No saved search to export."), theme::MUTED, cx);
@@ -1392,7 +1287,7 @@ impl MainWindow {
     }
 
     /// Adds the searches pasted in the import box (those not saved yet) at the top.
-    fn import_searches(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn import_searches(&mut self, cx: &mut Context<Self>) {
         let text = self.query("rx-import", cx);
         match search_share::import(&text, &self.state.read(cx).config.regex.saved) {
             Ok(got) => {

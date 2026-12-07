@@ -18,8 +18,9 @@ use pover_core::tr;
 
 use crate::theme;
 use crate::ui::builder::{group_name, pick_line};
+use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
-use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title};
+use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, section_title};
 
 /// The searches, names and modifiers in the game client's language (Settings → Language).
 fn lang() -> Lang {
@@ -29,8 +30,6 @@ fn lang() -> Lang {
 /// What the three builders hold while the window lives.
 #[derive(Debug, Default)]
 pub(crate) struct ModRegexState {
-    /// Builder shown; `None` is the item modifier builder.
-    pub kind: Option<ModKind>,
     /// Picks of each builder, kept while switching. Typed numbers stay in their inputs.
     pub sels: HashMap<ModKind, ModSelection>,
     /// Saved search opened here, with its builder: Update replaces it.
@@ -95,47 +94,6 @@ fn base_label(kind: ModKind, b: &pover_core::mod_regex::RegexBase) -> String {
 }
 
 impl MainWindow {
-    /// Switch between the item modifier builder and the base, tablet and relic ones.
-    pub(crate) fn builder_kinds(&mut self, cx: &mut Context<Self>) -> Div {
-        let shown = self.pages.mod_regex.kind;
-        let options = [(None, tr!("Item modifiers"))].into_iter().chain(ModKind::ALL.map(|k| (Some(k), k.label())));
-        div()
-            .flex()
-            .flex_none()
-            .gap(px(2.))
-            .p(px(2.))
-            .rounded(px(4.))
-            .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
-            .children(options.map(|(kind, label)| {
-                let on = shown == kind;
-                div()
-                    .id(ElementId::Name(format!("mr-kind:{}", kind.map_or("mods", kind_id)).into()))
-                    .h(px(22.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(3.))
-                    .text_size(px(12.))
-                    .cursor_pointer()
-                    .when(on, |d| {
-                        d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.16)))
-                            .text_color(rgb(theme::ACCENT_HI))
-                            .font_weight(FontWeight::SEMIBOLD)
-                    })
-                    .when(!on, |d| {
-                        d.text_color(rgb(theme::MUTED))
-                            .hover(|d| d.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
-                    })
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.pages.mod_regex.kind = kind;
-                        cx.notify();
-                    }))
-            }))
-    }
-
     /// The picks of a builder with the numbers typed in its boxes.
     fn mr_selection(&self, kind: ModKind, cx: &App) -> ModSelection {
         let mut sel = self.pages.mod_regex.sel(kind);
@@ -168,8 +126,7 @@ impl MainWindow {
             self.set_query(&key, &value, cx);
         }
         self.pages.mod_regex.sels.insert(kind, sel);
-        self.pages.mod_regex.kind = Some(kind);
-        self.pages.regex_view = RegexView::Builder;
+        self.pages.regex_view = RegexView::of_kind(kind);
         cx.notify();
     }
 
@@ -223,7 +180,7 @@ impl MainWindow {
     }
 
     /// Saves the search, or (`update`) replaces the saved search opened here.
-    fn mr_save(&mut self, kind: ModKind, update: bool, cx: &mut Context<Self>) {
+    pub(crate) fn mr_save(&mut self, kind: ModKind, update: bool, cx: &mut Context<Self>) {
         let sel = self.mr_selection(kind, cx);
         let search = sel.search(lang());
         // Over the game limit the search would be cut in the middle of a term and find the wrong items.
@@ -242,7 +199,7 @@ impl MainWindow {
                 }
                 s.config_changed(cx);
             });
-            self.toast(tr!("Updated \"{}\" in My searches.", old.name), theme::GOOD, cx);
+            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
             return;
         }
         let mut new = saved_search(&name, vec![search.text]);
@@ -251,7 +208,7 @@ impl MainWindow {
             s.config.regex.saved.insert(0, new);
             s.config_changed(cx);
         });
-        self.toast(tr!("Saved to My searches."), theme::GOOD, cx);
+        self.toast(tr!("Saved to the library."), theme::GOOD, cx);
     }
 
     /// Back to nothing picked (the item class stays).
@@ -323,15 +280,16 @@ impl MainWindow {
         )
     }
 
-    /// Item class chips by group (base builder).
+    /// Item class chips by group, with their icons (base builder).
     fn mr_classes(&mut self, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
         let rows: Vec<Div> = CLASS_GROUPS
             .iter()
             .map(|g| {
                 let chips = BASE_CLASSES.iter().filter(|c| c.group == *g).map(|c| {
                     let id = c.id;
-                    choice(
+                    icon_choice(
                         ElementId::Name(format!("mrc:{id}").into()),
+                        icon(c.name(Lang::En)),
                         c.name(lang()),
                         sel.cls == id,
                         cx.listener(move |this, _, _, cx| this.mr_set_class(id, cx)),
@@ -382,20 +340,23 @@ impl MainWindow {
             p = p.child(self.search_input(&base_query_key(kind), tr!("Search bases…"), cx));
             query = self.query(&base_query_key(kind), cx);
         }
-        let chips: Vec<_> = sel
-            .base_list(&query, lang())
+        // Tablet and relic types with their icons; item bases (many) by name.
+        let list = sel.base_list(&query, lang());
+        let chips: Vec<_> = list
             .into_iter()
             .map(|b| {
                 let en = b.en.clone();
-                choice(
-                    ElementId::Name(format!("mrb:{}", b.en).into()),
-                    base_label(kind, b),
-                    sel.bases.contains(&b.en),
-                    cx.listener(move |this, _, _, cx| {
-                        this.pages.mod_regex.sel_mut(kind).toggle_base(&en);
-                        cx.notify();
-                    }),
-                )
+                let id = ElementId::Name(format!("mrb:{}", b.en).into());
+                let on = sel.bases.contains(&b.en);
+                let click = cx.listener(move |this, _, _, cx| {
+                    this.pages.mod_regex.sel_mut(kind).toggle_base(&en);
+                    cx.notify();
+                });
+                if kind == ModKind::Base {
+                    choice(id, base_label(kind, b), on, click)
+                } else {
+                    icon_choice(id, icon(&b.en), base_label(kind, b), on, click)
+                }
             })
             .collect();
         p = if chips.is_empty() {
@@ -693,7 +654,7 @@ impl MainWindow {
                                 .min_w(px(0.))
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::ACCENT_HI))
-                                .child(tr!("Editing \"{}\" from My searches.", old.name)),
+                                .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(
                             "mr-stop-edit",

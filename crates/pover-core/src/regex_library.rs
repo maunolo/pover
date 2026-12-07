@@ -26,6 +26,8 @@ pub struct LibraryEntry {
     pub name: String,
     pub desc: String,
     pub text: String,
+    /// The item class it looks for, in English ("Bows"), for its icon.
+    pub class: Option<&'static str>,
 }
 
 /// (id, name, description, search) of the essentials; the name and description in Pover's language.
@@ -59,22 +61,22 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
 }
 
 /// Attack weapons: class name (the game's, not translated) and its item class snippet.
-const ATTACK_CLASSES: [(&str, &str, &str); 15] = [
-    ("bow", "Bow", "s: bow"),
-    ("crossbow", "Crossbow", "s: cr"),
-    ("dagger", "Dagger", "s: da"),
-    ("sword1", "One Hand Sword", "s: one hand sw"),
-    ("sword2", "Two Hand Sword", "s: two hand sw"),
-    ("axe1", "One Hand Axe", "s: one hand ax"),
-    ("axe2", "Two Hand Axe", "s: two hand ax"),
-    ("mace1", "One Hand Mace", "s: one hand m"),
-    ("mace2", "Two Hand Mace", "s: two hand m"),
-    ("quarterstaff", "Quarterstaff", "s: qua"),
-    ("spear", "Spear", "s: spe"),
-    ("claw", "Claw", "s: cl"),
-    ("flail", "Flail", "s: fl"),
-    ("talisman", "Talisman", "s: ta"),
-    ("trap", "Trap", "s: tra"),
+const ATTACK_CLASSES: [(&str, &str, &str, &str); 15] = [
+    ("bow", "Bow", "s: bow", "Bows"),
+    ("crossbow", "Crossbow", "s: cr", "Crossbows"),
+    ("dagger", "Dagger", "s: da", "Daggers"),
+    ("sword1", "One Hand Sword", "s: one hand sw", "One Hand Swords"),
+    ("sword2", "Two Hand Sword", "s: two hand sw", "Two Hand Swords"),
+    ("axe1", "One Hand Axe", "s: one hand ax", "One Hand Axes"),
+    ("axe2", "Two Hand Axe", "s: two hand ax", "Two Hand Axes"),
+    ("mace1", "One Hand Mace", "s: one hand m", "One Hand Maces"),
+    ("mace2", "Two Hand Mace", "s: two hand m", "Two Hand Maces"),
+    ("quarterstaff", "Quarterstaff", "s: qua", "Quarterstaves"),
+    ("spear", "Spear", "s: spe", "Spears"),
+    ("claw", "Claw", "s: cl", "Claws"),
+    ("flail", "Flail", "s: fl", "Flails"),
+    ("talisman", "Talisman", "s: ta", "Talismans"),
+    ("trap", "Trap", "s: tra", "Traps"),
 ];
 const ATTACK_MODS: &str = r#""adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#;
 
@@ -110,14 +112,16 @@ pub fn entries() -> Vec<LibraryEntry> {
             name: name.to_string(),
             desc: desc.to_string(),
             text: text.to_string(),
+            class: (*id == "lib-ms").then_some("Boots"),
         })
         .collect();
-    out.extend(ATTACK_CLASSES.iter().map(|(id, name, cls)| LibraryEntry {
+    out.extend(ATTACK_CLASSES.iter().map(|(id, name, cls, class)| LibraryEntry {
         id: format!("lib-w-{id}"),
         group: LibraryGroup::Weapons,
         name: name.to_string(),
         desc: attack_desc.to_string(),
         text: format!("\"{cls}\" {ATTACK_MODS}"),
+        class: Some(class),
     }));
     out.extend(spell_classes().iter().map(|(id, name, text, desc)| LibraryEntry {
         id: format!("lib-w-{id}"),
@@ -125,6 +129,12 @@ pub fn entries() -> Vec<LibraryEntry> {
         name: name.to_string(),
         desc: desc.to_string(),
         text: text.to_string(),
+        class: Some(match *id {
+            "wand" => "Wands",
+            "staff" => "Staves",
+            "sceptre" => "Sceptres",
+            _ => "Foci",
+        }),
     }));
     out
 }
@@ -132,6 +142,11 @@ pub fn entries() -> Vec<LibraryEntry> {
 /// A library search is a favorite when a starred saved search holds its text.
 pub fn is_favorite(saved: &[SavedSearch], text: &str) -> bool {
     saved.iter().any(|s| s.fav && s.variants.iter().any(|v| v == text))
+}
+
+/// The library search a saved search holds, if any (for its icon).
+pub fn entry_of(search: &SavedSearch) -> Option<LibraryEntry> {
+    entries().into_iter().find(|e| search.variants.contains(&e.text))
 }
 
 /// Star of a library search: the first time it becomes a starred saved search ("Library"); after that the star

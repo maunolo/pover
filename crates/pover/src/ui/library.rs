@@ -1,109 +1,441 @@
-//! Regex library: ready-made searches to copy, or to star into the saved searches (and so the quick menu).
+//! Regex library: the searches you keep (made in a builder, typed by hand, imported or ready-made), one line each
+//! with its icon. The star puts a search in the quick menu (F6); Edit opens the builder it was made in, or the
+//! text of one typed by hand. The ready-made searches are below, to copy or star into the library.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb,
+    Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    px, rgb, rgba,
 };
-use pover_core::regex_library::{LibraryEntry, LibraryGroup, entries, is_favorite, matches, toggle_favorite};
+use pover_core::config::SavedSearch;
+use pover_core::i18n::Lang;
+use pover_core::item_search::catalog;
+use pover_core::mod_regex::{ModKind, base_class};
+use pover_core::regex_library::{LibraryEntry, LibraryGroup, entries, entry_of, is_favorite, toggle_favorite};
 use pover_core::tr;
 
 use crate::theme;
-use crate::ui::main_window::{LibFilter, MainWindow};
-use crate::ui::widgets::{button, choice, panel, section_title};
+use crate::ui::icons::icon;
+use crate::ui::main_window::{LibFilter, MainWindow, RegexView, flip};
+use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle, type_icon};
+
+/// The builder a saved search was made in; `Library` when it was typed by hand, imported without its picks, or
+/// ready-made.
+pub(crate) fn search_view(s: &SavedSearch) -> RegexView {
+    match &s.builder {
+        Some(b) if b.waystone.is_some() => RegexView::Waystones,
+        Some(b) => b.mod_regex.as_ref().map_or(RegexView::Vendor, |sel| RegexView::of_kind(sel.kind)),
+        None => RegexView::Library,
+    }
+}
+
+/// The icon of what a saved search looks for: its first item type, class, tablet or relic, or waystones.
+pub(crate) fn search_icon(s: &SavedSearch) -> Option<&'static str> {
+    let Some(b) = &s.builder else {
+        return entry_of(s).and_then(|e| e.class).and_then(icon);
+    };
+    if b.waystone.is_some() {
+        return icon("waystones");
+    }
+    if let Some(sel) = &b.mod_regex {
+        let first = |kind: &str| icon(sel.bases.first().map_or(kind, String::as_str));
+        return match sel.kind {
+            ModKind::Base => base_class(&sel.cls).and_then(|c| icon(c.name(Lang::En))),
+            ModKind::Tablet => first("tablets"),
+            ModKind::Relic => first("relics"),
+        };
+    }
+    b.types.first().and_then(|t| catalog().get(t)).and_then(|t| icon(&t.name))
+}
+
+/// What a saved search is, on its line: the builder's name, or "Typed".
+fn kind_label(view: RegexView) -> &'static str {
+    match view {
+        RegexView::Library => tr!("Typed"),
+        v => v.label(),
+    }
+}
+
+/// A saved search's tile: the icon of what it looks for, or "</>" for one typed by hand.
+fn search_tile(path: Option<&'static str>) -> Div {
+    let tile =
+        div().size(px(26.)).flex_none().flex().items_center().justify_center().rounded(px(3.)).bg(rgb(theme::PANEL_HI));
+    match path {
+        Some(p) => tile.child(type_icon(Some(p), 16., theme::MUTED)),
+        None => tile.font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::FAINT)).child("</>"),
+    }
+}
 
 impl MainWindow {
     pub(crate) fn library_view(&mut self, cx: &mut Context<Self>) -> Div {
         let search = self.search_input("library", tr!("Search the library…"), cx);
-        let query = self.query("library", cx);
+        let query = self.query("library", cx).trim().to_lowercase();
         let s = self.state.read(cx);
-        let saved = s.config.regex.saved.clone();
-        let all = entries();
-        let any_fav = all.iter().any(|e| is_favorite(&saved, &e.text));
-        let filter = self.pages.lib_filter.unwrap_or(if any_fav { LibFilter::Favorites } else { LibFilter::All });
+        let saved: Vec<SavedSearch> = s.config.regex.saved.clone();
+        let q = s.config.regex.quick.clone();
+        let hotkey = s.config.hotkeys.regex_menu.clone();
+        let st = self.state.clone();
+        let ready = entries();
 
-        let chips = div().flex().gap(px(4.)).children(
-            [
-                (LibFilter::Favorites, tr!("★ Favorites")),
-                (LibFilter::All, tr!("All")),
-                (LibFilter::Essentials, LibraryGroup::Essentials.label()),
-                (LibFilter::Weapons, LibraryGroup::Weapons.label()),
-            ]
-            .into_iter()
-            .enumerate()
-            .map(|(n, (f, label))| {
+        // All, the starred ones, then each kind that has searches.
+        let mut filters =
+            vec![(LibFilter::All, tr!("All").to_string()), (LibFilter::Favorites, tr!("★ Favorites").into())];
+        for v in RegexView::ALL.into_iter().skip(1).chain([RegexView::Library]) {
+            if saved.iter().any(|s| search_view(s) == v) {
+                filters.push((LibFilter::Of(v), kind_label(v).to_string()));
+            }
+        }
+        let filter =
+            Some(self.pages.lib_filter).filter(|f| filters.iter().any(|(x, _)| x == f)).unwrap_or(LibFilter::All);
+        let chips =
+            div().flex().flex_wrap().gap(px(4.)).children(filters.into_iter().enumerate().map(|(n, (f, label))| {
                 choice(
                     ("lib-f", n),
                     label,
                     filter == f,
                     cx.listener(move |this, _, _, cx| {
-                        this.pages.lib_filter = Some(f);
+                        this.pages.lib_filter = f;
                         cx.notify();
                     }),
                 )
-            }),
-        );
-
-        let shown: Vec<&LibraryEntry> = all
+            }));
+        let shown: Vec<&SavedSearch> = saved
             .iter()
-            .filter(|e| match filter {
-                LibFilter::Favorites => is_favorite(&saved, &e.text),
+            .filter(|s| match filter {
                 LibFilter::All => true,
-                LibFilter::Essentials => e.group == LibraryGroup::Essentials,
-                LibFilter::Weapons => e.group == LibraryGroup::Weapons,
+                LibFilter::Favorites => s.fav,
+                LibFilter::Of(v) => search_view(s) == v,
             })
-            .filter(|e| matches(e, &query))
+            .filter(|s| query.is_empty() || s.name.to_lowercase().contains(&query))
             .collect();
 
-        let mut body = div().flex().flex_col().gap(px(8.));
+        let import = self.pages.regex_import.then(|| {
+            let input = self.search_input("rx-import", tr!("Paste searches exported by Pover or Guia do Exilado"), cx);
+            panel().child(section_title(tr!("Import searches"))).child(input).child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(primary_button(
+                        "rx-imp-ok",
+                        tr!("Import"),
+                        cx.listener(|this, _, _, cx| this.import_searches(cx)),
+                    ))
+                    .child(button(
+                        "rx-imp-cancel",
+                        tr!("Cancel"),
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.regex_import = false;
+                            cx.notify();
+                        }),
+                    )),
+            )
+        });
+        let tools = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(chips)
+            .child(div().flex_1().min_w(px(160.)).child(search))
+            .child(link(
+                "rx-imp",
+                tr!("Import"),
+                cx.listener(|this, _, _, cx| {
+                    this.pages.regex_import = !this.pages.regex_import;
+                    this.set_query("rx-import", "", cx);
+                    cx.notify();
+                }),
+            ))
+            .child(link("rx-exp", tr!("Export"), cx.listener(|this, _, _, cx| this.export_searches(cx))))
+            .child(primary_button(
+                "rx-new",
+                tr!("+ Type a search"),
+                cx.listener(|this, _, _, cx| this.library_new(cx)),
+            ));
+
+        let mut list = panel().gap(px(0.)).p(px(4.));
         if shown.is_empty() {
-            body = body.child(div().py(px(16.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
-                if filter == LibFilter::Favorites && query.trim().is_empty() {
-                    tr!("No favorites yet. Tap the star on a search to see it here and in the quick menu.")
+            list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                if saved.is_empty() {
+                    tr!("No saved searches yet. Build one in the tabs above, or star a ready-made one below.")
                 } else {
-                    tr!("No modifier matches this filter.")
+                    tr!("No saved search matches.")
                 },
             ));
-        } else {
-            for group in [LibraryGroup::Essentials, LibraryGroup::Weapons] {
-                let in_group: Vec<&&LibraryEntry> = shown.iter().filter(|e| e.group == group).collect();
-                if in_group.is_empty() {
-                    continue;
-                }
-                body = body.child(section_title(group.label())).child(div().flex().flex_wrap().gap(px(8.)).children(
-                    in_group.into_iter().map(|e| {
-                        let fav = is_favorite(&saved, &e.text);
-                        self.library_card(e, fav, cx)
-                    }),
-                ));
-            }
         }
+        for s in shown {
+            let open = self.pages.regex_edit.as_deref() == Some(s.id.as_str());
+            list = list.child(self.library_row(s, open, cx));
+        }
+
+        let quick = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(14.))
+            .gap_y(px(4.))
+            .child(section_title(tr!("Quick menu")))
+            .child(toggle(
+                "q-fav",
+                tr!("Only starred searches"),
+                q.only_favorites,
+                flip(&st, |c| &mut c.regex.quick.only_favorites),
+            ))
+            .child(toggle(
+                "q-close",
+                tr!("Close after a pick"),
+                q.close_after,
+                flip(&st, |c| &mut c.regex.quick.close_after),
+            ))
+            .child(toggle(
+                "q-last",
+                tr!("Start on the last pick"),
+                q.remember,
+                flip(&st, |c| &mut c.regex.quick.remember),
+            ));
 
         div()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
-                "Ready-made searches. Copy one and paste it in the stash or vendor search (Ctrl+F, Ctrl+V), or star it: it joins your saved searches and the quick menu."
+                "Your saved searches. Star the ones you want in the quick menu: press {} in game with a stash or vendor open and pick one with 1–9. Edit opens the builder a search was made in.",
+                if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
             )))
-            .child(div().flex().items_center().gap(px(8.)).child(chips).child(div().flex_1().child(search)))
-            .child(body)
+            .child(panel().child(quick))
+            .child(tools)
+            .children(import)
+            .child(list)
+            .child(self.library_ready(&ready, &saved, cx))
     }
 
-    fn library_card(&self, e: &LibraryEntry, fav: bool, cx: &Context<Self>) -> Div {
-        let (copy_text, star_entry) = (e.text.clone(), e.clone());
-        let id = e.id.clone();
-        panel()
-            .w(px(340.))
-            .gap(px(4.))
+    /// One saved search: star, icon, name and kind, then Copy, Edit and Delete. A search typed by hand opens its
+    /// name and text below it.
+    fn library_row(&mut self, s: &SavedSearch, open: bool, cx: &mut Context<Self>) -> Div {
+        let id = s.id.clone();
+        let view = search_view(s);
+        let (fav_id, edit_id, del_id) = (id.clone(), id.clone(), id.clone());
+        let first = s.variants.first().cloned().unwrap_or_default();
+        let del_key = format!("rx-del:{id}");
+        let asking = self.armed(&del_key);
+        let star = div()
+            .id(ElementId::Name(format!("rx-fav:{id}").into()))
+            .w(px(18.))
+            .flex_none()
+            .text_size(px(15.))
+            .cursor_pointer()
+            .text_color(rgb(if s.fav { theme::GOLD } else { theme::FAINT }))
+            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .child(if s.fav { "★" } else { "☆" })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.state.update(cx, |s, cx| {
+                    if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == fav_id) {
+                        x.fav = !x.fav;
+                    }
+                    s.config_changed(cx);
+                })
+            }));
+        let variants = s.variants.iter().filter(|v| !v.trim().is_empty()).count();
+        let too_long = s.variants.iter().any(|v| v.chars().count() > 250);
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(6.))
+            .py(px(3.))
+            .rounded(px(4.))
+            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
+            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .child(star)
+            .child(search_tile(search_icon(s)))
             .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if first.is_empty() { theme::FAINT } else { theme::TEXT }))
+                    .child(if s.name.trim().is_empty() { tr!("(no name)").to_string() } else { s.name.clone() }),
+            )
+            .when(variants > 1, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("{} variants", variants)))
+            })
+            .when(too_long, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::DANGER)).child(tr!("Too long"))))
+            .child(
+                div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(kind_label(view)),
+            )
+            .child(button(
+                ElementId::Name(format!("rx-copy:{id}").into()),
+                tr!("Copy"),
+                cx.listener(move |this, _, _, cx| {
+                    if first.is_empty() {
+                        this.toast(tr!("This search is empty."), theme::WARN, cx);
+                    } else {
+                        this.copy_search(first.clone(), cx);
+                    }
+                }),
+            ))
+            .child(button(
+                ElementId::Name(format!("rx-edit:{id}").into()),
+                if open { tr!("Done") } else { tr!("Edit") },
+                cx.listener(move |this, _, _, cx| {
+                    if this.pages.regex_edit.as_deref() == Some(edit_id.as_str()) {
+                        this.pages.regex_edit = None;
+                        cx.notify();
+                    } else {
+                        this.builder_open(&edit_id, cx);
+                    }
+                }),
+            ))
+            .child(if asking {
+                div().text_color(rgb(theme::DANGER)).child(link(
+                    ElementId::Name(format!("rx-del:{id}").into()),
+                    tr!("Delete? Click again"),
+                    cx.listener(move |this, _, _, cx| this.library_delete(&del_id, cx)),
+                ))
+            } else {
+                div().child(icon_button(
+                    ElementId::Name(format!("rx-del:{id}").into()),
+                    "✕",
+                    cx.listener(move |this, _, _, cx| this.library_delete(&del_id, cx)),
+                ))
+            });
+        if !open {
+            return row;
+        }
+        div().flex().flex_col().child(row).child(self.library_editor(s, cx))
+    }
+
+    /// The name and text of a search typed by hand: one line per variant (the quick menu pastes the first).
+    fn library_editor(&mut self, search: &SavedSearch, cx: &mut Context<Self>) -> Div {
+        let id = search.id.clone();
+        // The example follows the game client: the search matches the item text as the game writes it.
+        let example = if pover_core::i18n::game_lang() == Lang::Pt {
+            "\"velocidade de movimento\""
+        } else {
+            "\"movement speed\""
+        };
+        let hint = tr!("Regex, e.g. {}", example);
+        let name = {
+            let id = id.clone();
+            self.input(
+                format!("rx:{id}:name"),
+                tr!("Name"),
+                &search.name,
+                Box::new(move |s, t| {
+                    if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                        x.name = t.to_string();
+                    }
+                }),
+                cx,
+            )
+        };
+        let mut lines = div().flex().flex_col().gap(px(4.));
+        for vi in 0..search.variants.len().max(1) {
+            let text = search.variants.get(vi).cloned().unwrap_or_default();
+            let input = {
+                let id = id.clone();
+                self.input(
+                    format!("rx:{id}:v{vi}"),
+                    &hint,
+                    &text,
+                    Box::new(move |s, t| {
+                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                            while x.variants.len() <= vi {
+                                x.variants.push(String::new());
+                            }
+                            x.variants[vi] = t.to_string();
+                        }
+                    }),
+                    cx,
+                )
+            };
+            let ok = text.chars().count() <= 250;
+            lines = lines.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .child(
                         div()
-                            .id(gpui::ElementId::Name(format!("lib-star:{id}").into()))
-                            .text_size(px(15.))
+                            .w(px(16.))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(format!("{}", vi + 1)),
+                    )
+                    .child(div().flex_1().font_family(theme::FONT_MONO).child(input))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if ok { theme::FAINT } else { theme::DANGER }))
+                            .child(format!("{}/250", text.chars().count())),
+                    ),
+            );
+        }
+        let len = search.variants.len();
+        let st = self.state.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .ml(px(58.))
+            .mr(px(6.))
+            .mt(px(2.))
+            .mb(px(8.))
+            .child(div().flex().items_center().gap(px(6.)).child(div().w(px(16.))).child(div().flex_1().child(name)))
+            .child(lines)
+            .child(div().flex().items_center().gap(px(10.)).child(div().w(px(16.))).child(link(
+                ElementId::Name(format!("rx-add-v:{id}").into()),
+                tr!("+ Variant"),
+                move |_, _, cx| {
+                    st.update(cx, |s, cx| {
+                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                            x.variants.resize(len.max(1) + 1, String::new());
+                        }
+                        s.config_changed(cx);
+                    })
+                },
+            )))
+    }
+
+    /// The ready-made searches, by group: star one to keep it in the library (and the quick menu).
+    fn library_ready(&mut self, ready: &[LibraryEntry], saved: &[SavedSearch], cx: &mut Context<Self>) -> Div {
+        let mut p = panel().child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(8.))
+                .child(section_title(tr!("Ready-made searches")))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .child(tr!("Star one to keep it in your library and the quick menu.")),
+                ),
+        );
+        for group in [LibraryGroup::Essentials, LibraryGroup::Weapons] {
+            let items = ready.iter().filter(|e| e.group == group).map(|e| {
+                let fav = is_favorite(saved, &e.text);
+                let (copy_text, star_entry) = (e.text.clone(), e.clone());
+                div()
+                    .w(px(232.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER))
+                    .bg(rgb(theme::PANEL_HI))
+                    .child(
+                        div()
+                            .id(ElementId::Name(format!("lib-star:{}", e.id).into()))
+                            .text_size(px(14.))
                             .cursor_pointer()
                             .text_color(rgb(if fav { theme::GOLD } else { theme::FAINT }))
                             .hover(|d| d.text_color(rgb(theme::GOLD)))
@@ -115,31 +447,56 @@ impl MainWindow {
                                     added
                                 });
                                 if added {
-                                    this.toast(tr!("Added to Saved (favorite)."), theme::GOOD, cx);
+                                    this.toast(tr!("Added to the library, starred."), theme::GOOD, cx);
                                 }
                             })),
                     )
-                    .child(div().flex_1().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(e.name.clone()))
-                    .child(button(
-                        gpui::ElementId::Name(format!("lib-copy:{id}").into()),
+                    .child(type_icon(e.class.and_then(icon), 14., theme::MUTED))
+                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(e.name.clone()))
+                    .child(link(
+                        ElementId::Name(format!("lib-copy:{}", e.id).into()),
                         tr!("Copy"),
                         cx.listener(move |this, _, _, cx| this.copy_search(copy_text.clone(), cx)),
-                    )),
-            )
-            .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(e.desc.clone()))
-            .child(
-                div()
-                    .px(px(6.))
-                    .py(px(4.))
-                    .rounded(px(3.))
-                    .bg(rgb(theme::BG))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::ACCENT_HI))
-                    .child(e.text.clone()),
-            )
-            .when(e.text.chars().count() > 250, |d| {
-                d.child(div().text_color(rgb(theme::DANGER)).child(tr!("Too long")))
-            })
+                    ))
+            });
+            p = p
+                .child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(group.label()))
+                .child(div().flex().flex_wrap().gap(px(4.)).children(items));
+        }
+        p
+    }
+
+    /// A new search to type by hand, open for editing at the top of the library.
+    fn library_new(&mut self, cx: &mut Context<Self>) {
+        let search = SavedSearch {
+            name: tr!("New search").into(),
+            category: "Vendor".into(),
+            variants: vec![String::new()],
+            fav: true,
+            ..Default::default()
+        };
+        let id = search.id.clone();
+        self.state.update(cx, |s, cx| {
+            s.config.regex.saved.insert(0, search);
+            s.config_changed(cx);
+        });
+        self.pages.regex_edit = Some(id);
+        self.pages.lib_filter = LibFilter::All;
+        self.set_query("library", "", cx);
+        cx.notify();
+    }
+
+    /// Deletes a saved search on the second click.
+    fn library_delete(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.confirmed(&format!("rx-del:{id}"), cx) {
+            return;
+        }
+        self.state.update(cx, |s, cx| {
+            s.config.regex.saved.retain(|x| x.id != id);
+            s.config_changed(cx);
+        });
+        if self.pages.regex_edit.as_deref() == Some(id) {
+            self.pages.regex_edit = None;
+        }
     }
 }

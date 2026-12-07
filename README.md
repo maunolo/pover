@@ -128,19 +128,22 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   and best time and how often you die per map, filtered by level.
 
 **Quick actions**
-- **Saved regex searches** (Regex page) and a **quick menu** (F6): press 1–9, or the arrows and Enter, to paste a
-  search into the stash or vendor search. **Export** copies them all as one line of text to share; **Import** adds
-  the ones you do not have yet (collections from Guia do Exilado work too).
-- **Regex library** (Regex → Library): ready-made searches for movement speed, resistances, weapon types and more.
-  Copy one, or star it to add it to your saved searches and the quick menu.
-- **Regex builder** (Regex → Builder): pick item types, then the modifiers you want on each, with an optional minimum
-  value, plus a minimum item level and a maximum required level. Each type gets its own search (the game allows 250 characters), or **Joined** puts them all in one search
-  that still looks for each type's own modifiers, to paste once at a vendor. Copy it, or save the searches as one
-  saved search (a variant per type, or the joined one) or one per type, ready for the quick menu. A search saved
-  from the builder keeps its picks: **Open in builder** (My searches) brings them back to change it, and **Update**
-  replaces it in place. Exported searches carry their picks too. Types announced for
-  the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may change at
-  launch.
+- **Regex page**: a tab for each kind of search, each with its builder: **Vendor**, **Waystones** (from your
+  waystone profiles), **Tablets**, **Relics** and **Item bases** (an item class, its bases, rarity, item level and
+  modifiers). Every item class, tablet and relic type has an icon, so the one you want is quick to find. Copy a
+  search, or save it to the library.
+- **Library** (Regex → Library): every search you keep, one line each: star it to put it in the **quick menu** (F6:
+  press 1–9, or the arrows and Enter, to paste it into the stash or vendor search), copy it, or **Edit** it: a search
+  made in a builder opens there with its picks, **Update** replaces it in place and **Save as new** keeps both; one
+  typed by hand opens its text. Ready-made searches (movement speed, resistances, weapon types and more) are below,
+  to copy or star into the library. **Export** copies every search as one line of text to share, picks included;
+  **Import** adds the ones you do not have yet (collections from Guia do Exilado work too).
+- **Vendor builder** (Regex → Vendor): pick item types, then the modifiers you want on each, with an optional minimum
+  value, plus a minimum item level and a maximum required level. Each type gets its own search (the game allows 250
+  characters), or **Joined** puts them all in one search that still looks for each type's own modifiers, to paste
+  once at a vendor. Save the searches as one (a variant per type, or the joined one) or one per type. Types
+  announced for the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may
+  change at launch.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
 
@@ -204,8 +207,10 @@ Debug builds only:
   `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `pt` (Pover in
   Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
   `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
-  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex`, `regex-import`,
-  `library`, `builder`, `builder-joined`, `builder-traps`, `builder-bases`, `builder-tablets`, `builder-relics`,
+  `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex` (the library),
+  `regex-import`, `regex-built` (the library with a vendor, a tablet and a waystone search saved), `builder`,
+  `builder-joined`, `builder-traps`, `builder-edit` (a saved vendor search opened again), `builder-bases`,
+  `builder-tablets`, `builder-relics`, `builder-waystones`, `builder-edit-tablets`, `builder-edit-waystones`,
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
@@ -269,8 +274,11 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   poe.ninja answers, rate limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
+- `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
+  embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
-  `tools/gen_augments.py`: `data/augments.json` (see above).
+  `tools/gen_augments.py`: `data/augments.json` (see above); `tools/gen_type_icons.py`: `assets/icons/` (to change an
+  icon, pick another on game-icons.net and put its name in the script's table).
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
 
 ## License

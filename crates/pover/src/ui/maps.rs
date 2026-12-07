@@ -7,8 +7,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use pover_core::atlas::{LEVEL_FILTERS, boss_label, format_mss};
-use pover_core::config::MapInfoConfig;
+use pover_core::config::{BuilderPicks, MapInfoConfig, SavedSearch, WaystonePicks};
 use pover_core::data::{GameData, MapModType};
+use pover_core::item_search::saved_search;
 use pover_core::map::{MAP_PROPS, interest, is_current_mod, short_label, skulls};
 use pover_core::map_profiles::{
     self as profiles, Farm, FarmTemplate, ProfileKind, Risk, export_farm, export_risk, import_farm, import_risk,
@@ -17,12 +18,20 @@ use pover_core::map_search::{self, SEARCH_LIMIT};
 use pover_core::tr;
 
 use crate::theme;
-use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, flip};
+use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
     button, chip, choice, icon_button, link, panel, primary_button, section_title, stat_card, toggle,
 };
 
 /// Every modifier id the profiles can rate: properties first, then the game's modifiers.
+/// Key of the name box of the waystone builder.
+const WAYSTONE_NAME_KEY: &str = "ws-name";
+
+/// Name of a waystone search: "Waystones · Currency" (the farm profile).
+fn waystone_name(cfg: &MapInfoConfig) -> String {
+    format!("{} · {}", tr!("Waystones"), cfg.farm_profile)
+}
+
 fn all_ids(data: &GameData) -> Vec<String> {
     MAP_PROPS.iter().map(|(id, _)| id.to_string()).chain(data.map_mods.iter().map(|m| m.id.clone())).collect()
 }
@@ -776,6 +785,11 @@ impl MainWindow {
     // ------------------------------------------------------------------ waystone search
 
     fn maps_search(&mut self, cx: &mut Context<Self>) -> Div {
+        self.waystone_search(None, cx)
+    }
+
+    /// The waystone search from the profiles, with `extra` (saving it, in the Regex page) under the result.
+    fn waystone_search(&mut self, extra: Option<Div>, cx: &mut Context<Self>) -> Div {
         let st = self.state.clone();
         let show = self.pages.show_search;
         let s = self.state.read(cx);
@@ -996,7 +1010,8 @@ impl MainWindow {
                     cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
                 )
                 .into_any_element()
-            }));
+            }))
+            .children(extra);
 
         div()
             .flex()
@@ -1005,6 +1020,153 @@ impl MainWindow {
             .pb(px(30.))
             .child(div().flex().items_start().gap(px(8.)).child(avoid_box).child(find_box))
             .child(result_box)
+    }
+
+    // ------------------------------------------------------------------ waystone regex builder
+
+    /// Regex → Waystones: the waystone search, to copy or keep in the library.
+    pub(crate) fn waystone_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let save = self.waystone_save_row(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash or map device search (Ctrl+F, Ctrl+V), or save it."
+            )))
+            .child(self.waystone_search(Some(save), cx))
+    }
+
+    /// The saved search opened in the waystone builder, if it still exists.
+    fn waystone_editing(&self, cx: &gpui::App) -> Option<SavedSearch> {
+        let id = self.pages.waystone_editing.as_deref()?;
+        self.state.read(cx).config.regex.saved.iter().find(|s| s.id == id).cloned()
+    }
+
+    /// Name, Save (or Update and Save as new when a saved search is open here).
+    fn waystone_save_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let name_input = self.search_input(WAYSTONE_NAME_KEY, tr!("Name (optional)"), cx);
+        let suggested = waystone_name(&self.state.read(cx).config.map_info);
+        name_input.update(cx, |i, cx| i.set_placeholder(suggested, cx));
+        let editing = self.waystone_editing(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .pt(px(4.))
+            .when_some(editing.as_ref(), |d, old| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(px(4.))
+                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::ACCENT_HI))
+                                .child(tr!("Editing \"{}\" from the library.", old.name)),
+                        )
+                        .child(link(
+                            "ws-stop-edit",
+                            tr!("Stop editing"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.waystone_editing = None;
+                                cx.notify();
+                            }),
+                        )),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w(px(0.)).child(name_input))
+                    .when(editing.is_some(), |d| {
+                        d.child(primary_button(
+                            "ws-update",
+                            tr!("Update"),
+                            cx.listener(|this, _, _, cx| this.waystone_save(true, cx)),
+                        ))
+                        .child(button(
+                            "ws-save",
+                            tr!("Save as new"),
+                            cx.listener(|this, _, _, cx| this.waystone_save(false, cx)),
+                        ))
+                    })
+                    .when(editing.is_none(), |d| {
+                        d.child(primary_button(
+                            "ws-save",
+                            tr!("Save to library"),
+                            cx.listener(|this, _, _, cx| this.waystone_save(false, cx)),
+                        ))
+                    }),
+            )
+    }
+
+    /// Saves the waystone search with the profiles and options it came from, or (`update`) replaces the one open.
+    pub(crate) fn waystone_save(&mut self, update: bool, cx: &mut Context<Self>) {
+        let s = self.state.read(cx);
+        let cfg = s.config.map_info.clone();
+        let text = map_search::build(&cfg, &s.data.map_mods, s.data.map_tokens()).text;
+        if text.is_empty() {
+            self.toast(tr!("Nothing to search yet…"), theme::WARN, cx);
+            return;
+        }
+        let typed = self.query(WAYSTONE_NAME_KEY, cx);
+        let name = if typed.trim().is_empty() { waystone_name(&cfg) } else { typed.trim().to_string() };
+        let picks = WaystonePicks {
+            risk_profile: cfg.profile.clone(),
+            farm_profile: cfg.farm_profile.clone(),
+            search: cfg.search.clone(),
+        };
+        let builder = Some(BuilderPicks { waystone: Some(picks), ..Default::default() });
+        if update && let Some(old) = self.waystone_editing(cx) {
+            self.state.update(cx, |s, cx| {
+                if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == old.id) {
+                    x.name = name;
+                    x.variants = vec![text];
+                    x.builder = builder;
+                }
+                s.config_changed(cx);
+            });
+            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
+            return;
+        }
+        let mut new = saved_search(&name, vec![text]);
+        new.category = "Waystones".into();
+        new.builder = builder;
+        self.state.update(cx, |s, cx| {
+            s.config.regex.saved.insert(0, new);
+            s.config_changed(cx);
+        });
+        self.toast(tr!("Saved to the library."), theme::GOOD, cx);
+    }
+
+    /// Opens a saved waystone search: its profiles (those that still exist) and options come back; Update then
+    /// replaces it.
+    pub(crate) fn waystone_open(&mut self, search: &SavedSearch, picks: WaystonePicks, cx: &mut Context<Self>) {
+        self.edit_maps(cx, |c| {
+            if profiles::names::<Risk>(c).contains(&picks.risk_profile) {
+                profiles::switch::<Risk>(c, &picks.risk_profile);
+            }
+            if profiles::names::<Farm>(c).contains(&picks.farm_profile) {
+                profiles::switch::<Farm>(c, &picks.farm_profile);
+            }
+            c.search = picks.search.clone();
+        });
+        self.drop_inputs("min:");
+        self.pages.waystone_editing = Some(search.id.clone());
+        self.search_input(WAYSTONE_NAME_KEY, tr!("Name (optional)"), cx);
+        self.set_query(WAYSTONE_NAME_KEY, &search.name, cx);
+        self.pages.regex_view = RegexView::Waystones;
+        cx.notify();
     }
 
     // ------------------------------------------------------------------ map runs

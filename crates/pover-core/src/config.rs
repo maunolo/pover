@@ -272,7 +272,7 @@ pub struct FarmProfile {
 }
 
 /// Options of the waystone search (Maps → Search).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MapSearchConfig {
     pub avoid: bool,
@@ -336,6 +336,18 @@ pub struct BuilderPicks {
     /// Made in the item base, tablet or relic builder instead (the fields above are then empty).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_regex: Option<ModSelection>,
+    /// Made in the waystone builder instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waystone: Option<WaystonePicks>,
+}
+
+/// What a waystone search was made from: the profiles and the search options.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WaystonePicks {
+    pub risk_profile: String,
+    pub farm_profile: String,
+    pub search: MapSearchConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

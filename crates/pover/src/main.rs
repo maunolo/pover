@@ -43,5 +43,5 @@ fn main() {
     };
     update::cleanup();
     log::info!("starting Pover {}", env!("CARGO_PKG_VERSION"));
-    gpui::Application::new().run(app::run);
+    gpui::Application::new().with_assets(ui::icons::Assets).run(app::run);
 }
