@@ -752,35 +752,19 @@ impl MainWindow {
             }),
             cx,
         );
+        // The item shown: the one clicked last in the inventory, else the slot searched.
+        let searched = self.state.read(cx).pob.upgrades.slot.clone();
+        let shown_slot = self.pages.pob_item.clone().or(searched);
+        let inventory = self.pob_inventory(summary, shown_slot.as_deref(), cx);
         let s = self.state.read(cx);
         let u = &s.pob.upgrades;
         let divine = s.config.pob.upgrade_divine;
-        let picked = u.slot.as_deref().and_then(|slot| summary.gear.iter().find(|g| g.slot == slot));
+        let shown = shown_slot.as_deref().and_then(|slot| summary.worn.iter().find(|w| w.slot == slot));
+        // The slot searched, when it is the item shown.
+        let picked = shown
+            .and_then(|w| summary.gear.iter().find(|g| g.slot == w.slot))
+            .filter(|g| u.slot.as_deref() == Some(g.slot.as_str()));
         let st = self.state.clone();
-
-        // The equipment, then the jewels (by name), each in a row of its own.
-        let mut equipment = div().flex().flex_wrap().gap(px(4.));
-        let mut jewels = div().flex().flex_wrap().items_center().gap(px(4.)).child(small(tr!("Jewels:"), theme::FAINT));
-        for (i, g) in summary.gear.iter().enumerate() {
-            let st = st.clone();
-            let slot = g.slot.clone();
-            let chip = choice(
-                ("pob-up-slot", i),
-                g.label.clone(),
-                picked.is_some_and(|p| p.slot == g.slot),
-                move |_, _, cx| {
-                    let slot = slot.clone();
-                    st.update(cx, |s, cx| s.pob_upgrade_slot(slot, cx));
-                },
-            );
-            if g.jewel {
-                jewels = jewels.child(chip);
-            } else {
-                equipment = equipment.child(chip);
-            }
-        }
-        let has_jewels = summary.gear.iter().any(|g| g.jewel);
-        let slots = div().flex().flex_col().gap(px(4.)).child(equipment).when(has_jewels, |d| d.child(jewels));
         let busy = matches!(u.phase, UpgradePhase::Weighing | UpgradePhase::Searching | UpgradePhase::Comparing);
         let currency = |id: &'static str, label: &'static str, on: bool| {
             let st = st.clone();
@@ -814,34 +798,53 @@ impl MainWindow {
                 ))
             });
 
+        // Beside the inventory: the item shown, then the search for its slot (or why there is none).
+        let side = div().flex_1().min_w(px(280.)).flex().flex_col().gap(px(8.));
+        let side = match shown {
+            Some(w) => side
+                .child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(theme::BORDER))
+                        .bg(rgb(theme::PANEL_HI))
+                        .child(crate::ui::inventory::item_card(w)),
+                )
+                .child(if picked.is_some() {
+                    search_row
+                } else {
+                    small(
+                        tr!("Pover searches upgrades for the equipment in use and for jewels that aren't unique."),
+                        theme::FAINT,
+                    )
+                }),
+            None => side.child(text(tr!("Click an item to see its mods and search upgrades for it."), theme::MUTED)),
+        };
+
         let mut out = panel()
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(section_title(tr!("Upgrades on trade")))
+                    .child(section_title(tr!("Equipment and upgrades")))
                     .child(div().flex_1())
                     .children(upgrade_status(u)),
             )
             .child(text(
                 tr!(
-                    "Path of Building weighs every mod the slot can roll for your build; the trade site finds items with several of the mods that help the most, and Path of Building compares each with what you wear."
+                    "Click an item to search the trade site for upgrades: Path of Building weighs every mod the slot can roll for your build, the trade site finds items with several of the mods that help the most, and Path of Building compares each with what you wear."
                 ),
                 theme::MUTED,
             ));
-        if summary.gear.is_empty() {
-            return out.child(text(tr!("Your build wears nothing Pover can search upgrades for."), theme::MUTED));
+        if summary.worn.is_empty() {
+            return out.child(text(tr!("Your build wears nothing."), theme::MUTED));
         }
-        out = out.child(slots).children(picked.map(|g| {
-            let what = [g.item.clone(), g.base.clone().filter(|b| g.jewel && Some(b) != g.item.as_ref())]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join(", ");
-            small(tr!("Wearing: {}", what), theme::FAINT)
-        }));
-        out = out.child(search_row);
+        out = out.child(div().flex().flex_wrap().items_start().gap(px(16.)).child(inventory).child(side));
+        if picked.is_none() {
+            return out;
+        }
         match &u.phase {
             UpgradePhase::Failed(e) => out = out.child(text(e.clone(), theme::WARN)),
             UpgradePhase::Private => out = out.child(text(

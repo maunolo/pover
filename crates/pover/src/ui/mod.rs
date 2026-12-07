@@ -8,6 +8,7 @@ pub mod help;
 pub mod history;
 pub mod hud;
 pub mod icons;
+pub mod inventory;
 pub mod item;
 pub mod library;
 pub mod main_window;

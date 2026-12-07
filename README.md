@@ -159,8 +159,11 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
-- **Upgrades on trade**: pick a slot (weapons, armour and jewellery you wear, or a jewel in your tree that isn't
-  unique) and search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
+- **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
+  charms), with the jewels below: in the tree, and in items' own sockets. Each shows its base's picture; hover it for
+  its mods, or click it to see them beside the inventory.
+- **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
+  search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
   site looks for rares with several of the mods that help most at a middling roll or better: as many damage and
   defence mods as it takes to match what your item gives, fewer if none has that many. No account or login is
@@ -229,8 +232,8 @@ account or login is used, and requests stay within the trade site's rate limits 
 The only use of an account is importing your characters on the Build page, when you ask for it: with Path of
 Building's own sign-in to pathofexile.com (from PoB's settings), sent to pathofexile.com only.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
-The Crafting page downloads the pictures it shows once, into the cache folder: currency from the official image
-server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
+The Crafting and Build pages download the pictures they show once, into the cache folder: currency from the
+official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
 again first (at most once an hour).
@@ -347,10 +350,11 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
-  (PoB's sign-in, read from and renewed into its `Settings.xml`). `stash.rs` and `ui/stash.rs` are the stash prices;
-  the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`. The Remnant reader is
-  `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with `pover-core`'s
-  `remnant.rs` finding the rewards in the lines read (`data/runeshape-rewards.json`).
+  (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/inventory.rs` draws the build's inventory,
+  with `pover-core`'s `inventory.rs` placing each slot and finding each base's art. `stash.rs` and `ui/stash.rs`
+  are the stash prices; the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
+  The Remnant reader is `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with
+  `pover-core`'s `remnant.rs` finding the rewards in the lines read (`data/runeshape-rewards.json`).
   `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
   Windows reads in screenshots of that window.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).

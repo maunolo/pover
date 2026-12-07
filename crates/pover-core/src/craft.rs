@@ -23,7 +23,7 @@ use crate::item::{ModKind, ParsedItem};
 use crate::item_lang::PtDicts;
 use crate::tr;
 
-const CRAFT_JSON: &str = include_str!("../../../data/craft-mods.json");
+pub(crate) const CRAFT_JSON: &str = include_str!("../../../data/craft-mods.json");
 
 /// Modifier generation types, as poe2db numbers them.
 pub const PREFIX: u8 = 1;

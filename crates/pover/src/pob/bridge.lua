@@ -249,6 +249,65 @@ local function gear()
 	return list
 end
 
+-- An item's mod lines as PoB's tooltip shows them (the variant picked, rolls in their ranges), each with its kind.
+local function modLines(item)
+	local lines = arr()
+	local kinds = {
+		{ item.enchantModLines, "enchant" }, { item.runeModLines, "rune" }, { item.implicitModLines, "implicit" },
+		{ item.explicitModLines, "explicit" },
+	}
+	for _, list in ipairs(kinds) do
+		for _, modLine in ipairs(list[1] or { }) do
+			local okCount, count = pcall(item.GetModLineVariantCount, item, modLine)
+			if not okCount or count > 0 then
+				local ok, text = pcall(itemLib.formatModLine, modLine)
+				text = clean(ok and text or (not ok and modLine.line) or nil)
+				if text and text ~= "" then
+					local kind = list[2]
+					if modLine.extra then
+						-- PoB doesn't calculate it: without PoB's note, the kind says so.
+						text = text:gsub("%s*%(Not supported in PoB yet%)$", "")
+						kind = "unsupported"
+					elseif list[2] == "explicit" then
+						kind = (modLine.fractured and "fractured") or (modLine.desecrated and "desecrated")
+							or (modLine.crafted and "crafted") or kind
+					end
+					for line in text:gmatch("[^\n]+") do
+						lines[#lines + 1] = obj({ text = line, kind = kind })
+					end
+				end
+			end
+		end
+	end
+	return lines
+end
+
+-- Every item worn, for the Build page's inventory: both weapon sets, the equipment, flasks, charms, the jewels in
+-- the tree and in items' own sockets. `active`: in use (the weapon set active, a socket the build has).
+local function worn()
+	local list = arr()
+	local items = build.itemsTab
+	pcall(items.UpdateSockets, items)
+	for _, slot in ipairs(items.orderedSlots) do
+		local name = slot.slotName
+		local item = items.items[slot.selItemId]
+		local shown = slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown())
+		-- Both weapon sets; the other slots only when PoB shows them (an allocated socket, a third ring).
+		local wanted = item and not slot.inactive and (shown or (slot.weaponSet and not name:find("Jewel Socket")))
+		if wanted then
+			list[#list + 1] = obj({
+				slot = name,
+				name = clean(item.title or item.name),
+				base = clean(item.baseName),
+				rarity = item.rarity,
+				lines = modLines(item),
+				active = slotActive(slot),
+			})
+		end
+	end
+	return list
+end
+
 local function summary()
 	local stats = obj()
 	for _, context in ipairs(contexts()) do
@@ -268,6 +327,7 @@ local function summary()
 		skill_sets = sets(build.skillsTab.skillSetOrderList, build.skillsTab.skillSets, build.skillsTab.activeSkillSetId),
 		loadouts = loadouts(),
 		gear = gear(),
+		worn = worn(),
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,

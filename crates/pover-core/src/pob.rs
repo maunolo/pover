@@ -434,6 +434,8 @@ pub struct Summary {
     pub skill_sets: Vec<BuildSet>,
     /// The equipment worn that upgrades can be searched for.
     pub gear: Vec<GearSlot>,
+    /// Every item worn, for the inventory.
+    pub worn: Vec<WornItem>,
     pub boss_kind: BossKind,
     /// Against a normal monster at the character's level.
     pub map: Stats,
@@ -531,6 +533,31 @@ pub struct GearSlot {
     /// A jewel socketed in the tree (named after the jewel: its sockets have no names).
     #[serde(default)]
     pub jewel: bool,
+}
+
+/// An item the build wears, in any slot: equipment of both weapon sets, flasks, charms and jewels.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct WornItem {
+    /// PoB's slot name ("Weapon 1 Swap", "Charm 2", "Jewel 26725", "Gloves Jewel Socket 1").
+    pub slot: String,
+    pub name: Option<String>,
+    pub base: Option<String>,
+    /// PoB's rarity ("RARE", "UNIQUE").
+    pub rarity: Option<String>,
+    /// Its mod lines as PoB's tooltip shows them.
+    pub lines: Vec<ItemLine>,
+    /// In use: the weapon set active, a socket the build has.
+    pub active: bool,
+}
+
+/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated" or
+/// "crafted".
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ItemLine {
+    pub text: String,
+    pub kind: String,
 }
 
 /// What each line of an item would add to the build, in the order asked ([`Request::Lines`]).

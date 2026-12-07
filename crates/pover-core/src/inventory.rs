@@ -1,0 +1,191 @@
+//! The Build page's inventory: where each of Path of Building's item slots sits, as the game's inventory panel
+//! draws it, and each item base's picture and class.
+//!
+//! Pictures are poe2db's art, from the crafting data. Only the bases, their classes and their art are read from it,
+//! not its modifier pools.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use serde::Deserialize;
+
+/// A slot's place in the inventory, in cells of the game's inventory grid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+const fn at(x: f32, y: f32, w: f32, h: f32) -> Place {
+    Place { x, y, w, h }
+}
+
+/// The inventory's size, in cells.
+pub const WIDTH: f32 = 11.8;
+pub const HEIGHT: f32 = 9.25;
+
+/// The slots the game draws, where it draws them, and whether they show when empty. The weapon set in use is the
+/// big pair; the other set's weapons are the small slots beside them.
+const SLOTS: &[(&str, Place, bool)] = &[
+    ("Weapon 1 Swap", at(0.0, 0.8, 0.9, 1.9), true),
+    ("Weapon 1", at(1.0, 0.8, 2.0, 4.0), true),
+    ("Ring 3", at(3.45, 2.6, 1.0, 1.0), false),
+    ("Ring 1", at(3.45, 3.75, 1.0, 1.0), true),
+    ("Helmet", at(4.9, 0.5, 2.0, 2.0), true),
+    ("Body Armour", at(4.9, 2.7, 2.0, 3.0), true),
+    ("Belt", at(4.9, 5.9, 2.0, 0.8), true),
+    ("Amulet", at(7.35, 2.6, 1.0, 1.0), true),
+    ("Ring 2", at(7.35, 3.75, 1.0, 1.0), true),
+    ("Weapon 2", at(8.8, 0.8, 2.0, 4.0), true),
+    ("Weapon 2 Swap", at(10.9, 0.8, 0.9, 1.9), true),
+    ("Gloves Jewel Socket 1", at(1.75, 5.7, 0.6, 0.6), false),
+    ("Gloves", at(2.45, 5.0, 2.0, 2.0), true),
+    ("Boots", at(7.35, 5.0, 2.0, 2.0), true),
+    ("Boots Jewel Socket 1", at(9.45, 5.7, 0.6, 0.6), false),
+    ("Flask 1", at(3.0, 7.25, 1.0, 2.0), true),
+    ("Charm 1", at(4.4, 7.75, 0.95, 0.95), true),
+    ("Charm 2", at(5.425, 7.75, 0.95, 0.95), true),
+    ("Charm 3", at(6.45, 7.75, 0.95, 0.95), true),
+    ("Flask 2", at(7.8, 7.25, 1.0, 2.0), true),
+];
+
+/// The weapon slot drawn in the place of another: with the second set in use, its weapons take the big slots.
+fn drawn_as(slot: &str, second_set: bool) -> &str {
+    if !second_set {
+        return slot;
+    }
+    match slot {
+        "Weapon 1" => "Weapon 1 Swap",
+        "Weapon 1 Swap" => "Weapon 1",
+        "Weapon 2" => "Weapon 2 Swap",
+        "Weapon 2 Swap" => "Weapon 2",
+        other => other,
+    }
+}
+
+/// Where a slot of PoB is drawn; None for the jewels (in the tree, or in an item's other sockets), drawn in a row
+/// below. `second_set`: the build uses its second weapon set.
+pub fn place(slot: &str, second_set: bool) -> Option<Place> {
+    let slot = drawn_as(slot, second_set);
+    SLOTS.iter().find(|(s, _, _)| *s == slot).map(|(_, p, _)| *p)
+}
+
+/// The slots drawn even when nothing is in them, with the slot of PoB each one shows.
+pub fn always(second_set: bool) -> impl Iterator<Item = (&'static str, Place)> {
+    SLOTS.iter().filter(|(_, _, always)| *always).map(move |(s, p, _)| (drawn_as(s, second_set), *p))
+}
+
+/// The item class a slot holds, as the trade site and the class icons name it ("Helmets"), for an empty slot or
+/// an item whose base Pover doesn't know.
+pub fn slot_class(slot: &str) -> Option<&'static str> {
+    Some(match slot {
+        "Helmet" => "Helmets",
+        "Body Armour" => "Body Armours",
+        "Gloves" => "Gloves",
+        "Boots" => "Boots",
+        "Belt" => "Belts",
+        "Amulet" => "Amulets",
+        "Flask 1" => "Life Flasks",
+        "Flask 2" => "Mana Flasks",
+        s if s.starts_with("Ring") => "Rings",
+        s if s.starts_with("Charm") => "Charms",
+        s if s.starts_with("Jewel") || s.contains("Jewel Socket") => "Jewels",
+        _ => return None,
+    })
+}
+
+/// A jewel: in a tree socket ("Jewel 26725") or in an item's own socket ("Gloves Jewel Socket 1").
+pub fn is_jewel(slot: &str) -> bool {
+    slot.starts_with("Jewel ") || slot.contains(" Jewel Socket ")
+}
+
+#[derive(Deserialize)]
+struct ArtData {
+    kinds: Vec<ArtKind>,
+}
+
+#[derive(Deserialize)]
+struct ArtKind {
+    cls: String,
+    bases: Vec<String>,
+    #[serde(default)]
+    art: Vec<String>,
+}
+
+/// Base → (class, art path on poe2db's image server, "" when none).
+static BASES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(|| {
+    let data: ArtData = match serde_json::from_str(crate::craft::CRAFT_JSON) {
+        Ok(d) => d,
+        Err(e) => {
+            log::warn!("item bases not read: {e}");
+            return HashMap::new();
+        }
+    };
+    let mut out = HashMap::new();
+    for kind in data.kinds {
+        for (i, base) in kind.bases.into_iter().enumerate() {
+            let art = kind.art.get(i).cloned().unwrap_or_default();
+            out.entry(base).or_insert_with(|| (kind.cls.clone(), art));
+        }
+    }
+    out
+});
+
+/// A base's picture, as a path on poe2db's image server ("Art/2DItems/Rings/…webp").
+pub fn base_art(base: &str) -> Option<&'static str> {
+    BASES.get(base).map(|(_, art)| art.as_str()).filter(|a| !a.is_empty())
+}
+
+/// A base's item class ("Spears").
+pub fn base_class(base: &str) -> Option<&'static str> {
+    BASES.get(base).map(|(cls, _)| cls.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_sit_where_the_game_draws_them() {
+        let helmet = place("Helmet", false).unwrap();
+        let body = place("Body Armour", false).unwrap();
+        assert_eq!(helmet.x, body.x);
+        assert!(helmet.y + helmet.h <= body.y);
+        // Jewels are drawn below the inventory; a glove's socket beside the gloves.
+        assert_eq!(place("Jewel 26725", false), None);
+        assert_eq!(place("Helmet Jewel Socket 1", false), None);
+        assert!(place("Gloves Jewel Socket 1", false).is_some());
+        // Nothing overlaps, and everything fits.
+        for (i, (a, pa, _)) in SLOTS.iter().enumerate() {
+            assert!(pa.x >= 0.0 && pa.y >= 0.0 && pa.x + pa.w <= WIDTH && pa.y + pa.h <= HEIGHT, "{a}");
+            for (b, pb, _) in &SLOTS[i + 1..] {
+                let apart = pa.x + pa.w <= pb.x || pb.x + pb.w <= pa.x || pa.y + pa.h <= pb.y || pb.y + pb.h <= pa.y;
+                assert!(apart, "{a} overlaps {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_weapon_set_in_use_is_the_big_one() {
+        let big = place("Weapon 1", false).unwrap();
+        let small = place("Weapon 1 Swap", false).unwrap();
+        assert!(big.h > small.h);
+        assert_eq!(place("Weapon 1 Swap", true), Some(big));
+        assert_eq!(place("Weapon 1", true), Some(small));
+        assert!(always(true).any(|(slot, p)| slot == "Weapon 2 Swap" && p == place("Weapon 2", false).unwrap()));
+        assert!(!always(false).any(|(slot, _)| slot == "Ring 3" || is_jewel(slot)));
+    }
+
+    #[test]
+    fn bases_have_pictures_and_classes() {
+        assert_eq!(base_class("Emerald"), Some("Jewels"));
+        assert!(base_art("Emerald").is_some_and(|a| a.starts_with("Art/2DItems/Jewels/")));
+        assert_eq!(base_class("Hunting Spear"), Some("Spears"));
+        assert_eq!(base_art("Not A Base"), None);
+        assert_eq!(slot_class("Flask 2"), Some("Mana Flasks"));
+        assert_eq!(slot_class("Weapon 1"), None);
+        assert!(is_jewel("Gloves Jewel Socket 1") && is_jewel("Jewel 26725") && !is_jewel("Gloves"));
+    }
+}

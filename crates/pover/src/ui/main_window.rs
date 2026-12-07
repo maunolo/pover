@@ -189,6 +189,8 @@ pub(crate) struct Pages {
     pub pob_pick_open: bool,
     /// The upgrade listing opened (its listing id).
     pub pob_upgrade_open: Option<String>,
+    /// The item clicked last in the inventory (its PoB slot).
+    pub pob_item: Option<String>,
 }
 
 impl Default for Pages {
@@ -226,6 +228,7 @@ impl Default for Pages {
             pob_changes: None,
             pob_pick_open: false,
             pob_upgrade_open: None,
+            pob_item: None,
         }
     }
 }

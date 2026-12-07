@@ -9,6 +9,7 @@ pub mod db;
 pub mod guide;
 pub mod hotkey;
 pub mod i18n;
+pub mod inventory;
 pub mod item;
 pub mod item_lang;
 pub mod item_search;
