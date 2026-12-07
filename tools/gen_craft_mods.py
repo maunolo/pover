@@ -10,12 +10,17 @@ What it keeps, for every item kind with a modifier calculator on poe2db (Boots_s
 - its item class, attribute variant and base names;
 - the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight and text with
   its roll ranges ("+(5-8) to Strength");
-- the desecrated modifiers only the Abyssal Lords give, and the essences that work on it with the modifier each one
-  adds (Perfect and corrupted essences remove a modifier first);
+- the desecrated modifiers only the Abyssal Lords give, and the essences, alloys and (on jewels) Liquid Emotions that
+  work on it with the modifier each one adds (Perfect and corrupted essences, alloys and Liquid Emotions remove a
+  modifier first);
+- the enchantments a Vaal Orb can add to it;
+- for each resistance modifier, its equivalents in the other elements (what fluxes turn it into);
 - its bases' pictures on poe2db's image server.
 
-And the pictures of currency, essences, the crafting omens and abyssal bones on the official image server, from the
-trade site's list (Pover uses the trade site's own list when it has it, these when not).
+Every modifier keeps its tags ("life", "fire"...): catalyst quality enhances the modifiers of its tags.
+
+And the pictures of currency, essences, alloys, fluxes, catalysts, Liquid Emotions, the crafting omens and abyssal bones
+on the official image server, from the trade site's list (Pover uses the trade site's own list when it has it, these when not).
 
 Only item classes the trade site has bases for are kept: the Crafting page shows what can be crafted in game now.
 
@@ -92,7 +97,15 @@ OMENS = {
     "Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation",
     "Omen of Sinistral Necromancy", "Omen of Dextral Necromancy",
     "Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes",
+    "Omen of Catalysing Exaltation", "Omen of Sanctification", "Omen of Putrefaction",
 }
+# Trade site groups whose pictures the page shows (orbs, essences, bones), and the items it shows of other groups:
+# alloys, fluxes, catalysts and Liquid Emotions.
+PICTURE_GROUPS = ("Currency", "Essences", "Abyss")
+PICTURE_ITEMS = {"Verisium": r" Alloy$", "Expedition": r"^(Blazing|Chilling|Crackling|Void) Flux$", "Breach": r" Catalyst$",
+                 "Delirium": r"\bLiquid ", "Runes": r"^(Serle's Triumph|Astrid's Creativity)$"}
+# The fluxes' table of equivalent resistance modifiers: Fire, Cold, Lightning and Chaos columns.
+FLUX_PAGE = "Blazing_Flux"
 TRADE = "https://www.pathofexile.com/api/trade2/data/"
 
 
@@ -134,6 +147,26 @@ def art_path(url):
     return url[len(prefix):] if url.startswith(prefix + "Art/") else ""
 
 
+def tags_of(entry):
+    """The modifier's tags as poe2db shows them ("life", "fire"...), without the Abyssal Lords' own."""
+    tags = [m.group(1) for h in entry.get("mod_no") or [] for m in [re.search(r'data-tag="([^"]+)"', h)] if m]
+    return [t for t in tags if not t.endswith("_mod")]
+
+
+def flux_rows(page):
+    """The rows of the fluxes' equivalence table: [fire, cold, lightning, chaos] modifier texts."""
+    i = page.find('id="ModEquivalencies"')
+    if i < 0:
+        return []
+    body = page[i:page.find("</table>", i)]
+    rows = []
+    for tr in re.findall(r"<tr>(.*?)</tr>", body, re.S):
+        cells = [lines_of({"str": td}) for td in re.findall(r"<td>(.*?)</td>", tr, re.S)]
+        if len(cells) == 4 and all(len(c) == 1 for c in cells):
+            rows.append([c[0] for c in cells])
+    return rows
+
+
 def mods_view(page):
     i = page.index("new ModsView(") + len("new ModsView(")
     obj, _ = json.JSONDecoder().raw_decode(page[i:])
@@ -166,8 +199,13 @@ def main():
     for g in statics["result"]:
         for e in g["entries"]:
             text, image = e.get("text"), e.get("image")
-            if text and image and (g["id"] in ("Currency", "Essences", "Abyss") or text in OMENS):
+            mark = PICTURE_ITEMS.get(g["id"])
+            wanted = g["id"] in PICTURE_GROUPS or text in OMENS or bool(mark and re.search(mark, text or ""))
+            if text and image and wanted:
                 pictures.setdefault(text, image)
+
+    flux_table = flux_rows(fetch(POE2DB + FLUX_PAGE, os.path.join(args.cache, f"{FLUX_PAGE}.html")))
+    print(f"{len(flux_table)} rows of equivalent resistances", file=sys.stderr)
 
     index = fetch(POE2DB + "Modifiers", os.path.join(args.cache, "Modifiers.html"))
     names = sorted(set(re.findall(r'href="/us/([^"#]+)#ModifiersCalc"', index)))
@@ -231,7 +269,7 @@ def main():
             if w <= 0 or gen not in (1, 2):
                 continue
             rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
-                   "lvl": int(e.get("Level") or 0), "text": lines_of(e)}
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "tags": tags_of(e)}
             if not rec["text"] or any("[" in t for t in rec["text"]):
                 continue
             pool.append([add_mod(rec), w])
@@ -243,23 +281,47 @@ def main():
                 continue
             lord = next((l for l in LORDS if f"{l}_mod" in (e.get("fossil_no") or [])), "")
             rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
-                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "lord": lord}
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "lord": lord, "tags": tags_of(e)}
             if rec["text"] and not any("[" in t for t in rec["text"]):
                 desecrated.append(add_mod(rec))
 
         essences = []
-        for grp in ("essence", "perfect_essence"):
+        for grp in ("essence", "perfect_essence", "liquid"):
             for e in obj.get(grp) or []:
                 gen = int(e.get("ModGenerationTypeID") or 0)
                 ess = strip(e.get("Name", "")).strip()
                 if gen not in (1, 2) or not ess:
                     continue
                 rec = {"name": ess, "gen": gen, "fam": e.get("ModFamilyList") or [], "lvl": int(e.get("Level") or 0),
-                       "text": lines_of(e), "essence": True}
+                       "text": lines_of(e), "essence": True, "tags": tags_of(e)}
                 if not rec["text"] or any("[" in t for t in rec["text"]):
                     report.append(f"{name}: {ess}: no game text")
                     continue
-                essences.append({"name": ess, "mod": add_mod(rec), "removes": bool(e.get("Removes"))})
+                # Alloys and Liquid Emotions replace a modifier, as Perfect essences do.
+                src = "liquid" if grp == "liquid" else "alloy" if e.get("IsAlloy") or ess.endswith(" Alloy") else ""
+                entry = {"name": ess, "mod": add_mod(rec), "removes": bool(e.get("Removes")) or bool(src)}
+                if src:
+                    entry["src"] = src
+                essences.append(entry)
+
+        # What a Vaal Orb can enchant it with, each as likely.
+        enchants = []
+        for e in obj.get("corrupted") or []:
+            rec = {"name": "", "gen": int(e.get("ModGenerationTypeID") or 0), "fam": e.get("ModFamilyList") or [],
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e)}
+            if rec["text"] and not any("[" in t for t in rec["text"]):
+                enchants.append(add_mod(rec))
+
+        # Each resistance modifier with its equivalents: [fire, cold, lightning, chaos], -1 where the kind has none.
+        by_text = {}
+        for i in [m for m, _ in pool] + desecrated:
+            by_text.setdefault((mods[i]["gen"], tuple(mods[i]["text"])), i)
+        flux = []
+        for row in flux_table:
+            for gen in (1, 2):
+                ids = [by_text.get((gen, (t,)), -1) for t in row]
+                if sum(i >= 0 for i in ids) >= 2 and ids not in flux:
+                    flux.append(ids)
 
         if not pool:
             report.append(f"{name}: no spawn weights on poe2db, skipped")
@@ -269,12 +331,13 @@ def main():
             continue
         kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
                       "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "mods": pool,
-                      "desecrated": desecrated, "essences": essences})
+                      "desecrated": desecrated, "essences": essences, "enchants": enchants, "flux": flux})
 
     out = {
         "source": "Generated by tools/gen_craft_mods.py from poe2db.tw modifier calculator pages: the prefixes and "
-                  "suffixes of each item kind with their spawn weights, the Abyssal Lords' desecrated modifiers and "
-                  "the essences.",
+                  "suffixes of each item kind with their spawn weights and tags, the Abyssal Lords' desecrated "
+                  "modifiers, the essences, alloys and Liquid Emotions, the Vaal Orb's enchantments and the fluxes' "
+                  "equivalent resistances.",
         "mods": mods,
         "kinds": kinds,
         "pictures": dict(sorted(pictures.items())),
@@ -296,7 +359,7 @@ def main():
         print(r)
     for k in kinds:
         print(f"{k['id']:<26} {len(k['bases']):>3} bases {len(k['mods']):>4} mods {len(k['desecrated']):>3} "
-              f"desecrated {len(k['essences']):>3} essences")
+              f"desecrated {len(k['essences']):>3} essences {len(k['enchants']):>3} enchants {len(k['flux']):>3} flux")
     print(f"{len(mods)} distinct modifiers, {len(pictures)} currency pictures")
 
 

@@ -82,19 +82,37 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Crafting simulator** (Crafting page): pick an item class, base and item level, or load the item you copied in
   game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
-  Divine and Fracturing orbs, essences (Perfect and corrupted ones too), abyssal bones and the omens that change them
-  (Sinistral, Dextral and Greater Exaltation, Erasure, Whittling, Annulment, Light, Crystallisation, Necromancy, the
-  Abyssal Lords and Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer
-  drop (Greater Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left
-  out.
+  Divine, Fracturing and Vaal orbs, Hinekora's Lock, essences (Perfect and corrupted ones too), alloys, Liquid
+  Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
+  Creativity runes, and the omens that change them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure,
+  Whittling, Annulment, Light, Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and
+  Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
+  Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left out. The
+  Orb of Chance isn't simulated.
+- The 0.5 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
+  alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted or sanctified
+  item can't be changed (only its unrevealed modifiers revealed).
+- **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
+  from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
+  less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate.
+- **Hinekora's Lock**: once used, pick a currency and the item card shows its result before you use it; that result
+  stays the same until you use it.
+- **Catalysts** fill the item's quality to 20% (not counted in what you used) and show the enhanced values; with
+  Omen of Catalysing Exaltation the next Exalted Orb uses the quality up and favours its modifiers (5 times as likely
+  at 20%, a community formula). **Omen of Sanctification** makes a Divine Orb multiply each value by 0.78 to 1.22;
+  **Omen of Putrefaction** turns every modifier but the fractured ones into unrevealed desecrated ones and corrupts
+  the item.
 - The currency is on the left with its pictures, the item in the middle with its art, and its modifiers on the
   right. Click a currency to see its odds; **double-click** it, or **drag it onto the item**, to use it. Omens stay
   on until the step they change uses them up.
 - **Undo** and **Redo** any step (Ctrl+Z and Ctrl+Y); undoing gives back the omens the step used. The page counts
   what you used and what it would have cost at poe.ninja's prices.
+- **Repeat**: use the picked currency 10 times, or until the item has every target (up to 1000 tries), as one step
+  to undo. Its omens are used again on each try and counted.
 - **Odds**: every prefix and suffix the item can roll, by group with its tiers, levels and weights, and the chance
   the next orb adds it. Star a tier to make it a target (with the better tiers of its group) and the page gives the
-  chance the next orb adds one. Modifier weights come from poe2db.
+  chance the next orb adds one, with about how many tries that takes from the item and what they'd cost. Modifier
+  weights come from poe2db.
 - **Abyssal bones**: pick a bone for the odds and the page gives the chance each modifier, the Abyssal Lords' own
   included, is among the three choices offered when the desecrated modifier is revealed, and the chance a target is,
   also with the choices rolled again (Omen of Abyssal Echoes). Those choices are a guess, since the game doesn't
@@ -190,7 +208,8 @@ Debug builds only:
   `library`, `builder`, `builder-joined`, `builder-traps`, `builder-bases`, `builder-tablets`, `builder-relics`,
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
-  bone), `help`, `settings`.
+  bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
+  enchantment), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -230,9 +249,10 @@ Item classes with no base on the trade site yet (in the game files, not released
 builder. After the league starts, run the script again: their modifiers are checked against the trade site and the
 "(new)" mark goes away on its own.
 
-The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures;
-rebuild them the same way (poe2db's modifier calculator pages, one request every 1.5 s, and the trade site's item
-and static lists; item classes with no base on the trade site yet are left out):
+The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures,
+the Vaal Orb's enchantments and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
+modifier calculator pages and its Blazing Flux page, one request every 1.5 s, and the trade site's item and static
+lists; item classes with no base on the trade site yet are left out):
 
 ```
 python tools/gen_craft_mods.py

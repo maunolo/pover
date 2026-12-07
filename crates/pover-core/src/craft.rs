@@ -9,6 +9,9 @@
 //! The game does not publish the choices offered when a desecrated modifier is revealed, so they are a guess: one
 //! of the Abyssal Lords' own modifiers from item level 65 (or of the lord an omen asked for), then two of the usual
 //! ones.
+//!
+//! Also from the community rather than the game: the Vaal Orb's four outcomes as equally likely, and Omen of
+//! Catalysing Exaltation making the modifiers of the quality's type 1 + 0.2 × quality times as likely.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -48,8 +51,12 @@ pub struct ModDef {
     /// Abyssal Lord of a desecrated modifier only they give: "amanamu", "kurgal" or "ulaman".
     #[serde(default)]
     pub lord: String,
+    /// A crafted modifier: from an essence, an alloy or a Liquid Emotion.
     #[serde(default)]
     pub essence: bool,
+    /// As poe2db tags it: "life", "fire"... Catalyst quality enhances the modifiers of its tags.
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -57,8 +64,32 @@ pub struct EssenceDef {
     pub name: String,
     #[serde(rename = "mod")]
     pub id: usize,
-    /// Perfect and corrupted essences remove a modifier of a rare item first; the others make a magic item rare.
+    /// Perfect and corrupted essences, alloys and Liquid Emotions remove a modifier of a rare item first; the other
+    /// essences make a magic item rare.
     pub removes: bool,
+    /// "alloy", "liquid" (a Liquid Emotion), or empty for an essence.
+    #[serde(default)]
+    src: String,
+}
+
+/// What adds a crafted modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Crafted {
+    Essence,
+    /// From Remnants (Runes of Aldur): replaces a modifier, as a Perfect essence does.
+    Alloy,
+    /// On jewels: replaces a modifier.
+    Liquid,
+}
+
+impl EssenceDef {
+    pub fn source(&self) -> Crafted {
+        match self.src.as_str() {
+            "alloy" => Crafted::Alloy,
+            "liquid" => Crafted::Liquid,
+            _ => Crafted::Essence,
+        }
+    }
 }
 
 /// An item kind with its own pool: "Boots" for strength bases, "Bows", "Ruby"...
@@ -83,6 +114,12 @@ pub struct KindDef {
     pub desecrated: Vec<usize>,
     #[serde(default)]
     pub essences: Vec<EssenceDef>,
+    /// The enchantments a Vaal Orb can add, each as likely.
+    #[serde(default)]
+    pub enchants: Vec<usize>,
+    /// Equivalent resistance modifiers, as fluxes turn them: [fire, cold, lightning, chaos], -1 where none.
+    #[serde(default)]
+    pub flux: Vec<[i64; 4]>,
     /// The pool by kind of modifier, each with its tiers.
     #[serde(skip)]
     pub groups: Vec<ModGroup>,
@@ -121,16 +158,46 @@ impl KindDef {
         self.tier_of.get(&id).map(|&(g, _)| g)
     }
 
-    /// Essence names that work on an item of this rarity, in the data's order.
-    pub fn essence_names(&self, rarity: Rarity) -> Vec<&str> {
+    /// Names of the essences (or alloys, or Liquid Emotions) that work on an item of this rarity, in the data's order.
+    pub fn essence_names(&self, rarity: Rarity, source: Crafted) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
-        for e in &self.essences {
+        for e in self.essences.iter().filter(|e| e.source() == source) {
             let fits = if e.removes { rarity == Rarity::Rare } else { rarity == Rarity::Magic };
             if fits && !out.contains(&e.name.as_str()) {
                 out.push(&e.name);
             }
         }
         out
+    }
+
+    pub fn is_jewel(&self) -> bool {
+        self.cls == "Jewels"
+    }
+
+    /// Catalysts work on rings and amulets, and (refined ones) on jewels.
+    pub fn takes_catalysts(&self) -> bool {
+        matches!(self.cls.as_str(), "Rings" | "Amulets") || self.is_jewel()
+    }
+
+    /// Armour, weapons and off-hands (not quivers) have augment sockets for runes.
+    pub fn takes_runes(&self) -> bool {
+        matches!(self.group.as_str(), "Armour" | "Weapons" | "Off-hand") && self.cls != "Quivers"
+    }
+
+    /// What the Vaal Orb's fourth outcome does on this kind.
+    pub fn vaal_special(&self) -> VaalSpecial {
+        if self.is_jewel() {
+            return VaalSpecial::Affix;
+        }
+        match (self.group.as_str(), self.cls.as_str()) {
+            ("Armour", _) => VaalSpecial::Socket,
+            ("Off-hand", "Quivers") => VaalSpecial::Nothing,
+            ("Off-hand", _) => VaalSpecial::Socket,
+            ("Weapons", "Wands" | "Staves") => VaalSpecial::Quality,
+            ("Weapons", "Sceptres") => VaalSpecial::Nothing,
+            ("Weapons", _) => VaalSpecial::Socket,
+            _ => VaalSpecial::Nothing,
+        }
     }
 
     /// Abyssal bone part for this kind: weapons and quivers take jawbones, armour ribs, jewellery collarbones.
@@ -420,6 +487,181 @@ impl Bone {
     }
 }
 
+/// Catalyst quality types: each enhances the modifiers of some tags, on rings and amulets (and, refined, on jewels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Catalyst {
+    Flesh,
+    Neural,
+    Carapace,
+    UulNetol,
+    Xoph,
+    Tul,
+    Esh,
+    Chayula,
+    Reaver,
+    Sibilant,
+    Skittering,
+    Adaptive,
+    Necrotic,
+}
+
+/// Most catalyst quality an item can have.
+pub const MAX_QUALITY: u32 = 20;
+
+impl Catalyst {
+    pub const ALL: [Catalyst; 13] = [
+        Catalyst::Flesh,
+        Catalyst::Neural,
+        Catalyst::Carapace,
+        Catalyst::UulNetol,
+        Catalyst::Xoph,
+        Catalyst::Tul,
+        Catalyst::Esh,
+        Catalyst::Chayula,
+        Catalyst::Reaver,
+        Catalyst::Sibilant,
+        Catalyst::Skittering,
+        Catalyst::Adaptive,
+        Catalyst::Necrotic,
+    ];
+
+    fn word(self) -> &'static str {
+        match self {
+            Catalyst::Flesh => "Flesh",
+            Catalyst::Neural => "Neural",
+            Catalyst::Carapace => "Carapace",
+            Catalyst::UulNetol => "Uul-Netol's",
+            Catalyst::Xoph => "Xoph's",
+            Catalyst::Tul => "Tul's",
+            Catalyst::Esh => "Esh's",
+            Catalyst::Chayula => "Chayula's",
+            Catalyst::Reaver => "Reaver",
+            Catalyst::Sibilant => "Sibilant",
+            Catalyst::Skittering => "Skittering",
+            Catalyst::Adaptive => "Adaptive",
+            Catalyst::Necrotic => "Necrotic",
+        }
+    }
+
+    /// "Flesh Catalyst", or "Refined Flesh Catalyst" for jewels.
+    pub fn name(self, refined: bool) -> String {
+        format!("{}{} Catalyst", if refined { "Refined " } else { "" }, self.word())
+    }
+
+    /// The modifier tags its quality enhances.
+    pub fn tags(self) -> &'static [&'static str] {
+        match self {
+            Catalyst::Flesh => &["life"],
+            Catalyst::Neural => &["mana"],
+            Catalyst::Carapace => &["armour", "evasion", "energy_shield", "defences"],
+            Catalyst::UulNetol => &["physical"],
+            Catalyst::Xoph => &["fire"],
+            Catalyst::Tul => &["cold"],
+            Catalyst::Esh => &["lightning"],
+            Catalyst::Chayula => &["chaos"],
+            Catalyst::Reaver => &["attack"],
+            Catalyst::Sibilant => &["caster"],
+            Catalyst::Skittering => &["speed"],
+            Catalyst::Adaptive => &["attribute"],
+            Catalyst::Necrotic => &["minion"],
+        }
+    }
+
+    /// What it enhances, as the game words it: "Life modifiers".
+    pub fn label(self) -> &'static str {
+        match self {
+            Catalyst::Flesh => tr!("Life modifiers"),
+            Catalyst::Neural => tr!("Mana modifiers"),
+            Catalyst::Carapace => tr!("Armour, Evasion and Energy Shield modifiers"),
+            Catalyst::UulNetol => tr!("Physical modifiers"),
+            Catalyst::Xoph => tr!("Fire modifiers"),
+            Catalyst::Tul => tr!("Cold modifiers"),
+            Catalyst::Esh => tr!("Lightning modifiers"),
+            Catalyst::Chayula => tr!("Chaos modifiers"),
+            Catalyst::Reaver => tr!("Attack modifiers"),
+            Catalyst::Sibilant => tr!("Caster modifiers"),
+            Catalyst::Skittering => tr!("Speed modifiers"),
+            Catalyst::Adaptive => tr!("Attribute modifiers"),
+            Catalyst::Necrotic => tr!("Minion modifiers"),
+        }
+    }
+
+    pub fn enhances(self, d: &ModDef) -> bool {
+        d.tags.iter().any(|t| self.tags().contains(&t.as_str()))
+    }
+}
+
+/// Element a flux turns resistances into: the columns of `KindDef::flux`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Element {
+    Fire,
+    Cold,
+    Lightning,
+    Chaos,
+}
+
+impl Element {
+    pub const ALL: [Element; 4] = [Element::Fire, Element::Cold, Element::Lightning, Element::Chaos];
+
+    fn column(self) -> usize {
+        self as usize
+    }
+
+    pub fn flux_name(self) -> &'static str {
+        match self {
+            Element::Fire => "Blazing Flux",
+            Element::Cold => "Chilling Flux",
+            Element::Lightning => "Crackling Flux",
+            Element::Chaos => "Void Flux",
+        }
+    }
+}
+
+/// Runes that change the crafting rules, socketed into an augment socket (Runes of Aldur).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MetaRune {
+    /// +1 Suffix Modifier allowed.
+    SerlesTriumph,
+    /// Can have 1 additional Crafted Modifier.
+    AstridsCreativity,
+}
+
+impl MetaRune {
+    pub const ALL: [MetaRune; 2] = [MetaRune::SerlesTriumph, MetaRune::AstridsCreativity];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            MetaRune::SerlesTriumph => "Serle's Triumph",
+            MetaRune::AstridsCreativity => "Astrid's Creativity",
+        }
+    }
+}
+
+/// The Vaal Orb's fourth outcome, by item kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaalSpecial {
+    /// Armour, shields, foci and martial weapons gain a socket, past the usual limit.
+    Socket,
+    /// Wands and staves gain quality, up to 23%.
+    Quality,
+    /// Jewels gain or lose a modifier, past the usual limits.
+    Affix,
+    Nothing,
+}
+
+/// What a Vaal Orb did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vaal {
+    Nothing,
+    /// That many modifiers replaced by new ones.
+    Rerolled(u8),
+    Enchanted,
+    Socket,
+    Quality,
+    Added,
+    Removed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Action {
     Transmutation(Grade),
@@ -441,6 +683,16 @@ pub enum Action {
     },
     /// New choices for the unrevealed modifier at this position (Omen of Abyssal Echoes, once).
     Reroll(usize),
+    /// Corrupts the item, with one of four outcomes.
+    Vaal,
+    /// Hinekora's Lock: the item foresees the result of the next currency used on it.
+    Lock,
+    /// Fills the item's quality with this catalyst's type.
+    Catalyst(Catalyst),
+    /// Turns the resistances of the other elements into this one.
+    Flux(Element),
+    /// Socketed into an augment socket.
+    Rune(MetaRune),
 }
 
 impl Action {
@@ -465,18 +717,31 @@ impl Action {
             Action::Desecrate(b) => format!("{} {}", b.word(), kind.bone().unwrap_or("Bone")),
             Action::Reveal { .. } => String::new(),
             Action::Reroll(_) => Omen::AbyssalEchoes.name().into(),
+            Action::Vaal => "Vaal Orb".into(),
+            Action::Lock => "Hinekora's Lock".into(),
+            Action::Catalyst(c) => c.name(kind.is_jewel()),
+            Action::Flux(e) => e.flux_name().into(),
+            Action::Rune(r) => r.name().into(),
         }
+    }
+
+    /// Steps that change the item without using currency: they work on a corrupted item, and aren't foreseen.
+    fn is_reveal(&self) -> bool {
+        matches!(self, Action::Reveal { .. } | Action::Reroll(_))
     }
 }
 
 /// What an omen changes, and which step uses it up. Only the crafting omens a player can get in the current
-/// leagues: Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, and the Homogenising
-/// ones are Standard-only since 0.4.0.
+/// leagues: Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the Homogenising ones
+/// are Standard-only since 0.4.0, and Omen of Corruption since 0.5.0. Omen of the Blessed (a Divine Orb that rerolls
+/// only implicit modifiers) is left out: the simulator has no implicit modifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Omen {
     SinistralExaltation,
     DextralExaltation,
     GreaterExaltation,
+    /// The Exalted Orb uses up the catalyst quality to favour the modifiers of its type.
+    CatalysingExaltation,
     SinistralErasure,
     DextralErasure,
     Whittling,
@@ -485,11 +750,15 @@ pub enum Omen {
     Light,
     SinistralCrystallisation,
     DextralCrystallisation,
+    /// A Divine Orb on a rare item sanctifies it.
+    Sanctification,
     SinistralNecromancy,
     DextralNecromancy,
     Sovereign,
     Liege,
     Blackblooded,
+    /// The desecration replaces every modifier with unrevealed ones and corrupts the item.
+    Putrefaction,
     AbyssalEchoes,
 }
 
@@ -500,16 +769,18 @@ pub enum OmenFor {
     Chaos,
     Annulment,
     Essence,
+    Divine,
     Desecration,
     Reveal,
 }
 
 impl Omen {
     /// The omens kept on with a toggle (Abyssal Echoes is used from the reveal choices instead).
-    pub const TOGGLES: [Omen; 16] = [
+    pub const TOGGLES: [Omen; 19] = [
         Omen::SinistralExaltation,
         Omen::DextralExaltation,
         Omen::GreaterExaltation,
+        Omen::CatalysingExaltation,
         Omen::SinistralErasure,
         Omen::DextralErasure,
         Omen::Whittling,
@@ -518,11 +789,13 @@ impl Omen {
         Omen::Light,
         Omen::SinistralCrystallisation,
         Omen::DextralCrystallisation,
+        Omen::Sanctification,
         Omen::SinistralNecromancy,
         Omen::DextralNecromancy,
         Omen::Sovereign,
         Omen::Liege,
         Omen::Blackblooded,
+        Omen::Putrefaction,
     ];
 
     pub fn name(self) -> &'static str {
@@ -530,6 +803,9 @@ impl Omen {
             Omen::SinistralExaltation => "Omen of Sinistral Exaltation",
             Omen::DextralExaltation => "Omen of Dextral Exaltation",
             Omen::GreaterExaltation => "Omen of Greater Exaltation",
+            Omen::CatalysingExaltation => "Omen of Catalysing Exaltation",
+            Omen::Sanctification => "Omen of Sanctification",
+            Omen::Putrefaction => "Omen of Putrefaction",
             Omen::SinistralErasure => "Omen of Sinistral Erasure",
             Omen::DextralErasure => "Omen of Dextral Erasure",
             Omen::Whittling => "Omen of Whittling",
@@ -550,16 +826,20 @@ impl Omen {
     pub fn works_on(self) -> OmenFor {
         use Omen::*;
         match self {
-            SinistralExaltation | DextralExaltation | GreaterExaltation => OmenFor::Exalted,
+            SinistralExaltation | DextralExaltation | GreaterExaltation | CatalysingExaltation => OmenFor::Exalted,
             SinistralErasure | DextralErasure | Whittling => OmenFor::Chaos,
             SinistralAnnulment | DextralAnnulment | Light => OmenFor::Annulment,
             SinistralCrystallisation | DextralCrystallisation => OmenFor::Essence,
-            SinistralNecromancy | DextralNecromancy | Sovereign | Liege | Blackblooded => OmenFor::Desecration,
+            Sanctification => OmenFor::Divine,
+            SinistralNecromancy | DextralNecromancy | Sovereign | Liege | Blackblooded | Putrefaction => {
+                OmenFor::Desecration
+            }
             AbyssalEchoes => OmenFor::Reveal,
         }
     }
 
-    /// The omen that can't be on at the same time (the other side, or another Abyssal Lord).
+    /// The omen that can't be on at the same time (the other side, or another Abyssal Lord; Putrefaction replaces
+    /// every modifier, so it goes with no other desecration omen).
     pub fn clashes_with(self, other: Omen) -> bool {
         use Omen::*;
         let pair = |a: Omen, b: Omen| (self == a && other == b) || (self == b && other == a);
@@ -571,6 +851,10 @@ impl Omen {
             || pair(Sovereign, Liege)
             || pair(Sovereign, Blackblooded)
             || pair(Liege, Blackblooded)
+            || (self != other
+                && (self == Putrefaction || other == Putrefaction)
+                && self.works_on() == OmenFor::Desecration
+                && other.works_on() == OmenFor::Desecration)
     }
 
     /// The lord whose modifier a desecration then offers.
@@ -590,17 +874,20 @@ fn omen_for(action: &Action) -> Option<OmenFor> {
         Action::Chaos(_) => Some(OmenFor::Chaos),
         Action::Annulment => Some(OmenFor::Annulment),
         Action::Essence(_) => Some(OmenFor::Essence),
+        Action::Divine => Some(OmenFor::Divine),
         Action::Desecrate(_) => Some(OmenFor::Desecration),
         _ => None,
     }
 }
 
-/// The omens of `omens` this action uses up.
-pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, kind: &KindDef) -> Vec<Omen> {
+/// The omens of `omens` this action uses up on `item`.
+pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, item: &CraftItem) -> Vec<Omen> {
     let Some(on) = omen_for(action) else { return Vec::new() };
-    // Perfect and corrupted essences only: the others don't remove anything.
+    let kind = item.kind();
+    // Perfect and corrupted essences only: the others don't remove anything. (The Crystallisation omens name
+    // essences; alloys and Liquid Emotions take no omen.)
     if let Action::Essence(name) = action
-        && !kind.essences.iter().any(|e| &e.name == name && e.removes)
+        && !kind.essences.iter().any(|e| &e.name == name && e.removes && e.source() == Crafted::Essence)
     {
         return Vec::new();
     }
@@ -610,6 +897,9 @@ pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, kind: &KindDef) -> Ve
         .filter(|o| o.works_on() == on)
         // The lords' omens work on weapons and jewellery only.
         .filter(|o| o.lord().is_none() || matches!(kind.bone(), Some("Jawbone" | "Collarbone")))
+        // Catalysing Exaltation needs catalyst quality to use up; Sanctification a rare item.
+        .filter(|o| *o != Omen::CatalysingExaltation || item.quality.is_some())
+        .filter(|o| *o != Omen::Sanctification || item.rarity == Rarity::Rare)
         .collect()
 }
 
@@ -677,6 +967,20 @@ pub struct CraftItem {
     pub ilvl: u32,
     pub rarity: Rarity,
     pub mods: Vec<CraftMod>,
+    /// Corrupted (a Vaal Orb, Omen of Putrefaction): only unrevealed modifiers can still be revealed.
+    pub corrupted: bool,
+    /// Sanctified (Omen of Sanctification): it can't be changed any more.
+    pub sanctified: bool,
+    /// The enchantment a Vaal Orb added.
+    pub enchant: Option<CraftMod>,
+    /// Catalyst quality: its type and how much.
+    pub quality: Option<(Catalyst, u32)>,
+    /// Runes in its augment sockets that change the crafting rules.
+    pub runes: BTreeSet<MetaRune>,
+    /// What the Vaal Orb did.
+    pub vaal: Option<Vaal>,
+    /// Hinekora's Lock: the seed of the results it foresees.
+    pub locked: Option<u64>,
 }
 
 /// What a step did.
@@ -693,6 +997,25 @@ struct Draw {
     /// Prefix, suffix allowed.
     gens: [bool; 2],
     min_lvl: u32,
+    /// Catalyst quality used up to favour the modifiers of its type (Omen of Catalysing Exaltation).
+    boost: Option<(Catalyst, u32)>,
+}
+
+impl Draw {
+    /// A prefix or a suffix, of level `min_lvl` or more.
+    #[cfg(test)]
+    fn any(min_lvl: u32) -> Self {
+        Self { gens: [true, true], min_lvl, boost: None }
+    }
+}
+
+/// Weight of a modifier in a draw. Every weight is counted five times so a boost of 1 + 0.2 × quality stays whole.
+fn draw_weight(d: &ModDef, w: u32, boost: Option<(Catalyst, u32)>) -> u32 {
+    match boost {
+        Some((c, q)) if c.enhances(d) => w.saturating_mul(5 + q),
+        Some(_) => w.saturating_mul(5),
+        None => w,
+    }
 }
 
 /// What an orb does: it may change the rarity, drop every modifier, remove some and add some.
@@ -756,6 +1079,14 @@ fn affix_index(affix: u8) -> usize {
     if affix == PREFIX { 0 } else { 1 }
 }
 
+/// The seed of what Hinekora's Lock foresees for one currency, with its omens.
+fn foresee_seed(seed: u64, action: &Action, omens: &BTreeSet<Omen>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (seed, action, omens).hash(&mut h);
+    h.finish()
+}
+
 fn min_level(action: &Action) -> u32 {
     match action {
         Action::Transmutation(Grade::Greater) | Action::Augmentation(Grade::Greater) => 44,
@@ -768,7 +1099,20 @@ fn min_level(action: &Action) -> u32 {
 
 impl CraftItem {
     pub fn new(kind: usize, base: &str, ilvl: u32) -> Self {
-        Self { kind, base: base.to_string(), ilvl, rarity: Rarity::Normal, mods: Vec::new() }
+        Self {
+            kind,
+            base: base.to_string(),
+            ilvl,
+            rarity: Rarity::Normal,
+            mods: Vec::new(),
+            corrupted: false,
+            sanctified: false,
+            enchant: None,
+            quality: None,
+            runes: BTreeSet::new(),
+            vaal: None,
+            locked: None,
+        }
     }
 
     pub fn kind(&self) -> &'static KindDef {
@@ -785,13 +1129,69 @@ impl CraftItem {
         [name(PREFIX), Some(self.base.as_str()), name(SUFFIX)].into_iter().flatten().collect::<Vec<_>>().join(" ")
     }
 
-    /// Most prefixes (or suffixes) the item can have at its rarity.
+    /// Most prefixes (or suffixes) the item can have at its rarity: on a rare one, more with Serle's Triumph or a
+    /// modifier that allows one more ("+1 Suffix Modifier allowed", from a Liquid Emotion).
     pub fn max(&self, affix: u8) -> usize {
         match self.rarity {
             Rarity::Normal => 0,
             Rarity::Magic => 1,
-            Rarity::Rare => usize::from(if affix == PREFIX { self.kind().prefixes } else { self.kind().suffixes }),
+            Rarity::Rare => {
+                let base = usize::from(if affix == PREFIX { self.kind().prefixes } else { self.kind().suffixes });
+                let rune = affix == SUFFIX && self.runes.contains(&MetaRune::SerlesTriumph);
+                let line = if affix == PREFIX { "+1 Prefix Modifier allowed" } else { "+1 Suffix Modifier allowed" };
+                let allowed =
+                    self.mods.iter().filter(|m| m.def().is_some_and(|d| d.text.iter().any(|t| t == line))).count();
+                base + usize::from(rune) + allowed
+            }
         }
+    }
+
+    /// Crafted modifiers (essences, alloys, Liquid Emotions) the item can have: one, two with Astrid's Creativity.
+    pub fn crafted_max(&self) -> usize {
+        1 + usize::from(self.runes.contains(&MetaRune::AstridsCreativity))
+    }
+
+    pub fn crafted_count(&self) -> usize {
+        self.mods.iter().filter(|m| m.def().is_some_and(|d| d.essence)).count()
+    }
+
+    /// The lines of a modifier as the item shows them: with the catalyst quality's boost when it enhances it
+    /// (rounded down, as the game does).
+    pub fn lines_of(&self, m: &CraftMod) -> Vec<String> {
+        match (m.def(), self.quality) {
+            (Some(d), Some((c, q))) if c.enhances(d) => {
+                let boosted: Vec<f64> = m
+                    .values
+                    .iter()
+                    .zip(ranges(&d.text))
+                    .map(|(v, (_, _, dec))| {
+                        let scale = 10f64.powi(dec as i32);
+                        let x = v * (1.0 + f64::from(q) / 100.0) * scale;
+                        (x.abs() + 1e-9).floor().copysign(x) / scale
+                    })
+                    .collect();
+                fill(&d.text, &boosted)
+            }
+            _ => m.lines(),
+        }
+    }
+
+    /// Whether the catalyst quality enhances this modifier.
+    pub fn enhanced(&self, m: &CraftMod) -> bool {
+        matches!((m.def(), self.quality), (Some(d), Some((c, _))) if c.enhances(d))
+    }
+
+    /// The groups of the pool the targets are in, and how many of them the item has a target of.
+    pub fn targets_met(&self, targets: &BTreeSet<usize>) -> (usize, usize) {
+        let kind = self.kind();
+        let wanted: BTreeSet<usize> = targets.iter().filter_map(|&t| kind.group_of(t)).collect();
+        let have = wanted
+            .iter()
+            .filter(|&&g| {
+                self.mods.iter().any(|m| m.def.is_some_and(|d| targets.contains(&d) && kind.group_of(d) == Some(g)))
+            })
+            .count();
+        (have, wanted.len())
     }
 
     pub fn count(&self, affix: u8) -> usize {
@@ -825,6 +1225,7 @@ impl CraftItem {
                 let g = affix_index(d.affix);
                 draw.gens[g] && room[g] && d.lvl >= draw.min_lvl && self.fits(d, &fams)
             })
+            .map(|(id, w)| (id, draw_weight(&mods[id], w, draw.boost)))
             .collect()
     }
 
@@ -869,7 +1270,8 @@ impl CraftItem {
     /// What an orb that adds or removes modifiers will do, or why it can't be used.
     fn plan(&self, action: &Action, omens: &BTreeSet<Omen>) -> Result<Plan, &'static str> {
         let min_lvl = min_level(action);
-        let draw = |gens: [bool; 2]| Draw { gens, min_lvl };
+        let boost = self.quality.filter(|_| omens.contains(&Omen::CatalysingExaltation));
+        let draw = |gens: [bool; 2]| Draw { gens, min_lvl, boost: None };
         let mut plan = Plan { rarity: self.rarity, clear: false, remove: Vec::new(), draws: Vec::new() };
         match action {
             Action::Transmutation(_) => {
@@ -902,7 +1304,7 @@ impl CraftItem {
                     return Err(Self::no_room(allowed));
                 }
                 let n = if omens.contains(&Omen::GreaterExaltation) { 2 } else { 1 };
-                plan.draws = vec![draw(allowed); n];
+                plan.draws = vec![Draw { boost, ..draw(allowed) }; n];
             }
             Action::Chaos(_) => {
                 self.need(&[Rarity::Rare])?;
@@ -972,11 +1374,28 @@ impl CraftItem {
     }
 
     /// Uses `action` on a copy of the item. `omens` are the ones on; those it uses are listed in the outcome.
+    ///
+    /// With Hinekora's Lock on, each currency (with its omens) has one result, the same however many times it is
+    /// looked at; using one removes the lock.
     pub fn apply(&self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {
         let kind = self.kind();
-        let used_omens = omens_used(action, omens, kind);
+        let used_omens = omens_used(action, omens, self);
         let on: BTreeSet<Omen> = used_omens.iter().copied().collect();
-        let item = match action {
+        if self.corrupted && !action.is_reveal() {
+            return Err(tr!("A corrupted item can't be changed."));
+        }
+        if self.sanctified && !action.is_reveal() {
+            return Err(tr!("A sanctified item can't be changed."));
+        }
+        let mut foreseen;
+        let rng = match self.locked {
+            Some(seed) if !action.is_reveal() && *action != Action::Lock => {
+                foreseen = Rng::new(foresee_seed(seed, action, &on));
+                &mut foreseen
+            }
+            _ => rng,
+        };
+        let mut item = match action {
             Action::Transmutation(_)
             | Action::Augmentation(_)
             | Action::Regal(_)
@@ -984,16 +1403,47 @@ impl CraftItem {
             | Action::Exalted(_)
             | Action::Chaos(_)
             | Action::Annulment => self.run(&self.plan(action, &on)?, rng)?,
+            Action::Divine if on.contains(&Omen::Sanctification) => self.sanctify(rng)?,
             Action::Divine => self.divine(rng)?,
             Action::Fracturing => self.fracture(rng)?,
             Action::Essence(name) => self.essence(name, &on, rng)?,
             Action::Desecrate(bone) => self.desecrate(*bone, &on, rng)?,
             Action::Reveal { at, pick } => self.reveal(*at, *pick, rng)?,
             Action::Reroll(at) => self.reroll(*at, rng)?,
+            Action::Vaal => self.vaal(rng),
+            Action::Lock => {
+                if self.locked.is_some() {
+                    return Err(tr!("The item already foresees its next result."));
+                }
+                let mut it = self.clone();
+                it.locked = Some(rng.next());
+                it
+            }
+            Action::Catalyst(c) => self.catalyse(*c)?,
+            Action::Flux(e) => self.flux(*e)?,
+            Action::Rune(r) => {
+                if !kind.takes_runes() {
+                    return Err(tr!("This item has no augment sockets."));
+                }
+                if self.runes.contains(r) {
+                    return Err(tr!("The item already has this rune: one per item."));
+                }
+                let mut it = self.clone();
+                it.runes.insert(*r);
+                it
+            }
         };
+        if on.contains(&Omen::CatalysingExaltation) {
+            item.quality = None;
+        }
+        // Changing the item in any way ends what Hinekora's Lock foresees.
+        if *action != Action::Lock {
+            item.locked = None;
+        }
         let mut used = Vec::new();
         let name = action.item_name(kind);
-        if !name.is_empty() {
+        // How many catalysts fill the quality depends on the item level: they aren't counted.
+        if !name.is_empty() && !matches!(action, Action::Catalyst(_)) {
             used.push(name);
         }
         used.extend(used_omens.iter().map(|o| o.name().to_string()));
@@ -1004,6 +1454,148 @@ impl CraftItem {
     pub fn check(&self, action: &Action, omens: &BTreeSet<Omen>) -> Result<(), &'static str> {
         // A fixed seed: only whether it works matters here.
         self.apply(action, omens, &mut Rng::new(1)).map(|_| ())
+    }
+
+    /// Omen of Sanctification: every modifier's values multiplied by 0.78 to 1.22 (each modifier its own), rounded
+    /// up; then the item can't be changed.
+    fn sanctify(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
+        self.need(&[Rarity::Rare])?;
+        let mut it = self.clone();
+        for m in it.mods.iter_mut().filter(|m| m.unrevealed.is_none()) {
+            let Some(d) = m.def() else { continue };
+            let factor = f64::from(78 + rng.below(45) as u32) / 100.0;
+            for (v, (_, _, dec)) in m.values.iter_mut().zip(ranges(&d.text)) {
+                let scale = 10f64.powi(dec as i32);
+                let x = *v * factor * scale;
+                // Up, away from zero.
+                *v = (if x >= 0.0 { (x - 1e-9).ceil() } else { (x + 1e-9).floor() }) / scale;
+            }
+        }
+        it.sanctified = true;
+        Ok(it)
+    }
+
+    /// A Vaal Orb: corrupts the item with one of four outcomes, each as likely: nothing more, one to three modifiers
+    /// replaced by new ones, an enchantment, or the kind's own (a socket, quality, or a modifier more or less).
+    fn vaal(&self, rng: &mut Rng) -> CraftItem {
+        let mut it = self.clone();
+        it.corrupted = true;
+        let kind = self.kind();
+        let outcome = match rng.below(4) {
+            0 => Vaal::Nothing,
+            1 => it.vaal_reroll(rng),
+            2 if !kind.enchants.is_empty() => {
+                let id = kind.enchants[rng.below(kind.enchants.len())];
+                let mut m = CraftMod::new(id, roll(&data().mods[id].text, rng));
+                m.affix = 0;
+                it.enchant = Some(m);
+                Vaal::Enchanted
+            }
+            2 => Vaal::Nothing,
+            _ => match kind.vaal_special() {
+                VaalSpecial::Socket => Vaal::Socket,
+                VaalSpecial::Quality => Vaal::Quality,
+                VaalSpecial::Affix if rng.below(2) == 0 => {
+                    // Past the usual limits.
+                    let fams = it.families();
+                    let pool: Vec<(usize, u32)> =
+                        kind.mods.iter().copied().filter(|&(id, _)| it.fits(&data().mods[id], &fams)).collect();
+                    match pick_weighted(&pool, rng) {
+                        Some(id) => {
+                            it.add(id, rng);
+                            Vaal::Added
+                        }
+                        None => Vaal::Nothing,
+                    }
+                }
+                VaalSpecial::Affix => {
+                    let remove = it.removable([true, true]);
+                    if remove.is_empty() {
+                        Vaal::Nothing
+                    } else {
+                        it.mods.remove(remove[rng.below(remove.len())]);
+                        Vaal::Removed
+                    }
+                }
+                VaalSpecial::Nothing => Vaal::Nothing,
+            },
+        };
+        it.vaal = Some(outcome);
+        it
+    }
+
+    /// One to three modifiers (not fractured, not unrevealed) replaced by new ones of the same side.
+    fn vaal_reroll(&mut self, rng: &mut Rng) -> Vaal {
+        let mut pool: Vec<usize> =
+            (0..self.mods.len()).filter(|&i| !self.mods[i].fractured && self.mods[i].unrevealed.is_none()).collect();
+        if pool.is_empty() {
+            return Vaal::Nothing;
+        }
+        let n = (1 + rng.below(3)).min(pool.len());
+        let mut gone = Vec::new();
+        for _ in 0..n {
+            gone.push(pool.swap_remove(rng.below(pool.len())));
+        }
+        gone.sort_unstable_by(|a, b| b.cmp(a));
+        let sides: Vec<u8> = gone.iter().map(|&i| self.mods.remove(i).affix).collect();
+        for affix in sides {
+            let draw = Draw { gens: gens(affix == PREFIX, affix == SUFFIX), min_lvl: 0, boost: None };
+            if let Some(id) = pick_weighted(&self.candidates(draw), rng) {
+                self.add(id, rng);
+            }
+        }
+        Vaal::Rerolled(n as u8)
+    }
+
+    /// A catalyst: the item's quality becomes this type, filled to the most it can have (how many catalysts that takes
+    /// depends on the item level, so they aren't counted).
+    fn catalyse(&self, c: Catalyst) -> Result<CraftItem, &'static str> {
+        if !self.kind().takes_catalysts() {
+            return Err(tr!("Catalysts only work on rings, amulets and jewels."));
+        }
+        if self.quality == Some((c, MAX_QUALITY)) {
+            return Err(tr!("The item already has the most quality of this type."));
+        }
+        let mut it = self.clone();
+        it.quality = Some((c, MAX_QUALITY));
+        Ok(it)
+    }
+
+    /// A flux: every resistance modifier of the other elements (not fractured) becomes its equivalent of this one,
+    /// its values at the same place in the new ranges.
+    fn flux(&self, to: Element) -> Result<CraftItem, &'static str> {
+        self.need(&[Rarity::Magic, Rarity::Rare])?;
+        let kind = self.kind();
+        let col = to.column();
+        let mut it = self.clone();
+        let mut changed = false;
+        for m in it.mods.iter_mut().filter(|m| !m.fractured && m.unrevealed.is_none()) {
+            let Some(id) = m.def else { continue };
+            // Chaos resistance is never turned into another.
+            let from = |r: &[i64; 4]| (0..3).any(|c| c != col && r[c] == id as i64);
+            let Some(new) = kind.flux.iter().find(|r| from(r)).map(|r| r[col]).filter(|&n| n >= 0) else { continue };
+            let new = new as usize;
+            let (old_ranges, new_ranges) = (ranges(&data().mods[id].text), ranges(&data().mods[new].text));
+            m.values = new_ranges
+                .iter()
+                .enumerate()
+                .map(|(i, &(lo, hi, dec))| {
+                    let at = match (old_ranges.get(i), m.values.get(i)) {
+                        (Some(&(a, b, _)), Some(&v)) if b > a => ((v - a) / (b - a)).clamp(0.0, 1.0),
+                        _ => 0.5,
+                    };
+                    let scale = 10f64.powi(dec as i32);
+                    ((lo + at * (hi - lo)) * scale).round() / scale
+                })
+                .collect();
+            m.def = Some(new);
+            m.affix = data().mods[new].affix;
+            changed = true;
+        }
+        if !changed {
+            return Err(tr!("There is no resistance modifier it can change."));
+        }
+        Ok(it)
     }
 
     fn divine(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
@@ -1043,6 +1635,10 @@ impl CraftItem {
         let mods = &data().mods;
         let fams = self.families();
         let conflict = |id: usize| mods[id].fam.iter().any(|f| fams.contains(f.as_str()));
+        // One crafted modifier at a time (two with Astrid's Creativity) since 0.5.0.
+        if self.crafted_count() >= self.crafted_max() {
+            return Err(tr!("The item can't have another crafted modifier."));
+        }
         if !first.removes {
             self.need(&[Rarity::Magic])?;
             let mut it = self.clone();
@@ -1088,11 +1684,14 @@ impl CraftItem {
             return Err(tr!("Abyssal bones don't work on this item."));
         }
         self.need(&[Rarity::Rare])?;
-        if self.mods.iter().any(|m| m.desecrated) {
-            return Err(tr!("The item already has a desecrated modifier."));
-        }
         if bone == Bone::Gnawed && self.ilvl > 64 {
             return Err(tr!("Gnawed bones only work up to item level 64."));
+        }
+        if omens.contains(&Omen::Putrefaction) {
+            return Ok(self.putrefy(bone, rng));
+        }
+        if self.mods.iter().any(|m| m.desecrated) {
+            return Err(tr!("The item already has a desecrated modifier."));
         }
         let allowed = Self::sided(omens, Omen::SinistralNecromancy, Omen::DextralNecromancy);
         let mut it = self.clone();
@@ -1127,6 +1726,28 @@ impl CraftItem {
         }
         it.mods.push(m);
         Ok(it)
+    }
+
+    /// Omen of Putrefaction: every modifier but the fractured ones replaced by unrevealed ones, as many as the item
+    /// has room for, and the item corrupted.
+    fn putrefy(&self, bone: Bone, rng: &mut Rng) -> CraftItem {
+        let mut it = self.clone();
+        it.mods.retain(|m| m.fractured);
+        let min_level = if bone == Bone::Ancient { 40 } else { 0 };
+        while let Some(affix) = [PREFIX, SUFFIX].into_iter().filter(|&g| it.room(g)).min_by_key(|&g| it.count(g)) {
+            let options = it.reveal_options(affix, min_level, None, rng);
+            it.mods.push(CraftMod {
+                def: None,
+                affix,
+                values: Vec::new(),
+                copied: Vec::new(),
+                fractured: false,
+                desecrated: true,
+                unrevealed: Some(Unrevealed { min_level, lord: None, options, rerolled: false }),
+            });
+        }
+        it.corrupted = true;
+        it
     }
 
     /// Three choices for a desecrated modifier: one of the lords' own (from item level 65, or of the lord an omen
@@ -1175,6 +1796,11 @@ impl CraftItem {
         let Some(&id) = u.options.get(pick) else {
             return Err(tr!("That modifier is already revealed."));
         };
+        // Another modifier revealed since may have taken its family.
+        let fams = self.families();
+        if data().mods[id].fam.iter().any(|f| fams.contains(f.as_str())) {
+            return Err(tr!("The item already has a modifier of this kind."));
+        }
         let mut it = self.clone();
         let m = &mut it.mods[at];
         m.def = Some(id);
@@ -1206,7 +1832,10 @@ impl CraftItem {
     pub fn odds(&self, action: &Action, omens: &BTreeSet<Omen>, targets: &HashSet<usize>) -> Option<Odds> {
         if let Action::Desecrate(bone) = action {
             self.check(action, omens).ok()?;
-            let on: BTreeSet<Omen> = omens_used(action, omens, self.kind()).into_iter().collect();
+            let on: BTreeSet<Omen> = omens_used(action, omens, self).into_iter().collect();
+            if on.contains(&Omen::Putrefaction) {
+                return None;
+            }
             return Some(self.bone_odds(*bone, &on, targets));
         }
         if !matches!(
@@ -1220,7 +1849,9 @@ impl CraftItem {
         ) {
             return None;
         }
-        let on: BTreeSet<Omen> = omens_used(action, omens, self.kind()).into_iter().collect();
+        // A corrupted or sanctified item takes no orb.
+        self.check(action, omens).ok()?;
+        let on: BTreeSet<Omen> = omens_used(action, omens, self).into_iter().collect();
         let plan = self.plan(action, &on).ok()?;
         let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
         if plan.draws.len() > 2 {
@@ -1492,7 +2123,7 @@ impl Session {
 
     pub fn apply(&mut self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {
         let out = self.item.apply(action, omens, rng)?;
-        let used = omens_used(action, omens, self.item.kind());
+        let used = omens_used(action, omens, &self.item);
         let before = std::mem::replace(&mut self.item, out.item.clone());
         self.history.push(Step { item: before, spent: self.spent.clone(), omens: used });
         for u in &out.used {
@@ -1501,6 +2132,54 @@ impl Session {
         self.undone.clear();
         self.version += 1;
         Ok(out)
+    }
+
+    /// Uses `action` again and again, with the same omens each time (each one bought anew), until the item has a
+    /// modifier of every target group in `done` or `max` tries are spent. It all is one step to undo. Returns how
+    /// many tries it took; it stops early when the action no longer works on the item.
+    pub fn repeat(
+        &mut self,
+        action: &Action,
+        omens: &BTreeSet<Omen>,
+        max: u32,
+        done: &BTreeSet<usize>,
+        rng: &mut Rng,
+    ) -> Result<u32, &'static str> {
+        let finished = |it: &CraftItem| {
+            let (have, of) = it.targets_met(done);
+            of > 0 && have == of
+        };
+        if finished(&self.item) {
+            return Err(tr!("The item already has every target."));
+        }
+        let mut item = self.item.clone();
+        let mut spent = self.spent.clone();
+        let mut used = Vec::new();
+        let mut tries = 0;
+        while tries < max {
+            let out = match item.apply(action, omens, rng) {
+                Ok(out) => out,
+                Err(e) if tries == 0 => return Err(e),
+                Err(_) => break,
+            };
+            if tries == 0 {
+                used = omens_used(action, omens, &item);
+            }
+            for u in &out.used {
+                *spent.entry(u.clone()).or_default() += 1;
+            }
+            item = out.item;
+            tries += 1;
+            if finished(&item) {
+                break;
+            }
+        }
+        let before = std::mem::replace(&mut self.item, item);
+        let spent_before = std::mem::replace(&mut self.spent, spent);
+        self.history.push(Step { item: before, spent: spent_before, omens: used });
+        self.undone.clear();
+        self.version += 1;
+        Ok(tries)
     }
 
     pub fn can_undo(&self) -> bool {
@@ -1767,7 +2446,7 @@ mod tests {
         let k = &data().kinds[kind("body_armours_str")];
         let magic =
             item("body_armours_str", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
-        let names = k.essence_names(Rarity::Magic);
+        let names = k.essence_names(Rarity::Magic, Crafted::Essence);
         assert!(names.contains(&"Essence of the Body"));
         let body = Action::Essence("Essence of the Body".into());
         match magic.apply(&body, &none(), &mut rng) {
@@ -1778,7 +2457,7 @@ mod tests {
             Err(e) => assert!(magic.mods[0].def().unwrap().fam.contains(&"IncreasedLife".to_string()), "{e}"),
         }
         let rare = rare("body_armours_str", 6, &mut rng);
-        let perfect = k.essence_names(Rarity::Rare)[0].to_string();
+        let perfect = k.essence_names(Rarity::Rare, Crafted::Essence)[0].to_string();
         if let Ok(o) = rare.apply(&Action::Essence(perfect.clone()), &with(&[Omen::DextralCrystallisation]), &mut rng) {
             assert_eq!(o.item.mods.len(), 6);
             assert!(o.item.mods.iter().any(|m| m.def().unwrap().essence));
@@ -1825,7 +2504,7 @@ mod tests {
         let sum: f64 = one.per_mod.values().sum();
         assert!((sum - 1.0).abs() < 1e-9, "{sum}");
         // A target's chance is its share of the weights.
-        let pool = it.candidates(Draw { gens: [true, true], min_lvl: 0 });
+        let pool = it.candidates(Draw::any(0));
         let total: f64 = pool.iter().map(|&(_, w)| w as f64).sum();
         let (id, w) = pool[0];
         let hit = it.odds(&Action::Exalted(Grade::Normal), &none(), &HashSet::from([id])).unwrap();
@@ -1901,6 +2580,228 @@ Something no pool has";
         }
         println!("{ok} of {lines} lines in Portuguese, e.g. {:?}", pt_ranged(&data().mods[k.mods[0].0].text, &d));
         assert!(ok * 10 >= lines * 8, "{ok} of {lines}");
+    }
+
+    #[test]
+    fn vaal_orb_corrupts() {
+        let mut rng = Rng::new(21);
+        let mut seen = HashMap::<&str, u32>::new();
+        let n = 4000;
+        for _ in 0..n {
+            let it = rare("body_armours_str", 6, &mut rng);
+            let out = it.apply(&Action::Vaal, &none(), &mut rng).unwrap();
+            assert_eq!(out.used, ["Vaal Orb"]);
+            let v = out.item;
+            assert!(v.corrupted);
+            let what = match v.vaal.unwrap() {
+                Vaal::Nothing => "nothing",
+                Vaal::Rerolled(k) => {
+                    assert!((1..=3).contains(&k));
+                    assert_eq!(v.mods.len(), 6);
+                    "rerolled"
+                }
+                Vaal::Enchanted => {
+                    assert!(v.enchant.as_ref().is_some_and(|m| it.kind().enchants.contains(&m.def.unwrap())));
+                    "enchanted"
+                }
+                Vaal::Socket => "socket",
+                other => panic!("{other:?} on body armour"),
+            };
+            *seen.entry(what).or_default() += 1;
+        }
+        for (what, &c) in &seen {
+            let p = f64::from(c) / f64::from(n);
+            assert!((p - 0.25).abs() < 0.03, "{what}: {p}");
+        }
+        let corrupted = item("rings", 82).apply(&Action::Vaal, &none(), &mut rng).unwrap().item;
+        assert!(corrupted.check(&Action::Transmutation(Grade::Normal), &none()).is_err());
+        assert!(corrupted.check(&Action::Vaal, &none()).is_err());
+        assert!(corrupted.odds(&Action::Transmutation(Grade::Normal), &none(), &HashSet::new()).is_none());
+        // Jewels gain or lose a modifier past the limits.
+        let jewel = rare("ruby", 4, &mut rng);
+        let changed = (0..200)
+            .filter_map(|_| match jewel.apply(&Action::Vaal, &none(), &mut rng).unwrap().item {
+                v if v.vaal == Some(Vaal::Added) => Some(v.mods.len() == 5),
+                v if v.vaal == Some(Vaal::Removed) => Some(v.mods.len() == 3),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(!changed.is_empty() && changed.iter().all(|&ok| ok));
+    }
+
+    #[test]
+    fn hinekoras_lock_foresees() {
+        let mut rng = Rng::new(22);
+        let it = rare("gloves_dex", 4, &mut rng);
+        let locked = it.apply(&Action::Lock, &none(), &mut rng).unwrap().item;
+        assert!(locked.locked.is_some() && locked.mods == it.mods);
+        assert!(locked.check(&Action::Lock, &none()).is_err(), "it already foresees");
+        let chaos = Action::Chaos(Grade::Normal);
+        let a = locked.apply(&chaos, &none(), &mut Rng::new(1)).unwrap().item;
+        let b = locked.apply(&chaos, &none(), &mut Rng::new(2)).unwrap().item;
+        assert_eq!(a, b, "the same result however it is looked at");
+        assert!(a.locked.is_none(), "using it ends the foresight");
+        let whittled = locked.apply(&chaos, &with(&[Omen::Whittling]), &mut Rng::new(3)).unwrap().item;
+        let again = locked.apply(&chaos, &with(&[Omen::Whittling]), &mut Rng::new(4)).unwrap().item;
+        assert_eq!(whittled, again);
+    }
+
+    #[test]
+    fn catalysts_enhance_and_steer() {
+        let mut rng = Rng::new(23);
+        assert!(item("boots_dex", 82).check(&Action::Catalyst(Catalyst::Flesh), &none()).is_err());
+        let it = rare("rings", 3, &mut rng);
+        let q = it.apply(&Action::Catalyst(Catalyst::Flesh), &none(), &mut rng).unwrap();
+        assert!(q.used.is_empty(), "catalysts aren't counted");
+        let q = q.item;
+        assert_eq!(q.quality, Some((Catalyst::Flesh, MAX_QUALITY)));
+        assert!(q.check(&Action::Catalyst(Catalyst::Flesh), &none()).is_err());
+        assert!(q.check(&Action::Catalyst(Catalyst::Xoph), &none()).is_ok(), "another type replaces it");
+        // A life modifier reads 20% higher.
+        let life =
+            it.kind().mods.iter().map(|&(id, _)| id).find(|&id| Catalyst::Flesh.enhances(&data().mods[id])).unwrap();
+        let mut with_life = q.clone();
+        with_life.mods.push(CraftMod::new(life, vec![50.0; ranges(&data().mods[life].text).len()]));
+        let m = with_life.mods.last().unwrap();
+        assert!(with_life.enhanced(m));
+        assert!(with_life.lines_of(m)[0].contains("60"), "{:?}", with_life.lines_of(m));
+        // Catalysing Exaltation: modifiers of the quality's type five times as likely at 20%.
+        let ex = Action::Exalted(Grade::Normal);
+        let cat = with(&[Omen::CatalysingExaltation]);
+        let plain = q.odds(&ex, &none(), &HashSet::new()).unwrap();
+        let steered = q.odds(&ex, &cat, &HashSet::new()).unwrap();
+        let other = plain.per_mod.keys().copied().find(|&id| !Catalyst::Flesh.enhances(&data().mods[id])).unwrap();
+        let ratio = |id: usize| steered.per_mod[&id] / plain.per_mod[&id];
+        let boosted = plain.per_mod.keys().copied().find(|&id| Catalyst::Flesh.enhances(&data().mods[id])).unwrap();
+        assert!((ratio(boosted) / ratio(other) - 5.0).abs() < 1e-6);
+        let out = q.apply(&ex, &cat, &mut rng).unwrap();
+        assert!(out.used.contains(&"Omen of Catalysing Exaltation".to_string()));
+        assert_eq!(out.item.quality, None, "the quality is used up");
+        // Without quality the omen stays on.
+        assert_eq!(it.apply(&ex, &cat, &mut rng).unwrap().used, ["Exalted Orb"]);
+    }
+
+    #[test]
+    fn fluxes_turn_resistances() {
+        let mut rng = Rng::new(24);
+        let k = &data().kinds[kind("rings")];
+        let row = k.flux.iter().find(|r| data().mods[r[0] as usize].text[0].contains("(16-20)")).unwrap();
+        let mut it = item("rings", 82);
+        it.rarity = Rarity::Magic;
+        it.mods.push(CraftMod::new(row[0] as usize, vec![20.0]));
+        assert!(it.check(&Action::Flux(Element::Fire), &none()).is_err(), "nothing to change");
+        let cold = it.apply(&Action::Flux(Element::Cold), &none(), &mut rng).unwrap();
+        assert_eq!(cold.used, ["Chilling Flux"]);
+        assert_eq!((cold.item.mods[0].def, cold.item.mods[0].values.as_slice()), (Some(row[1] as usize), &[20.0][..]));
+        let chaos = it.apply(&Action::Flux(Element::Chaos), &none(), &mut rng).unwrap().item;
+        assert_eq!((chaos.mods[0].def, chaos.mods[0].values.as_slice()), (Some(row[3] as usize), &[15.0][..]));
+        // Chaos resistance stays, and so does a fractured modifier.
+        assert!(chaos.check(&Action::Flux(Element::Fire), &none()).is_err());
+        let mut fractured = it.clone();
+        fractured.mods[0].fractured = true;
+        assert!(fractured.check(&Action::Flux(Element::Cold), &none()).is_err());
+        assert!(item("rings", 82).check(&Action::Flux(Element::Cold), &none()).is_err(), "a normal item");
+    }
+
+    #[test]
+    fn sanctify_and_putrefaction_end_the_craft() {
+        let mut rng = Rng::new(25);
+        let it = rare("amulets", 5, &mut rng);
+        let out = it.apply(&Action::Divine, &with(&[Omen::Sanctification]), &mut rng).unwrap();
+        assert_eq!(out.used, ["Divine Orb", "Omen of Sanctification"]);
+        let s = out.item;
+        assert!(s.sanctified);
+        for (old, new) in it.mods.iter().zip(&s.mods) {
+            for (a, b) in old.values.iter().zip(&new.values) {
+                let lo = (a * 0.78).min(a * 1.22) - 1.0;
+                let hi = (a * 0.78).max(a * 1.22) + 1.0;
+                assert!((lo..=hi).contains(b), "{a} became {b}");
+            }
+        }
+        assert!(s.check(&Action::Chaos(Grade::Normal), &none()).is_err());
+        // A magic item ignores the omen.
+        let magic = item("amulets", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!(
+            magic.apply(&Action::Divine, &with(&[Omen::Sanctification]), &mut rng).unwrap().used,
+            ["Divine Orb"]
+        );
+
+        let mut it = rare("rings", 5, &mut rng);
+        it.mods[0].fractured = true;
+        let putrid = with(&[Omen::Putrefaction]);
+        assert!(it.odds(&Action::Desecrate(Bone::Preserved), &putrid, &HashSet::new()).is_none());
+        let out = it.apply(&Action::Desecrate(Bone::Preserved), &putrid, &mut rng).unwrap();
+        assert_eq!(out.used, ["Preserved Collarbone", "Omen of Putrefaction"]);
+        let p = out.item;
+        assert!(p.corrupted);
+        assert_eq!(p.mods[0], it.mods[0], "the fractured modifier stays");
+        assert_eq!((p.mods.len(), p.count(PREFIX), p.count(SUFFIX)), (6, 3, 3));
+        assert!(p.mods[1..].iter().all(|m| m.desecrated && m.unrevealed.is_some()));
+        assert!(p.check(&Action::Chaos(Grade::Normal), &none()).is_err());
+        // Each still reveals, one family at a time.
+        let mut x = p;
+        for at in 1..x.mods.len() {
+            let pick = (0..3).find(|&pick| x.check(&Action::Reveal { at, pick }, &none()).is_ok());
+            if let Some(pick) = pick {
+                x = x.apply(&Action::Reveal { at, pick }, &none(), &mut rng).unwrap().item;
+            }
+        }
+        let fams: Vec<&str> =
+            x.mods.iter().filter_map(|m| m.def()).flat_map(|d| d.fam.iter().map(String::as_str)).collect();
+        assert_eq!(fams.len(), fams.iter().collect::<HashSet<_>>().len());
+    }
+
+    #[test]
+    fn crafted_limit_and_runes() {
+        let mut rng = Rng::new(26);
+        let k = &data().kinds[kind("body_armours_str")];
+        let magic =
+            item("body_armours_str", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
+        let body = Action::Essence("Essence of the Body".into());
+        let Ok(o) = magic.apply(&body, &none(), &mut rng) else { return };
+        let perfect = Action::Essence(k.essence_names(Rarity::Rare, Crafted::Essence)[0].to_string());
+        assert_eq!(o.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
+        let astrid = o.item.apply(&Action::Rune(MetaRune::AstridsCreativity), &none(), &mut rng).unwrap();
+        assert_eq!(astrid.used, ["Astrid's Creativity"]);
+        assert!(astrid.item.check(&Action::Rune(MetaRune::AstridsCreativity), &none()).is_err(), "one per item");
+        assert_ne!(astrid.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
+        let alloys = k.essence_names(Rarity::Rare, Crafted::Alloy);
+        assert!(!alloys.is_empty() && alloys.iter().all(|n| n.ends_with(" Alloy")));
+        assert!(k.essence_names(Rarity::Rare, Crafted::Essence).iter().all(|n| !n.ends_with(" Alloy")));
+        // Serle's Triumph: a fourth suffix.
+        let mut it = rare("body_armours_str", 6, &mut rng);
+        assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err());
+        it = it.apply(&Action::Rune(MetaRune::SerlesTriumph), &none(), &mut rng).unwrap().item;
+        let more = it.apply(&Action::Exalted(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!((more.count(PREFIX), more.count(SUFFIX)), (3, 4));
+        assert!(item("rings", 82).check(&Action::Rune(MetaRune::SerlesTriumph), &none()).is_err());
+    }
+
+    #[test]
+    fn repeat_until_a_target() {
+        let mut rng = Rng::new(27);
+        let mut s = Session::new(rare("helmets_int", 5, &mut rng));
+        let before = s.item.clone();
+        let tries = s.repeat(&Action::Chaos(Grade::Normal), &none(), 10, &BTreeSet::new(), &mut rng).unwrap();
+        assert_eq!((tries, s.spent["Chaos Orb"], s.steps()), (10, 10, 1));
+        assert_eq!(s.undo(), Some(vec![]));
+        assert_eq!(s.item, before);
+        // Until the item has a modifier of a target's group.
+        let k = s.item.kind();
+        let target =
+            k.mods.iter().map(|&(id, _)| id).find(|&id| !s.item.mods.iter().any(|m| m.def == Some(id))).unwrap();
+        let done = BTreeSet::from([target]);
+        let tries = s.repeat(&Action::Chaos(Grade::Normal), &with(&[Omen::Whittling]), 2000, &done, &mut rng).unwrap();
+        assert!(tries >= 1);
+        if tries < 2000 {
+            assert_eq!(s.item.targets_met(&done), (1, 1));
+            assert_eq!(
+                s.repeat(&Action::Chaos(Grade::Normal), &none(), 5, &done, &mut rng),
+                Err("The item already has every target.")
+            );
+        }
+        assert_eq!(s.spent["Omen of Whittling"], tries);
+        assert!(s.repeat(&Action::Transmutation(Grade::Normal), &none(), 5, &BTreeSet::new(), &mut rng).is_err());
     }
 
     #[test]

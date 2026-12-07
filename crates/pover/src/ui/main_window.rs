@@ -332,7 +332,7 @@ impl MainWindow {
             "macros" => Tab::Macros,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
-            "craft" | "craft-reveal" | "craft-bone" | "craft-empty" => Tab::Craft,
+            "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             _ => Tab::Campaign,
@@ -340,7 +340,7 @@ impl MainWindow {
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
         }
-        if matches!(page, "craft" | "craft-reveal" | "craft-bone") {
+        if matches!(page, "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal") {
             self.craft_demo(page, cx);
         }
         if page == "history-open"
