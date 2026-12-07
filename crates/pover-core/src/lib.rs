@@ -26,6 +26,7 @@ pub mod price_log;
 pub mod progress;
 pub mod rate_limit;
 pub mod regex_library;
+pub mod remnant;
 pub mod rewards;
 pub mod score;
 pub mod search_share;

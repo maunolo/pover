@@ -1,11 +1,13 @@
 //! Stash prices: a tag with the poe.ninja price on each slot of the special stash tab picked (a click-through
-//! window over the stash's side of the game), and the strip over the game where the tab is picked.
+//! window over the stash's side of the game), and the strip over the game where the tab is picked. With the
+//! Remnant window read from the screen, the same window draws each reward line's price beside it instead.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
+use pover_core::remnant::RewardLine;
 use pover_core::stash_tabs::{self, Options, StashTabs, TABS};
 use pover_core::tr;
 
@@ -55,9 +57,14 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
 impl Render for StashLayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.state.read(cx);
-        let Some(shown) = s.stash else {
+        let Some(shown) = &s.stash else {
             return overlay::fit(&self.slot, div().size(px(1.)));
         };
+        // Physical pixels of the game to this window's pixels.
+        let k = 1.0 / window.scale_factor();
+        if let Some(lines) = &shown.remnant {
+            return overlay::fit(&self.slot, remnant_tags(lines, shown.client.h, k, s));
+        }
         let tabs = StashTabs::get();
         let id = tabs.valid_tab(&s.config.stash.tab);
         let Some(tab) = tabs.tab(id) else {
@@ -77,8 +84,6 @@ impl Render for StashLayer {
             .collect();
         let values: Vec<(String, f64)> = priced.iter().map(|(slot, v)| (slot.ninja_id.clone(), *v)).collect();
         let best = stash_tabs::best_ids(&values, BEST);
-        // Physical pixels of the game to this window's pixels.
-        let k = 1.0 / window.scale_factor();
         let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
         for (slot, v) in priced {
             let (text, unit) = stash_tabs::price_tag(v, exalted);
@@ -100,6 +105,38 @@ impl Render for StashLayer {
         }
         overlay::fit(&self.slot, root)
     }
+}
+
+/// A price beside each reward line of the Remnant window: the line's quantity times the poe.ninja price, the most
+/// valuable in gold, and a dash for a reward poe.ninja has no price for.
+fn remnant_tags(lines: &[RewardLine], h: i32, k: f32, s: &Pover) -> Div {
+    let exalted = s.market.rates.as_ref().map(|r| r.exalted);
+    let totals: Vec<Option<f64>> =
+        lines.iter().map(|l| s.market.divine_by_name(&l.name).map(|v| v * l.qty as f64)).collect();
+    let best = totals.iter().flatten().copied().fold(0.0, f64::max);
+    // One column just past the longest line, so the prices line up.
+    let column = lines.iter().map(|l| l.right).fold(0.0, f32::max) + h as f32 * 0.014;
+    let mut root = div().relative().w(px((column + h as f32 * 0.25) * k)).h(px(h as f32 * k));
+    for (line, total) in lines.iter().zip(totals) {
+        let font = (line.height * 0.8 * k).clamp(10., 14.);
+        let height = font * 1.25 + 2.;
+        let tag = match total {
+            Some(v) => {
+                let (text, unit) = stash_tabs::price_tag(v, exalted);
+                tag(text, unit, font, v > 0.0 && v >= best)
+            }
+            None => div()
+                .px(px(3.))
+                .text_size(px(font))
+                .line_height(px(font * 1.25))
+                .text_color(rgb(theme::FAINT))
+                .child(tr!("no price")),
+        };
+        root = root.child(
+            div().absolute().left(px(column * k)).top(px(line.mid_y * k - height / 2.)).h(px(height)).child(tag),
+        );
+    }
+    root
 }
 
 /// The strip over the game: the tab shown, and whether it sits in a stash folder.
@@ -134,33 +171,19 @@ fn strip_button(id: (&'static str, usize), label: impl Into<gpui::SharedString>,
 impl Render for StashStrip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.state.read(cx);
-        if s.stash.is_none() {
+        let Some(shown) = &s.stash else {
             return overlay::fit(&self.slot, div().size(px(1.)));
+        };
+        if shown.remnant.is_some() {
+            return overlay::fit(&self.slot, remnant_strip(s));
         }
         let tabs = StashTabs::get();
         let current = tabs.valid_tab(&s.config.stash.tab).to_string();
         let in_folder = s.config.stash.folders.contains(&current);
         let kinds = tabs.tab(&current).map(|t| t.types.clone()).unwrap_or_default();
-        let loading = kinds.iter().any(|k| s.market.tables_loading.contains(k));
-        let loaded = kinds.iter().any(|k| s.market.tables.contains_key(k));
-        let status = if loading {
-            Some((tr!("Loading poe.ninja prices…").to_string(), theme::WARN))
-        } else if let Some(e) = &s.market.ninja_error {
-            Some((tr!("poe.ninja: {}", e), theme::DANGER))
-        } else if !loaded {
-            Some((tr!("No poe.ninja prices for this tab").to_string(), theme::MUTED))
-        } else {
-            None
-        };
+        let status = prices_status(s, &kinds, tr!("No poe.ninja prices for this tab"));
         let league = s.market.tables_league.clone();
-        let mut row = div().flex().flex_wrap().items_center().gap(px(2.)).child(
-            div()
-                .px(px(6.))
-                .text_size(px(11.))
-                .text_color(rgb(theme::MUTED))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(tr!("STASH PRICES")),
-        );
+        let mut row = div().flex().flex_wrap().items_center().gap(px(2.)).child(strip_label(tr!("STASH PRICES")));
         for (i, (id, _)) in TABS.iter().enumerate() {
             let state = self.state.clone();
             row = row.child(
@@ -181,19 +204,62 @@ impl Render for StashStrip {
             .child(folder)
             .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(league)))
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
-        let content = div()
-            .max_w(px(1100.))
-            .p(px(4.))
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgba(theme::with_alpha(theme::PANEL, 0.96)))
-            .font_family(theme::FONT_UI)
-            .child(row)
-            .child(bottom);
-        overlay::fit(&self.slot, content)
+        overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }
+}
+
+fn strip_frame() -> Div {
+    div()
+        .max_w(px(1100.))
+        .p(px(4.))
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER_HI))
+        .bg(rgba(theme::with_alpha(theme::PANEL, 0.96)))
+        .font_family(theme::FONT_UI)
+}
+
+fn strip_label(text: &'static str) -> Div {
+    div().px(px(6.)).text_size(px(11.)).text_color(rgb(theme::MUTED)).font_weight(FontWeight::SEMIBOLD).child(text)
+}
+
+/// Loading, poe.ninja's error, or no prices for these categories.
+fn prices_status(s: &Pover, kinds: &[String], none: &'static str) -> Option<(String, u32)> {
+    let loading = kinds.iter().any(|k| s.market.tables_loading.contains(k));
+    let loaded = kinds.iter().any(|k| s.market.tables.contains_key(k));
+    if loading {
+        Some((tr!("Loading poe.ninja prices…").to_string(), theme::WARN))
+    } else if let Some(e) = &s.market.ninja_error {
+        Some((tr!("poe.ninja: {}", e), theme::DANGER))
+    } else if !loaded {
+        Some((none.to_string(), theme::MUTED))
+    } else {
+        None
+    }
+}
+
+/// The strip over the Remnant window's prices: what they are, the league, and the prices' state.
+fn remnant_strip(s: &Pover) -> Div {
+    let kinds: Vec<String> = pover_core::remnant::categories().into_iter().map(str::to_string).collect();
+    let status = prices_status(s, &kinds, tr!("No poe.ninja prices for these rewards"));
+    let league = s.market.tables_league.clone();
+    let row = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .pr(px(6.))
+        .h(px(24.))
+        .child(strip_label(tr!("REMNANT PRICES")))
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(theme::TEXT))
+                .child(tr!("each line: its quantity × the poe.ninja price")),
+        )
+        .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(league)))
+        .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
+    strip_frame().child(row)
 }

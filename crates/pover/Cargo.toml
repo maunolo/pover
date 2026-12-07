@@ -26,6 +26,13 @@ flate2 = "1"
 # Same major as gpui uses, so the crate is compiled once.
 version = "0.61"
 features = [
+    # Windows' text recognition, for the Remnant reader (the player turns it on).
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",

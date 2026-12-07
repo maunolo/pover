@@ -76,6 +76,12 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   so their places come from a table scaled to the game window, and you pick the tab you have open in the strip at
   the top (with "In a folder" when the tab sits in a stash folder). Settings → Price check hides cheap prices and
   nudges the tags if they sit off.
+- **Remnant prices** (optional, reads the screen; off by default): with the Runeshape Combinations window open, the
+  same key shows each reward line's price beside it (its quantity times the poe.ninja price), the most valuable in
+  gold. Pover copies only the part of the screen where that window sits, once, when the key goes down, reads it with
+  Windows' own text recognition (English or Portuguese game client) and drops the picture at once: nothing is kept
+  or saved, and nothing leaves your PC. Without that window open, the key shows the stash prices as usual. Turn it
+  on in Settings → Price check → Stash prices.
 - **Economy page**: poe.ninja prices in every category it has (currency, runes, soul cores, omens, essences...,
   and a new league's own, found from the trade site's currency groups without updating Pover), with the 7-day
   trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The converter turns
@@ -199,9 +205,14 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 ## Game rules
 
 Like Exile-UI, Exiled Exchange 2 and Guia do Exilado, Pover follows GGG's overlay rules:
-one action per key press, no screen reading, no game memory access, no injected code.
+one action per key press, no game memory access, no injected code.
 It reads only `Client.txt`, the clipboard right after you copy something while the game is in front,
 and which window is in front.
+
+One feature reads the screen, and only if you turn it on: the **Remnant prices** reader. It copies the part of the
+screen where the Runeshape Combinations window sits when you press its key, reads the reward names with Windows'
+text recognition, and only draws prices: it never clicks or presses anything. GGG has not said whether tools may
+read the screen, so it is off by default and is your choice. Everything else works without reading the screen.
 
 Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
@@ -247,8 +258,9 @@ Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
   `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `stash` and
-  `stash-essences` (stash prices over a 1080p game, parked off screen; with `offscreen` only), `pt` (Pover in
-  Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
+  `stash-essences` (stash prices over a 1080p game, parked off screen; with `offscreen` only), `remnant` (the Remnant
+  prices read from `POVER_DEMO_IMAGE`, a screenshot of the game with the Runeshape Combinations window open, instead
+  of the screen; with `offscreen` only), `pt` (Pover in Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
   `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex` (the library),
   `regex-import`, `regex-built` (the library with a vendor, a tablet and a waystone search saved), `builder`,
@@ -325,7 +337,11 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `stash.rs` and `ui/stash.rs` are the stash prices;
-  the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
+  the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`. The Remnant reader is
+  `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with `pover-core`'s
+  `remnant.rs` finding the rewards in the lines read (`data/runeshape-rewards.json`).
+  `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
+  Windows reads in screenshots of that window.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

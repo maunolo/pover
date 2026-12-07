@@ -189,6 +189,8 @@ pub struct Pover {
     pub pob: crate::pob::session::PobState,
     /// Stash prices shown over the game (while their key is held).
     pub stash: Option<crate::stash::StashShown>,
+    /// The Remnant window is being read, before any price shows.
+    pub(crate) stash_reading: bool,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
     pub(crate) pending_price: Option<(bool, Instant)>,
     /// An item copied on a Portuguese client before Pover could read it: (text, price check pinned?, when).
@@ -251,6 +253,7 @@ impl Pover {
             update: Updater::default(),
             pob: Default::default(),
             stash: None,
+            stash_reading: false,
             pending_price: None,
             pending_pt_copy: None,
             last_copied: None,

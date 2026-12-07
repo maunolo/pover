@@ -588,6 +588,8 @@ pub struct StashConfig {
     pub offset_y: i32,
     /// Prices under this many exalted orbs get no tag (0: every price).
     pub min: f64,
+    /// The same key reads the Remnant reward window from the screen (the player's choice; off by default).
+    pub read_remnant: bool,
 }
 
 /// poe.ninja price tables.

@@ -557,6 +557,15 @@ impl MainWindow {
                     .child(row(tr!("Hide prices under (ex)"), stash_min))
                     .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
                     .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
+                    .child(toggle(
+                        "st-remnant",
+                        tr!("Read the Remnant reward window (reads the screen)"),
+                        c.stash.read_remnant,
+                        flip(&st, |c| &mut c.stash.read_remnant),
+                    ))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen."
+                    )))
                     .child(
                         div()
                             .flex()

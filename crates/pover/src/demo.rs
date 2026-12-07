@@ -302,7 +302,14 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         s.config.stash.tab = "essences".into();
                     }
                     let (x, y) = crate::overlay::PARK;
-                    s.stash_open(crate::win32::window::Rect { x, y, w: 1920, h: 1080 }, cx);
+                    s.stash_open(crate::win32::window::Rect { x, y, w: 1920, h: 1080 }, None, cx);
+                }
+                // The Remnant window's prices, read from POVER_DEMO_IMAGE (a screenshot of the game, PNG) instead
+                // of the screen.
+                "remnant" if offscreen => {
+                    if let Ok(file) = std::env::var("POVER_DEMO_IMAGE") {
+                        s.stash_demo_remnant(file, cx);
+                    }
                 }
                 "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),
                 "macros" if !offscreen => s.open_menu(MenuKind::Macros, cx),
