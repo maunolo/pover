@@ -4299,7 +4299,7 @@ dependencies = [
 
 [[package]]
 name = "pover"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -4319,7 +4319,7 @@ dependencies = [
 
 [[package]]
 name = "pover-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "log",
  "memchr",
