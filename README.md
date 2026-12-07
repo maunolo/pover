@@ -48,9 +48,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
   it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
-  until Enter or ESC, then gives it back to the game). A fractured line, or a desecrated one that can also roll
-  normally (not the Abyssal Lords' modifiers), has a switch to price the item as if that line were a normal
-  modifier. Pick the rarity, the base or the whole category, how far below the item's rolls the filters start, and
+  until Enter or ESC, then gives it back to the game). A fractured, desecrated or crafted line that can also roll
+  as a normal modifier (not the Abyssal Lords' modifiers) is searched as that modifier of any type; click its tag
+  to search it only fractured (desecrated, crafted), only as a normal modifier, or of any type again. Pick the rarity, the base or the whole category, how far below the item's rolls the filters start, and
   search again.
 - **Augments**: an item with sockets shows what is in them (runes, soul cores, idols...). Click a socket to put
   another augment in it, or empty it, and the window prices the item as it would be: its augment lines, physical

@@ -20,8 +20,8 @@ use pover_core::ninja::value_label;
 use pover_core::score::{LineScore, line_score};
 use pover_core::tr;
 use pover_core::trade::{
-    Confidence, Filter, FilterGroup, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section, SellerStatus,
-    Target, age_label, currency_short, format_number,
+    Confidence, Filter, FilterGroup, LineType, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section,
+    SellerStatus, Target, age_label, currency_short, format_number,
 };
 
 use crate::market::{AugmentEdit, BoundUndo, Market, Phase, PriceCheck};
@@ -283,6 +283,7 @@ fn state_label(state: &'static str) -> &'static str {
     match state {
         "fractured" => tr!("fractured"),
         "desecrated" => tr!("desecrated"),
+        "crafted" => tr!("crafted"),
         other => other,
     }
 }
@@ -629,29 +630,30 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     };
 
     let mut tags: Vec<AnyElement> = Vec::new();
-    if f.group == FilterGroup::Crafted {
-        tags.push(tag(tr!("crafted"), theme::GOLD).into_any_element());
-    }
     if let Some(state) = f.state() {
-        let color = mod_colors(f).0;
+        let color = if f.group == FilterGroup::Crafted { theme::GOLD } else { mod_colors(f).0 };
+        let state = state_label(state);
         if f.normal.is_some() {
-            // Fractured (desecrated), or priced as if the line were a normal modifier.
-            let state = state_label(state);
-            let (label, color) =
-                if f.as_normal { (tr!("not {} ⇄", state), theme::INFO) } else { (format!("{state} ⇄"), color) };
+            // The modifier of any type (the default), only fractured (desecrated, crafted), or only normal: a click
+            // goes round.
+            let (label, color) = match f.line_type {
+                LineType::Any => (tr!("{} or normal ⇄", state), color),
+                LineType::Only => (tr!("{} only ⇄", state), color),
+                LineType::Normal => (tr!("not {} ⇄", state), theme::INFO),
+            };
             tags.push(
                 tag(label, color)
                     .id(("pc-state", i))
                     .cursor_pointer()
                     .hover(move |d| d.bg(rgba(theme::with_alpha(color, 0.28))))
                     .on_click(edit_line(st, i, |f| {
-                        f.as_normal = !f.as_normal;
+                        f.line_type = f.line_type.next();
                         f.enabled = true;
                     }))
                     .into_any_element(),
             );
         } else {
-            tags.push(tag(state_label(state), color).into_any_element());
+            tags.push(tag(state, color).into_any_element());
         }
     }
     if let Some(by) = f.covered_by {

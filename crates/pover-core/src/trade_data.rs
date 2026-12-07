@@ -390,6 +390,8 @@ pub(crate) mod tests {
         {"id":"desecrated","label":"Desecrated","entries":[
             {"id":"desecrated.stat_3299347043","text":"# to maximum Life","type":"desecrated"},
             {"id":"desecrated.stat_77","text":"#% to Cold and Chaos Resistances","type":"desecrated"}]},
+        {"id":"crafted","label":"Crafted","entries":[
+            {"id":"crafted.stat_2891184298","text":"#% increased Cast Speed","type":"crafted"}]},
         {"id":"rune","label":"Augment","entries":[
             {"id":"rune.stat_3372524247","text":"#% to Fire Resistance","type":"augment"}]}]}"##;
     pub const ITEMS: &str = r##"{"result":[{"id":"accessory","label":"Accessories","entries":[

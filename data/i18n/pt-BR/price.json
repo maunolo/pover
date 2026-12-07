@@ -259,5 +259,8 @@
   "Loading poe.ninja prices…": "Carregando os preços do poe.ninja…",
   "No poe.ninja prices for this tab": "Sem preços do poe.ninja para esta aba",
   "STASH PRICES": "PREÇOS NO BAÚ",
-  "poe.ninja: {}": "poe.ninja: {}"
+  "poe.ninja: {}": "poe.ninja: {}",
+
+  "{} or normal ⇄": "{} ou normal ⇄",
+  "{} only ⇄": "só {} ⇄"
 }

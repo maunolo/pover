@@ -227,6 +227,29 @@ impl FilterGroup {
     }
 }
 
+/// How a fractured, desecrated or crafted line that also rolls as a normal modifier is searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LineType {
+    /// The modifier of any type: normal, or as on the item.
+    #[default]
+    Any,
+    /// Only as on the item (fractured, desecrated or crafted).
+    Only,
+    /// Only as a normal modifier, on items without that kind of line.
+    Normal,
+}
+
+impl LineType {
+    /// The next one, for a switch that goes round.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Any => Self::Only,
+            Self::Only => Self::Normal,
+            Self::Normal => Self::Any,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Filter {
     pub target: Target,
@@ -250,11 +273,12 @@ pub struct Filter {
     pub text: String,
     /// Mark for the left gutter: "P1" (prefix, tier 1), "S", "I" (implicit), "A" (augment), "Σ" (total)...
     pub mark: String,
-    /// A fractured or desecrated line: the same modifier as a normal one ("explicit.stat_…"), to price the
-    /// item as if the line were not fractured (not desecrated). None for desecration-only modifiers.
+    /// A fractured, desecrated or crafted line: the same modifier as a normal one ("explicit.stat_…"). None for
+    /// modifiers only desecration gives, and for lines of other kinds.
     pub normal: Option<String>,
-    /// Searched as the normal modifier instead of the fractured (desecrated) one.
-    pub as_normal: bool,
+    /// How a line with a [`Filter::normal`] version is searched: of any type (the default), only as on the item,
+    /// or only as a normal modifier.
+    pub line_type: LineType,
     /// Weapon DPS and armour defences of an item that can still take quality: the other version of the line
     /// (value, text), at 20% quality while the item's own is shown, and back. See [`PriceQuery::set_quality20`].
     pub quality_swap: Option<(f64, String)>,
@@ -277,7 +301,7 @@ impl Filter {
             section: Section::Modifier,
             mark: String::new(),
             normal: None,
-            as_normal: false,
+            line_type: LineType::Any,
             quality_swap: None,
         }
     }
@@ -296,18 +320,19 @@ impl Filter {
         self.target != Target::None
     }
 
-    /// "fractured" or "desecrated": the state of the line on the item, if special.
+    /// "fractured", "desecrated" or "crafted": the state of the line on the item, if special.
     pub fn state(&self) -> Option<&'static str> {
         match self.group {
             FilterGroup::Fractured => Some("fractured"),
             FilterGroup::Desecrated => Some("desecrated"),
+            FilterGroup::Crafted => Some("crafted"),
             _ => None,
         }
     }
 
-    /// Searched as the normal modifier instead of the fractured (desecrated) one.
-    pub fn searches_normal(&self) -> bool {
-        self.normal.is_some() && self.as_normal
+    /// How the line is searched: [`Filter::line_type`] when it has a normal version, else only as on the item.
+    pub fn searched_as(&self) -> LineType {
+        if self.normal.is_some() { self.line_type } else { LineType::Only }
     }
 
     /// Min at `1 - spread` of the item's value (values below zero keep no bound); for lower-is-better
@@ -605,7 +630,7 @@ impl PriceQuery {
             used[n] = true;
             let o = &old.filters[n];
             f.enabled = o.enabled;
-            f.as_normal = o.as_normal;
+            f.line_type = o.line_type;
             let shown = if old.at_quality20 { o.quality_swap.as_ref().map(|(v, _)| *v) } else { o.value };
             if shown == f.value {
                 (f.min, f.max) = (o.min, o.max);
@@ -657,24 +682,32 @@ impl PriceQuery {
             }
             Value::Object(v)
         };
-        // A fractured (desecrated) line searched as a normal modifier: items without a fractured (desecrated)
-        // line, unless another line, or an item state the player asked for, needs one.
+        // A fractured (desecrated, crafted) line searched as a normal modifier: items without a fractured
+        // (desecrated, crafted) line, unless another line, or an item state the player asked for, needs one. Of any
+        // type: either version of the modifier, in a group of its own that needs one of them.
         let (mut as_normal, mut as_is): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+        let mut either = Vec::new();
         for f in self.filters.iter().filter(|f| f.enabled) {
             match &f.target {
-                Target::Stat(id) => {
-                    let id = match &f.normal {
-                        Some(normal) if f.as_normal => {
-                            as_normal.extend(state_field(f.group));
-                            normal
-                        }
-                        _ => {
-                            as_is.extend(state_field(f.group));
-                            id
-                        }
-                    };
-                    stats.push(json!({ "id": id, "value": range(f), "disabled": false }))
-                }
+                Target::Stat(id) => match (f.searched_as(), &f.normal) {
+                    (LineType::Any, Some(normal)) => either.push(json!({
+                        "type": "count",
+                        "value": { "min": 1 },
+                        "filters": [
+                            { "id": id, "value": range(f), "disabled": false },
+                            { "id": normal, "value": range(f), "disabled": false },
+                        ],
+                        "disabled": false,
+                    })),
+                    (LineType::Normal, Some(normal)) => {
+                        as_normal.extend(state_field(f.group));
+                        stats.push(json!({ "id": normal, "value": range(f), "disabled": false }))
+                    }
+                    _ => {
+                        as_is.extend(state_field(f.group));
+                        stats.push(json!({ "id": id, "value": range(f), "disabled": false }))
+                    }
+                },
                 Target::Prop { group, field } => put(group, field, range(f)),
                 Target::None => {}
             }
@@ -706,9 +739,11 @@ impl PriceQuery {
         if let Some(option) = listings.priced.option() {
             put("trade_filters", "price", json!({ "option": option }));
         }
+        let mut groups_of_stats = vec![json!({ "type": "and", "filters": stats })];
+        groups_of_stats.extend(either);
         let mut query = json!({
             "status": { "option": listings.status.option() },
-            "stats": [{ "type": "and", "filters": stats }],
+            "stats": groups_of_stats,
         });
         if let Some(name) = &self.name {
             query["name"] = json!(name);
@@ -996,13 +1031,13 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             f.text = text;
             f.mark = mark.clone();
             f.set_spread(spread);
-            if matches!(group, FilterGroup::Fractured | FilterGroup::Desecrated)
+            if matches!(group, FilterGroup::Fractured | FilterGroup::Desecrated | FilterGroup::Crafted)
                 && !desecration_only(m, &item.item_class)
             {
                 f.normal = stat
                     .id
                     .split_once('.')
-                    .filter(|(domain, _)| matches!(*domain, "fractured" | "desecrated"))
+                    .filter(|(domain, _)| matches!(*domain, "fractured" | "desecrated" | "crafted"))
                     .map(|(_, rest)| format!("explicit.{rest}"))
                     .filter(|id| data.stat_text(id).is_some());
             }
@@ -1169,7 +1204,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         }
     }
 
-    // ---- item states (a fractured line has its own switch: fractured or a normal modifier)
+    // ---- item states (a fractured, desecrated or crafted line has its own switch: any type, only as on the item,
+    // or only normal)
     let mut toggle = |field, label, has: bool, enabled| {
         if has {
             q.toggles.push(Toggle { field, label, enabled });
@@ -1206,11 +1242,12 @@ fn quality_kinds(stat_text: &str, is_weapon: bool, is_armour: bool) -> [bool; 4]
     [false, rest.contains("armour"), rest.contains("evasion"), rest.contains("energy shield")]
 }
 
-/// The item-state filter of a fractured or desecrated line ("misc_filters").
+/// The item-state filter of a fractured, desecrated or crafted line ("misc_filters").
 fn state_field(group: FilterGroup) -> Option<&'static str> {
     match group {
         FilterGroup::Fractured => Some("fractured_item"),
         FilterGroup::Desecrated => Some("desecrated"),
+        FilterGroup::Crafted => Some("crafted"),
         _ => None,
     }
 }
@@ -2265,7 +2302,7 @@ Item Level: 80
     }
 
     #[test]
-    fn fractured_line_can_search_as_normal() {
+    fn fractured_line_searches_any_type_first() {
         let d = data();
         let text = RING.replace(
             "{ Prefix Modifier \"Virile\" (Tier: 1) — Life }",
@@ -2279,22 +2316,60 @@ Item Level: 80
         let life = &q.filters[i];
         assert_eq!(life.target, Target::Stat("fractured.stat_3299347043".into()));
         assert_eq!(life.normal.as_deref(), Some("explicit.stat_3299347043"));
-        assert!(life.enabled && !life.as_normal && life.state() == Some("fractured"));
+        assert!(life.enabled && life.line_type == LineType::Any && life.state() == Some("fractured"));
+        let stats = |q: &PriceQuery| q.search_body(ListingStatus::Available)["query"]["stats"].clone();
         let ids = |q: &PriceQuery| -> Vec<String> {
-            let body = q.search_body(ListingStatus::Available);
-            body["query"]["stats"][0]["filters"].as_array().unwrap().iter().map(|f| f["id"].to_string()).collect()
+            stats(q)[0]["filters"].as_array().unwrap().iter().map(|f| f["id"].to_string()).collect()
         };
         let misc = |q: &PriceQuery| q.search_body(ListingStatus::Available)["query"]["filters"]["misc_filters"].clone();
+        // Of any type (the default): a group of its own that needs the fractured or the normal modifier, with the
+        // same bounds.
+        let s = stats(&q);
+        assert!(!ids(&q).iter().any(|id| id.contains("3299347043")));
+        assert_eq!(s.as_array().unwrap().len(), 2);
+        assert_eq!(s[1]["type"], "count");
+        assert_eq!(s[1]["value"]["min"], 1);
+        assert_eq!(s[1]["filters"][0]["id"], "fractured.stat_3299347043");
+        assert_eq!(s[1]["filters"][1]["id"], "explicit.stat_3299347043");
+        assert_eq!(s[1]["filters"][0]["value"], s[1]["filters"][1]["value"]);
+        assert!(s[1]["filters"][0]["value"]["min"].is_number());
+        assert!(misc(&q).is_null());
+        // Only fractured.
+        q.filters[i].line_type = q.filters[i].line_type.next();
+        assert_eq!(q.filters[i].searched_as(), LineType::Only);
         assert!(ids(&q).contains(&"\"fractured.stat_3299347043\"".to_string()));
+        assert_eq!(stats(&q).as_array().unwrap().len(), 1);
         assert!(misc(&q).is_null());
         // As if the line were a normal modifier: the explicit stat, on items without a fractured line.
-        q.filters[i].as_normal = true;
-        assert!(q.filters[i].searches_normal());
+        q.filters[i].line_type = q.filters[i].line_type.next();
+        assert_eq!(q.filters[i].searched_as(), LineType::Normal);
         assert!(ids(&q).contains(&"\"explicit.stat_3299347043\"".to_string()));
         assert_eq!(misc(&q)["filters"]["fractured_item"]["option"], "false");
         // A dropped line asks nothing about fractures.
         q.filters[i].enabled = false;
         assert!(misc(&q).is_null());
+        assert_eq!(stats(&q).as_array().unwrap().len(), 1);
+        // Round again: any type.
+        assert_eq!(LineType::Normal.next(), LineType::Any);
+    }
+
+    #[test]
+    fn crafted_line_has_a_normal_version_too() {
+        let d = data();
+        let text = RING.replace(
+            "{ Suffix Modifier \"of Legerdemain\" (Tier: 1) — Caster, Speed }",
+            "{ Crafted Suffix Modifier — Caster, Speed }",
+        );
+        let item = parse_item(&text).unwrap();
+        assert!(item.mods.iter().any(|m| m.crafted));
+        let mut q = build_query(&item, &d, 0.1);
+        let i = q.filters.iter().position(|f| f.group == FilterGroup::Crafted).unwrap();
+        assert_eq!(q.filters[i].target, Target::Stat("crafted.stat_2891184298".into()));
+        assert_eq!(q.filters[i].normal.as_deref(), Some("explicit.stat_2891184298"));
+        assert_eq!(q.filters[i].state(), Some("crafted"));
+        q.filters[i].line_type = LineType::Normal;
+        let body = q.search_body(ListingStatus::Available);
+        assert_eq!(body["query"]["filters"]["misc_filters"]["filters"]["crafted"]["option"], "false");
     }
 
     #[test]
@@ -2352,7 +2427,8 @@ Item Level: 81
         assert_eq!(q.filters[lord].normal, None);
 
         let misc = |q: &PriceQuery| q.search_body(ListingStatus::Available)["query"]["filters"]["misc_filters"].clone();
-        q.filters[life].as_normal = true;
+        assert_eq!(q.filters[lord].searched_as(), LineType::Only);
+        q.filters[life].line_type = LineType::Normal;
         q.filters[lord].enabled = true;
         // The lord's line still asks for a desecrated item.
         assert!(misc(&q).is_null());
