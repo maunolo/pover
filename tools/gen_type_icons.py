@@ -42,8 +42,6 @@ ICONS = {
     "two-hand-maces": "delapouite/warhammer",
     "quarterstaves": "delapouite/wood-stick",
     "spears": "lorc/barbed-spear",
-    "claws": "delapouite/wolverine-claws",
-    "flails": "delapouite/flail",
     "talismans": "delapouite/totem",
     "traps": "lorc/wolf-trap",
     "wands": "lorc/crystal-wand",

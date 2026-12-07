@@ -76,14 +76,15 @@ CLASSES = {
     "One Hand Axes": ("Weapons", 3, 3),
     "Two Hand Axes": ("Weapons", 3, 3),
     "Daggers": ("Weapons", 3, 3),
-    "Claws": ("Weapons", 3, 3),
-    "Flails": ("Weapons", 3, 3),
     "Traps": ("Weapons", 3, 3),
     "Jewels": ("Jewels & flasks", 2, 2),
     "Life Flasks": ("Jewels & flasks", 1, 1),
     "Mana Flasks": ("Jewels & flasks", 1, 1),
     "Charms": ("Jewels & flasks", 1, 1),
 }
+
+# Item classes in the game files that are not in the game and not coming in 1.0.
+LEFT_OUT = {"Claws", "Flails"}
 
 LORDS = ("amanamu", "kurgal", "ulaman")
 
@@ -231,6 +232,8 @@ def main():
         link = strip(obj["baseitem"].get("link_name", "")).strip()
         jewel = opt.get("ItemClassesCode") == "Jewel"
         cls = "Jewels" if jewel else link
+        if cls in LEFT_OUT:
+            continue
         if cls not in CLASSES:
             report.append(f"{name}: item class {cls!r} not in CLASSES, skipped")
             continue

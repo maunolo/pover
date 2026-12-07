@@ -639,10 +639,8 @@ files!(
     "bows",
     "bucklers",
     "charms",
-    "claws",
     "crossbows",
     "daggers",
-    "flails",
     "foci",
     "gloves",
     "helmets",
@@ -782,7 +780,7 @@ const RARITIES: [Choice; 3] = [
 
 /// Item classes of the base builder: the vendor ones plus those only found as drops. The pattern "s: xx" matches
 /// "Item Class: Xx...".
-pub const BASE_CLASSES: [Choice; 33] = [
+pub const BASE_CLASSES: [Choice; 31] = [
     c("helmets", "Armour", "Helmets", "Elmos", "s: he", "m: el"),
     c("body", "Armour", "Body Armours", "Peitorais", "s: bod", "m: pei"),
     c("gloves", "Armour", "Gloves", "Luvas", "s: gl", "m: lu"),
@@ -797,9 +795,7 @@ pub const BASE_CLASSES: [Choice; 33] = [
     c("axes1", "One-handed", "One Hand Axes", "Machados de Uma Mão", "s: one hand ax", "m: machados de u"),
     c("maces1", "One-handed", "One Hand Maces", "Maças de Uma Mão", "s: one hand m", "m: ma.as de u"),
     c("spears", "One-handed", "Spears", "Lanças", "s: spe", "m: la"),
-    c("claws", "One-handed", "Claws", "Garras", "s: cl", "m: ga"),
     c("daggers", "One-handed", "Daggers", "Adagas", "s: da", "m: ad"),
-    c("flails", "One-handed", "Flails", "Manguais", "s: fl", "m: man"),
     c("bows", "Two-handed", "Bows", "Arcos", "s: bow", "m: arc"),
     c("crossbows", "Two-handed", "Crossbows", "Bestas", "s: cr", "m: be"),
     c("staves", "Two-handed", "Staves", "Cajados", "s: st", "m: ca"),

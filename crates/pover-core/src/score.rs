@@ -47,20 +47,8 @@ fn kind_of(item_class: &str) -> Kind {
         return Kind::Boots;
     }
     const CASTER: [&str; 4] = ["wand", "staves", "sceptre", "foci"];
-    const WEAPON: [&str; 12] = [
-        "bow",
-        "crossbow",
-        "mace",
-        "sword",
-        "axe",
-        "spear",
-        "quarterstaves",
-        "dagger",
-        "claw",
-        "flail",
-        "talisman",
-        "trap",
-    ];
+    const WEAPON: [&str; 10] =
+        ["bow", "crossbow", "mace", "sword", "axe", "spear", "quarterstaves", "dagger", "talisman", "trap"];
     const ARMOUR: [&str; 5] = ["helmet", "body armour", "glove", "shield", "buckler"];
     const JEWELLERY: [&str; 3] = ["amulet", "ring", "belt"];
     if CASTER.iter().any(|k| c.contains(k)) {

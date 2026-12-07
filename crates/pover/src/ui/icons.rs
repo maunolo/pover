@@ -40,8 +40,6 @@ icons![
     "two-hand-maces",
     "quarterstaves",
     "spears",
-    "claws",
-    "flails",
     "talismans",
     "traps",
     "wands",

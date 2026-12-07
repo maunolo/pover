@@ -52,7 +52,7 @@ fn singular(name: &str) -> String {
 }
 
 const CASTER: [&str; 2] = ["wand", "staff"];
-const MARTIAL: [&str; 13] = [
+const MARTIAL: [&str; 12] = [
     "bow",
     "crossbow",
     "one hand mace",
@@ -64,7 +64,6 @@ const MARTIAL: [&str; 13] = [
     "quarterstaff",
     "spear",
     "talisman",
-    "flail",
     "dagger",
 ];
 const ARMOUR: [&str; 7] = ["body armour", "helmet", "glove", "boot", "shield", "buckler", "focus"];
@@ -72,7 +71,7 @@ const ARMOUR: [&str; 7] = ["body armour", "helmet", "glove", "boot", "shield", "
 /// Does an effect for this item group apply to an item of this class?
 fn applies(on: &str, item_class: &str) -> bool {
     let class = singular(item_class);
-    let martial = MARTIAL.contains(&class.as_str()) || class == "claw";
+    let martial = MARTIAL.contains(&class.as_str());
     let caster = CASTER.contains(&class.as_str());
     let armour = ARMOUR.contains(&class.as_str());
     on.split(", ").flat_map(|p| p.split(" or ")).flat_map(|p| p.split(" and ")).any(|group| {
