@@ -1,5 +1,6 @@
 //! Views: main window, HUD, item popup and quick menus.
 
+pub mod build;
 pub mod builder;
 pub mod craft;
 pub mod economy;

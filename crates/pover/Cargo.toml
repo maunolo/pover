@@ -19,6 +19,8 @@ tray-icon = { version = "0.21", default-features = false }
 ureq = "3"
 # Checks a downloaded update against GitHub's SHA-256.
 sha2 = "0.10"
+# Deflate and Inflate for Path of Building (build codes).
+flate2 = "1"
 
 [dependencies.windows]
 # Same major as gpui uses, so the crate is compiled once.

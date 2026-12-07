@@ -44,6 +44,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("price", include_str!("../../../data/i18n/pt-BR/price.json")),
     ("core", include_str!("../../../data/i18n/pt-BR/core.json")),
     ("craft", include_str!("../../../data/i18n/pt-BR/craft.json")),
+    ("build", include_str!("../../../data/i18n/pt-BR/build.json")),
 ];
 
 /// Game words inside the Portuguese text, written `{g:waystone}`: they follow the game client, so a player on the

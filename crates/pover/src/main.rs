@@ -12,6 +12,7 @@ mod logger;
 mod market;
 mod net;
 mod overlay;
+mod pob;
 mod state;
 mod theme;
 mod tray;
@@ -21,6 +22,10 @@ mod watchers;
 mod win32;
 
 fn main() {
+    // A PoB worker started by Pover: no window, no log file, no single-instance check.
+    if let Some(code) = pob::worker_from_args() {
+        std::process::exit(code);
+    }
     logger::init(&app::config_dir());
     // Started by an update: the old Pover is still quitting, wait for it (10 s at most).
     let waits = if std::env::args().any(|a| a == update::UPDATED_ARG) { 50 } else { 0 };

@@ -182,6 +182,8 @@ pub struct Pover {
     pub price_log: Vec<PriceRecord>,
     /// Newer versions on GitHub.
     pub update: Updater,
+    /// The Build page: Path of Building and the build it calculates.
+    pub pob: crate::pob::session::PobState,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
     pub(crate) pending_price: Option<(bool, Instant)>,
     /// An item copied on a Portuguese client before Pover could read it: (text, price check pinned?, when).
@@ -242,6 +244,7 @@ impl Pover {
             price: None,
             price_log,
             update: Updater::default(),
+            pob: Default::default(),
             pending_price: None,
             pending_pt_copy: None,
             last_copied: None,

@@ -25,6 +25,7 @@ pub struct Config {
     pub trade: TradeConfig,
     pub economy: EconomyConfig,
     pub language: LanguageConfig,
+    pub pob: PobConfig,
 }
 
 /// Pover's language, and the game client's.
@@ -55,6 +56,7 @@ impl Default for Config {
             trade: TradeConfig::default(),
             economy: EconomyConfig::default(),
             language: LanguageConfig::default(),
+            pob: PobConfig::default(),
         }
     }
 }
@@ -548,6 +550,18 @@ impl Default for TradeConfig {
             account: String::new(),
         }
     }
+}
+
+/// Path of Building: where it is, the build Pover calculates and what the player picked in it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PobConfig {
+    /// PoB's folder, picked by the player; `None` = look where its installer puts it.
+    pub dir: Option<PathBuf>,
+    /// The build file loaded last.
+    pub build: Option<PathBuf>,
+    /// Main skill, sets and boss kind picked for that build.
+    pub selection: crate::pob::Selection,
 }
 
 /// poe.ninja price tables.

@@ -118,6 +118,19 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   also with the choices rolled again (Omen of Abyssal Echoes). Those choices are a guess, since the game doesn't
   publish them.
 
+**Build (Path of Building)**
+- **Build page**: Pover calculates your build with your own Path of Building (PoE2), installed on your PC: the
+  average hit of your main skill on maps (against normal monsters at your level) and its DPS against bosses (map,
+  pinnacle or uber), with your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the
+  builds PoB saved, or paste a build code; change the main skill, the loadout or the tree, item and skill sets as
+  in PoB. Your build's own configuration is used; only the enemy changes.
+- **Compare an item**: copy an item in game (Ctrl+C) and compare it: PoB puts it in each slot it fits and shows
+  what changes on maps and against bosses, every stat PoB lists, and the best slot. Items copied on a Portuguese
+  client are read in English first.
+- PoB runs headless in a second Pover process, at low priority, started on the first visit to the page and stopped
+  after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online.
+  It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
+
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
   1 to 3 stars (how much you want it), with a minimum value for the numeric ones. Keep several profiles per build or
@@ -214,7 +227,8 @@ Debug builds only:
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
-  enchantment), `help`, `settings`.
+  enchantment), `build` (your most recent PoB build, calculated by your PoB), `build-compare` (and a sample ring
+  compared with it), `build-missing` (a folder without PoB), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -272,7 +286,9 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
   profiles, waystone search, map runs, regex library and builder snippets, price check queries, trade site and
   poe.ninja answers, rate limits, settings).
-- `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray).
+- `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray). `src/pob/` runs Path of Building:
+  `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
+  JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

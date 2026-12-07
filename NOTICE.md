@@ -26,6 +26,11 @@ The icons of item classes, tablet and relic types and the regex page's tabs (`as
 and Willdabeast, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Pover keeps only their shapes (the
 black background square is removed) and tints them with its theme.
 
+The Build page runs the player's own install of [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
+(MIT), which is not part of Pover. `crates/pover/src/pob/headless.lua` is adapted from PoB's `src/HeadlessWrapper.lua`
+(MIT, Copyright (c) 2016 David Gowor; license below); the idea of running PoB headless
+through its own LuaJIT comes from Guia do Exilado.
+
 The Crafting page shows pictures of currency and item bases. They are not part of Pover: it downloads them while
 running, from the official image server and from poe2db's, and keeps them in its cache folder. Game art © Grinding
 Gear Games.
@@ -64,6 +69,30 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2022 Lailloken
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Path of Building Community (MIT)
+
+```
+Copyright (c) 2016 David Gowor
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -1,0 +1,586 @@
+//! Path of Building (PoE2): finding the player's install and their builds, and the messages Pover's PoB worker
+//! answers. Pover runs the player's own PoB, headless, to calculate their build: the main skill's hit damage on
+//! maps, its DPS against bosses, and what an item would change.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use serde::{Deserialize, Serialize};
+
+/// The folder PoB's installer uses, under `%APPDATA%`.
+pub const FOLDER_NAME: &str = "Path of Building Community (PoE2)";
+/// PoB's folder under Documents: its settings and, by default, the builds.
+pub const USER_FOLDER: &str = "Path of Building (PoE2)";
+
+/// A Path of Building (PoE2) install Pover can run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Install {
+    pub dir: PathBuf,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum InstallError {
+    /// No `Launch.lua` or `lua51.dll`: not a PoB folder.
+    NotPob,
+    /// Path of Building for Path of Exile 1.
+    Poe1,
+}
+
+/// Checks that `dir` holds Path of Building for PoE2 and reads its version.
+pub fn check_install(dir: &Path) -> Result<Install, InstallError> {
+    let launch = std::fs::read_to_string(dir.join("Launch.lua")).map_err(|_| InstallError::NotPob)?;
+    if !dir.join("lua51.dll").is_file() || !dir.join("Modules").join("Main.lua").is_file() {
+        return Err(InstallError::NotPob);
+    }
+    if !launch.contains("(PoE2)") {
+        return Err(InstallError::Poe1);
+    }
+    let manifest = std::fs::read_to_string(dir.join("manifest.xml")).unwrap_or_default();
+    let version = attr(&manifest, "Version", "number").unwrap_or_else(|| "?".into());
+    Ok(Install { dir: dir.to_path_buf(), version })
+}
+
+/// Where PoB's installer and its portable zip usually end up, most likely first.
+pub fn usual_dirs(env: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(d) = env("APPDATA") {
+        dirs.push(d.join(FOLDER_NAME));
+    }
+    if let Some(d) = env("LOCALAPPDATA") {
+        dirs.push(d.join("Programs").join(FOLDER_NAME));
+        dirs.push(d.join(FOLDER_NAME));
+    }
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
+        if let Some(d) = env(var) {
+            dirs.push(d.join(FOLDER_NAME));
+        }
+    }
+    dirs
+}
+
+/// The install in `chosen` (picked by the player) or else in the usual folders.
+pub fn find_install(chosen: Option<&Path>) -> Option<Install> {
+    if let Some(dir) = chosen {
+        return check_install(dir).ok();
+    }
+    usual_dirs(|v| std::env::var_os(v).map(PathBuf::from)).iter().find_map(|d| check_install(d).ok())
+}
+
+/// The folder PoB saves builds in: its "Build save path" setting, or `Documents\Path of Building (PoE2)\Builds`.
+pub fn builds_dir(documents: &Path) -> PathBuf {
+    let user = documents.join(USER_FOLDER);
+    let settings = std::fs::read_to_string(user.join("Settings.xml")).unwrap_or_default();
+    match attr(&settings, "Misc", "buildPath").filter(|p| !p.trim().is_empty()) {
+        Some(path) => PathBuf::from(path),
+        None => user.join("Builds"),
+    }
+}
+
+/// A build saved by PoB.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildFile {
+    pub path: PathBuf,
+    /// The file's name without `.xml`.
+    pub name: String,
+    /// The subfolder inside the builds folder ("" at the top).
+    pub folder: String,
+    pub class: Option<String>,
+    pub ascendancy: Option<String>,
+    pub level: Option<u32>,
+    pub modified: SystemTime,
+}
+
+/// Every build in `dir` and its subfolders, most recently saved first.
+pub fn list_builds(dir: &Path) -> Vec<BuildFile> {
+    let mut out = Vec::new();
+    walk(dir, dir, 0, &mut out);
+    out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<BuildFile>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.is_dir() {
+            if depth < 4 {
+                walk(root, &path, depth + 1, out);
+            }
+            continue;
+        }
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xml")) {
+            continue;
+        }
+        let Some(name) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else { continue };
+        let folder = path
+            .parent()
+            .and_then(|p| p.strip_prefix(root).ok())
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let head = read_head(&path);
+        let class = attr(&head, "Build", "className").filter(|c| c != "None");
+        let ascendancy = attr(&head, "Build", "ascendClassName").filter(|c| c != "None");
+        let level = attr(&head, "Build", "level").and_then(|l| l.parse().ok());
+        if !head.contains("<PathOfBuilding") {
+            continue;
+        }
+        out.push(BuildFile {
+            path,
+            name,
+            folder,
+            class,
+            ascendancy,
+            level,
+            modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        });
+    }
+}
+
+/// The start of a build file: enough for its `<Build>` element.
+fn read_head(path: &Path) -> String {
+    use std::io::Read;
+    let mut buf = vec![0u8; 4096];
+    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
+/// The value of `name` on the first `<element ...>` in `xml`, unescaped.
+fn attr(xml: &str, element: &str, name: &str) -> Option<String> {
+    let open = format!("<{element} ");
+    let start = xml.find(&open)? + open.len();
+    let tag = &xml[start..start + xml[start..].find('>')?];
+    let key = format!("{name}=\"");
+    let mut from = 0;
+    while let Some(i) = tag[from..].find(&key) {
+        let at = from + i;
+        // A whole attribute name, not the end of a longer one.
+        if at == 0 || tag.as_bytes()[at - 1].is_ascii_whitespace() {
+            let value = &tag[at + key.len()..];
+            let value = &value[..value.find('"')?];
+            return Some(unescape(value));
+        }
+        from = at + key.len();
+    }
+    None
+}
+
+fn unescape(s: &str) -> String {
+    s.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
+/// The bytes of a PoB build code (what "Export" / "Generate" gives: base64, URL-safe or plain, of the zlib-compressed
+/// build XML). `None` when it isn't base64.
+pub fn code_bytes(code: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(code.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in code.trim().bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            b'\r' | b'\n' | b' ' | b'\t' => continue,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    (out.len() > 2).then_some(out)
+}
+
+/// The kind of boss the boss numbers are against (PoB's "Is the enemy a Boss?").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BossKind {
+    /// A map boss.
+    Boss,
+    /// A guardian or pinnacle boss (PoB's default).
+    #[default]
+    Pinnacle,
+    /// An uber pinnacle boss.
+    Uber,
+}
+
+impl BossKind {
+    pub const ALL: [BossKind; 3] = [BossKind::Boss, BossKind::Pinnacle, BossKind::Uber];
+}
+
+/// Picks what the worker calculates; unset fields stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Selection {
+    /// The main skill's group (PoB's socket group index) and the skill in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loadout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spec: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_set: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_set: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boss: Option<BossKind>,
+}
+
+impl Selection {
+    /// `self` with the fields `later` sets taken from it. Picking a loadout resets the sets it chose.
+    pub fn merge(&mut self, later: &Selection) {
+        if later.loadout.is_some() {
+            self.spec = None;
+            self.item_set = None;
+            self.skill_set = None;
+        }
+        macro_rules! take {
+            ($($f:ident),*) => { $(if later.$f.is_some() { self.$f = later.$f.clone(); })* };
+        }
+        take!(group, skill, loadout, spec, item_set, skill_set, boss);
+    }
+}
+
+/// What Pover asks the worker.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Request {
+    Ping,
+    /// Loads a build from its XML (the worker never opens the player's files itself).
+    Load {
+        xml: String,
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        boss: Option<BossKind>,
+    },
+    Summary,
+    Set(Selection),
+    /// An item's text, as the game copies it (English client).
+    Compare { item: String },
+}
+
+/// One line to the worker.
+pub fn request_line(id: u64, request: &Request) -> String {
+    #[derive(Serialize)]
+    struct Envelope<'a> {
+        id: u64,
+        #[serde(flatten)]
+        request: &'a Request,
+    }
+    serde_json::to_string(&Envelope { id, request }).expect("requests serialize")
+}
+
+/// One answer from the worker.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Reply {
+    #[serde(default)]
+    pub id: Option<u64>,
+    pub ok: bool,
+    #[serde(default)]
+    pub result: serde_json::Value,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// PoB's output numbers ("Hit", "Dps", "Life", "TotalEHP", "FireResist"...); missing when PoB has none.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(transparent)]
+pub struct Stats(pub HashMap<String, f64>);
+
+impl Stats {
+    pub fn get(&self, key: &str) -> Option<f64> {
+        self.0.get(key).copied()
+    }
+
+    /// The main skill's average hit (attacks: the main hand's).
+    pub fn hit(&self) -> Option<f64> {
+        self.get("Hit")
+    }
+
+    /// The main skill's DPS, damage over time and ailments included.
+    pub fn dps(&self) -> Option<f64> {
+        self.get("Dps")
+    }
+}
+
+/// A skill group the player can pick as the main skill.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SkillGroup {
+    pub index: u32,
+    pub label: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// The active skills in the group; `active` (from 1) is the one calculated.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default = "first")]
+    pub active: u32,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn first() -> u32 {
+    1
+}
+
+/// An item set, tree or skill set.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct BuildSet {
+    pub id: u32,
+    pub title: String,
+    #[serde(default)]
+    pub active: bool,
+}
+
+/// The loaded build and its numbers in both contexts.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Summary {
+    pub class: Option<String>,
+    pub ascendancy: Option<String>,
+    pub level: Option<u32>,
+    pub main_skill: Option<String>,
+    pub main_group: Option<u32>,
+    pub groups: Vec<SkillGroup>,
+    pub loadouts: Vec<String>,
+    pub specs: Vec<BuildSet>,
+    pub item_sets: Vec<BuildSet>,
+    pub skill_sets: Vec<BuildSet>,
+    pub boss_kind: BossKind,
+    /// Against a normal monster at the character's level.
+    pub map: Stats,
+    /// Against the boss kind picked.
+    pub boss: Stats,
+}
+
+/// A stat PoB shows that an item changes, as PoB words it ("+1,944 Effective Hit Pool").
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct StatChange {
+    pub label: String,
+    /// The change, signed and formatted by PoB.
+    pub diff: String,
+    /// The change in percent, for the stats PoB compares that way.
+    #[serde(default)]
+    pub percent: Option<f64>,
+    pub better: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct BeforeAfter {
+    pub before: Stats,
+    pub after: Stats,
+}
+
+/// The item equipped in one slot it fits.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SlotCompare {
+    /// PoB's slot name ("Ring 1", "Weapon 1", "Jewel 26725").
+    pub slot: String,
+    pub label: String,
+    /// The item it would replace.
+    #[serde(default)]
+    pub current: Option<String>,
+    #[serde(default)]
+    pub map: BeforeAfter,
+    #[serde(default)]
+    pub boss: BeforeAfter,
+    #[serde(default)]
+    pub map_changes: Vec<StatChange>,
+    #[serde(default)]
+    pub boss_changes: Vec<StatChange>,
+}
+
+/// An item compared with what the build wears.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Compare {
+    pub name: Option<String>,
+    pub base: Option<String>,
+    pub rarity: Option<String>,
+    /// PoB's item type ("Ring", "Body Armour").
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    /// Every slot it fits, in PoB's slot order; empty when the build can't use it.
+    pub slots: Vec<SlotCompare>,
+}
+
+impl Compare {
+    /// The slot where the item helps most: the biggest boss DPS gain, then map hit, then life and ES.
+    pub fn best_slot(&self) -> Option<&SlotCompare> {
+        self.slots.iter().max_by(|a, b| slot_score(a).total_cmp(&slot_score(b)))
+    }
+}
+
+fn slot_score(s: &SlotCompare) -> f64 {
+    let dps = change(s.boss.before.dps(), s.boss.after.dps()).unwrap_or(0.0);
+    let hit = change(s.map.before.hit(), s.map.after.hit()).unwrap_or(0.0);
+    let ehp = change(s.boss.before.get("TotalEHP"), s.boss.after.get("TotalEHP")).unwrap_or(0.0);
+    dps * 1.0 + hit * 0.5 + ehp * 0.25
+}
+
+/// The change from `before` to `after` in percent, when both are known and `before` isn't 0.
+pub fn change(before: Option<f64>, after: Option<f64>) -> Option<f64> {
+    let (b, a) = (before?, after?);
+    (b.abs() > f64::EPSILON).then(|| (a - b) / b.abs() * 100.0)
+}
+
+/// A big number the way PoB players read it: "845", "12.3K", "1.40M", "2.1B".
+pub fn short_number(v: f64) -> String {
+    let a = v.abs();
+    let (n, unit) = if a >= 1e9 {
+        (v / 1e9, "B")
+    } else if a >= 1e6 {
+        (v / 1e6, "M")
+    } else if a >= 1e4 {
+        (v / 1e3, "K")
+    } else {
+        return format!("{}", v.round() as i64);
+    };
+    let digits = if n.abs() >= 100.0 {
+        0
+    } else if n.abs() >= 10.0 {
+        1
+    } else {
+        2
+    };
+    format!("{n:.digits$}{unit}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_attributes() {
+        let xml = r#"<?xml version="1.0"?><PathOfBuilding><Build mainSocketGroup="3" className="Ranger" ascendClassName="None" level="92" targetVersion="0_1"><PlayerStat/>"#;
+        assert_eq!(attr(xml, "Build", "className").as_deref(), Some("Ranger"));
+        assert_eq!(attr(xml, "Build", "level").as_deref(), Some("92"));
+        // "className" is not the end of "ascendClassName".
+        assert_eq!(attr(r#"<Build ascendClassName="Deadeye" className="Ranger">"#, "Build", "className").as_deref(), Some("Ranger"));
+        assert_eq!(attr(r#"<Misc buildPath="C:/A &amp; B/"/>"#, "Misc", "buildPath").as_deref(), Some("C:/A & B/"));
+        assert_eq!(attr(xml, "Build", "missing"), None);
+        assert_eq!(attr(xml, "Items", "x"), None);
+    }
+
+    #[test]
+    fn checks_installs() {
+        let dir = std::env::temp_dir().join(format!("pover-pob-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Modules")).unwrap();
+        assert_eq!(check_install(&dir), Err(InstallError::NotPob));
+        std::fs::write(dir.join("Launch.lua"), "APP_NAME = \"Path of Building\"\n").unwrap();
+        std::fs::write(dir.join("lua51.dll"), "").unwrap();
+        std::fs::write(dir.join("Modules").join("Main.lua"), "").unwrap();
+        assert_eq!(check_install(&dir), Err(InstallError::Poe1));
+        std::fs::write(dir.join("Launch.lua"), "APP_NAME = \"Path of Building (PoE2)\"\n").unwrap();
+        std::fs::write(dir.join("manifest.xml"), "<PoBVersion>\n\t<Version number=\"0.23.1\" branch=\"master\"/>").unwrap();
+        assert_eq!(check_install(&dir).unwrap().version, "0.23.1");
+        let builds = dir.join("Builds");
+        std::fs::create_dir_all(builds.join("League")).unwrap();
+        std::fs::write(
+            builds.join("League").join("Mine.xml"),
+            r#"<?xml version="1.0"?><PathOfBuilding><Build className="Witch" ascendClassName="Infernalist" level="90">"#,
+        )
+        .unwrap();
+        std::fs::write(builds.join("notes.txt"), "").unwrap();
+        std::fs::write(builds.join("broken.xml"), "<html>").unwrap();
+        let list = list_builds(&builds);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].name.as_str(), list[0].folder.as_str()), ("Mine", "League"));
+        assert_eq!(list[0].ascendancy.as_deref(), Some("Infernalist"));
+        assert_eq!(list[0].level, Some(90));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn usual_dirs_start_with_the_installer() {
+        let dirs = usual_dirs(|v| (v == "APPDATA").then(|| PathBuf::from(r"C:\Users\x\AppData\Roaming")));
+        assert_eq!(dirs, vec![PathBuf::from(r"C:\Users\x\AppData\Roaming").join(FOLDER_NAME)]);
+    }
+
+    #[test]
+    fn requests_are_json_lines() {
+        assert_eq!(request_line(1, &Request::Ping), r#"{"id":1,"cmd":"ping"}"#);
+        let set = Request::Set(Selection { group: Some(3), boss: Some(BossKind::Uber), ..Default::default() });
+        assert_eq!(request_line(2, &set), r#"{"id":2,"cmd":"set","group":3,"boss":"Uber"}"#);
+        let load = Request::Load { xml: "<x/>".into(), name: "a".into(), boss: None };
+        assert_eq!(request_line(3, &load), r#"{"id":3,"cmd":"load","xml":"<x/>","name":"a"}"#);
+        assert!(request_line(4, &Request::Compare { item: "a\nb".into() }).contains(r#""item":"a\nb""#));
+    }
+
+    #[test]
+    fn merges_selections() {
+        let mut s = Selection { spec: Some(2), item_set: Some(3), group: Some(1), ..Default::default() };
+        s.merge(&Selection { group: Some(4), ..Default::default() });
+        assert_eq!((s.group, s.spec, s.item_set), (Some(4), Some(2), Some(3)));
+        s.merge(&Selection { loadout: Some("Endgame".into()), ..Default::default() });
+        assert_eq!((s.spec, s.item_set, s.loadout.as_deref()), (None, None, Some("Endgame")));
+    }
+
+    #[test]
+    fn reads_replies() {
+        let reply: Reply = serde_json::from_str(
+            r#"{"id":1,"ok":true,"result":{"level":92,"main_skill":"Lightning Arrow","groups":[{"index":2,"label":"Lightning Arrow","enabled":true,"skills":["Lightning Arrow"],"active":1}],"loadouts":[],"specs":[{"id":1,"title":"Default","active":true}],"item_sets":[],"skill_sets":[],"boss_kind":"Pinnacle","map":{"Hit":1200.5,"Dps":845127},"boss":{}}}"#,
+        )
+        .unwrap();
+        let summary: Summary = serde_json::from_value(reply.result).unwrap();
+        assert_eq!(summary.level, Some(92));
+        assert_eq!(summary.groups[0].skills, ["Lightning Arrow"]);
+        assert_eq!(summary.map.hit(), Some(1200.5));
+        assert_eq!(summary.boss.dps(), None);
+        let failed: Reply = serde_json::from_str(r#"{"id":2,"ok":false,"error":"no build loaded"}"#).unwrap();
+        assert_eq!((failed.ok, failed.error.as_deref()), (false, Some("no build loaded")));
+    }
+
+    #[test]
+    fn compares() {
+        let stats = |hit: f64, dps: f64| Stats(HashMap::from([("Hit".into(), hit), ("Dps".into(), dps)]));
+        let slot = |name: &str, dps: f64| SlotCompare {
+            slot: name.into(),
+            label: name.into(),
+            current: None,
+            map: BeforeAfter { before: stats(100.0, 1000.0), after: stats(100.0, 1000.0) },
+            boss: BeforeAfter { before: stats(100.0, 1000.0), after: stats(100.0, dps) },
+            map_changes: vec![],
+            boss_changes: vec![],
+        };
+        let c = Compare { slots: vec![slot("Ring 1", 900.0), slot("Ring 2", 1100.0)], ..Default::default() };
+        assert_eq!(c.best_slot().unwrap().slot, "Ring 2");
+        assert_eq!(change(Some(1000.0), Some(1100.0)).map(|v| v.round()), Some(10.0));
+        assert_eq!(change(Some(0.0), Some(5.0)), None);
+        assert_eq!(change(None, Some(5.0)), None);
+    }
+
+    #[test]
+    fn decodes_build_codes() {
+        // "PoB" in base64, both alphabets.
+        assert_eq!(code_bytes("UG9C").as_deref(), Some(&b"PoB"[..]));
+        assert_eq!(code_bytes(" UG9CPz8_\n").as_deref(), Some(&b"PoB???"[..]));
+        assert_eq!(code_bytes("UG9CPz8/").as_deref(), Some(&b"PoB???"[..]));
+        assert_eq!(code_bytes("https://pobb.in/abc"), None);
+        assert_eq!(code_bytes("UG"), None);
+    }
+
+    #[test]
+    fn short_numbers() {
+        assert_eq!(short_number(845.4), "845");
+        assert_eq!(short_number(9999.0), "9999");
+        assert_eq!(short_number(12_345.0), "12.3K");
+        assert_eq!(short_number(845_127.0), "845K");
+        assert_eq!(short_number(1_402_163.0), "1.40M");
+        assert_eq!(short_number(-1_402_163.0), "-1.40M");
+        assert_eq!(short_number(2_100_000_000.0), "2.10B");
+    }
+}

@@ -43,6 +43,8 @@ pub enum Tab {
     Regex,
     /// Crafting simulator.
     Craft,
+    /// The player's Path of Building build.
+    Build,
     Macros,
     Economy,
     /// Price checks done.
@@ -182,6 +184,10 @@ pub(crate) struct Pages {
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
     pub craft: CraftState,
+    /// Build page: the slot whose every change is listed, the build list and the main skills shown.
+    pub pob_changes: Option<String>,
+    pub pob_pick_open: bool,
+    pub pob_skills_open: bool,
 }
 
 impl Default for Pages {
@@ -216,6 +222,9 @@ impl Default for Pages {
             eco_unit: "divine".into(),
             history_open: HashSet::new(),
             craft: CraftState::default(),
+            pob_changes: None,
+            pob_pick_open: false,
+            pob_skills_open: false,
         }
     }
 }
@@ -412,10 +421,14 @@ impl MainWindow {
             "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
+            "build" | "build-compare" | "build-missing" => Tab::Build,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
+        if self.tab == Tab::Build {
+            self.build_demo(page, cx);
         }
         if matches!(page, "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal") {
             self.craft_demo(page, cx);
@@ -557,6 +570,7 @@ impl Render for MainWindow {
             Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
             Tab::Craft => self.craft_page(cx).into_any_element(),
+            Tab::Build => self.build_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::History => self.history_page(cx).into_any_element(),
@@ -599,6 +613,9 @@ impl Render for MainWindow {
                     this.pages.picker = None;
                     if tab == Tab::Economy {
                         this.state.update(cx, |s, cx| s.economy_open(cx));
+                    }
+                    if tab == Tab::Build {
+                        this.state.update(cx, |s, cx| s.pob_open(cx));
                     }
                     cx.notify();
                 }))
@@ -744,6 +761,7 @@ impl Render for MainWindow {
             .child(nav(Tab::Maps, "◎", tr!("Maps"), cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
             .child(nav(Tab::Craft, "⚒", tr!("Crafting"), cx))
+            .child(nav(Tab::Build, "⚔", tr!("Build"), cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
             .when(trade_on, |d| {
                 d.child(nav(Tab::Economy, "¤", tr!("Economy"), cx)).child(nav(
