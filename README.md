@@ -50,8 +50,16 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
   until Enter or ESC, then gives it back to the game). A fractured, desecrated or crafted line that can also roll
   as a normal modifier (not the Abyssal Lords' modifiers) is searched as that modifier of any type; click its tag
-  to search it only fractured (desecrated, crafted), only as a normal modifier, or of any type again. Pick the rarity, the base or the whole category, how far below the item's rolls the filters start, and
-  search again.
+  to search it only fractured (desecrated, crafted), only as a normal modifier, or of any type again. Pick the
+  rarity, the base or the whole category, how far below the item's rolls the filters start, and search again.
+- **The lines your build uses**: with a build picked on the Build page, a rare or magic piece of equipment starts
+  with the modifiers that matter to that build, marked ⚔, and the others off. Path of Building weighs each line
+  alone on a blank item of that base, in the slot it fits, as its own trade search does (DPS, and half as much
+  effective HP); a line worth at least 8% of the best one is picked, and a resistance or life total is kept when a
+  line it counts is. The item's own numbers (DPS, defences) stay as usual. If PoB isn't running yet, or hasn't
+  answered within 3 seconds, the check starts with the usual lines instead of waiting. The price check needs no
+  PoB: without a build it works as always, and "How?" in the window shows how to connect PoB. Turn it off in
+  Settings → Price check.
 - **Augments**: an item with sockets shows what is in them (runes, soul cores, idols...). Click a socket to put
   another augment in it, or empty it, and the window prices the item as it would be: its augment lines, physical
   damage, added damage and defences are worked out again. "As copied" goes back.
@@ -136,7 +144,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   pinnacle or uber), with your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the
   builds PoB saved, or paste a build code; change the main skill, the loadout or the tree, item and skill sets as
   in PoB. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
-  saves it.
+  saves it. Until PoB is found and a build picked, the page shows how to connect it, in three steps. PoB runs
+  hidden only while Pover needs it and stops after 15 minutes unused; without it, everything else works the same.
 - **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
   (Import/Export Build › Authorize, once). PoB itself imports it (passive tree and jewels, then items and skills,
   with its default options) and Pover saves the build in PoB's builds folder, so PoB opens the same build Pover
@@ -280,7 +289,9 @@ Debug builds only:
   the log shows them in English.
   `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
   first listing's preview and marks the second as yours; `private` prices as if a private league were set; `augs`
-  opens the first socket's augment list and `augset` puts an Iron Rune in it.
+  opens the first socket's augment list and `augset` puts an Iron Rune in it. `pobhelp` opens the steps to connect
+  Path of Building in the price check; `pobwait` waits (up to a minute) for the `build` page's build to load first,
+  so the check starts with the lines that build uses.
 - `offscreen` in `POVER_DEMO` opens the main window off screen and without focus (overlays stay off, except the price
   check, which stays parked off screen), so it can be captured with `PrintWindow` while you play.
 - With `POVER_HOME` set, a debug build runs beside the Pover you use instead of handing over to it.

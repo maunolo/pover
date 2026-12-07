@@ -545,6 +545,15 @@ impl MainWindow {
                         spread_plus,
                     ))
                     .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
+                    .child(toggle(
+                        "tr-build",
+                        tr!("Start with the lines your build uses (Path of Building)"),
+                        c.trade.build_lines,
+                        flip(&st, |c| &mut c.trade.build_lines),
+                    ))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
+                    )))
                     .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Stash prices")))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(if stash_key.is_empty() {
                         tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()

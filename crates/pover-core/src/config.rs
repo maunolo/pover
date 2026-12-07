@@ -539,6 +539,9 @@ pub struct TradeConfig {
     /// The player's trade account ("Name#1234"), to mark their own listings. Learned from a listing of the
     /// character the game log shows, or typed in Settings.
     pub account: String,
+    /// Rare and magic equipment starts with the lines that matter to the build on the Build page (Path of
+    /// Building weighs them), when it is calculated.
+    pub build_lines: bool,
 }
 
 impl Default for TradeConfig {
@@ -553,6 +556,7 @@ impl Default for TradeConfig {
             exchange_currency: "exalted".into(),
             private_league: String::new(),
             account: String::new(),
+            build_lines: true,
         }
     }
 }

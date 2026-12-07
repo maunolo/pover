@@ -16,6 +16,7 @@ use pover_core::augment;
 use pover_core::item::ParsedItem;
 use pover_core::item_lang::{self, PtDicts};
 use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
+use pover_core::pob::{self, Request};
 use pover_core::price_log::PriceRecord;
 use pover_core::tr;
 use pover_core::trade::{
@@ -151,6 +152,21 @@ pub enum Phase {
     Private,
 }
 
+/// The lines a check started with, from the player's build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BuildPick {
+    /// The usual lines: no build calculated, or nothing on the item helps it.
+    #[default]
+    Usual,
+    /// Path of Building is weighing the lines.
+    Asking,
+    /// The lines that matter to the build.
+    Picked,
+}
+
+/// How long the first search waits for Path of Building's answer.
+const BUILD_PICK_WAIT: Duration = Duration::from_secs(3);
+
 /// The item's sockets and the augments the check prices it with.
 #[derive(Debug, Clone, Default)]
 pub struct AugmentEdit {
@@ -176,6 +192,12 @@ pub struct BoundUndo {
 
 pub struct PriceCheck {
     pub item: ParsedItem,
+    /// When it opened: tells it from the next check.
+    pub(crate) opened: Instant,
+    /// The lines it started with, from the player's build.
+    pub build_pick: BuildPick,
+    /// The steps to connect Path of Building are open.
+    pub pob_help: bool,
     /// Stays open until closed (Ctrl+Alt+D, or the pin).
     pub locked: bool,
     pub cursor: (i32, i32),
@@ -451,7 +473,7 @@ impl Pover {
                 }
                 self.reload_ninja_for_league(cx);
                 if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) && self.prepare_price(cx) {
-                    self.price_search(cx);
+                    self.price_start(cx);
                 }
             }
             Err(err) => {
@@ -461,7 +483,7 @@ impl Pover {
                     // Loading it again failed: search with the data at hand.
                     self.market.data_load = Load::Idle;
                     if self.prepare_price(cx) {
-                        self.price_search(cx);
+                        self.price_start(cx);
                     }
                 } else {
                     if let Some(p) = &mut self.price {
@@ -566,6 +588,9 @@ impl Pover {
         let placement = Placement::Beside { x: cursor.0, y: cursor.1, gap: 28 };
         self.price = Some(PriceCheck {
             item,
+            opened: Instant::now(),
+            build_pick: BuildPick::Usual,
+            pob_help: false,
             locked,
             cursor,
             placement,
@@ -597,12 +622,74 @@ impl Pover {
         self.ensure_ninja("Currency", cx);
         if self.market.data.is_some() {
             if self.prepare_price(cx) {
-                self.price_search(cx);
+                self.price_start(cx);
             }
         } else {
             self.ensure_trade_data(false, cx);
         }
         cx.notify();
+    }
+
+    /// The open check's first search: with the lines that matter to the player's build when Path of Building has
+    /// it calculated (it weighs them first, for a moment at most), else at once.
+    fn price_start(&mut self, cx: &mut Context<Self>) {
+        let Some((client, request, lines)) = self.build_lines_request(cx) else {
+            self.price_search(cx);
+            return;
+        };
+        let Some(p) = self.price.as_mut() else { return };
+        p.build_pick = BuildPick::Asking;
+        let opened = p.opened;
+        cx.notify();
+        let timer = cx.background_executor().timer(BUILD_PICK_WAIT);
+        cx.spawn(async move |this, cx| {
+            let ask = std::pin::pin!(client.get::<pob::LineGains>(request));
+            let answer = match futures::future::select(ask, std::pin::pin!(timer)).await {
+                futures::future::Either::Left((answer, _)) => answer,
+                futures::future::Either::Right(_) => Err("Path of Building took too long".to_string()),
+            };
+            let _ = this.update(cx, |s, cx| {
+                let Some(p) = s.price.as_mut().filter(|p| p.opened == opened) else { return };
+                p.build_pick = BuildPick::Usual;
+                match answer {
+                    Ok(gains) => {
+                        let picks: Vec<(usize, bool)> = lines.into_iter().zip(gains.matter()).collect();
+                        if let Some(q) = p.query.as_mut()
+                            && q.pick_for_build(&picks)
+                        {
+                            p.build_pick = BuildPick::Picked;
+                        }
+                    }
+                    Err(e) => log::info!("price check: the build's lines not weighed: {e}"),
+                }
+                s.price_search(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// What to ask Path of Building for the open check: rare or magic equipment, the setting on, and the build on
+    /// the Build page calculated (started for the next check when it isn't). The filter index of each line asked.
+    fn build_lines_request(&mut self, cx: &mut Context<Self>) -> Option<(crate::pob::Pob, Request, Vec<usize>)> {
+        let p = self.price.as_ref()?;
+        let q = p.query.as_ref()?;
+        let kind = matches!(p.item.rarity.as_str(), "Rare" | "Magic");
+        if !self.config.trade.build_lines || !kind || !pob::is_equipment(&p.item.item_class) || p.item.base.is_empty() {
+            return None;
+        }
+        let ready = self.pob.client.is_some() && self.pob.summary.is_some() && !self.pob.busy;
+        if !ready {
+            if self.config.pob.build.is_some() && self.pob.summary.is_none() && !self.pob.busy {
+                self.pob_open(cx);
+            }
+            return None;
+        }
+        let (index, lines): (Vec<usize>, Vec<String>) = q.build_lines().into_iter().unzip();
+        if lines.is_empty() {
+            return None;
+        }
+        let request = Request::Lines { base: p.item.base.clone(), lines };
+        Some((self.pob.client.clone()?, request, index))
     }
 
     /// Builds the open check's search. False while the trade data loads again: the item has lines the data

@@ -279,6 +279,10 @@ pub struct Filter {
     /// How a line with a [`Filter::normal`] version is searched: of any type (the default), only as on the item,
     /// or only as a normal modifier.
     pub line_type: LineType,
+    /// The total that counts this line instead (its pseudo stat id): resistances, life from several lines.
+    pub summed_in: Option<String>,
+    /// Path of Building says the line matters to the player's build.
+    pub for_build: bool,
     /// Weapon DPS and armour defences of an item that can still take quality: the other version of the line
     /// (value, text), at 20% quality while the item's own is shown, and back. See [`PriceQuery::set_quality20`].
     pub quality_swap: Option<(f64, String)>,
@@ -302,6 +306,8 @@ impl Filter {
             mark: String::new(),
             normal: None,
             line_type: LineType::Any,
+            summed_in: None,
+            for_build: false,
             quality_swap: None,
         }
     }
@@ -631,6 +637,7 @@ impl PriceQuery {
             let o = &old.filters[n];
             f.enabled = o.enabled;
             f.line_type = o.line_type;
+            f.for_build = o.for_build;
             let shown = if old.at_quality20 { o.quality_swap.as_ref().map(|(v, _)| *v) } else { o.value };
             if shown == f.value {
                 (f.min, f.max) = (o.min, o.max);
@@ -639,6 +646,57 @@ impl PriceQuery {
         if old.at_quality20 {
             self.set_quality20(true, spread);
         }
+    }
+
+    /// The lines Path of Building can weigh for the player's build: the item's own modifiers, not the ones its
+    /// numbers already count (local damage in DPS...), as (filter index, the line as the item shows it).
+    pub fn build_lines(&self) -> Vec<(usize, String)> {
+        self.filters
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| {
+                f.searchable()
+                    && f.covered_by.is_none()
+                    && matches!(
+                        f.group,
+                        FilterGroup::Explicit | FilterGroup::Crafted | FilterGroup::Fractured | FilterGroup::Desecrated
+                    )
+            })
+            .map(|(i, f)| (i, f.label.clone()))
+            .collect()
+    }
+
+    /// Starts with the lines that matter to the build ((filter index, matters) for [`PriceQuery::build_lines`]):
+    /// those on and marked, the others off, and a total on only when a line it counts matters. Nothing changes
+    /// when no line matters (an item the build can't use); false then.
+    pub fn pick_for_build(&mut self, picks: &[(usize, bool)]) -> bool {
+        if !picks.iter().any(|(_, matters)| *matters) {
+            return false;
+        }
+        let mut totals: Vec<(String, bool)> = Vec::new();
+        for &(i, matters) in picks {
+            let Some(f) = self.filters.get_mut(i) else { continue };
+            f.for_build = matters;
+            match &f.summed_in {
+                Some(total) => {
+                    match totals.iter_mut().find(|(id, _)| id == total) {
+                        Some((_, any)) => *any |= matters,
+                        None => totals.push((total.clone(), matters)),
+                    }
+                    f.enabled = false;
+                }
+                None => f.enabled = matters,
+            }
+        }
+        for f in &mut self.filters {
+            if let Target::Stat(id) = &f.target
+                && f.group == FilterGroup::Pseudo
+                && let Some((_, any)) = totals.iter().find(|(total, _)| total == id)
+            {
+                f.enabled = *any;
+            }
+        }
+        true
     }
 
     /// The item can take more quality, which would raise its DPS or defences.
@@ -1121,6 +1179,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         f.mark = "Σ".into();
         for s in stats.iter_mut().filter(|s| replaces(s)) {
             s.enabled = false;
+            s.summed_in = Some(stat.id.clone());
         }
         pseudo.push(f);
     };
@@ -2351,6 +2410,45 @@ Item Level: 80
         assert_eq!(stats(&q).as_array().unwrap().len(), 1);
         // Round again: any type.
         assert_eq!(LineType::Normal.next(), LineType::Any);
+    }
+
+    #[test]
+    fn starts_with_the_lines_the_build_uses() {
+        let d = data();
+        let fresh = build_query(&parse_item(RING).unwrap(), &d, 0.1);
+        let lines = fresh.build_lines();
+        let labels: Vec<&str> = lines.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                "+102 to maximum Life",
+                "+30% to Cold Resistance",
+                "+8% to all Elemental Resistances",
+                "23% increased Cast Speed"
+            ]
+        );
+        let on = |q: &PriceQuery, text: &str| q.filters.iter().find(|f| f.text.contains(text)).unwrap().enabled;
+        let total = "total Elemental Resistance";
+
+        // Life and the cold resistance matter: life on, the resistance through its total, cast speed off.
+        let mut q = fresh.clone();
+        let matter = [true, true, false, false];
+        let picks: Vec<(usize, bool)> = lines.iter().map(|(i, _)| *i).zip(matter).collect();
+        assert!(q.pick_for_build(&picks));
+        assert!(on(&q, "maximum Life") && !on(&q, "Cast Speed") && !on(&q, "Cold Resistance") && on(&q, total));
+        assert!(q.filters[lines[1].0].for_build && !q.filters[lines[3].0].for_build);
+
+        // Only life: the resistances' total goes off too.
+        let mut q = fresh.clone();
+        let picks: Vec<(usize, bool)> = lines.iter().map(|(i, _)| *i).zip([true, false, false, false]).collect();
+        assert!(q.pick_for_build(&picks));
+        assert!(on(&q, "maximum Life") && !on(&q, total));
+
+        // Nothing matters: the check starts as usual.
+        let mut q = fresh.clone();
+        let picks: Vec<(usize, bool)> = lines.iter().map(|(i, _)| (*i, false)).collect();
+        assert!(!q.pick_for_build(&picks));
+        assert_eq!(q, fresh);
     }
 
     #[test]

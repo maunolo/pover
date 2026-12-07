@@ -313,6 +313,12 @@ pub enum Request {
     Weights {
         slot: String,
     },
+    /// How much each of an item's lines would add to the build, alone on a blank rare of the item's base
+    /// ([`LineGains`]). A line with several stats is one text with line breaks.
+    Lines {
+        base: String,
+        lines: Vec<String>,
+    },
     /// Imports a character from pathofexile.com into a build as PoB's Import/Export tab does (passive tree and
     /// jewels, then items and skills, with PoB's default options), answering the build's XML for Pover to save
     /// ([`Imported`]). `xml` is the build imported into, none for a new one. The worker's build is then gone:
@@ -525,6 +531,30 @@ pub struct GearSlot {
     /// A jewel socketed in the tree (named after the jewel: its sockets have no names).
     #[serde(default)]
     pub jewel: bool,
+}
+
+/// What each line of an item would add to the build, in the order asked ([`Request::Lines`]).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct LineGains {
+    /// The slot PoB weighed them in ("Ring 1").
+    pub slot: String,
+    /// PoB's trade weighting of each line's gain (see [`ModWeight::gain`]).
+    pub gains: Vec<f64>,
+}
+
+/// A line adds at least this much (PoB's weighting: 1000 for twice as good) to count for the build.
+const LINE_MIN_GAIN: f64 = 2.0;
+/// ...and at least this part of the best line's gain.
+const LINE_SHARE: f64 = 0.08;
+
+impl LineGains {
+    /// The lines that matter to the build: a real gain, and not a crumb next to the best line. All false when no
+    /// line helps (an item the build can't use): the price check then starts as usual.
+    pub fn matter(&self) -> Vec<bool> {
+        let best = self.gains.iter().copied().fold(0.0, f64::max);
+        self.gains.iter().map(|g| *g >= LINE_MIN_GAIN && *g >= best * LINE_SHARE).collect()
+    }
 }
 
 /// A trade mod and what it would add to the build.
@@ -847,6 +877,22 @@ mod tests {
         let load = Request::Load { xml: "<x/>".into(), name: "a".into(), boss: None };
         assert_eq!(request_line(3, &load), r#"{"id":3,"cmd":"load","xml":"<x/>","name":"a"}"#);
         assert!(request_line(4, &Request::Compare { item: "a\nb".into(), slot: None }).contains(r#""item":"a\nb""#));
+        let lines = Request::Lines { base: "Gold Ring".into(), lines: vec!["+10 to maximum Life".into()] };
+        assert_eq!(
+            request_line(5, &lines),
+            r#"{"id":5,"cmd":"lines","base":"Gold Ring","lines":["+10 to maximum Life"]}"#
+        );
+    }
+
+    #[test]
+    fn lines_that_matter_to_the_build() {
+        let gains: LineGains = serde_json::from_str(r#"{"slot":"Ring 1","gains":[120.5,0,35,4,1.5,9.8]}"#).unwrap();
+        assert_eq!(gains.slot, "Ring 1");
+        // At least 2, and at least 8% of the best (9.64): the life, the resistance and the 9.8.
+        assert_eq!(gains.matter(), vec![true, false, true, false, false, true]);
+        // Nothing helps (an item the build can't use): nothing is picked.
+        let none = LineGains { slot: "Weapon 1".into(), gains: vec![0.0, 1.2, -3.0] };
+        assert_eq!(none.matter(), vec![false, false, false]);
     }
 
     #[test]

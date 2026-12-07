@@ -148,6 +148,45 @@ fn defences(s: &Stats) -> Div {
     })
 }
 
+/// How to connect Path of Building, in three steps (each ticked once done when `ticks`): on the Build page until a
+/// build is calculated, and in the price check while no build is set.
+pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
+    let done = [s.pob.install.is_some(), !s.pob.builds.is_empty(), s.pob.summary.is_some()];
+    let steps = [
+        tr!("Install Path of Building (PoE2) from pathofbuilding.community and open it once."),
+        tr!("In it, make your build or import your character (Import/Export tab), and save it."),
+        tr!("On Pover's Build page, pick that build: the most recent one is picked for you."),
+    ];
+    let mut list = div().flex().flex_col().gap(px(3.));
+    for (i, step) in steps.into_iter().enumerate() {
+        let ok = ticks && done[i];
+        list = list.child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .w(px(16.))
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(rgb(if ok { theme::GOOD } else { theme::ACCENT }))
+                        .child(if ok { "✓".to_string() } else { format!("{}.", i + 1) }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(12.))
+                        .text_color(rgb(if ok { theme::MUTED } else { theme::TEXT }))
+                        .child(step),
+                ),
+        );
+    }
+    list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+        "Then price checks start with the lines your build uses, and an item copied with Ctrl+C shows what it would change. Path of Building runs hidden only while Pover needs it and stops when unused; without it, everything else works the same."
+    )))
+}
+
 fn set_title(sets: &[BuildSet]) -> Option<&str> {
     sets.iter().find(|s| s.active).map(|s| s.title.as_str())
 }
@@ -176,8 +215,10 @@ impl MainWindow {
         let page = page.children(s.pob.error.clone().map(|e| text(e, theme::DANGER)));
         let Some(summary) = s.pob.summary.clone() else {
             if !s.pob.busy && s.pob.build_name.is_none() {
+                let steps = pob_steps(s, true);
                 return page
                     .child(text(tr!("Pick one of your builds above, or load a build code."), theme::MUTED))
+                    .child(panel().child(section_title(tr!("How to connect Path of Building"))).child(steps))
                     .into_any_element();
             }
             return page.into_any_element();
@@ -193,6 +234,7 @@ impl MainWindow {
         let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
         let s = self.state.read(cx);
         let error = s.pob.install_error.clone();
+        let steps = pob_steps(s, true);
         panel()
             .child(section_title(tr!("Path of Building")))
             .child(text(
@@ -226,6 +268,8 @@ impl MainWindow {
                     )),
             )
             .child(link("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
+            .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
+            .child(steps)
     }
 
     /// The build loaded, with a button to pick another.

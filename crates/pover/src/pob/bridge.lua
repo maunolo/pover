@@ -606,6 +606,46 @@ function commands.weights(p)
 	})
 end
 
+-- How much each of an item's lines (p.lines, one modifier each; several lines of one modifier joined with a line
+-- break) adds to the build, alone on a blank rare of the item's base (p.base) in the first slot it fits, against
+-- the boss: PoB's trade weighting, as the upgrade search weighs mods (1000 = twice as good). The price check
+-- starts with the lines that matter to the build.
+function commands.lines(p)
+	needBuild()
+	if type(p.base) ~= "string" or p.base == "" then
+		error("no item base")
+	end
+	local items = build.itemsTab
+	local tester = new("Item", "Rarity: RARE\nStat Tester\n" .. p.base)
+	if not tester.base then
+		error("Path of Building doesn't know the base " .. p.base)
+	end
+	local slotName
+	for _, slot in ipairs(items.orderedSlots) do
+		if items:IsItemValidForSlot(tester, slot.slotName) and slotActive(slot) then
+			slotName = slot.slotName
+			break
+		end
+	end
+	if not slotName then
+		error("no slot of the build takes " .. p.base)
+	end
+	setContext("boss")
+	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
+	local blank = weighted(baseOutput, calcFunc({ repSlotName = slotName, repItem = tester }))
+	local gains = arr()
+	for i, text in ipairs(p.lines or { }) do
+		tester.explicitModLines = { }
+		for line in tostring(text):gmatch("[^\n]+") do
+			tester.explicitModLines[#tester.explicitModLines + 1] = { line = line, custom = true }
+		end
+		tester:BuildAndParseRaw()
+		local total = weighted(baseOutput, calcFunc({ repSlotName = slotName, repItem = tester }))
+		gains[i] = num(total - blank) or 0
+	end
+	return obj({ slot = slotName, gains = gains })
+end
+
 -- A character from pathofexile.com imported into a build (p.xml, or a new build), as PoB's Import/Export tab does
 -- it with its default options: passive tree and jewels, then items and skills, the jewels, equipment and skills
 -- there before replaced; into the sets picked in Pover (p.selection), which the build is saved with. Answers the

@@ -268,5 +268,15 @@
   "REMNANT PRICES": "PREÇOS DOS REMANESCENTES",
   "each line: its quantity × the poe.ninja price": "cada linha: a quantidade × o preço do poe.ninja",
   "Read the Remnant reward window (reads the screen)": "Ler a janela de recompensas dos Remanescentes (lê a tela)",
-  "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen.": "Com a janela de Combinações de Runoformas aberta, a mesma tecla mostra o preço do poe.ninja de cada recompensa ao lado da linha. Quando a tecla desce, o Pover copia só essa parte da tela, lê com o reconhecimento de texto do Windows e descarta a imagem na hora: nada é guardado nem salvo. Desligado por padrão: a GGG não disse se ferramentas podem ler a tela."
+  "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen.": "Com a janela de Combinações de Runoformas aberta, a mesma tecla mostra o preço do poe.ninja de cada recompensa ao lado da linha. Quando a tecla desce, o Pover copia só essa parte da tela, lê com o reconhecimento de texto do Windows e descarta a imagem na hora: nada é guardado nem salvo. Desligado por padrão: a GGG não disse se ferramentas podem ler a tela.",
+
+  "Path of Building is weighing the lines for your build…": "O Path of Building está pesando as linhas para a sua build…",
+  "⚔ Started with the lines your build uses (Path of Building)": "⚔ Começou com as linhas que a sua build usa (Path of Building)",
+  "Hide": "Ocultar",
+  "How?": "Como?",
+  "Open the Build page": "Abrir a página Build",
+  "Path of Building can start this check with the lines your build uses.": "O Path of Building pode começar esta consulta com as linhas que a sua build usa.",
+  "Not using it? Settings → Price check turns this off.": "Não usa? Configurações → Consulta de preço desliga isso.",
+  "Start with the lines your build uses (Path of Building)": "Começar com as linhas que a sua build usa (Path of Building)",
+  "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual.": "Equipamentos raros e mágicos: o seu Path of Building pesa cada linha para a build da página Build, e a consulta começa com as que importam, marcadas com ⚔. Sem uma build lá, ou quando nada no item ajuda, as consultas começam como sempre."
 }

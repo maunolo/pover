@@ -3,11 +3,27 @@
 //! overlays then ignore focus and never auto-hide.
 
 use gpui::{App, Entity};
-use pover_core::item::parse_item;
+use pover_core::item::{ParsedItem, parse_item};
 use pover_core::price_log::PriceRecord;
 use pover_core::trade::{Confidence, ListedWithin, PricedIn};
 
 use crate::state::{MenuKind, Pover};
+
+/// Opens the price check; off-screen, kept at the parking spot, where it can still be captured (set before the
+/// next frame, so it never shows at the cursor).
+fn open_price_demo(s: &mut Pover, item: ParsedItem, offscreen: bool, pobhelp: bool, cx: &mut gpui::Context<Pover>) {
+    s.open_price_check(item, true, cx);
+    let park = crate::overlay::Placement::At { x: crate::overlay::PARK.0, y: crate::overlay::PARK.1 };
+    if let Some(p) = &mut s.price {
+        p.pob_help = pobhelp;
+        if offscreen {
+            p.placement = park;
+            if let Some(slot) = &s.windows.price {
+                slot.show(park, cx);
+            }
+        }
+    }
+}
 
 const BOW: &str = "Item Class: Bows
 Rarity: Rare
@@ -228,16 +244,24 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         if what.split(',').any(|p| p.trim() == "private") {
                             s.config.trade.private_league = "Demo League (PL12345)".into();
                         }
-                        s.open_price_check(item, true, cx);
-                        // Off-screen: kept at the parking spot, where it can still be captured.
-                        // Set before the next frame, so it never shows at the cursor.
-                        let park =
-                            crate::overlay::Placement::At { x: crate::overlay::PARK.0, y: crate::overlay::PARK.1 };
-                        if offscreen && let Some(p) = &mut s.price {
-                            p.placement = park;
-                            if let Some(slot) = &s.windows.price {
-                                slot.show(park, cx);
-                            }
+                        // "pobhelp" opens the steps to connect Path of Building; "pobwait" waits for the build on
+                        // the Build page to be calculated first (with page:build), so the check starts with its
+                        // lines.
+                        let pobhelp = what.split(',').any(|p| p.trim() == "pobhelp");
+                        if what.split(',').any(|p| p.trim() == "pobwait") {
+                            cx.spawn(async move |this, cx| {
+                                for _ in 0..120 {
+                                    cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                                    let ready = this.read_with(cx, |s, _| s.pob.summary.is_some() && !s.pob.busy);
+                                    if ready.unwrap_or(true) {
+                                        break;
+                                    }
+                                }
+                                let _ = this.update(cx, |s, cx| open_price_demo(s, item, offscreen, pobhelp, cx));
+                            })
+                            .detach();
+                        } else {
+                            open_price_demo(s, item, offscreen, pobhelp, cx);
                         }
                         // "pin": once the listings are in, pins the first one's preview and marks the second as
                         // the player's own.

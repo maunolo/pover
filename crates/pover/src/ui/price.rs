@@ -24,7 +24,7 @@ use pover_core::trade::{
     SellerStatus, Target, age_label, currency_short, format_number,
 };
 
-use crate::market::{AugmentEdit, BoundUndo, Market, Phase, PriceCheck};
+use crate::market::{AugmentEdit, BoundUndo, BuildPick, Market, Phase, PriceCheck};
 use crate::overlay::{self, Slot};
 use crate::state::{Pover, now_ms};
 use crate::theme;
@@ -142,6 +142,8 @@ struct LineCtx {
     type_bound: TypeBound,
     /// The box a number is typed in, with its input.
     typing: Option<(usize, bool, AnyElement)>,
+    /// Under the item: the lines the build picked, or how to connect Path of Building.
+    build_note: Option<AnyElement>,
 }
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -414,6 +416,87 @@ fn head(item: &ParsedItem, game: Option<&PtDicts>) -> Div {
         })
 }
 
+/// Under the item: Path of Building weighing the lines, the lines it picked, or (rare and magic equipment, no
+/// build set, the setting on) how to connect it, folded until asked.
+fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
+    let note =
+        |text: &'static str, color: u32| Some(div().py(px(3.)).flex().justify_center().child(small(text, color)));
+    match p.build_pick {
+        BuildPick::Asking => return note(tr!("Path of Building is weighing the lines for your build…"), theme::MUTED),
+        BuildPick::Picked => {
+            return note(tr!("⚔ Started with the lines your build uses (Path of Building)"), theme::ACCENT);
+        }
+        BuildPick::Usual => {}
+    }
+    let fits = s.config.trade.build_lines
+        && p.query.is_some()
+        && matches!(p.item.rarity.as_str(), "Rare" | "Magic")
+        && pover_core::pob::is_equipment(&p.item.item_class);
+    if !fits || s.config.pob.build.is_some() {
+        return None;
+    }
+    let open = p.pob_help;
+    let flip = st.clone();
+    let toggle = link("pc-pob-help", if open { tr!("Hide") } else { tr!("How?") }, move |_, _, cx| {
+        flip.update(cx, |s, cx| {
+            if let Some(p) = &mut s.price {
+                p.pob_help = !p.pob_help;
+            }
+            cx.notify();
+        })
+    })
+    .text_size(px(11.));
+    let to_page = st.clone();
+    let page = button("pc-pob-page", tr!("Open the Build page"), move |_, _, cx| {
+        if let Some(main) = to_page.read(cx).windows.main {
+            let _ = main.update(cx, |w, _, cx| {
+                w.tab = crate::ui::main_window::Tab::Build;
+                cx.notify();
+            });
+        }
+        to_page.update(cx, |s, cx| s.show_main(true, cx));
+    });
+    Some(
+        div()
+            .py(px(3.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(small(
+                        tr!("Path of Building can start this check with the lines your build uses."),
+                        theme::FAINT,
+                    ))
+                    .child(toggle),
+            )
+            .when(open, |d| {
+                d.child(
+                    div()
+                        .p(px(8.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .rounded(px(5.))
+                        .border_1()
+                        .border_color(rgb(theme::BORDER))
+                        .bg(rgb(theme::PANEL))
+                        .child(crate::ui::build::pob_steps(s, false))
+                        .child(
+                            div().flex().items_center().gap(px(8.)).child(page).child(small(
+                                tr!("Not using it? Settings → Price check turns this off."),
+                                theme::FAINT,
+                            )),
+                        ),
+                )
+            }),
+    )
+}
+
 /// "Loading…" or the error with a retry; "Searching…" too unless the estimate panel says it.
 fn phase_line(p: &PriceCheck, st: &Entity<Pover>, searching: bool) -> Option<Div> {
     let line = match &p.phase {
@@ -656,6 +739,10 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
             tags.push(tag(state, color).into_any_element());
         }
     }
+    if f.for_build {
+        // The Build page's mark: Path of Building says the line matters to the build.
+        tags.push(tag("⚔", theme::ACCENT).into_any_element());
+    }
     if let Some(by) = f.covered_by {
         tags.push(tag(covered_label(by), theme::FAINT).into_any_element());
     }
@@ -682,10 +769,12 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     for (n, line) in lines.into_iter().enumerate() {
         let value_from = if prop { line.find(": ").map(|i| i + 2) } else { None };
         let row_tags = if n == last { tags.take().unwrap_or_default() } else { Vec::new() };
+        // The tags go under the text when both don't fit on one line.
         text = text.child(
             div()
                 .w_full()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .justify_center()
                 .gap(px(5.))
@@ -1408,7 +1497,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             .child(div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
                 // Over the item, the same size, so the listings under it stay where they are.
                 d.child(div().id("pc-preview").absolute().inset_0().overflow_y_scroll().child(card))
-            }));
+            }))
+            .children(lc.build_note.take());
     } else if let Some(card) = preview {
         view = view.child(card);
     }
@@ -1634,6 +1724,7 @@ impl Render for PricePopup {
             }),
             typing,
             game: None,
+            build_note: None,
         };
         let s = self.state.read(cx);
         let Some(p) = &s.price else {
@@ -1642,6 +1733,7 @@ impl Render for PricePopup {
         if i18n::game_lang() == Lang::Pt {
             lc.game = s.market.pt.clone();
         }
+        lc.build_note = build_note(p, s, &st).map(IntoElement::into_any_element);
         let body =
             if p.bulk.is_some() { bulk_view(p, &s.market, &st) } else { search_view(p, &s.market, &st, &mut lc) };
         let content = div()
