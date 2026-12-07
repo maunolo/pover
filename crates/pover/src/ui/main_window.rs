@@ -184,10 +184,9 @@ pub(crate) struct Pages {
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
     pub craft: CraftState,
-    /// Build page: the slot whose every change is listed, the build list and the main skills shown.
+    /// Build page: the slot whose every change is listed, and the build list shown.
     pub pob_changes: Option<String>,
     pub pob_pick_open: bool,
-    pub pob_skills_open: bool,
     /// The upgrade listing opened (its listing id).
     pub pob_upgrade_open: Option<String>,
 }
@@ -226,7 +225,6 @@ impl Default for Pages {
             craft: CraftState::default(),
             pob_changes: None,
             pob_pick_open: false,
-            pob_skills_open: false,
             pob_upgrade_open: None,
         }
     }

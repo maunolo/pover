@@ -129,7 +129,17 @@ local function groups()
 		local skills = arr()
 		for _, activeSkill in ipairs(group.displaySkillList or { }) do
 			local ok, name = pcall(build.calcsTab.calcs.getActiveSkillDisplayName, activeSkill)
-			skills[#skills + 1] = clean(ok and name or "?")
+			name = ok and clean(name) or ""
+			-- A skill a support triggers can have no name (Charged Mark's): the gem that grants it.
+			local effect = activeSkill.activeEffect
+			if name == "" and effect then
+				name = clean(effect.grantedEffect and effect.grantedEffect.name) or ""
+				local src = effect.srcInstance
+				if name == "" and src then
+					name = clean(src.gemData and src.gemData.name or src.nameSpec) or ""
+				end
+			end
+			skills[#skills + 1] = name ~= "" and name or "?"
 		end
 		if #skills > 0 then
 			list[#list + 1] = obj({
@@ -455,7 +465,8 @@ local function weighted(baseOutput, newOutput)
 	local parts = { }
 	for i, weight in ipairs(STAT_WEIGHTS) do
 		local r
-		if weight.stat == "FullDPS" and not (baseOutput.FullDPS and newOutput.FullDPS) then
+		-- No Full DPS (no skill is in it, or not calculated): the main skill's damage, as PoB does.
+		if weight.stat == "FullDPS" and not ((baseOutput.FullDPS or 0) > 0 and newOutput.FullDPS) then
 			r = ratio(baseOutput, newOutput, { { stat = "TotalDPS" }, { stat = "TotalDotDPS" }, { stat = "CombinedDPS" } })
 		else
 			r = ratio(baseOutput, newOutput, { weight })

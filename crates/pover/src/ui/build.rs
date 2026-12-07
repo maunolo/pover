@@ -223,7 +223,7 @@ impl MainWindow {
             }
             return page.into_any_element();
         };
-        page.child(self.pob_numbers(&summary, cx))
+        page.child(self.pob_numbers(&summary))
             .child(self.pob_compare_panel(cx))
             .child(self.pob_upgrades_panel(&summary, cx))
             .into_any_element()
@@ -397,7 +397,6 @@ impl MainWindow {
                     .child(small(if busy_here { tr!("Importing…") } else { tr!("Import") }, theme::ACCENT_HI))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let name = name.clone();
-                        this.pages.pob_skills_open = false;
                         this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
                     })),
             );
@@ -499,7 +498,6 @@ impl MainWindow {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let path = path.clone();
                         this.pages.pob_pick_open = false;
-                        this.pages.pob_skills_open = false;
                         this.state.update(cx, |s, cx| s.pob_load_file(path, cx));
                     })),
             );
@@ -547,7 +545,6 @@ impl MainWindow {
                     }
                     this.set_query("pob-code", "", cx);
                     this.pages.pob_pick_open = false;
-                    this.pages.pob_skills_open = false;
                     this.state.update(cx, |s, cx| s.pob_load_code(&code, cx));
                 }),
             )))
@@ -555,7 +552,7 @@ impl MainWindow {
     }
 
     /// The build's numbers, and what to calculate them for.
-    fn pob_numbers(&mut self, summary: &Summary, cx: &mut Context<Self>) -> Div {
+    fn pob_numbers(&self, summary: &Summary) -> Div {
         let st = self.state.clone();
         let pick = move |sel: Selection| {
             let st = st.clone();
@@ -564,46 +561,35 @@ impl MainWindow {
                 st.update(cx, |s, cx| s.pob_select(sel, cx));
             }
         };
-        // The main skill; "Change" lists every group with an active skill. Then the skills of the group picked.
-        let skills_open = self.pages.pob_skills_open;
-        let main = summary.main_skill.clone().unwrap_or_else(|| "—".into());
+        // The main skill: every group with an active skill, in PoB's order, the one picked lit. Then the skills of
+        // that group when it has more than one (a support can add one).
         let mut skills = div().flex().flex_wrap().items_center().gap(px(4.));
-        if skills_open {
-            for g in summary.groups.iter().filter(|g| g.enabled) {
-                let on = summary.main_group == Some(g.index);
-                let st = self.state.clone();
-                let sel = Selection { group: Some(g.index), ..Default::default() };
-                skills = skills.child(choice(
-                    ("pob-group", g.index as usize),
-                    g.label.clone(),
-                    on,
-                    cx.listener(move |this, _, _, cx| {
-                        this.pages.pob_skills_open = false;
-                        let sel = sel.clone();
-                        st.update(cx, |s, cx| s.pob_select(sel, cx));
-                    }),
-                ));
-            }
-        } else {
+        let groups: Vec<_> = summary.groups.iter().filter(|g| g.enabled).collect();
+        if groups.is_empty() {
             skills = skills.child(
                 div()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::ACCENT_HI))
-                    .child(main),
+                    .child(summary.main_skill.clone().unwrap_or_else(|| "—".into())),
             );
         }
-        skills = skills.child(link(
-            "pob-skills-open",
-            if skills_open { tr!("Close") } else { tr!("Change") },
-            cx.listener(|this, _, _, cx| {
-                this.pages.pob_skills_open = !this.pages.pob_skills_open;
-                cx.notify();
-            }),
-        ));
+        for g in groups {
+            skills = skills.child(choice(
+                ("pob-group", g.index as usize),
+                g.label.clone(),
+                summary.main_group == Some(g.index),
+                pick(Selection { group: Some(g.index), ..Default::default() }),
+            ));
+        }
         let sub = summary.groups.iter().find(|g| summary.main_group == Some(g.index)).filter(|g| g.skills.len() > 1);
         let sub = sub.map(|g| {
-            let mut row = div().flex().flex_wrap().gap(px(4.));
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(small(tr!("Skills in this group"), theme::FAINT).pr(px(2.)));
             for (i, name) in g.skills.iter().enumerate() {
                 let n = i as u32 + 1;
                 row = row.child(choice(
