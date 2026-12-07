@@ -11,7 +11,7 @@ use gpui::{
     Render, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, px, rgb, rgba, svg,
 };
 use pover_core::inventory::{self, HEIGHT, Place, WIDTH};
-use pover_core::pob::{Summary, WornItem};
+use pover_core::pob::{Selection, Summary, WornItem};
 use pover_core::tr;
 
 use crate::images::Picture;
@@ -19,6 +19,7 @@ use crate::theme;
 use crate::ui::icons;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::choice;
 
 /// One cell of the game's inventory grid, in pixels.
 const CELL: f32 = 40.;
@@ -130,8 +131,11 @@ fn slot_box(
         (None, None, Some(p)) => {
             svg().path(p).size(px(side * 0.5)).text_color(rgb(theme::BORDER_HI)).into_any_element()
         }
-        // Neither: the slot's name (PoB's "Arm 2").
-        _ => div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(slot.to_string()).into_any_element(),
+        // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
+        (None, Some(_), None) => {
+            div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(slot.to_string()).into_any_element()
+        }
+        (None, None, None) => div().into_any_element(),
     };
     let border = match item {
         _ if on => rgba(theme::with_alpha(theme::ACCENT, 1.0)),
@@ -158,10 +162,13 @@ fn slot_box(
 
 impl MainWindow {
     /// An item clicked in the inventory: its mods show, and the upgrade search is for its slot when Pover can
-    /// search one.
-    fn pob_pick_item(&mut self, slot: String, upgradable: bool, cx: &mut Context<Self>) {
+    /// search one. A weapon of the other set switches to that set: the build is calculated with it.
+    fn pob_pick_item(&mut self, slot: String, upgradable: bool, other_set: Option<u8>, cx: &mut Context<Self>) {
         self.pages.pob_item = Some(slot.clone());
-        if upgradable {
+        if let Some(n) = other_set {
+            self.state.update(cx, |s, cx| s.pob_select(Selection { weapon_set: Some(n), ..Default::default() }, cx));
+        }
+        if upgradable || other_set.is_some() {
             self.pages.pob_upgrade_open = None;
             self.state.update(cx, |s, cx| s.pob_upgrade_slot(slot, cx));
         }
@@ -173,7 +180,10 @@ impl MainWindow {
         let wanted = wanted(summary);
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
         // With the second weapon set in use, its weapons take the big slots.
-        let second = summary.worn.iter().any(|w| w.active && w.slot.starts_with("Weapon") && w.slot.ends_with(" Swap"));
+        let second = summary.weapon_set.map_or_else(
+            || summary.worn.iter().any(|w| w.active && w.slot.starts_with("Weapon") && w.slot.ends_with(" Swap")),
+            |n| n == 2,
+        );
         let worn: HashMap<&str, &WornItem> = summary.worn.iter().map(|w| (w.slot.as_str(), w)).collect();
         let mut boxes: Vec<(String, Place)> = inventory::always(second).map(|(s, p)| (s.to_string(), p)).collect();
         for w in &summary.worn {
@@ -184,25 +194,40 @@ impl MainWindow {
             }
         }
 
-        let item = |id: (&'static str, usize), slot: &str, w: f32, h: f32, this: &mut Context<Self>| {
-            let found = worn.get(slot).copied();
-            let b = slot_box(id, slot, w, h, found, &pics, picked == Some(slot));
-            match found {
-                Some(i) => {
-                    let tip = i.clone();
-                    let slot = slot.to_string();
-                    let upgradable = summary.gear.iter().any(|g| g.slot == slot);
-                    b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into())
-                        .on_click(this.listener(move |this, _, _, cx| this.pob_pick_item(slot.clone(), upgradable, cx)))
+        let item =
+            |id: (&'static str, usize), slot: &str, w: f32, h: f32, this: &mut Context<Self>| {
+                let found = worn.get(slot).copied();
+                let b = slot_box(id, slot, w, h, found, &pics, picked == Some(slot));
+                match found {
+                    Some(i) => {
+                        let tip = i.clone();
+                        let slot = slot.to_string();
+                        let upgradable = summary.gear.iter().any(|g| g.slot == slot);
+                        let other_set = (!i.active && slot.starts_with("Weapon"))
+                            .then_some(if slot.ends_with(" Swap") { 2 } else { 1 });
+                        b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into()).on_click(this.listener(
+                            move |this, _, _, cx| this.pob_pick_item(slot.clone(), upgradable, other_set, cx),
+                        ))
+                    }
+                    None => b,
                 }
-                None => b,
-            }
-        };
+            };
 
         let mut doll = div().relative().flex_none().w(px(WIDTH * CELL)).h(px(HEIGHT * CELL));
         for (i, (slot, p)) in boxes.iter().enumerate() {
             let b = item(("pob-inv", i), slot, p.w * CELL, p.h * CELL, cx);
             doll = doll.child(b.absolute().left(px(p.x * CELL)).top(px(p.y * CELL)));
+        }
+        // The weapon sets, as the game's I and II above the weapons.
+        if summary.weapon_sets {
+            let mut tabs = div().absolute().left(px(CELL)).top(px(0.)).flex().gap(px(4.));
+            for (n, label) in [(1u8, "I"), (2, "II")] {
+                let st = self.state.clone();
+                tabs = tabs.child(choice(("pob-inv-set", n as usize), label, (n == 2) == second, move |_, _, cx| {
+                    st.update(cx, |s, cx| s.pob_select(Selection { weapon_set: Some(n), ..Default::default() }, cx))
+                }));
+            }
+            doll = doll.child(tabs);
         }
 
         // Below: the jewels (in the tree, or in an item's other sockets), then what the game's panel has no place for.

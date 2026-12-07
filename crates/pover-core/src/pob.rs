@@ -253,6 +253,28 @@ impl BossKind {
     pub const ALL: [BossKind; 3] = [BossKind::Boss, BossKind::Pinnacle, BossKind::Uber];
 }
 
+/// What an upgrade should improve: how PoB weighs the mods searched and how the items found are ranked. A weapon
+/// set can be there for its speed (to build up a skill) and the other for its damage and crits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpgradeFocus {
+    /// Damage, and half as much effective HP: PoB's own trade weighting.
+    #[default]
+    Balanced,
+    Damage,
+    /// Attack or cast speed.
+    Speed,
+    /// Critical hit chance and critical damage bonus.
+    Crit,
+    /// Effective HP.
+    Defence,
+}
+
+impl UpgradeFocus {
+    pub const ALL: [UpgradeFocus; 5] =
+        [UpgradeFocus::Balanced, UpgradeFocus::Damage, UpgradeFocus::Speed, UpgradeFocus::Crit, UpgradeFocus::Defence];
+}
+
 /// Picks what the worker calculates; unset fields stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -272,6 +294,9 @@ pub struct Selection {
     pub skill_set: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boss: Option<BossKind>,
+    /// The weapon set in use, 1 or 2 (PoB's "Weapon Set" switch: its weapons and its weapon set passives).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weapon_set: Option<u8>,
 }
 
 impl Selection {
@@ -282,10 +307,14 @@ impl Selection {
             self.item_set = None;
             self.skill_set = None;
         }
+        // Another item set has its own weapon set in use.
+        if (later.loadout.is_some() || later.item_set.is_some()) && later.weapon_set.is_none() {
+            self.weapon_set = None;
+        }
         macro_rules! take {
             ($($f:ident),*) => { $(if later.$f.is_some() { self.$f = later.$f.clone(); })* };
         }
-        take!(group, skill, loadout, spec, item_set, skill_set, boss);
+        take!(group, skill, loadout, spec, item_set, skill_set, boss, weapon_set);
     }
 }
 
@@ -309,9 +338,11 @@ pub enum Request {
         #[serde(skip_serializing_if = "Option::is_none")]
         slot: Option<String>,
     },
-    /// How much each trade mod a slot can roll would add to the build ([`Weights`]).
+    /// How much each trade mod a slot can roll would add to the build ([`Weights`]), for what an upgrade should
+    /// improve.
     Weights {
         slot: String,
+        focus: UpgradeFocus,
     },
     /// How much each of an item's lines would add to the build, alone on a blank rare of the item's base
     /// ([`LineGains`]). A line with several stats is one text with line breaks.
@@ -436,6 +467,12 @@ pub struct Summary {
     pub gear: Vec<GearSlot>,
     /// Every item worn, for the inventory.
     pub worn: Vec<WornItem>,
+    /// The weapon set calculated (1 or 2), and whether the build has a second one: weapons in it, or weapon set
+    /// passives.
+    pub weapon_set: Option<u8>,
+    pub weapon_sets: bool,
+    /// The main skill attacks ("attack") or casts ("spell"): what its speed is.
+    pub speed_kind: Option<String>,
     pub boss_kind: BossKind,
     /// Against a normal monster at the character's level.
     pub map: Stats,
@@ -506,10 +543,23 @@ impl SlotCompare {
     /// How much the item helps in this slot: the boss DPS change in percent, plus half the map hit's and a
     /// quarter of the effective HP's.
     pub fn score(&self) -> f64 {
+        self.score_for(UpgradeFocus::Balanced)
+    }
+
+    /// How much the item helps in this slot for what an upgrade should improve, in percent: for damage, the boss
+    /// DPS and half the map hit, plus a quarter of the effective HP's change when balanced; the speed; the crit
+    /// chance and crit bonus; the effective HP.
+    pub fn score_for(&self, focus: UpgradeFocus) -> f64 {
+        let boss = |k: &str| change(self.boss.before.get(k), self.boss.after.get(k)).unwrap_or(0.0);
         let dps = change(self.boss.before.dps(), self.boss.after.dps()).unwrap_or(0.0);
         let hit = change(self.map.before.hit(), self.map.after.hit()).unwrap_or(0.0);
-        let ehp = change(self.boss.before.get("TotalEHP"), self.boss.after.get("TotalEHP")).unwrap_or(0.0);
-        dps * 1.0 + hit * 0.5 + ehp * 0.25
+        match focus {
+            UpgradeFocus::Balanced => dps + hit * 0.5 + boss("TotalEHP") * 0.25,
+            UpgradeFocus::Damage => dps + hit * 0.5,
+            UpgradeFocus::Speed => boss("Speed"),
+            UpgradeFocus::Crit => boss("CritChance") + boss("CritMultiplier"),
+            UpgradeFocus::Defence => boss("TotalEHP"),
+        }
     }
 }
 
@@ -927,8 +977,14 @@ mod tests {
         let mut s = Selection { spec: Some(2), item_set: Some(3), group: Some(1), ..Default::default() };
         s.merge(&Selection { group: Some(4), ..Default::default() });
         assert_eq!((s.group, s.spec, s.item_set), (Some(4), Some(2), Some(3)));
+        s.merge(&Selection { weapon_set: Some(2), ..Default::default() });
+        assert_eq!((s.group, s.weapon_set), (Some(4), Some(2)));
+        // Another loadout or item set has its own weapon set in use.
         s.merge(&Selection { loadout: Some("Endgame".into()), ..Default::default() });
-        assert_eq!((s.spec, s.item_set, s.loadout.as_deref()), (None, None, Some("Endgame")));
+        assert_eq!((s.spec, s.item_set, s.loadout.as_deref(), s.weapon_set), (None, None, Some("Endgame"), None));
+        // Picks without a weapon set are sent as before.
+        let json = serde_json::to_string(&Selection { group: Some(1), ..Default::default() }).unwrap();
+        assert!(!json.contains("weapon_set"), "{json}");
     }
 
     #[test]
@@ -960,6 +1016,15 @@ mod tests {
         };
         let c = Compare { slots: vec![slot("Ring 1", 900.0), slot("Ring 2", 1100.0)], ..Default::default() };
         assert_eq!(c.best_slot().unwrap().slot, "Ring 2");
+        // What an upgrade should improve ranks it: a faster item that does less damage is better for speed.
+        let mut faster = slot("Weapon 1", 900.0);
+        faster.boss.before.0.insert("Speed".into(), 2.0);
+        faster.boss.after.0.insert("Speed".into(), 2.5);
+        assert!(faster.score_for(UpgradeFocus::Damage) < 0.0);
+        assert_eq!(faster.score_for(UpgradeFocus::Speed).round(), 25.0);
+        assert_eq!(faster.score(), faster.score_for(UpgradeFocus::Balanced));
+        let focus: UpgradeFocus = serde_json::from_str(r#""crit""#).unwrap();
+        assert_eq!(focus, UpgradeFocus::Crit);
         assert_eq!(change(Some(1000.0), Some(1100.0)).map(|v| v.round()), Some(10.0));
         assert_eq!(change(Some(0.0), Some(5.0)), None);
         assert_eq!(change(None, Some(5.0)), None);

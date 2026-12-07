@@ -577,6 +577,9 @@ pub struct PobConfig {
     pub upgrade_max: Option<f64>,
     /// That price is in divine orbs (else exalted orbs).
     pub upgrade_divine: bool,
+    /// What an upgrade should improve for the build picked, by PoB slot ("Weapon 1": speed, "Weapon 1 Swap":
+    /// damage). Cleared with the selection when another build is picked.
+    pub upgrade_focus: std::collections::HashMap<String, crate::pob::UpgradeFocus>,
 }
 
 /// Prices over the special stash tabs (held hotkey).

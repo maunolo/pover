@@ -164,6 +164,7 @@ impl Pover {
         if self.config.pob.build.as_ref() != Some(&path) {
             let boss = self.config.pob.selection.boss;
             self.config.pob.selection = Selection { boss, ..Default::default() };
+            self.config.pob.upgrade_focus.clear();
         }
         self.config.pob.build = Some(path);
         self.config_changed(cx);
@@ -200,6 +201,7 @@ impl Pover {
             Ok(xml) => {
                 let boss = self.config.pob.selection.boss;
                 self.config.pob.selection = Selection { boss, ..Default::default() };
+                self.config.pob.upgrade_focus.clear();
                 self.config.pob.build = None;
                 self.config_changed(cx);
                 self.pob.character_hash = pob_account::build_character(&xml);

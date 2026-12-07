@@ -8,7 +8,9 @@ use gpui::{
     Styled, div, px, rgb, rgba,
 };
 use pover_core::item::ModKind;
-use pover_core::pob::{self, BossKind, BuildSet, Compare, Selection, SlotCompare, StatChange, Stats, Summary};
+use pover_core::pob::{
+    self, BossKind, BuildSet, Compare, Selection, SlotCompare, StatChange, Stats, Summary, UpgradeFocus,
+};
 use pover_core::pob_account;
 use pover_core::tr;
 use pover_core::trade::{self, SellerStatus};
@@ -143,9 +145,39 @@ fn defences(s: &Stats) -> Div {
     row.when_some(s.get("EffectiveBlockChance").filter(|v| *v > 0.), |d, v| {
         d.child(defence(tr!("Block"), percent(Some(v)), theme::TEXT))
     })
-    .when_some(s.get("EffectiveMovementSpeedMod"), |d, v| {
-        d.child(defence(tr!("Movement"), format!("{:+}%", ((v - 1.) * 100.).round() as i64), theme::TEXT))
-    })
+}
+
+/// What the skill's speed is counted in: attacks, casts, or uses.
+pub(crate) fn speed_label(kind: Option<&str>) -> &'static str {
+    match kind {
+        Some("attack") => tr!("Attacks per second"),
+        Some("spell") => tr!("Casts per second"),
+        _ => tr!("Uses per second"),
+    }
+}
+
+/// The main skill's speed and crits, and the movement speed.
+fn offence(s: &Stats, speed_kind: Option<&str>) -> Div {
+    const GOLD: u32 = 0xe0b25d;
+    let crit = s.get("PreEffectiveCritChance").or(s.get("CritChance")).filter(|v| *v > 0.);
+    // Lucky crits and the like: the chance that counts.
+    let effective = s.get("CritChance").filter(|e| crit.is_some_and(|c| (e - c).abs() >= 0.05));
+    div()
+        .flex()
+        .flex_wrap()
+        .gap_x(px(14.))
+        .gap_y(px(6.))
+        .when_some(s.get("Speed").filter(|v| *v > 0.), |d, v| {
+            d.child(defence(speed_label(speed_kind), format!("{v:.2}"), theme::TEXT))
+        })
+        .when_some(crit, |d, v| d.child(defence(tr!("Crit chance"), format!("{v:.1}%"), GOLD)))
+        .when_some(effective, |d, v| d.child(defence(tr!("Effective crit"), format!("{v:.1}%"), GOLD)))
+        .when_some(s.get("CritMultiplier").filter(|_| crit.is_some()), |d, v| {
+            d.child(defence(tr!("Crit damage bonus"), format!("{:+}%", ((v - 1.) * 100.).round() as i64), GOLD))
+        })
+        .when_some(s.get("EffectiveMovementSpeedMod"), |d, v| {
+            d.child(defence(tr!("Movement speed"), format!("{:+}%", ((v - 1.) * 100.).round() as i64), theme::TEXT))
+        })
 }
 
 /// How to connect Path of Building, in three steps (each ticked once done when `ticks`): on the Build page until a
@@ -657,6 +689,22 @@ impl MainWindow {
                 sets = sets.child(set_row(label, chips));
             }
         }
+        // Builds that swap weapons: which set the numbers are for.
+        if summary.weapon_sets {
+            let on = summary.weapon_set.unwrap_or(1);
+            let chips = [(1u8, "I"), (2, "II")]
+                .into_iter()
+                .map(|(n, label)| {
+                    choice(
+                        ("pob-weapon-set", n as usize),
+                        label,
+                        on == n,
+                        pick(Selection { weapon_set: Some(n), ..Default::default() }),
+                    )
+                })
+                .collect();
+            sets = sets.child(set_row(tr!("Weapon set"), chips));
+        }
         let bosses = BossKind::ALL.iter().map(|&k| {
             choice(
                 ("pob-boss", k as usize),
@@ -685,6 +733,7 @@ impl MainWindow {
             .child(sets)
             .child(div().flex().items_center().gap(px(4.)).child(small(tr!("Bosses:"), theme::FAINT)).children(bosses))
             .child(div().flex().gap(px(8.)).child(map).child(boss))
+            .child(offence(&summary.boss, summary.speed_kind.as_deref()))
             .child(defences(&summary.boss))
             .child(small(
                 tr!("Calculated by Path of Building with your build's own configuration; only the enemy changes."),
@@ -798,6 +847,26 @@ impl MainWindow {
                 ))
             });
 
+        // What an upgrade of this slot should improve: kept for the slot (the first weapon set's for its speed, the
+        // second's for its damage).
+        let focus = u.focus;
+        let speed_kind = summary.speed_kind.clone();
+        let mut focus_row =
+            div().flex().flex_wrap().items_center().gap(px(4.)).child(small(tr!("Look for"), theme::FAINT).pr(px(2.)));
+        for f in UpgradeFocus::ALL {
+            let st = st.clone();
+            focus_row = focus_row.child(choice(
+                ("pob-up-focus", f as usize),
+                focus_label(f, speed_kind.as_deref()),
+                focus == f,
+                move |_, _, cx| {
+                    if !busy {
+                        st.update(cx, |s, cx| s.pob_upgrade_focus(f, cx));
+                    }
+                },
+            ));
+        }
+
         // Beside the inventory: the item shown, then the search for its slot (or why there is none).
         let side = div().flex_1().min_w(px(280.)).flex().flex_col().gap(px(8.));
         let side = match shown {
@@ -811,6 +880,7 @@ impl MainWindow {
                         .bg(rgb(theme::PANEL_HI))
                         .child(crate::ui::inventory::item_card(w)),
                 )
+                .children(picked.map(|_| focus_row))
                 .child(if picked.is_some() {
                     search_row
                 } else {
@@ -864,7 +934,12 @@ impl MainWindow {
                 )
             };
             if g.offence_count > 0 {
-                out = out.child(group(tr!("Damage: {} or more of", g.offence_count), &g.offence));
+                let label = match focus {
+                    UpgradeFocus::Speed => tr!("Speed: {} or more of", g.offence_count),
+                    UpgradeFocus::Crit => tr!("Crit: {} or more of", g.offence_count),
+                    _ => tr!("Damage: {} or more of", g.offence_count),
+                };
+                out = out.child(group(label, &g.offence));
             }
             if g.defence_count > 0 {
                 out = out.child(group(tr!("Defence: {} or more of", g.defence_count), &g.defence));
@@ -894,7 +969,7 @@ impl MainWindow {
         let mut list = div().flex().flex_col().gap(px(2.));
         for (i, up) in ranked.iter().enumerate() {
             let shown = open.as_deref() == Some(up.listing.id.as_str());
-            list = list.child(upgrade_row(i, up, shown, cx));
+            list = list.child(upgrade_row(i, up, focus, shown, cx));
             if shown {
                 list = list.child(upgrade_detail(i, up, boss_kind, changes.clone(), cx));
             }
@@ -946,7 +1021,28 @@ fn upgrade_delta(label: impl Into<SharedString>, change: Option<(String, u32)>) 
         .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(value))
 }
 
-fn upgrade_row(i: usize, up: &Upgrade, shown: bool, cx: &mut Context<MainWindow>) -> gpui::Stateful<Div> {
+/// What an upgrade should improve, as the chips name it.
+fn focus_label(f: UpgradeFocus, speed_kind: Option<&str>) -> &'static str {
+    match f {
+        UpgradeFocus::Balanced => tr!("Damage and defence"),
+        UpgradeFocus::Damage => tr!("Damage"),
+        UpgradeFocus::Speed => match speed_kind {
+            Some("attack") => tr!("Attack speed"),
+            Some("spell") => tr!("Cast speed"),
+            _ => tr!("Speed"),
+        },
+        UpgradeFocus::Crit => tr!("Crit"),
+        UpgradeFocus::Defence => tr!("Defence"),
+    }
+}
+
+fn upgrade_row(
+    i: usize,
+    up: &Upgrade,
+    focus: UpgradeFocus,
+    shown: bool,
+    cx: &mut Context<MainWindow>,
+) -> gpui::Stateful<Div> {
     let l = &up.listing;
     let price = l
         .price
@@ -992,13 +1088,23 @@ fn upgrade_row(i: usize, up: &Upgrade, shown: bool, cx: &mut Context<MainWindow>
         Some(Err(e)) => row.child(div().max_w(px(200.)).truncate().child(small(e.clone(), theme::WARN))),
         Some(Ok(c)) => match c.slots.first() {
             None => row.child(small(tr!("Your build can't use this item."), theme::WARN)),
-            Some(s) => row
-                .child(upgrade_delta(tr!("Map hit"), delta(s.map.before.hit(), s.map.after.hit())))
-                .child(upgrade_delta(tr!("Boss DPS"), delta(s.boss.before.dps(), s.boss.after.dps())))
-                .child(upgrade_delta(
-                    tr!("Effective HP"),
-                    delta(s.boss.before.get("TotalEHP"), s.boss.after.get("TotalEHP")),
-                )),
+            Some(s) => {
+                let boss = |k: &str| delta(s.boss.before.get(k), s.boss.after.get(k));
+                let dps = upgrade_delta(tr!("Boss DPS"), delta(s.boss.before.dps(), s.boss.after.dps()));
+                let ehp = upgrade_delta(tr!("Effective HP"), boss("TotalEHP"));
+                // The change looked for first, then the boss DPS and the effective HP.
+                match focus {
+                    UpgradeFocus::Speed => row.child(upgrade_delta(tr!("Speed"), boss("Speed"))).child(dps).child(ehp),
+                    UpgradeFocus::Crit => row
+                        .child(upgrade_delta(tr!("Crit chance"), boss("CritChance")))
+                        .child(upgrade_delta(tr!("Crit damage bonus"), boss("CritMultiplier")))
+                        .child(dps),
+                    _ => row
+                        .child(upgrade_delta(tr!("Map hit"), delta(s.map.before.hit(), s.map.after.hit())))
+                        .child(dps)
+                        .child(ehp),
+                }
+            }
         },
     };
     row.on_click(cx.listener(move |this, _, _, cx| {
@@ -1056,7 +1162,8 @@ fn upgrade_detail(
 impl MainWindow {
     /// Debug demo: "build" loads the most recent build, "build-compare" also compares a ring with it,
     /// "build-missing" points Pover at a folder without PoB, "build-upgrades" picks the first ring for upgrades
-    /// and "build-upgrades-search" also searches them on trade (one real search). "build-characters" shows made-up
+    /// ("build-upgrades-weapon" the first weapon) and "build-upgrades-search" also searches them on trade (one real
+    /// search). "build-characters" shows made-up
     /// characters; "build-update-character" updates the build from its character (pathofexile.com, with PoB's
     /// sign-in, and saves the build: point POVER_DEMO_BUILD at a copy).
     #[cfg(debug_assertions)]
@@ -1101,7 +1208,8 @@ impl MainWindow {
                 s.pob.characters.saved = Some(("Demo_Mapper".into(), true));
             }
             if page.starts_with("build-upgrades") {
-                s.pob_upgrade_slot("Ring 1".into(), cx);
+                let slot = if page == "build-upgrades-weapon" { "Weapon 1" } else { "Ring 1" };
+                s.pob_upgrade_slot(slot.into(), cx);
                 if page == "build-upgrades-search" {
                     s.pob_upgrade_search(cx);
                 }

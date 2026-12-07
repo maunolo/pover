@@ -141,9 +141,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 **Build (Path of Building)**
 - **Build page**: Pover calculates your build with your own Path of Building (PoE2), installed on your PC: the
   average hit of your main skill on maps (against normal monsters at your level) and its DPS against bosses (map,
-  pinnacle or uber), with your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the
-  builds PoB saved, or paste a build code; change the main skill, the loadout or the tree, item and skill sets as
-  in PoB. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
+  pinnacle or uber), its attacks or casts per second, crit chance and crit damage bonus, your movement speed, and
+  your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the builds PoB saved, or paste
+  a build code; change the main skill, the loadout or the tree, item and skill sets as in PoB. A build that swaps
+  weapons is calculated with either weapon set (I or II, as the game's swap), on its own skills and passives. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
   saves it. Until PoB is found and a build picked, the page shows how to connect it, in three steps. PoB runs
   hidden only while Pover needs it and stops after 15 minutes unused; without it, everything else works the same.
 - **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
@@ -161,14 +162,17 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   off on the Build page.
 - **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
   charms), with the jewels below: in the tree, and in items' own sockets. Each shows its base's picture; hover it for
-  its mods, or click it to see them beside the inventory.
+  its mods, or click it to see them beside the inventory. Click the other set's weapon, or I / II above the weapons,
+  to switch weapon sets.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
   search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
   site looks for rares with several of the mods that help most at a middling roll or better: as many damage and
   defence mods as it takes to match what your item gives, fewer if none has that many. No account or login is
-  needed. PoB then puts each item found in the slot: map hit, boss DPS and effective HP, best first, with every
-  change PoB lists, the price, and the whisper to copy. Set a top price in exalted or divine orbs; the search uses
+  needed. "Look for" sets what an upgrade of that slot should improve: damage and defence (the default), damage,
+  attack or cast speed, crit, or defence. It is kept for each slot, so a speed weapon set and a damage weapon set are
+  each searched for what they are for. PoB then puts each item found in the slot: map hit, boss DPS and effective HP
+  (or speed, or crit chance and bonus), best first by what you look for, with every change PoB lists, the price, and the whisper to copy. Set a top price in exalted or divine orbs; the search uses
   your price check's league, seller status and listing age.
 - PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
   equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online

@@ -3,7 +3,7 @@
 //! it would change.
 
 use gpui::Context;
-use pover_core::pob::{self, Compare, Request, Weights};
+use pover_core::pob::{self, Compare, Request, UpgradeFocus, Weights};
 use pover_core::tr;
 use pover_core::trade::{self, FETCH_PAGE, Listing, SearchResult};
 
@@ -35,9 +35,10 @@ pub struct Upgrade {
 }
 
 impl Upgrade {
-    /// How much it helps (see [`pob::SlotCompare::score`]), once compared.
-    pub fn score(&self) -> Option<f64> {
-        self.compare.as_ref()?.as_ref().ok()?.slots.first().map(pob::SlotCompare::score)
+    /// How much it helps for what the upgrade should improve (see [`pob::SlotCompare::score_for`]),
+    /// once compared.
+    pub fn score(&self, focus: UpgradeFocus) -> Option<f64> {
+        self.compare.as_ref()?.as_ref().ok()?.slots.first().map(|s| s.score_for(focus))
     }
 }
 
@@ -45,6 +46,8 @@ impl Upgrade {
 pub struct Upgrades {
     /// The slot to search (PoB's name).
     pub slot: Option<String>,
+    /// What an upgrade should improve.
+    pub focus: UpgradeFocus,
     pub phase: UpgradePhase,
     pub weights: Option<Weights>,
     /// The search sent, for the trade site's page, and how many of the mods it asks for.
@@ -76,13 +79,13 @@ impl Upgrades {
     pub fn none_better(&self) -> bool {
         self.phase == UpgradePhase::Done
             && !self.listings.is_empty()
-            && self.listings.iter().all(|u| u.score().is_none_or(|s| s <= 0.0))
+            && self.listings.iter().all(|u| u.score(self.focus).is_none_or(|s| s <= 0.0))
     }
 
     /// The listings, the best upgrades first; the ones not compared yet (or that failed) last.
     pub fn ranked(&self) -> Vec<&Upgrade> {
         let mut list: Vec<&Upgrade> = self.listings.iter().collect();
-        list.sort_by(|a, b| match (b.score(), a.score()) {
+        list.sort_by(|a, b| match (b.score(self.focus), a.score(self.focus)) {
             (Some(x), Some(y)) => x.total_cmp(&y),
             (x, y) => x.is_some().cmp(&y.is_some()),
         });
@@ -97,12 +100,31 @@ fn dropped<T>(r: Result<Answer, T>) -> Answer {
 impl Pover {
     /// The slot to search upgrades for.
     pub fn pob_upgrade_slot(&mut self, slot: String, cx: &mut Context<Self>) {
+        let focus = self.config.pob.upgrade_focus.get(&slot).copied().unwrap_or_default();
         let u = &mut self.pob.upgrades;
         if u.slot.as_deref() == Some(slot.as_str()) {
             return;
         }
         u.generation += 1;
-        *u = Upgrades { slot: Some(slot), generation: u.generation, ..Default::default() };
+        *u = Upgrades { slot: Some(slot), focus, generation: u.generation, ..Default::default() };
+        cx.notify();
+    }
+
+    /// What an upgrade of the slot picked should improve, kept for that slot. What was found is for the old
+    /// weighing: the slot is searched again.
+    pub fn pob_upgrade_focus(&mut self, focus: UpgradeFocus, cx: &mut Context<Self>) {
+        let Some(slot) = self.pob.upgrades.slot.clone() else { return };
+        if self.pob.upgrades.focus == focus {
+            return;
+        }
+        if focus == UpgradeFocus::Balanced {
+            self.config.pob.upgrade_focus.remove(&slot);
+        } else {
+            self.config.pob.upgrade_focus.insert(slot.clone(), focus);
+        }
+        self.config_changed(cx);
+        let u = &mut self.pob.upgrades;
+        *u = Upgrades { slot: Some(slot), focus, generation: u.generation + 1, ..Default::default() };
         cx.notify();
     }
 
@@ -129,12 +151,13 @@ impl Pover {
         let build = self.pob.generation;
         let u = &mut self.pob.upgrades;
         let Some(slot) = u.slot.clone() else { return };
+        let focus = u.focus;
         u.generation += 1;
-        *u = Upgrades { slot: Some(slot.clone()), generation: u.generation, build, ..Default::default() };
+        *u = Upgrades { slot: Some(slot.clone()), focus, generation: u.generation, build, ..Default::default() };
         u.phase = UpgradePhase::Weighing;
         let generation = u.generation;
         cx.spawn(async move |this, cx| {
-            let answer = client.get::<Weights>(Request::Weights { slot }).await;
+            let answer = client.get::<Weights>(Request::Weights { slot, focus }).await;
             let _ = this.update(cx, |s, cx| s.on_upgrade_weights(generation, answer, cx));
         })
         .detach();
@@ -317,10 +340,18 @@ impl Pover {
         .detach();
     }
 
-    /// Another build: its upgrades are searched anew (the slot picked stays, if it has one).
+    /// Another build: its upgrades are searched anew (the slot picked stays, if it has one, with what its upgrade
+    /// should improve for this build).
     pub(crate) fn pob_upgrades_reset(&mut self) {
         let u = &mut self.pob.upgrades;
-        *u = Upgrades { slot: u.slot.take(), generation: u.generation + 1, waiting: u.waiting, ..Default::default() };
+        let focus = u.slot.as_ref().and_then(|s| self.config.pob.upgrade_focus.get(s)).copied().unwrap_or_default();
+        *u = Upgrades {
+            slot: u.slot.take(),
+            focus,
+            generation: u.generation + 1,
+            waiting: u.waiting,
+            ..Default::default()
+        };
     }
 
     /// The build was calculated again (another main skill, set or boss): the listings found are compared again.

@@ -8,7 +8,7 @@ local json = require("dkjson")
 
 local OFFENCE = {
 	"AverageHit", "AverageDamage", "TotalDPS", "CombinedDPS", "FullDPS", "TotalDot", "Speed", "HitChance",
-	"CritChance", "CritMultiplier",
+	"CritChance", "PreEffectiveCritChance", "CritMultiplier",
 }
 local DEFENCE = {
 	"Life", "EnergyShield", "Mana", "Spirit", "TotalEHP", "Armour", "Evasion", "EvadeChance", "EffectiveBlockChance",
@@ -308,6 +308,34 @@ local function worn()
 	return list
 end
 
+-- Whether the build has a second weapon set: weapons in it, or passives allocated for a weapon set.
+local function twoWeaponSets()
+	local items = build.itemsTab
+	for _, name in ipairs({ "Weapon 1 Swap", "Weapon 2 Swap" }) do
+		local slot = items.slots[name]
+		if slot and items.items[slot.selItemId] then
+			return true
+		end
+	end
+	for _, node in pairs(build.spec and build.spec.allocNodes or { }) do
+		if (node.allocMode or 0) ~= 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- The main skill's speed: attacks or casts.
+local function speedKind()
+	local player = env() and env().player
+	local skill = player and player.mainSkill
+	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags
+	if not flags then
+		return nil
+	end
+	return (flags.attack and "attack") or (flags.spell and "spell") or nil
+end
+
 local function summary()
 	local stats = obj()
 	for _, context in ipairs(contexts()) do
@@ -328,6 +356,9 @@ local function summary()
 		loadouts = loadouts(),
 		gear = gear(),
 		worn = worn(),
+		weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1,
+		weapon_sets = twoWeaponSets(),
+		speed_kind = speedKind(),
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,
@@ -424,6 +455,26 @@ local function applySelection(p)
 	if p.skill_set and build.skillsTab.skillSets[p.skill_set] then
 		build.skillsTab:SetActiveSkillSet(p.skill_set)
 	end
+	if p.weapon_set == 1 or p.weapon_set == 2 then
+		local items = build.itemsTab
+		local second = p.weapon_set == 2
+		if items.activeItemSet.useSecondWeaponSet ~= second then
+			items.activeItemSet.useSecondWeaponSet = second
+			-- As PoB's own switch: a main skill a weapon of the other set grants moves to one of this set's.
+			local main = build.skillsTab.socketGroupList[build.mainSocketGroup]
+			local mainSlot = main and main.slot and items.slots[main.slot]
+			if mainSlot and mainSlot.weaponSet and mainSlot.weaponSet ~= p.weapon_set then
+				for index, group in ipairs(build.skillsTab.socketGroupList) do
+					local slot = group.slot and items.slots[group.slot]
+					if slot and slot.weaponSet == p.weapon_set then
+						build.mainSocketGroup = index
+						break
+					end
+				end
+			end
+			build.buildFlag = true
+		end
+	end
 	settle()
 	if p.group then
 		local group = build.skillsTab.socketGroupList[p.group]
@@ -502,8 +553,15 @@ function commands.compare(p)
 	})
 end
 
--- PoB's default trade weighting (its trade query generator): full DPS, and half as much the effective hit pool.
-local STAT_WEIGHTS = { { stat = "FullDPS", weightMult = 1.0 }, { stat = "TotalEHP", weightMult = 0.5 } }
+-- What an upgrade should improve, as PoB's stat weights (its trade query generator's), each counted as damage or
+-- defence. "balanced" is PoB's default: full DPS, and half as much the effective hit pool.
+local FOCUS = {
+	balanced = { { stat = "FullDPS", weightMult = 1.0 }, { stat = "TotalEHP", weightMult = 0.5, defence = true } },
+	damage = { { stat = "FullDPS", weightMult = 1.0 } },
+	speed = { { stat = "Speed", weightMult = 1.0 } },
+	crit = { { stat = "CritChance", weightMult = 1.0 }, { stat = "CritMultiplier", weightMult = 1.0 } },
+	defence = { { stat = "TotalEHP", weightMult = 1.0, defence = true } },
+}
 
 local function ratio(baseOutput, newOutput, stats)
 	local before, after = 0, 0
@@ -519,11 +577,11 @@ local function ratio(baseOutput, newOutput, stats)
 	return math.min(after / (before ~= 0 and before or 1), data.misc.maxStatIncrease)
 end
 
--- PoB's weighting of an output against the base one (1.5 when equal), in thousandths; and its two parts, the
--- damage and the defence.
-local function weighted(baseOutput, newOutput)
-	local parts = { }
-	for i, weight in ipairs(STAT_WEIGHTS) do
+-- PoB's weighting of an output against the base one (the sum of the weights when equal), in thousandths, for
+-- what an upgrade should improve (`weights`, PoB's default when none); and its two parts, damage and defence.
+local function weighted(baseOutput, newOutput, weights)
+	local offence, defence = 0, 0
+	for _, weight in ipairs(weights or FOCUS.balanced) do
 		local r
 		-- No Full DPS (no skill is in it, or not calculated): the main skill's damage, as PoB does.
 		if weight.stat == "FullDPS" and not ((baseOutput.FullDPS or 0) > 0 and newOutput.FullDPS) then
@@ -531,9 +589,13 @@ local function weighted(baseOutput, newOutput)
 		else
 			r = ratio(baseOutput, newOutput, { weight })
 		end
-		parts[i] = r * weight.weightMult * 1000
+		if weight.defence then
+			defence = defence + r * weight.weightMult * 1000
+		else
+			offence = offence + r * weight.weightMult * 1000
+		end
 	end
-	return parts[1] + parts[2], parts[1], parts[2]
+	return offence + defence, offence, defence
 end
 
 -- A trade mod's text with a roll, the way PoB's trade query generator writes it for its test item.
@@ -614,9 +676,11 @@ function commands.weights(p)
 		end
 	end
 	setContext("boss")
+	local weights = FOCUS[p.focus or "balanced"] or FOCUS.balanced
 	local tester = new("Item", raw)
 	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
-	local blank, blankOffence, blankDefence = weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }))
+	local blank, blankOffence, blankDefence =
+		weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }), weights)
 	local quality = main and main.defaultItemAffixQuality or 0.5
 	local mods = { }
 	local seen = { }
@@ -630,7 +694,7 @@ function commands.weights(p)
 				tester.explicitModLines[1] = { line = modLine(entry, value), custom = true }
 				tester:BuildAndParseRaw()
 				local output = calcFunc({ repSlotName = slot.slotName, repItem = tester })
-				local total, offence, defence = weighted(baseOutput, output)
+				local total, offence, defence = weighted(baseOutput, output, weights)
 				local gain = total - blank
 				if gain > 0.01 then
 					mods[#mods + 1] = {
@@ -664,7 +728,8 @@ function commands.weights(p)
 		tester.explicitModLines[#tester.explicitModLines + 1] = line
 	end
 	tester:BuildAndParseRaw()
-	local worn, wornOffence, wornDefence = weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }))
+	local worn, wornOffence, wornDefence =
+		weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }), weights)
 	return obj({
 		slot = slot.slotName,
 		label = clean(slot.label or slot.slotName),

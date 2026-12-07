@@ -429,6 +429,7 @@ impl MainWindow {
             | "build-compare"
             | "build-missing"
             | "build-upgrades"
+            | "build-upgrades-weapon"
             | "build-upgrades-search"
             | "build-upgrades-open"
             | "build-characters"
