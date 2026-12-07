@@ -34,6 +34,8 @@ pub enum HotkeyAction {
     /// Price check that closes when the mouse moves away / that stays open.
     PriceCheck,
     PriceCheckLocked,
+    /// Held: prices over the stash tab.
+    StashPrices,
     Escape,
     /// 1–9 while a menu is open.
     MenuDigit(u8),

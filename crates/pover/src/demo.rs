@@ -295,6 +295,15 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         }
                     }
                 }
+                // Stash prices over a 1080p game window, parked off the screen (the tags and the strip are captured
+                // as their own windows). "stash-essences" shows the essence tab.
+                "stash" | "stash-essences" if offscreen => {
+                    if part == "stash-essences" {
+                        s.config.stash.tab = "essences".into();
+                    }
+                    let (x, y) = crate::overlay::PARK;
+                    s.stash_open(crate::win32::window::Rect { x, y, w: 1920, h: 1080 }, cx);
+                }
                 "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),
                 "macros" if !offscreen => s.open_menu(MenuKind::Macros, cx),
                 _ => {}

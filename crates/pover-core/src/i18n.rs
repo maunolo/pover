@@ -82,6 +82,8 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("expedition", "Expedition", "Expedition", "Expedição", "Expedição"),
     ("delirium", "Delirium", "Delirium", "Delírio", "Delírio"),
     ("breach", "Breach", "Breaches", "Fenda", "Fendas"),
+    ("ritual", "Ritual", "Rituals", "Ritual", "Rituais"),
+    ("abyss", "Abyss", "Abysses", "Abismo", "Abismos"),
 ];
 
 static LANG: AtomicU8 = AtomicU8::new(0);

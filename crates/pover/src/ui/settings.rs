@@ -9,7 +9,7 @@ use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::Accelerator;
 use pover_core::i18n::Lang;
 use pover_core::tr;
-use pover_core::trade::{ListedWithin, ListingStatus, PricedIn};
+use pover_core::trade::{self, ListedWithin, ListingStatus, PricedIn};
 
 use crate::market::Load;
 
@@ -67,11 +67,14 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w(px(0.)).child(control))
 }
 
+/// How far the stash prices can be moved, in game pixels (more means the wrong tab or resolution).
+const STASH_OFFSET: i32 = 40;
+
 /// Where a hotkey lives in the config.
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
-fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 10] {
+fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 11] {
     [
         (tr!("Previous step"), "hk-prev", |h| &mut h.prev),
         (tr!("Next step"), "hk-next", |h| &mut h.next),
@@ -83,6 +86,7 @@ fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 10] {
         (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
         (tr!("Price check"), "hk-price", |h| &mut h.price_check),
         (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
+        (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
     ]
 }
 
@@ -477,6 +481,23 @@ impl MainWindow {
         let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
         let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
         let refresh = st.clone();
+        // Stash prices: the minimum shown and the fine adjustment of the tags.
+        let stash_min = self.field(
+            "st:min",
+            tr!("0 = every price"),
+            &if c.stash.min > 0.0 { trade::format_number(c.stash.min) } else { String::new() },
+            Box::new(|s, t| {
+                s.config.stash.min =
+                    t.trim().replace(',', ".").parse::<f64>().map(|v| v.clamp(0.0, 100_000.0)).unwrap_or(0.0)
+            }),
+            cx,
+        );
+        let stash_key = c.hotkeys.stash_prices.clone();
+        let (ox, oy) = (c.stash.offset_x, c.stash.offset_y);
+        let x_minus = set_trade(&st, |c| c.stash.offset_x = (c.stash.offset_x - 1).max(-STASH_OFFSET));
+        let x_plus = set_trade(&st, |c| c.stash.offset_x = (c.stash.offset_x + 1).min(STASH_OFFSET));
+        let y_minus = set_trade(&st, |c| c.stash.offset_y = (c.stash.offset_y - 1).max(-STASH_OFFSET));
+        let y_plus = set_trade(&st, |c| c.stash.offset_y = (c.stash.offset_y + 1).min(STASH_OFFSET));
         let private = self.field(
             "tr:private",
             tr!("Its full name, e.g. My League (PL12345)"),
@@ -524,6 +545,18 @@ impl MainWindow {
                         spread_plus,
                     ))
                     .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
+                    .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Stash prices")))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(if stash_key.is_empty() {
+                        tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
+                    } else {
+                        tr!(
+                            "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.",
+                            stash_key
+                        )
+                    }))
+                    .child(row(tr!("Hide prices under (ex)"), stash_min))
+                    .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
+                    .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
                     .child(
                         div()
                             .flex()

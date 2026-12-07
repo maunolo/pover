@@ -2,14 +2,17 @@
 //! and can be shown, hidden and moved without activating.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
-    SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_NCCALCSIZE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    GWL_EXSTYLE, GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, LWA_ALPHA, SW_HIDE,
+    SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_NCCALCSIZE,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -33,6 +36,15 @@ pub fn make_overlay(hwnd: isize) {
         let ex = ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0) as isize;
         SetWindowLongPtrW(h(hwnd), GWL_EXSTYLE, ex);
         let _ = SetWindowPos(h(hwnd), Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+/// Makes an overlay click-through: the mouse goes to the window under it (the game).
+pub fn click_through(hwnd: isize) {
+    unsafe {
+        let ex = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);
+        SetWindowLongPtrW(h(hwnd), GWL_EXSTYLE, ex | (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize);
+        let _ = SetLayeredWindowAttributes(h(hwnd), windows::Win32::Foundation::COLORREF(0), 255, LWA_ALPHA);
     }
 }
 
@@ -163,6 +175,17 @@ pub fn window_rect(hwnd: isize) -> Rect {
         let _ = GetWindowRect(h(hwnd), &mut r);
     }
     r.into()
+}
+
+/// A window's inside (no frame or title bar), in physical screen pixels.
+pub fn client_rect(hwnd: isize) -> Rect {
+    let mut r = RECT::default();
+    let mut p = POINT::default();
+    unsafe {
+        let _ = GetClientRect(h(hwnd), &mut r);
+        let _ = ClientToScreen(h(hwnd), &mut p);
+    }
+    Rect { x: p.x, y: p.y, w: r.right - r.left, h: r.bottom - r.top }
 }
 
 /// Cursor position in physical screen pixels.

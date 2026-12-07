@@ -10,13 +10,15 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI; Portuguese patterns from the Portuguese trade site | MIT |
 | `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) | MIT; game text © Grinding Gear Games |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
+| `data/stash-tabs.json` | Guia do Exilado, from Exile-UI's stash-ninja (where each slot of the special stash tabs sits, and its poe.ninja id) | MIT |
 | `data/item-mods.json` | Modifier texts per item class from [poe2db](https://poe2db.tw/us/Modifiers), checked against the trade site's stat list; built by `tools/gen_item_mods.py` | Game text © Grinding Gear Games |
 | `data/craft-mods.json` | Prefixes and suffixes per item kind with their levels, families, spawn weights and roll ranges, the Abyssal Lords' desecrated modifiers, the essences and the paths of the bases' pictures, from [poe2db](https://poe2db.tw/us/Modifiers)'s modifier calculator, and the paths of the currency pictures from the trade site's static list; built by `tools/gen_craft_mods.py` | Game text © Grinding Gear Games |
 | `data/augments.json` | Augments (runes, soul cores, idols...) and their effects per item group from [poe2db](https://poe2db.tw/us/Augment); built by `tools/gen_augments.py` | Game text © Grinding Gear Games |
 | `data/regex/*.json` | Bases, tablet and relic types and their modifiers, in English and Portuguese, from Guia do Exilado; generated from [poe2db](https://poe2db.tw/us/) by its `dataParser/import-poe2db-regex.mjs` | MIT; game text © Grinding Gear Games |
 
 Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
-the Guia do Exilado TypeScript code to Rust, as are the map run log, the regex library searches, the item base,
+the Guia do Exilado TypeScript code to Rust, as are the stash tab slot layout (itself a port of Exile-UI's
+`Init_stash()`), the map run log, the regex library searches, the item base,
 tablet and relic search builders and the reading of items copied on a Portuguese client. The text input widget is
 adapted from the `input` example of
 [GPUI](https://github.com/zed-industries/zed) (Apache-2.0).

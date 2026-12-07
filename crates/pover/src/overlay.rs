@@ -40,6 +40,11 @@ pub enum Placement {
         y: i32,
         gap: i32,
     },
+    /// Centered on `x`, top at `y` (a strip over the game).
+    TopCenter {
+        x: i32,
+        y: i32,
+    },
 }
 
 struct SlotState {
@@ -197,6 +202,13 @@ fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect>
             let nx = if right + w <= area.x + area.w { right } else { (x - gap - w).max(area.x) };
             let ny = (y - h / 3).clamp(area.y, (area.y + area.h - h).max(area.y));
             (nx, ny)
+        }
+        Placement::TopCenter { x, y } => {
+            let area = native::monitor_at(x, y + 8);
+            (
+                (x - w / 2).clamp(area.x, (area.x + area.w - w).max(area.x)),
+                y.clamp(area.y, (area.y + area.h - h).max(area.y)),
+            )
         }
         Placement::Below { x, y, gap } => {
             let area = native::work_area_at(x, y);

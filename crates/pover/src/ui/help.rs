@@ -20,7 +20,7 @@ const REPO: &str = "https://github.com/maunolo/pover";
 type Binding = fn(&Hotkeys) -> &String;
 
 /// (name, binding, what it does), most used first.
-fn hotkey_rows() -> [(&'static str, Binding, &'static str); 10] {
+fn hotkey_rows() -> [(&'static str, Binding, &'static str); 11] {
     [
         (
             tr!("Price check"),
@@ -31,6 +31,13 @@ fn hotkey_rows() -> [(&'static str, Binding, &'static str); 10] {
             tr!("Price check (pinned)"),
             |h| &h.price_check_locked,
             tr!("The same, but the window stays until you close it."),
+        ),
+        (
+            tr!("Stash prices (hold)"),
+            |h| &h.stash_prices,
+            tr!(
+                "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more)."
+            ),
         ),
         (
             "Omnikey",

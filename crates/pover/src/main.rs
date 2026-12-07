@@ -13,6 +13,7 @@ mod market;
 mod net;
 mod overlay;
 mod pob;
+mod stash;
 mod state;
 mod theme;
 mod tray;

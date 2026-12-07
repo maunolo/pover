@@ -70,6 +70,12 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   in Settings the window builds the search from the lines you pick and opens it in your browser. poe.ninja prices
   keep coming from the public league.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
+- **Stash prices** (hold F7 with the stash open): each slot of a special stash tab (currency, fragments, essences,
+  runes, soul cores, idols, delirium, breach, ritual, abyss, expedition) shows its poe.ninja price in exalted or
+  divine orbs, and the three most valuable stand out. Nothing is read from the screen: these tabs' slots never move,
+  so their places come from a table scaled to the game window, and you pick the tab you have open in the strip at
+  the top (with "In a folder" when the tab sits in a stash folder). Settings → Price check hides cheap prices and
+  nudges the tags if they sit off.
 - **Economy page**: poe.ninja prices in every category it has (currency, runes, soul cores, omens, essences...,
   and a new league's own, found from the trade site's currency groups without updating Pover), with the 7-day
   trend, favorites, search, each item's history and its value in divine, exalted and chaos orbs. The converter turns
@@ -240,7 +246,8 @@ Requires Rust (stable, MSVC toolchain) on Windows. The Visual C++ runtime is lin
 Debug builds only:
 
 - `POVER_DEMO` opens overlays with sample content without the game, for checking the look. A comma-separated list of
-  `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `pt` (Pover in
+  `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `stash` and
+  `stash-essences` (stash prices over a 1080p game, parked off screen; with `offscreen` only), `pt` (Pover in
   Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
   `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex` (the library),
@@ -317,7 +324,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
-  (PoB's sign-in, read from and renewed into its `Settings.xml`).
+  (PoB's sign-in, read from and renewed into its `Settings.xml`). `stash.rs` and `ui/stash.rs` are the stash prices;
+  the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

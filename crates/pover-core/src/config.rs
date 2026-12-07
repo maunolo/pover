@@ -26,6 +26,7 @@ pub struct Config {
     pub economy: EconomyConfig,
     pub language: LanguageConfig,
     pub pob: PobConfig,
+    pub stash: StashConfig,
 }
 
 /// Pover's language, and the game client's.
@@ -57,6 +58,7 @@ impl Default for Config {
             economy: EconomyConfig::default(),
             language: LanguageConfig::default(),
             pob: PobConfig::default(),
+            stash: StashConfig::default(),
         }
     }
 }
@@ -155,6 +157,8 @@ pub struct Hotkeys {
     pub price_check: String,
     /// Same, but the window stays until closed.
     pub price_check_locked: String,
+    /// Held: poe.ninja prices over the special stash tab shown.
+    pub stash_prices: String,
 }
 
 impl Default for Hotkeys {
@@ -170,6 +174,7 @@ impl Default for Hotkeys {
             regex_menu: "F6".into(),
             price_check: "Ctrl+D".into(),
             price_check_locked: "Ctrl+Alt+D".into(),
+            stash_prices: "F7".into(),
         }
     }
 }
@@ -568,6 +573,21 @@ pub struct PobConfig {
     pub upgrade_max: Option<f64>,
     /// That price is in divine orbs (else exalted orbs).
     pub upgrade_divine: bool,
+}
+
+/// Prices over the special stash tabs (held hotkey).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StashConfig {
+    /// The tab shown (`stash_tabs::TABS` id; "" = the first).
+    pub tab: String,
+    /// Tabs kept inside a stash folder (the game draws them lower).
+    pub folders: Vec<String>,
+    /// Fine adjustment of the tags, in game pixels.
+    pub offset_x: i32,
+    pub offset_y: i32,
+    /// Prices under this many exalted orbs get no tag (0: every price).
+    pub min: f64,
 }
 
 /// poe.ninja price tables.

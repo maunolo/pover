@@ -18,5 +18,6 @@ pub mod price;
 pub mod rewards;
 pub mod runs;
 pub mod settings;
+pub mod stash;
 pub mod text_input;
 pub mod widgets;

@@ -19,6 +19,7 @@ use crate::ui::item::ItemPopup;
 use crate::ui::main_window::MainWindow;
 use crate::ui::menu::QuickMenu;
 use crate::ui::price::PricePopup;
+use crate::ui::stash::{StashLayer, StashStrip};
 use crate::ui::text_input;
 use crate::win32::window as native;
 use crate::{instance, tray, watchers};
@@ -68,6 +69,18 @@ pub fn run(cx: &mut App) {
         let st = state.clone();
         overlay::open(cx, true, move |slot, _, cx| PricePopup::new(slot, st, cx))
     };
+    let stash = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| StashLayer::new(slot, st, cx))
+    };
+    if let Some(hwnd) = stash.as_ref().map(overlay::Slot::hwnd) {
+        // The tags let the mouse through to the stash.
+        cx.foreground_executor().spawn(async move { native::click_through(hwnd) }).detach();
+    }
+    let stash_strip = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| StashStrip::new(slot, st, cx))
+    };
     // After an update the new Pover comes back where the player clicked Update.
     let updated = std::env::args().any(|a| a == crate::update::UPDATED_ARG);
     let show = !state.read(cx).config.window.start_minimized || updated;
@@ -77,6 +90,8 @@ pub fn run(cx: &mut App) {
         s.windows.item = item;
         s.windows.menu = menu;
         s.windows.price = price;
+        s.windows.stash = stash;
+        s.windows.stash_strip = stash_strip;
         if let Some((handle, hwnd)) = main {
             s.windows.main = Some(handle);
             s.windows.main_hwnd = hwnd;

@@ -241,5 +241,23 @@
   "low confidence": "confiança baixa",
   "medium confidence": "confiança média",
   "high confidence": "confiança alta",
-  "{}w": "{}sem"
+  "{}w": "{}sem",
+
+  "Abyss": "{g:abyss}",
+  "Ritual": "{g:ritual}",
+  "Runes II": "{g:rune:pl} II",
+  "Stash prices (hold)": "Preços no baú (segurar)",
+  "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more).": "Enquanto segurada, preços do poe.ninja sobre a aba especial do baú que você escolhe no topo ({g:currency:pl:l}, {g:fragment:pl:l}, {g:essence:pl:l}, {g:rune:pl:l} e mais).",
+  "0 = every price": "0 = todos os preços",
+  "Hide prices under (ex)": "Esconder preços abaixo de (ex)",
+  "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.": "Segure {} no seu baú: cada espaço da aba especial que você escolhe no topo ({g:currency:pl:l}, {g:fragment:pl:l}, {g:essence:pl:l}, {g:rune:pl:l} e mais) mostra o preço do poe.ninja. Nada é lido da tela, então escolha a aba que está aberta; os três mais valiosos se destacam.",
+  "Prices sideways": "Preços para o lado",
+  "Prices up or down": "Preços para cima ou para baixo",
+  "Set its hotkey above to show poe.ninja prices over the special stash tabs.": "Defina o atalho acima para ver os preços do poe.ninja sobre as abas especiais do baú.",
+  "Stash prices": "Preços no baú",
+  "In a folder": "Numa pasta",
+  "Loading poe.ninja prices…": "Carregando os preços do poe.ninja…",
+  "No poe.ninja prices for this tab": "Sem preços do poe.ninja para esta aba",
+  "STASH PRICES": "PREÇOS NO BAÚ",
+  "poe.ninja: {}": "poe.ninja: {}"
 }

@@ -144,6 +144,9 @@ pub struct Windows {
     pub item: Option<Slot>,
     pub menu: Option<Slot>,
     pub price: Option<Slot>,
+    /// Stash prices: the tags (click-through) and the strip where the tab is picked.
+    pub stash: Option<Slot>,
+    pub stash_strip: Option<Slot>,
 }
 
 struct ClipWatch {
@@ -184,6 +187,8 @@ pub struct Pover {
     pub update: Updater,
     /// The Build page: Path of Building and the build it calculates.
     pub pob: crate::pob::session::PobState,
+    /// Stash prices shown over the game (while their key is held).
+    pub stash: Option<crate::stash::StashShown>,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
     pub(crate) pending_price: Option<(bool, Instant)>,
     /// An item copied on a Portuguese client before Pover could read it: (text, price check pinned?, when).
@@ -245,6 +250,7 @@ impl Pover {
             price_log,
             update: Updater::default(),
             pob: Default::default(),
+            stash: None,
             pending_price: None,
             pending_pt_copy: None,
             last_copied: None,
@@ -421,6 +427,7 @@ impl Pover {
             HotkeyAction::RegexMenu => self.toggle_menu(MenuKind::Regex, cx),
             HotkeyAction::PriceCheck => self.price_hotkey(false),
             HotkeyAction::PriceCheckLocked => self.price_hotkey(true),
+            HotkeyAction::StashPrices => self.stash_show(cx),
             HotkeyAction::Escape => self.on_escape(cx),
             HotkeyAction::MenuDigit(n) => self.menu_pick(n.saturating_sub(1) as usize, cx),
             HotkeyAction::MenuUp => self.menu_move(-1, cx),
@@ -477,7 +484,7 @@ impl Pover {
         if self.game.focused && now - self.last_raise > Duration::from_secs(1) {
             self.last_raise = now;
             let w = &self.windows;
-            for slot in [&w.hud, &w.item, &w.menu, &w.price].into_iter().flatten() {
+            for slot in [&w.hud, &w.item, &w.menu, &w.price, &w.stash, &w.stash_strip].into_iter().flatten() {
                 slot.raise();
             }
         }
@@ -740,6 +747,7 @@ impl Pover {
             if self.config.trade.enabled {
                 add(&hk.price_check, HotkeyAction::PriceCheck);
                 add(&hk.price_check_locked, HotkeyAction::PriceCheckLocked);
+                add(&hk.stash_prices, HotkeyAction::StashPrices);
             }
             if let Some(menu) = &self.menu {
                 for n in 1..=9u8 {
