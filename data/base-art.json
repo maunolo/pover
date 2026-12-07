@@ -1,0 +1,126 @@
+{
+ "Amethyst Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/AmethystCharm.webp"
+ ],
+ "Antidote Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/AntidoteCharm.webp"
+ ],
+ "Cleansing Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/AmethystCharm.webp"
+ ],
+ "Colossal Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife06.webp"
+ ],
+ "Colossal Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana06.webp"
+ ],
+ "Dousing Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/DousingCharm.webp"
+ ],
+ "Gargantuan Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife07.webp"
+ ],
+ "Gargantuan Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana07.webp"
+ ],
+ "Giant Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife05.webp"
+ ],
+ "Giant Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana05.webp"
+ ],
+ "Golden Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/GoldenCharm.webp"
+ ],
+ "Grand Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife04.webp"
+ ],
+ "Grand Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana04.webp"
+ ],
+ "Greater Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife03.webp"
+ ],
+ "Greater Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana03.webp"
+ ],
+ "Grounding Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/GroundingCharm.webp"
+ ],
+ "Lesser Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife01.webp"
+ ],
+ "Lesser Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana01.webp"
+ ],
+ "Medium Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife02.webp"
+ ],
+ "Medium Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana02.webp"
+ ],
+ "Ruby Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/RubyCharm.webp"
+ ],
+ "Sapphire Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/SapphireCharm.webp"
+ ],
+ "Silver Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/SilverCharm.webp"
+ ],
+ "Staunching Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/StaunchingCharm.webp"
+ ],
+ "Stone Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/StoneCharm.webp"
+ ],
+ "Thawing Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/ThawingCharm.webp"
+ ],
+ "Topaz Charm": [
+  "Charms",
+  "Art/2DItems/Charms/Basetypes/TopazCharm.webp"
+ ],
+ "Transcendent Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife08.webp"
+ ],
+ "Transcendent Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana08.webp"
+ ],
+ "Ultimate Life Flask": [
+  "Life Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskLife09.webp"
+ ],
+ "Ultimate Mana Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana09.webp"
+ ]
+}

@@ -142,28 +142,33 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Build page**: Pover calculates your build with your own Path of Building (PoE2), installed on your PC: the
   average hit of your main skill on maps (against normal monsters at your level) and its DPS against bosses (map,
   pinnacle or uber), its attacks or casts per second, crit chance and crit damage bonus, your movement speed, and
-  your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the builds PoB saved, or paste
-  a build code; change the main skill, the loadout or the tree, item and skill sets as in PoB. A build that swaps
+  your life, energy shield, effective HP, armour, evasion and resistances. The bar at the top picks the build (one
+  PoB saved, or a pasted build code; the loadout or the tree, item and skill sets as in PoB), the main skill (with
+  its support count; buffs and auras dimmed), the weapon set and the boss. The stats stay on the left; whatever you
+  try (an upgrade found on trade, or an item copied in game) shows there as the old number struck out, the new one
+  and the change, until you clear it. Nothing you try is saved to PoB. A build that swaps
   weapons is calculated with either weapon set (I or II, as the game's swap), on its own skills and passives. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
   saves it. Until PoB is found and a build picked, the page shows how to connect it, in three steps. PoB runs
   hidden only while Pover needs it and stops after 15 minutes unused; without it, everything else works the same.
 - **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
   (Import/Export Build › Authorize, once). PoB itself imports it (passive tree and jewels, then items and skills,
   with its default options) and Pover saves the build in PoB's builds folder, so PoB opens the same build Pover
-  shows. "Update from character" imports a build's character again, into that build (into the sets and main skill
-  picked in Pover); "Your characters" (under Change build) imports any of your characters into its own build. When
+  shows. ↻ (update from character) imports a build's character again, into that build (into the sets and main skill
+  picked in Pover); "Import one of your characters…" (in the build menu) imports any of your characters into its
+  own build. When
   PoB's sign-in has expired, Pover renews it and saves the renewed one back for PoB, so PoB stays signed in too;
   renewing waits until PoB is closed (it would save its old sign-in over the new one when it closes).
-- **Compare an item**: copy an item in game (Ctrl+C) and compare it: PoB puts it in each slot it fits and shows
-  what changes on maps and against bosses, every stat PoB lists, and the best slot. Items copied on a Portuguese
+- **Compare an item**: copy an item in game (Ctrl+C) and click Compare copied item: PoB puts it in each slot it
+  fits, a card per slot shows what changes on maps and against bosses, and the stats show the best slot (click
+  another slot's card to see it instead), with every stat PoB lists. Items copied on a Portuguese
   client are read in English first.
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
 - **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
   charms), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
-  the others their base's); hover it for its mods, or click it to see them beside the inventory. Click the other
-  set's weapon, or I / II above the weapons, to switch weapon sets.
+  the others their base's); hover it for its mods, or click it to see them beside it, with what an upgrade should
+  improve and Find upgrades. Click the other set's weapon, or Weapon set I / II in the bar, to switch weapon sets.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
   search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
@@ -171,8 +176,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   defence mods as it takes to match what your item gives, fewer if none has that many. No account or login is
   needed. "Look for" sets what an upgrade of that slot should improve: damage and defence (the default), damage,
   attack or cast speed, crit, or defence. It is kept for each slot, so a speed weapon set and a damage weapon set are
-  each searched for what they are for. PoB then puts each item found in the slot: map hit, boss DPS and effective HP
-  (or speed, or crit chance and bonus), best first by what you look for, with every change PoB lists, the price, and the whisper to copy. Set a top price in exalted or divine orbs; the search uses
+  each searched for what they are for. The upgrades take the inventory's place, as cards: the item you wear first,
+  then each item found with what PoB says it changes in the slot (map hit, boss DPS and effective HP, or speed, or
+  crit chance and bonus), best first by what you look for, the price, and the whisper to copy. Click a card to see
+  its changes in the stats. Set a top price in exalted or divine orbs; the search uses
   your price check's league, seller status and listing age.
 - PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
   equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
@@ -205,7 +212,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   characters), or **Joined** puts them all in one search that still looks for each type's own modifiers, to paste
   once at a vendor. Save the searches as one (a variant per type, or the joined one) or one per type. Types
   announced for the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may
-  change at launch.
+  change at launch. Claws, flails and axes are left out: they are in the game files but not coming in 1.0.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
 - **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game. Pover's window
   stays open when you go back to the game or to another program, behind it: only the overlays hide with the game.
@@ -279,7 +286,8 @@ Debug builds only:
   `hud`, `item`, `waystone`, `waystone-pt`, `price`, `price-bulk`, `price-pt`, `regex`, `macros`, `stash` and
   `stash-essences` (stash prices over a 1080p game, parked off screen; with `offscreen` only), `remnant` (the Remnant
   prices read from `POVER_DEMO_IMAGE`, a screenshot of the game with the Runeshape Combinations window open, instead
-  of the screen; with `offscreen` only), `pt` (Pover in Portuguese), `game-pt` (a Portuguese game client) and `page:<name>` (Campaign is the default page), for example
+  of the screen; with `offscreen` only), `pt` (Pover in Portuguese), `game-pt` (a Portuguese game client), `size:<width>x<height>` (the main window's size,
+  with `offscreen`) and `page:<name>` (Campaign is the default page), for example
   `POVER_DEMO=hud,waystone`. Nothing is saved in demo mode and no hotkey is taken. Page names:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex` (the library),
   `regex-import`, `regex-built` (the library with a vendor, a tablet and a waystone search saved), `builder`,
@@ -290,8 +298,9 @@ Debug builds only:
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
   enchantment), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
-  `build-upgrades-open` (a sample listing compared and opened, without searching), `build-upgrades-search` (a real
-  upgrade search), `build-characters` (made-up characters to import), `build-update-character` (updates the build
+  `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
+  upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
+  gloves' card open), `build-characters` (made-up characters to import), `build-update-character` (updates the build
   from its character for real, with PoB's sign-in, and saves it: point `POVER_DEMO_BUILD` at a copy), `help`,
   `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
@@ -348,7 +357,9 @@ cargo test -p pover-core craft
 The price check's augments (runes, soul cores, idols and what they do on each kind of item) live in
 `data/augments.json`; `python tools/gen_augments.py` rebuilds it from poe2db's Augment page (one request).
 The Build page's pictures of uniques live in `data/unique-art.json`; `python tools/gen_unique_art.py` rebuilds it
-from poe2db's unique item list (one request).
+from poe2db's unique item list (one request). The flasks' and charms' pictures (bases the crafting data doesn't
+have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it from poe2db's flask and charm lists
+(three requests).
 
 ## Layout
 
@@ -359,7 +370,9 @@ from poe2db's unique item list (one request).
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
-  (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/inventory.rs` draws the build's inventory,
+  (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/build.rs` draws the Build page's bar and
+  menus, `ui/build_stats.rs` its stats column and `ui/build_work.rs` its workspace (equipment, upgrades, the
+  compared item); `ui/inventory.rs` draws the build's inventory,
   with `pover-core`'s `inventory.rs` placing each slot and finding each base's and unique's art. `stash.rs` and `ui/stash.rs`
   are the stash prices; the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
   The Remnant reader is `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with
@@ -370,7 +383,8 @@ from poe2db's unique item list (one request).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
-  `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json` (see above);
+  `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json`;
+  `tools/gen_base_art.py`: `data/base-art.json` (see above);
   `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.

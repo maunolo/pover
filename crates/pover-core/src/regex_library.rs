@@ -61,14 +61,12 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
 }
 
 /// Attack weapons: class name (the game's, not translated) and its item class snippet.
-const ATTACK_CLASSES: [(&str, &str, &str, &str); 13] = [
+const ATTACK_CLASSES: [(&str, &str, &str, &str); 11] = [
     ("bow", "Bow", "s: bow", "Bows"),
     ("crossbow", "Crossbow", "s: cr", "Crossbows"),
     ("dagger", "Dagger", "s: da", "Daggers"),
     ("sword1", "One Hand Sword", "s: one hand sw", "One Hand Swords"),
     ("sword2", "Two Hand Sword", "s: two hand sw", "Two Hand Swords"),
-    ("axe1", "One Hand Axe", "s: one hand ax", "One Hand Axes"),
-    ("axe2", "Two Hand Axe", "s: two hand ax", "Two Hand Axes"),
     ("mace1", "One Hand Mace", "s: one hand m", "One Hand Maces"),
     ("mace2", "Two Hand Mace", "s: two hand m", "Two Hand Maces"),
     ("quarterstaff", "Quarterstaff", "s: qua", "Quarterstaves"),
@@ -184,7 +182,7 @@ mod tests {
     #[test]
     fn library_has_valid_searches() {
         let all = entries();
-        assert_eq!(all.len(), 9 + 13 + 4);
+        assert_eq!(all.len(), 9 + 11 + 4);
         let bow = all.iter().find(|e| e.id == "lib-w-bow").unwrap();
         assert_eq!(bow.text, r#""s: bow" "adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#);
         for e in &all {

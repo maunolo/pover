@@ -1,8 +1,8 @@
 //! The Build page's inventory: where each of Path of Building's item slots sits, as the game's inventory panel
 //! draws it, and each item base's picture and class.
 //!
-//! Pictures are poe2db's art, from the crafting data. Only the bases, their classes and their art are read from it,
-//! not its modifier pools.
+//! Pictures are poe2db's art, from the crafting data (only the bases, their classes and their art are read from it,
+//! not its modifier pools), and from poe2db's flask and charm lists.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -130,6 +130,16 @@ static BASES: LazyLock<HashMap<String, (String, String)>> = LazyLock::new(|| {
             out.entry(base).or_insert_with(|| (kind.cls.clone(), art));
         }
     }
+    // The bases the crafting data doesn't have: flasks and charms (`data/base-art.json`, from poe2db's base lists:
+    // `tools/gen_base_art.py`).
+    let more: HashMap<String, (String, String)> = serde_json::from_str(include_str!("../../../data/base-art.json"))
+        .unwrap_or_else(|e| {
+            log::warn!("flask and charm pictures not read: {e}");
+            HashMap::new()
+        });
+    for (base, found) in more {
+        out.entry(base).or_insert(found);
+    }
     out
 });
 
@@ -197,6 +207,9 @@ mod tests {
         assert!(base_art("Emerald").is_some_and(|a| a.starts_with("Art/2DItems/Jewels/")));
         assert_eq!(base_class("Hunting Spear"), Some("Spears"));
         assert_eq!(base_art("Not A Base"), None);
+        assert_eq!(base_class("Ultimate Life Flask"), Some("Life Flasks"));
+        assert!(base_art("Ultimate Life Flask").is_some_and(|a| a.starts_with("Art/2DItems/Flasks/")));
+        assert!(base_art("Stone Charm").is_some_and(|a| a.starts_with("Art/2DItems/Charms/")));
         assert!(unique_art("The Wicked Quill").is_some_and(|a| a.contains("/Uniques/")));
         assert_eq!(unique_art("Iron Ring"), None);
         assert_eq!(slot_class("Flask 2"), Some("Mana Flasks"));

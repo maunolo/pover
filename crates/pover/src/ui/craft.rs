@@ -9,9 +9,9 @@ use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AnyView, App, AppContext, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledImage, Window, div, img, px, rgb, rgba,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window,
+    div, img, px, rgb, rgba,
 };
 use pover_core::craft::{
     self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Element, Grade, KindDef, MetaRune, Odds, Omen, OmenFor,
@@ -30,7 +30,7 @@ use crate::theme;
 use crate::ui::builder::group_name;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::{MainWindow, Tab};
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, link, panel, section_title, tip};
 
 const ILVL_KEY: &str = "craft-ilvl";
 const BASE_KEY: &str = "craft-base";
@@ -363,36 +363,6 @@ fn icon(file: Option<PathBuf>, en: &str, size: f32) -> AnyElement {
         }
         None => fallback(),
     }
-}
-
-/// A tooltip of a few lines, the first one brighter.
-struct Tip(Vec<SharedString>);
-
-impl Render for Tip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .max_w(px(280.))
-            .px(px(8.))
-            .py(px(5.))
-            .rounded(px(4.))
-            .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::RAISED))
-            .font_family(theme::FONT_UI)
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .children(self.0.iter().enumerate().map(|(i, line)| {
-                div()
-                    .text_size(px(if i == 0 { 12. } else { 11. }))
-                    .text_color(rgb(if i == 0 { theme::TEXT } else { theme::MUTED }))
-                    .child(line.clone())
-            }))
-    }
-}
-
-fn tip(lines: Vec<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    move |_, cx| cx.new(|_| Tip(lines.clone())).into()
 }
 
 /// A currency dragged onto the item.

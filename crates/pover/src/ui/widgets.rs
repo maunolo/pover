@@ -2,9 +2,9 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText, Window, div, px, rgb, rgba,
-    svg,
+    AnyElement, AnyView, App, AppContext, ClickEvent, Context, Div, ElementId, FontWeight, HighlightStyle,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    StyledText, Window, div, px, rgb, rgba, svg,
 };
 use pover_core::data::StepKind;
 use pover_core::level::LevelState;
@@ -18,7 +18,7 @@ pub fn button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
+) -> Stateful<Div> {
     div()
         .id(id.into())
         .px_2()
@@ -199,6 +199,140 @@ fn choice_frame(
 
 /// Hover group of a choice chip, so its icon lights up with its label.
 const CHOICE_GROUP: &str = "choice";
+
+/// A select box: what is picked, a faint line under it, and a chevron; lit while its menu is open.
+pub fn select_box(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    sub: Option<SharedString>,
+    open: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let tall = sub.is_some();
+    div()
+        .id(id.into())
+        .h(px(if tall { 40. } else { 28. }))
+        .px(px(10.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(if open { theme::ACCENT } else { theme::BORDER_HI }))
+        .bg(rgb(theme::PANEL_HI))
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(if open { theme::ACCENT } else { theme::MUTED })))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(title.into()),
+                )
+                .children(sub.map(|s| div().truncate().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(s))),
+        )
+        .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::MUTED)).child(if open {
+            "▲"
+        } else {
+            "▼"
+        }))
+        .on_click(on_click)
+}
+
+/// What a click does.
+pub type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// One option of a [`segmented`] row: its label, whether it is the one picked, and what a click does.
+pub type Segment = (SharedString, bool, OnClick);
+
+/// Options joined in one box, the one picked lit (the weapon set, the boss).
+pub fn segmented(id: &'static str, options: Vec<Segment>) -> Div {
+    let mut row = div()
+        .flex()
+        .flex_none()
+        .h(px(28.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(theme::BORDER_HI))
+        .bg(rgb(theme::PANEL))
+        .overflow_hidden();
+    let last = options.len().saturating_sub(1);
+    for (i, (label, on, click)) in options.into_iter().enumerate() {
+        row = row.child(
+            div()
+                .id((id, i))
+                .h_full()
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .when(i < last, |d| d.border_r_1().border_color(rgb(theme::BORDER_HI)))
+                .bg(if on { rgba(theme::with_alpha(theme::ACCENT, 0.16)) } else { rgba(0) })
+                .text_size(px(12.))
+                .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .cursor_pointer()
+                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .child(label)
+                .on_click(click),
+        );
+    }
+    row
+}
+
+/// The box of a menu opened under its select box, drawn over the page.
+pub fn menu_panel() -> Div {
+    div()
+        .p(px(6.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER_HI))
+        .bg(rgb(theme::PANEL))
+        .shadow_lg()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+}
+
+/// A row of a menu: a label, a faint note on the right, lit when it is the one in use.
+pub fn menu_row(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    note: Option<SharedString>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id.into())
+        .min_h(px(26.))
+        .px(px(8.))
+        .py(px(3.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .cursor_pointer()
+        .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .truncate()
+                .text_size(px(12.))
+                .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                .child(label.into()),
+        )
+        .children(note.map(|n| div().flex_none().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(n)))
+        .on_click(on_click)
+}
 
 /// An icon of `ui::icons` in a colour (its room when there is none, so names stay aligned).
 pub fn type_icon(path: Option<&'static str>, size: f32, color: u32) -> AnyElement {
@@ -440,6 +574,36 @@ pub fn reward_style(icon: RewardIcon) -> (&'static str, u32) {
 pub fn reward_chip(r: &RewardItem) -> Div {
     let (_, color) = reward_style(r.icon);
     chip(r.label.clone(), color)
+}
+
+/// A tooltip of a few lines, the first one brighter.
+pub struct Tip(Vec<SharedString>);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .max_w(px(280.))
+            .px(px(8.))
+            .py(px(5.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_HI))
+            .bg(rgb(theme::RAISED))
+            .font_family(theme::FONT_UI)
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .children(self.0.iter().enumerate().map(|(i, line)| {
+                div()
+                    .text_size(px(if i == 0 { 12. } else { 11. }))
+                    .text_color(rgb(if i == 0 { theme::TEXT } else { theme::MUTED }))
+                    .child(line.clone())
+            }))
+    }
+}
+
+pub fn tip(lines: Vec<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |_, cx| cx.new(|_| Tip(lines.clone())).into()
 }
 
 #[cfg(test)]

@@ -631,8 +631,6 @@ macro_rules! files {
 
 files!(
     "amulets",
-    "axes1",
-    "axes2",
     "belts",
     "body",
     "boots",
@@ -780,7 +778,7 @@ const RARITIES: [Choice; 3] = [
 
 /// Item classes of the base builder: the vendor ones plus those only found as drops. The pattern "s: xx" matches
 /// "Item Class: Xx...".
-pub const BASE_CLASSES: [Choice; 31] = [
+pub const BASE_CLASSES: [Choice; 29] = [
     c("helmets", "Armour", "Helmets", "Elmos", "s: he", "m: el"),
     c("body", "Armour", "Body Armours", "Peitorais", "s: bod", "m: pei"),
     c("gloves", "Armour", "Gloves", "Luvas", "s: gl", "m: lu"),
@@ -792,7 +790,6 @@ pub const BASE_CLASSES: [Choice; 31] = [
     c("wands", "One-handed", "Wands", "Varinhas", "s: wa", "m: va"),
     c("sceptres", "One-handed", "Sceptres", "Cetros", "s: sc", "m: ce"),
     c("swords1", "One-handed", "One Hand Swords", "Espadas de Uma Mão", "s: one hand sw", "m: espadas de u"),
-    c("axes1", "One-handed", "One Hand Axes", "Machados de Uma Mão", "s: one hand ax", "m: machados de u"),
     c("maces1", "One-handed", "One Hand Maces", "Maças de Uma Mão", "s: one hand m", "m: ma.as de u"),
     c("spears", "One-handed", "Spears", "Lanças", "s: spe", "m: la"),
     c("daggers", "One-handed", "Daggers", "Adagas", "s: da", "m: ad"),
@@ -801,7 +798,6 @@ pub const BASE_CLASSES: [Choice; 31] = [
     c("staves", "Two-handed", "Staves", "Cajados", "s: st", "m: ca"),
     c("qstaves", "Two-handed", "Quarterstaves", "Bastões", "s: qua", "m: ba"),
     c("swords2", "Two-handed", "Two Hand Swords", "Espadas de Duas Mãos", "s: two hand sw", "m: espadas de d"),
-    c("axes2", "Two-handed", "Two Hand Axes", "Machados de Duas Mãos", "s: two hand ax", "m: machados de d"),
     c("maces2", "Two-handed", "Two Hand Maces", "Maças de Duas Mãos", "s: two hand m", "m: ma.as de d"),
     c("talismans", "Two-handed", "Talismans", "Talismãs", "s: ta", "m: tal"),
     c("traps", "Two-handed", "Traps", "Armadilhas", "s: tra", "m: arm"),

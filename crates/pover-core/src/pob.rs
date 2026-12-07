@@ -199,7 +199,7 @@ pub fn code_bytes(code: &str) -> Option<Vec<u8>> {
 }
 
 /// Item classes a character wears (as the English client names them): the ones worth comparing with a build.
-pub const EQUIPMENT: [&str; 31] = [
+pub const EQUIPMENT: [&str; 29] = [
     "Helmets",
     "Body Armours",
     "Gloves",
@@ -216,8 +216,6 @@ pub const EQUIPMENT: [&str; 31] = [
     "Daggers",
     "One Hand Swords",
     "Two Hand Swords",
-    "One Hand Axes",
-    "Two Hand Axes",
     "One Hand Maces",
     "Two Hand Maces",
     "Quarterstaves",
@@ -430,6 +428,12 @@ pub struct SkillGroup {
     pub skills: Vec<String>,
     #[serde(default = "first")]
     pub active: u32,
+    /// The support gems in it, enabled.
+    #[serde(default)]
+    pub supports: u32,
+    /// A buff, aura or other persistent skill that doesn't deal damage itself.
+    #[serde(default)]
+    pub buff: bool,
 }
 
 fn yes() -> bool {

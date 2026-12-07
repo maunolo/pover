@@ -1,0 +1,755 @@
+//! The Build page's workspace, beside the stats: the equipment; the upgrades found on trade for a slot, in the
+//! inventory's place; or the item copied in game, in each slot it fits. A click on an upgrade or on a slot shows
+//! what it changes in the stats.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, StyledImage, div, img, px, rgb, rgba, svg,
+};
+use pover_core::inventory;
+use pover_core::item::ModKind;
+use pover_core::pob::{self, BossKind, SlotCompare, StatChange, Summary, UpgradeFocus};
+use pover_core::tr;
+use pover_core::trade::{self, ListedItem, SellerStatus};
+
+use crate::images::Picture;
+use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
+use crate::theme;
+use crate::ui::build::{BuildMenu, BuildView, boss_label, delta, dropdown, focus_label, num, pob_rarity, small, text};
+use crate::ui::icons;
+use crate::ui::inventory::{art, line_color, rarity};
+use crate::ui::item::rarity_color;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{button, chip, link, menu_row, primary_button, segmented, select_box};
+use crate::win32::window::open_external;
+
+type Pics = HashMap<Picture, PathBuf>;
+
+/// A tab of the workspace's header.
+fn tab(id: &'static str, label: &str, on: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(26.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .text_size(px(12.))
+        .cursor_pointer()
+        .when(on, |d| d.bg(rgb(theme::RAISED)).text_color(rgb(theme::TEXT)).font_weight(FontWeight::SEMIBOLD))
+        .when(!on, |d| d.text_color(rgb(theme::MUTED)).hover(|d| d.text_color(rgb(theme::TEXT))))
+        .child(label.to_string())
+}
+
+/// Where the workspace is, beside its tab: "Upgrades for your Gloves ✕".
+fn crumb(id: &'static str, label: String) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(26.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+        .text_size(px(12.))
+        .text_color(rgb(theme::ACCENT_HI))
+        .cursor_pointer()
+        .child(label)
+        .child(
+            div().text_size(px(11.)).text_color(rgb(theme::MUTED)).hover(|d| d.text_color(rgb(theme::TEXT))).child("✕"),
+        )
+}
+
+/// An item's picture, or its class's icon, in a `side`-pixel square.
+fn picture(file: Option<PathBuf>, icon: Option<&'static str>, color: u32, side: f32) -> AnyElement {
+    match (file, icon) {
+        (Some(f), _) => img(f).size(px(side)).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
+        (None, Some(p)) => svg().path(p).size(px(side * 0.7)).flex_none().text_color(rgb(color)).into_any_element(),
+        (None, None) => div().size(px(side)).flex_none().into_any_element(),
+    }
+}
+
+/// The picture of an item listed: a unique's own, else its base's.
+fn listed_art(item: &ListedItem) -> Option<&'static str> {
+    (item.rarity == "Unique")
+        .then(|| inventory::unique_art(&item.name))
+        .flatten()
+        .or_else(|| inventory::base_art(&item.base))
+}
+
+fn listed_color(kind: ModKind, origin: Option<&str>) -> u32 {
+    match (kind, origin) {
+        (_, Some("fractured")) => line_color("fractured"),
+        (_, Some("desecrated")) | (ModKind::Desecrated, _) => line_color("desecrated"),
+        (_, Some("crafted")) => line_color("crafted"),
+        (ModKind::Enchant | ModKind::Rune, _) => line_color("enchant"),
+        (ModKind::Implicit, _) => line_color("implicit"),
+        _ => line_color("explicit"),
+    }
+}
+
+/// A gain of an upgrade: its change in color, what it is under it.
+fn gain(label: &str, change: Option<(String, u32)>) -> Div {
+    let (value, color) = change.unwrap_or_else(|| ("0%".into(), theme::FAINT));
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(color))
+                .child(value),
+        )
+        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).truncate().child(label.to_string()))
+}
+
+/// The three gains a card shows: the change looked for first, then the boss DPS and the effective HP (or the map
+/// hit).
+fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
+    let boss = |k: &str| delta(slot.boss.before.get(k), slot.boss.after.get(k));
+    let dps = gain(tr!("Boss DPS"), delta(slot.boss.before.dps(), slot.boss.after.dps()));
+    let ehp = gain(tr!("Effective HP"), boss("TotalEHP"));
+    let row = div().flex().py(px(6.)).border_t_1().border_b_1().border_color(rgb(theme::BORDER));
+    match focus {
+        UpgradeFocus::Speed => row.child(gain(tr!("Speed"), boss("Speed"))).child(dps).child(ehp),
+        UpgradeFocus::Crit => row
+            .child(gain(tr!("Crit chance"), boss("CritChance")))
+            .child(gain(tr!("Crit damage bonus"), boss("CritMultiplier")))
+            .child(dps),
+        _ => row.child(dps).child(gain(tr!("Map hit"), delta(slot.map.before.hit(), slot.map.after.hit()))).child(ehp),
+    }
+}
+
+/// A card of the upgrades: the item's picture, name and base, a badge, what it changes, its mods, and a foot.
+struct Card {
+    picture: AnyElement,
+    name: String,
+    name_color: u32,
+    base: Option<String>,
+    badge: Option<(String, u32)>,
+    middle: Option<Div>,
+    lines: Vec<(String, u32)>,
+    foot: Option<Div>,
+}
+
+impl Card {
+    fn build(self, id: impl Into<gpui::ElementId>, picked: bool, mine: bool) -> Stateful<Div> {
+        let mut lines = div().flex().flex_col().items_center().gap(px(1.)).px(px(8.)).py(px(6.));
+        for (t, c) in self.lines {
+            lines = lines.child(div().text_size(px(11.5)).text_color(rgb(c)).text_center().child(t));
+        }
+        div()
+            .id(id.into())
+            .min_w(px(0.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(if picked { theme::ACCENT } else { theme::BORDER_HI }))
+            .when(picked, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.06))))
+            .when(!picked, |d| d.bg(rgb(if mine { theme::SIDE } else { theme::PANEL_HI })))
+            .flex()
+            .flex_col()
+            .when(!mine, |d| {
+                d.cursor_pointer().hover(|d| d.border_color(rgb(if picked { theme::ACCENT } else { theme::MUTED })))
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .py(px(6.))
+                    .child(self.picture)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(self.name_color))
+                                    .child(self.name),
+                            )
+                            .children(self.base.map(|b| div().truncate().child(small(b, theme::MUTED)))),
+                    )
+                    .children(self.badge.map(|(t, c)| chip(t, c))),
+            )
+            .children(self.middle)
+            .child(div().flex_1().child(lines))
+            .children(self.foot.map(|f| f.px(px(8.)).py(px(6.)).border_t_1().border_color(rgb(theme::BORDER))))
+    }
+}
+
+impl MainWindow {
+    /// The workspace: its tab and where it is, then the equipment, the upgrades of a slot, or the item compared.
+    pub(crate) fn pob_workspace(&mut self, summary: &Summary, cell: f32, width: f32, cx: &mut Context<Self>) -> Div {
+        let view = self.pages.pob_view;
+        let back = cx.listener(|this, _, _, cx| {
+            this.pages.pob_view = BuildView::Equipment;
+            this.pages.pob_preview = None;
+            cx.notify();
+        });
+        let mut head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .px(px(10.))
+            .py(px(7.))
+            .border_b_1()
+            .border_color(rgb(theme::BORDER))
+            .child(tab("pob-tab-equipment", tr!("Equipment"), view == BuildView::Equipment).on_click(back));
+        let body = match view {
+            BuildView::Equipment => {
+                head = head
+                    .child(div().flex_1())
+                    .child(small(tr!("Click an item for its mods and upgrades"), theme::FAINT));
+                if summary.worn.is_empty() {
+                    div().child(text(tr!("Your build wears nothing."), theme::MUTED))
+                } else {
+                    div().flex().justify_center().child(self.pob_inventory(summary, cell, cx))
+                }
+            }
+            BuildView::Upgrades => {
+                let (controls, body) = self.pob_upgrades_view(summary, width, cx);
+                head = head.children(controls);
+                body
+            }
+            BuildView::Compare => {
+                let close = cx.listener(|this, _, _, cx| {
+                    this.pages.pob_view = BuildView::Equipment;
+                    this.pages.pob_preview = None;
+                    cx.notify();
+                });
+                head = head.child(crumb("pob-crumb-compare", tr!("Copied item").to_string()).on_click(close));
+                self.pob_compare_view(summary, width, cx)
+            }
+        };
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::BORDER))
+            .bg(rgb(theme::PANEL))
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(body.p(px(12.)))
+    }
+
+    /// The upgrades of the slot picked: the header's controls (what to look for, the top price, the search), and
+    /// what was found, as cards with what each would change, the item worn first.
+    fn pob_upgrades_view(&mut self, summary: &Summary, width: f32, cx: &mut Context<Self>) -> (Vec<AnyElement>, Div) {
+        let initial = self.state.read(cx).config.pob.upgrade_max.map(trade::format_number).unwrap_or_default();
+        let max_input = self.input(
+            "pob:upgrade-max",
+            tr!("Any"),
+            &initial,
+            Box::new(|s, t| {
+                s.config.pob.upgrade_max = t.trim().replace(',', ".").parse().ok().filter(|v: &f64| *v > 0.)
+            }),
+            cx,
+        );
+        let focus_menu = (self.pages.pob_menu == Some(BuildMenu::Focus)).then(|| self.pob_focus_menu(summary, cx));
+        let s = self.state.read(cx);
+        let u = &s.pob.upgrades;
+        let Some(slot) = u.slot.clone() else {
+            return (Vec::new(), div().child(text(tr!("Click an item, then Find upgrades."), theme::MUTED)));
+        };
+        let label = summary.gear.iter().find(|g| g.slot == slot).map_or(slot.clone(), |g| g.label.clone());
+        let worn = summary.worn.iter().find(|w| w.slot == slot).cloned();
+        let wanted: Vec<Picture> = worn
+            .iter()
+            .filter_map(art)
+            .chain(u.listings.iter().filter_map(|x| listed_art(&x.listing.item)))
+            .map(|a| Picture::Art(a.to_string()))
+            .collect();
+        let divine = s.config.pob.upgrade_divine;
+        let focus = u.focus;
+        let busy = matches!(u.phase, UpgradePhase::Weighing | UpgradePhase::Searching | UpgradePhase::Comparing);
+        let searched = u.search.is_some();
+        let speed_kind = summary.speed_kind.clone();
+        let status = upgrade_status(u);
+        let found = u.search.as_ref().map(|r| r.total);
+        let page = s.pob_upgrade_page();
+        let problem = match &u.phase {
+            UpgradePhase::Failed(e) => Some(text(e.clone(), theme::WARN)),
+            UpgradePhase::Private => Some(text(
+                tr!("The trade site searches a private league only for its members: open the search there, signed in."),
+                theme::MUTED,
+            )),
+            _ => None,
+        };
+        let mods = u.weights.as_ref().filter(|w| w.slot == slot && u.count > 0).map(|w| {
+            let g = w.groups(u.count);
+            let group = |label: String, mods: &[&pob::ModWeight]| {
+                div().flex().flex_col().gap(px(3.)).child(small(label, theme::FAINT)).child(
+                    div().flex().flex_wrap().gap(px(4.)).children(
+                        mods.iter()
+                            .map(|m| chip(format!("{} ≥ {}", m.text, trade::format_number(m.value)), theme::MUTED)),
+                    ),
+                )
+            };
+            let mut out = div().flex().flex_col().gap(px(6.));
+            if g.offence_count > 0 {
+                let label = match focus {
+                    UpgradeFocus::Speed => tr!("Speed: {} or more of", g.offence_count),
+                    UpgradeFocus::Crit => tr!("Crit: {} or more of", g.offence_count),
+                    _ => tr!("Damage: {} or more of", g.offence_count),
+                };
+                out = out.child(group(label, &g.offence));
+            }
+            if g.defence_count > 0 {
+                out = out.child(group(tr!("Defence: {} or more of", g.defence_count), &g.defence));
+            }
+            out
+        });
+        let ranked: Vec<Upgrade> = u.ranked().into_iter().cloned().collect();
+        let more = u.more_to_fetch() && !u.fetching;
+        let none_better = u.none_better();
+        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let preview = self.pages.pob_preview.clone();
+        let show_mods = self.pages.pob_up_mods;
+
+        // The header: back to the equipment, what to look for, the top price, the search.
+        let close = cx.listener(|this, _, _, cx| {
+            this.pages.pob_view = BuildView::Equipment;
+            this.pages.pob_preview = None;
+            this.pob_close_menu(cx);
+        });
+        let st = self.state.clone();
+        let currency = |id: &'static str, on: bool| -> crate::ui::widgets::OnClick {
+            let st = st.clone();
+            Box::new(move |_, _, cx| {
+                if !on {
+                    st.update(cx, |s, cx| {
+                        s.config.pob.upgrade_divine = id == "div";
+                        s.config_changed(cx);
+                    })
+                }
+            })
+        };
+        let focus_box = select_box(
+            "pob-focus-box",
+            focus_label(focus, speed_kind.as_deref()),
+            None,
+            focus_menu.is_some(),
+            cx.listener(|this, _, _, cx| this.pob_toggle_menu(BuildMenu::Focus, cx)),
+        );
+        let focus_box = dropdown(focus_box, focus_menu);
+        let controls: Vec<AnyElement> = vec![
+            crumb("pob-crumb-upgrades", tr!("Upgrades for your {}", label)).on_click(close).into_any_element(),
+            div().flex_1().into_any_element(),
+            focus_box.into_any_element(),
+            // The top price, kept on one line.
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(small(tr!("up to"), theme::FAINT))
+                .child(div().w(px(76.)).child(max_input))
+                .child(segmented(
+                    "pob-up-currency",
+                    vec![
+                        (SharedString::from("Exalted"), !divine, currency("ex", !divine)),
+                        (SharedString::from("Divine"), divine, currency("div", divine)),
+                    ],
+                ))
+                .into_any_element(),
+            primary_button(
+                "pob-up-search",
+                if searched { tr!("Search again") } else { tr!("Search") },
+                cx.listener(move |this, _, _, cx| {
+                    if busy {
+                        return;
+                    }
+                    this.pages.pob_preview = None;
+                    this.state.update(cx, |s, cx| s.pob_upgrade_search(cx));
+                }),
+            )
+            .into_any_element(),
+        ];
+
+        // What was found, how it is ranked, and where to see the search.
+        let has_mods = mods.is_some();
+        let info = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .children(status)
+            .children(found.map(|n| {
+                small(
+                    if ranked.is_empty() {
+                        tr!("{} found on trade", n)
+                    } else {
+                        tr!("{} found on trade · best for {} first · click one to see its changes in the stats", n, focus_label(focus, speed_kind.as_deref()).to_lowercase())
+                    },
+                    theme::FAINT,
+                )
+                .min_w(px(0.))
+            }))
+            .when(!searched && !busy, |d| {
+                d.child(
+                    small(
+                        tr!("Path of Building weighs every mod this slot can roll for your build, and the trade site finds items with several of the best."),
+                        theme::FAINT,
+                    )
+                    .min_w(px(0.)),
+                )
+            })
+            .child(div().flex_1())
+            .when(has_mods, |d| {
+                d.child(link(
+                    "pob-up-mods",
+                    if show_mods { tr!("Hide the mods searched") } else { tr!("Mods searched") },
+                    cx.listener(|this, _, _, cx| {
+                        this.pages.pob_up_mods = !this.pages.pob_up_mods;
+                        cx.notify();
+                    }),
+                ))
+            })
+            .children(page.map(|url| link("pob-up-site", tr!("Open on the trade site"), move |_, _, _| open_external(&url))));
+
+        // The cards: the item worn, then the best upgrades first.
+        let cols = if width >= 860. {
+            3
+        } else if width >= 540. {
+            2
+        } else {
+            1
+        };
+        let mut grid = div().grid().grid_cols(cols).gap(px(10.));
+        if let Some(w) = &worn {
+            let file = art(w).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+            let icon = inventory::base_class(w.base.as_deref().unwrap_or(""))
+                .or_else(|| inventory::slot_class(&w.slot))
+                .and_then(icons::icon);
+            let name = w.name.clone().unwrap_or_default();
+            let card = Card {
+                picture: picture(file, icon, rarity(w), 36.),
+                base: w.base.clone().filter(|b| *b != name),
+                name,
+                name_color: rarity(w),
+                badge: Some((tr!("You wear").to_uppercase(), theme::MUTED)),
+                middle: None,
+                lines: w.lines.iter().map(|l| (l.text.clone(), line_color(&l.kind))).collect(),
+                foot: None,
+            };
+            grid = grid.child(card.build("pob-up-mine", false, true));
+        }
+        for (i, up) in ranked.iter().enumerate() {
+            grid = grid.child(self.upgrade_card(
+                i,
+                up,
+                focus,
+                &pics,
+                preview.as_deref() == Some(up.listing.id.as_str()),
+                cx,
+            ));
+        }
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(info)
+            .when(show_mods, |d| d.children(mods))
+            .children(problem)
+            .child(grid)
+            .when(none_better, |d| {
+                d.child(text(
+                    tr!("None of these beats what you wear: raise the top price, or search again later."),
+                    theme::MUTED,
+                ))
+            })
+            .when(more, |d| {
+                d.child(link(
+                    "pob-up-more",
+                    tr!("Show {} more", trade::FETCH_PAGE),
+                    cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_upgrade_fetch(cx))),
+                ))
+            });
+        (controls, body)
+    }
+
+    /// What an upgrade should improve, as a menu.
+    fn pob_focus_menu(&mut self, summary: &Summary, cx: &mut Context<Self>) -> Div {
+        let focus = self.state.read(cx).pob.upgrades.focus;
+        let mut menu = self.pob_menu_box(220., cx);
+        for f in UpgradeFocus::ALL {
+            menu = menu.child(menu_row(
+                ("pob-focus", f as usize),
+                focus_label(f, summary.speed_kind.as_deref()),
+                None,
+                focus == f,
+                cx.listener(move |this, _, _, cx| {
+                    this.pob_close_menu(cx);
+                    this.pages.pob_preview = None;
+                    this.state.update(cx, |s, cx| {
+                        s.pob_upgrade_focus(f, cx);
+                        s.pob_upgrade_search(cx);
+                    });
+                }),
+            ));
+        }
+        menu
+    }
+
+    /// An upgrade found: what it would change, its mods, its price and how to buy it. A click tries it in the stats.
+    fn upgrade_card(
+        &self,
+        i: usize,
+        up: &Upgrade,
+        focus: UpgradeFocus,
+        pics: &Pics,
+        picked: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let l = &up.listing;
+        let color = rarity_color(&l.item.rarity);
+        let file = listed_art(&l.item).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+        let icon = inventory::base_class(&l.item.base).and_then(icons::icon);
+        let middle = match &up.compare {
+            None => Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Comparing…"), theme::FAINT))),
+            Some(Err(e)) => Some(div().px(px(8.)).py(px(6.)).child(small(e.clone(), theme::WARN))),
+            Some(Ok(c)) => match c.slots.first() {
+                None => {
+                    Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Your build can't use this item."), theme::WARN)))
+                }
+                Some(s) => Some(gains(s, focus)),
+            },
+        };
+        let price = l
+            .price
+            .as_ref()
+            .map(|p| (trade::format_number(p.amount), trade::currency_short(&p.currency).to_string()))
+            .unwrap_or_else(|| (tr!("no price").to_string(), String::new()));
+        let whisper = l.whisper.clone().filter(|_| !l.instant && l.status != SellerStatus::Offline);
+        let foot = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::GOLD))
+                    .child(price.0),
+            )
+            .child(small(price.1, theme::FAINT))
+            .child(div().flex_1())
+            .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::MUTED)))
+            .children(whisper.map(|w| {
+                button(("pob-up-whisper", i), tr!("Copy whisper"), move |_, _, cx| {
+                    crate::win32::clipboard::write_text(&w);
+                    cx.stop_propagation();
+                })
+            }));
+        let card = Card {
+            picture: picture(file, icon, color, 36.),
+            name: l.item.name.clone(),
+            name_color: color,
+            base: Some(l.item.base.clone()).filter(|b| *b != l.item.name),
+            badge: Some((format!("#{}", i + 1), theme::ACCENT)),
+            middle,
+            lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_color(x.kind, x.origin))).collect(),
+            foot: Some(foot),
+        };
+        let id = l.id.clone();
+        card.build(("pob-up", i), picked, false).on_click(cx.listener(move |this, _, _, cx| {
+            this.pages.pob_preview = if this.pages.pob_preview.as_deref() == Some(id.as_str()) {
+                Some(String::new())
+            } else {
+                Some(id.clone())
+            };
+            cx.notify();
+        }))
+    }
+
+    /// The item copied in game: its name, then each slot it fits with what it would change there, the slot tried
+    /// in the stats lit (the best one until another is clicked).
+    fn pob_compare_view(&mut self, summary: &Summary, width: f32, cx: &mut Context<Self>) -> Div {
+        let s = self.state.read(cx);
+        let comparing = s.pob.comparing;
+        let result = s.pob.compare.clone();
+        let boss = summary.boss_kind;
+        let open = self.pages.pob_changes.clone();
+        let picked = self.pages.pob_preview.clone();
+        let body = div().flex().flex_col().gap(px(10.));
+        let c = match result {
+            None if comparing => return body.child(text(tr!("Calculating…"), theme::WARN)),
+            None => {
+                return body.child(text(
+                    tr!("Hover an item in game and press Ctrl+C, then Compare copied item: Path of Building puts it in each slot it fits."),
+                    theme::MUTED,
+                ));
+            }
+            Some(Err(e)) => return body.child(text(e, theme::WARN)),
+            Some(Ok(c)) => c,
+        };
+        let color = rarity_color(pob_rarity(c.rarity.as_deref().unwrap_or("")));
+        let name = c.name.clone().unwrap_or_default();
+        let head = div()
+            .flex()
+            .items_baseline()
+            .gap(px(8.))
+            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
+            .children(c.base.clone().filter(|b| Some(b) != c.name.as_ref()).map(|b| small(b, theme::MUTED)))
+            .when(comparing, |d| d.child(chip(tr!("Calculating…"), theme::WARN)));
+        if c.slots.is_empty() {
+            return body.child(head).child(text(tr!("Your build can't use this item."), theme::WARN));
+        }
+        let best = c.best_slot().map(|s| s.slot.clone());
+        let shown = match picked.as_deref() {
+            Some("") => None,
+            Some(p) if c.slots.iter().any(|s| s.slot == p) => Some(p.to_string()),
+            _ => best.clone(),
+        };
+        let cols = if width >= 700. && c.slots.len() > 1 { 2 } else { 1 };
+        let mut grid = div().grid().grid_cols(cols).gap(px(10.));
+        for (i, slot) in c.slots.iter().enumerate() {
+            let is_best = best.as_deref() == Some(slot.slot.as_str()) && c.slots.len() > 1;
+            let lit = shown.as_deref() == Some(slot.slot.as_str());
+            let all = open.as_deref() == Some(slot.slot.as_str());
+            grid = grid.child(slot_card(i, slot, boss, is_best, lit, all, cx));
+        }
+        body.child(head).child(grid)
+    }
+}
+
+/// Where the upgrade search is at.
+fn upgrade_status(u: &Upgrades) -> Option<Div> {
+    if u.waiting {
+        return Some(chip(tr!("Calculating…"), theme::WARN));
+    }
+    Some(match &u.phase {
+        UpgradePhase::Weighing => chip(tr!("Weighing the mods…"), theme::WARN),
+        UpgradePhase::Searching => chip(tr!("Searching…"), theme::WARN),
+        UpgradePhase::Comparing => {
+            let done = u.listings.len() - u.pending();
+            chip(tr!("Comparing {} of {}…", done, u.listings.len()), theme::WARN)
+        }
+        UpgradePhase::Done if u.listings.is_empty() => chip(tr!("Nothing found"), theme::MUTED),
+        _ => return None,
+    })
+}
+
+/// A slot the item compared fits: what it replaces, what it changes there, and every change PoB lists on demand.
+#[allow(clippy::too_many_arguments)]
+fn slot_card(
+    index: usize,
+    slot: &SlotCompare,
+    boss: BossKind,
+    best: bool,
+    lit: bool,
+    all: bool,
+    cx: &mut Context<MainWindow>,
+) -> Stateful<Div> {
+    let (m, b) = (&slot.map, &slot.boss);
+    let title = match &slot.current {
+        Some(cur) => tr!("{} · replacing {}", slot.label, cur),
+        None => tr!("{} · empty", slot.label),
+    };
+    let key = slot.slot.clone();
+    let pick = slot.slot.clone();
+    let changes: Vec<StatChange> = slot.boss_changes.clone();
+    let count = changes.len();
+    let figure = |label: String, now: Option<f64>, was: Option<f64>| {
+        let (t, c) = delta(was, now).unwrap_or_else(|| ("0%".into(), theme::FAINT));
+        div().flex().flex_col().child(small(label, theme::FAINT)).child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap(px(5.))
+                .child(
+                    div().font_family(theme::FONT_MONO).text_size(px(13.)).text_color(rgb(theme::TEXT)).child(num(now)),
+                )
+                .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(c)).child(t)),
+        )
+    };
+    div()
+        .id(("pob-slot", index))
+        .p(px(10.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(if lit { theme::ACCENT } else { theme::BORDER_HI }))
+        .bg(if lit {
+            rgba(theme::with_alpha(theme::ACCENT, 0.06))
+        } else {
+            rgba(theme::with_alpha(theme::PANEL_HI, 1.0))
+        })
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(title))
+                .when(best, |d| d.child(chip(tr!("Best slot"), theme::ACCENT))),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(16.))
+                .gap_y(px(6.))
+                .child(figure(tr!("Map hit").to_string(), m.after.hit(), m.before.hit()))
+                .child(figure(tr!("{} DPS", boss_label(boss)), b.after.dps(), b.before.dps()))
+                .child(figure(tr!("Effective HP").to_string(), b.after.get("TotalEHP"), b.before.get("TotalEHP"))),
+        )
+        .when(count > 0, |d| {
+            d.child(link(
+                ("pob-changes", index),
+                if all { tr!("Hide the changes").to_string() } else { tr!("All {} changes", count) },
+                cx.listener(move |this, _, _, cx| {
+                    let k = key.clone();
+                    this.pages.pob_changes =
+                        if this.pages.pob_changes.as_deref() == Some(k.as_str()) { None } else { Some(k) };
+                    cx.notify();
+                }),
+            ))
+        })
+        .when(all, |d| {
+            d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(|ch| {
+                let color = if ch.better { theme::GOOD } else { theme::DANGER };
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .flex_none()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(rgb(color))
+                            .child(ch.diff),
+                    )
+                    .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::TEXT)).child(ch.label))
+                    .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::FAINT)))
+            })))
+        })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.pages.pob_preview = Some(pick.clone());
+            cx.notify();
+        }))
+}

@@ -22,6 +22,7 @@ use pover_core::tr;
 
 use crate::state::Pover;
 use crate::theme;
+use crate::ui::build::{BuildMenu, BuildView};
 use crate::ui::builder::BuilderState;
 use crate::ui::craft::CraftState;
 use crate::ui::economy::EcoSort;
@@ -184,13 +185,22 @@ pub(crate) struct Pages {
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
     pub craft: CraftState,
-    /// Build page: the slot whose every change is listed, and the build list shown.
-    pub pob_changes: Option<String>,
-    pub pob_pick_open: bool,
-    /// The upgrade listing opened (its listing id).
-    pub pob_upgrade_open: Option<String>,
-    /// The item clicked last in the inventory (its PoB slot).
+    /// Build page: the menu open in its toolbar, and the one closed last (a click on its box then doesn't open
+    /// it again).
+    pub pob_menu: Option<BuildMenu>,
+    pub pob_menu_closed: Option<(BuildMenu, std::time::Instant)>,
+    /// The build menu lists the account's characters.
+    pub pob_characters: bool,
+    /// What the workspace beside the stats shows.
+    pub pob_view: BuildView,
+    /// The item clicked in the inventory (its PoB slot): its card is open.
     pub pob_item: Option<String>,
+    /// What the stats show as a change: an upgrade found (its listing id), or a slot of the item compared.
+    pub pob_preview: Option<String>,
+    /// The mods the upgrade search asked for are listed.
+    pub pob_up_mods: bool,
+    /// The slot whose every change is listed.
+    pub pob_changes: Option<String>,
 }
 
 impl Default for Pages {
@@ -225,10 +235,14 @@ impl Default for Pages {
             eco_unit: "divine".into(),
             history_open: HashSet::new(),
             craft: CraftState::default(),
-            pob_changes: None,
-            pob_pick_open: false,
-            pob_upgrade_open: None,
+            pob_menu: None,
+            pob_menu_closed: None,
+            pob_characters: false,
+            pob_view: BuildView::Equipment,
             pob_item: None,
+            pob_preview: None,
+            pob_up_mods: false,
+            pob_changes: None,
         }
     }
 }
@@ -433,6 +447,9 @@ impl MainWindow {
             | "build-upgrades-search"
             | "build-upgrades-open"
             | "build-characters"
+            | "build-menu"
+            | "build-skill"
+            | "build-item"
             | "build-update-character" => Tab::Build,
             _ => Tab::Campaign,
         };
@@ -582,7 +599,7 @@ impl Render for MainWindow {
             Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
             Tab::Craft => self.craft_page(cx).into_any_element(),
-            Tab::Build => self.build_page(cx).into_any_element(),
+            Tab::Build => self.build_page(window, cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::History => self.history_page(cx).into_any_element(),

@@ -235,6 +235,8 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
                 if let Some(main) = main {
                     let _ = main.update(cx, |w, _, cx| {
                         w.tab = Tab::Build;
+                        w.pages.pob_view = crate::ui::build::BuildView::Compare;
+                        w.pages.pob_preview = None;
                         cx.notify();
                     });
                 }

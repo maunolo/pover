@@ -48,7 +48,7 @@ pub struct PobState {
     pub(crate) generation: u64,
     /// When the build file loaded was last saved, when Pover last looked, and a newer save seen once (loaded
     /// when seen twice: PoB is done writing).
-    build_modified: Option<SystemTime>,
+    pub build_modified: Option<SystemTime>,
     watched_at: Option<Instant>,
     build_saved: Option<SystemTime>,
 }

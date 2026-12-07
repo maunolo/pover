@@ -15,7 +15,7 @@ What it does:
 3. Skips classes with no base on the trade site (in the game files, not in the game yet). They join on their own
    once released. Classes in UPCOMING are kept anyway (announced for the next league) and marked "upcoming", which
    the builder shows; the mark goes away on the first run after their release. Classes in LEFT_OUT (Claws,
-   Flails: not coming in 1.0) are left out altogether.
+   Flails, One and Two Hand Axes: not coming in 1.0) are left out altogether.
 4. Checks the texts against the trade site stat list and prints the ones it does not know. Most are another
    wording of a value ("Loads # additional bolts" for "Loads an additional bolt"); a new league can rename stats.
 5. Prints item classes it has no name and group for: add them to TYPES below (they still work, under "Other").
@@ -71,8 +71,6 @@ TYPES = [
     ("Sceptres", "sceptres", "Sceptres", "Weapons"),
     ("One Hand Swords", "sword1", "One Hand Swords", "Weapons"),
     ("Two Hand Swords", "sword2", "Two Hand Swords", "Weapons"),
-    ("One Hand Axes", "axe1", "One Hand Axes", "Weapons"),
-    ("Two Hand Axes", "axe2", "Two Hand Axes", "Weapons"),
     ("Daggers", "daggers", "Daggers", "Weapons"),
     ("Traps", "traps", "Traps", "Weapons"),
     ("Jewels", "jewels", "Jewels", "Jewels & flasks"),
@@ -86,7 +84,7 @@ TYPES = [
 UPCOMING = {"Traps"}
 
 # Item classes in the game files that are not in the game and not coming in 1.0: left out, also from "classes".
-LEFT_OUT = {"Claws", "Flails"}
+LEFT_OUT = {"Claws", "Flails", "One Hand Axes", "Two Hand Axes"}
 
 # Every other item class the game has, so a type's "Item Class" snippet is told apart from them. Classes found on
 # poe2db are added on their own.

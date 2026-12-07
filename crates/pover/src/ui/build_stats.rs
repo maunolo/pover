@@ -1,0 +1,384 @@
+//! The Build page's stats, always on the left: the main skill against the boss picked and on maps, its speed and
+//! crits, and the defences. What is tried in the workspace (an upgrade found, the item copied in game) shows in
+//! them as a change: the old value struck through, the new one, and how much it moved.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{App, ClickEvent, Div, FontWeight, ParentElement, SharedString, Styled, Window, div, px, rgb, rgba};
+use pover_core::pob::{self, BeforeAfter, Stats, Summary};
+use pover_core::tr;
+
+use crate::theme;
+use crate::ui::build::{boss_label, delta, speed_label};
+use crate::ui::widgets::{button, section_title};
+
+/// The width of the stats column.
+pub const WIDTH: f32 = 236.;
+
+/// Something tried, shown in the stats as a change: what it is ("Trying in your gloves"), its name, and the
+/// build's numbers before and after.
+pub(crate) struct Preview {
+    pub kind: String,
+    pub title: String,
+    pub title_color: u32,
+    pub map: BeforeAfter,
+    pub boss: BeforeAfter,
+}
+
+/// One context's numbers: as calculated now, and before the change tried (none when nothing is tried).
+#[derive(Clone, Copy)]
+struct Numbers<'a> {
+    now: &'a Stats,
+    was: Option<&'a Stats>,
+}
+
+impl Numbers<'_> {
+    fn get(&self, key: &str) -> (Option<f64>, Option<f64>) {
+        (self.was.and_then(|w| w.get(key)), self.now.get(key))
+    }
+
+    fn trying(&self) -> bool {
+        self.was.is_some()
+    }
+}
+
+/// How a change is told: in percent of the old value ("+18.2%"), or as the difference itself, signed ("+62",
+/// "+5%").
+#[derive(Clone, Copy)]
+enum Change {
+    Ratio,
+    Plain(fn(f64) -> String),
+}
+
+fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> String) -> Option<(String, u32)> {
+    let (w, n) = (was?, now?);
+    if show(w) == show(n) {
+        return None;
+    }
+    match how {
+        Change::Ratio => delta(was, now),
+        Change::Plain(diff) => Some((diff(n - w), if n > w { theme::GOOD } else { theme::DANGER })),
+    }
+}
+
+fn small(text: impl Into<SharedString>, color: u32) -> Div {
+    div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
+}
+
+fn struck(text: String) -> Div {
+    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::FAINT)).line_through().child(text)
+}
+
+fn whole(v: f64) -> String {
+    pob::short_number(v)
+}
+
+fn signed(d: f64) -> String {
+    format!("{:+}", d.round() as i64)
+}
+
+fn points(d: f64) -> String {
+    format!("{:+}%", d.round() as i64)
+}
+
+/// A box of the column, with its title (and a faint note on the right).
+fn card(title: impl Into<SharedString>, note: Option<&str>) -> Div {
+    div()
+        .flex_none()
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .flex()
+        .flex_col()
+        .gap(px(5.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .child(section_title(title))
+                .child(div().flex_1())
+                .children(note.map(|n| small(n.to_string(), theme::FAINT))),
+        )
+}
+
+/// A big number (the DPS, the hit) and what it is; when something is tried, the old value and the change under it.
+fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
+    let (was, now) = n.get(key);
+    let moved = change(was, now, Change::Ratio, whole);
+    div()
+        .flex()
+        .flex_col()
+        .min_w(px(0.))
+        .child(small(label.to_string(), theme::FAINT))
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(if big { 22. } else { 15. }))
+                .font_weight(if big { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
+                .text_color(rgb(theme::TEXT))
+                .child(now.map(whole).unwrap_or_else(|| "—".into())),
+        )
+        .when_some(moved.filter(|_| n.trying()), |d, (t, c)| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .children(was.map(|w| struck(whole(w))))
+                    .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(c)).child(t)),
+            )
+        })
+}
+
+/// A line of the column: its label, its value and, while something is tried, how much it moved.
+fn line(
+    label: &str,
+    n: Numbers,
+    (was, now): (Option<f64>, Option<f64>),
+    show: fn(f64) -> String,
+    color: u32,
+    how: Change,
+) -> Option<Div> {
+    let now = now?;
+    let moved = change(was, Some(now), how, show);
+    Some(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::MUTED))
+                    .child(label.to_string()),
+            )
+            .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(show(now)))
+            .when(n.trying(), |d| {
+                let (text, c) = moved.unwrap_or_default();
+                d.child(
+                    div()
+                        .w(px(44.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(c))
+                        .child(text),
+                )
+            }),
+    )
+}
+
+fn resist_color(v: f64) -> u32 {
+    if v >= 75. {
+        theme::TEXT
+    } else if v >= 0. {
+        theme::WARN
+    } else {
+        theme::DANGER
+    }
+}
+
+/// The four resistances side by side, each with its change while something is tried.
+fn resists(n: Numbers) -> Div {
+    let mut row = div().flex().gap(px(4.));
+    for (label, key, color) in [
+        (tr!("Fire"), "FireResist", 0xe8775d),
+        (tr!("Cold"), "ColdResist", 0x6fa8ef),
+        (tr!("Lightning"), "LightningResist", 0xe6c75a),
+        (tr!("Chaos"), "ChaosResist", 0xc77ad8),
+    ] {
+        let (was, now) = n.get(key);
+        let moved = change(was, now, Change::Plain(signed), |v| format!("{}", v.round() as i64));
+        row = row.child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .py(px(4.))
+                .rounded(px(4.))
+                .bg(rgb(theme::PANEL_HI))
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(now.map_or(theme::FAINT, resist_color)))
+                        .child(now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())),
+                )
+                .child(div().text_size(px(10.)).text_color(rgb(color)).child(label))
+                .when_some(moved.filter(|_| n.trying()), |d, (t, c)| {
+                    d.child(div().font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(c)).child(t))
+                }),
+        );
+    }
+    row
+}
+
+/// The stats column: what is tried (with a button to stop), the boss and map numbers, offence and defence.
+pub(crate) fn stats_column(
+    summary: &Summary,
+    preview: Option<&Preview>,
+    on_clear: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let boss = Numbers { now: preview.map_or(&summary.boss, |p| &p.boss.after), was: preview.map(|p| &p.boss.before) };
+    let map = Numbers { now: preview.map_or(&summary.map, |p| &p.map.after), was: preview.map(|p| &p.map.before) };
+    let mut col = div().w(px(WIDTH)).flex_none().flex().flex_col().gap(px(8.));
+    if let Some(p) = preview {
+        col = col.child(
+            div()
+                .px(px(10.))
+                .py(px(7.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(theme::ACCENT_DIM))
+                .bg(rgba(theme::with_alpha(theme::ACCENT, 0.07)))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div().flex_1().min_w(px(0.)).flex().flex_col().child(small(p.kind.clone(), theme::MUTED)).child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.title_color))
+                            .child(p.title.clone()),
+                    ),
+                )
+                .child(button("pob-preview-clear", tr!("Clear"), on_clear)),
+        );
+    }
+    col = col
+        .child(card(boss_label(summary.boss_kind), None).child(
+            div().flex().items_end().gap(px(14.)).child(figure(tr!("DPS"), boss, "Dps", true)).child(figure(
+                tr!("Average hit"),
+                boss,
+                "Hit",
+                false,
+            )),
+        ))
+        .child(card(tr!("Maps"), Some(tr!("normal monsters"))).child(
+            div().flex().gap(px(14.)).child(figure(tr!("Average hit"), map, "Hit", false)).child(figure(
+                tr!("DPS"),
+                map,
+                "Dps",
+                false,
+            )),
+        ));
+
+    // The main skill's speed and crits (lucky crits and the like: the chance that counts, too), and the movement
+    // speed.
+    const GOLD: u32 = 0xe0b25d;
+    let crit_key =
+        if boss.now.get("PreEffectiveCritChance").is_some() { "PreEffectiveCritChance" } else { "CritChance" };
+    let crit = boss.get(crit_key);
+    let crits = crit.1.is_some_and(|v| v > 0.);
+    let effective = boss.get("CritChance");
+    let lucky =
+        crits && crit_key != "CritChance" && effective.1.zip(crit.1).is_some_and(|(e, c)| (e - c).abs() >= 0.05);
+    let speed = boss.get("Speed");
+    let offence = card(tr!("Offence"), None)
+        .children(speed.1.filter(|v| *v > 0.).and_then(|_| {
+            line(
+                speed_label(summary.speed_kind.as_deref()),
+                boss,
+                speed,
+                |v| format!("{v:.2}"),
+                theme::TEXT,
+                Change::Ratio,
+            )
+        }))
+        .children(
+            crits
+                .then(|| {
+                    line(
+                        tr!("Crit chance"),
+                        boss,
+                        crit,
+                        |v| format!("{v:.1}%"),
+                        GOLD,
+                        Change::Plain(|d| format!("{d:+.1}%")),
+                    )
+                })
+                .flatten(),
+        )
+        .children(
+            lucky
+                .then(|| {
+                    line(
+                        tr!("Effective crit"),
+                        boss,
+                        effective,
+                        |v| format!("{v:.1}%"),
+                        GOLD,
+                        Change::Plain(|d| format!("{d:+.1}%")),
+                    )
+                })
+                .flatten(),
+        )
+        .children(
+            crits
+                .then(|| {
+                    let (w, n) = boss.get("CritMultiplier");
+                    let bonus = |v: f64| (v - 1.) * 100.;
+                    line(
+                        tr!("Crit damage bonus"),
+                        boss,
+                        (w.map(bonus), n.map(bonus)),
+                        |v| format!("{:+}%", v.round() as i64),
+                        GOLD,
+                        Change::Plain(points),
+                    )
+                })
+                .flatten(),
+        )
+        .children({
+            let (w, n) = boss.get("EffectiveMovementSpeedMod");
+            let pc = |v: f64| (v - 1.) * 100.;
+            line(
+                tr!("Movement speed"),
+                boss,
+                (w.map(pc), n.map(pc)),
+                |v| format!("{:+}%", v.round() as i64),
+                theme::TEXT,
+                Change::Plain(points),
+            )
+        });
+
+    let plain =
+        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed));
+    let defence = card(tr!("Defence"), None)
+        .children(plain(tr!("Life"), "Life", 0xe05d5d))
+        .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
+        .children(plain(tr!("Mana"), "Mana", 0x5b8def))
+        .children(plain(tr!("Spirit"), "Spirit", theme::TEXT))
+        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::TEXT, Change::Ratio))
+        .children(
+            plain(tr!("Armour"), "Armour", theme::TEXT).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
+        )
+        .children(
+            plain(tr!("Evasion"), "Evasion", theme::TEXT).filter(|_| boss.now.get("Evasion").is_some_and(|v| v > 0.)),
+        )
+        .children(
+            line(
+                tr!("Block"),
+                boss,
+                boss.get("EffectiveBlockChance"),
+                |v| format!("{}%", v.round() as i64),
+                theme::TEXT,
+                Change::Plain(points),
+            )
+            .filter(|_| boss.now.get("EffectiveBlockChance").is_some_and(|v| v > 0.)),
+        )
+        .child(div().pt(px(3.)).child(resists(boss)));
+    col.child(offence).child(defence)
+}

@@ -169,13 +169,19 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
     // "offscreen": the main window renders far off any monitor, without taking focus, so it can be captured
     // (PrintWindow) while someone plays. Overlays are kept off: their placement is clamped onto a monitor.
     let offscreen = what.split(',').any(|p| p.trim() == "offscreen");
-    // "tall": a taller main window, to capture a long page whole.
+    // "tall": a taller main window, to capture a long page whole; "size:1100x720" a window of that size.
     let tall = what.split(',').any(|p| p.trim() == "tall");
+    let size = what.split(',').find_map(|p| {
+        let (w, h) = p.trim().strip_prefix("size:")?.split_once('x')?;
+        Some((w.parse::<i32>().ok()?, h.parse::<i32>().ok()?))
+    });
     if offscreen {
         let hwnd = state.read(cx).windows.main_hwnd;
         cx.foreground_executor()
             .spawn(async move {
-                if tall {
+                if let Some((w, h)) = size {
+                    crate::win32::window::place(hwnd, -32000, -32000, w, h);
+                } else if tall {
                     crate::win32::window::place(hwnd, -32000, -32000, 1440, 1700);
                 }
                 crate::win32::window::move_to(hwnd, -32000, -32000);

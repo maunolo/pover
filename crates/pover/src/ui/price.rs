@@ -30,7 +30,7 @@ use crate::state::{Pover, now_ms};
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::text_input::{InputEvent, TextInput};
-use crate::ui::widgets::{button, chip, choice, icon_button, link, primary_button};
+use crate::ui::widgets::{OnClick, button, chip, choice, icon_button, link, primary_button};
 use crate::win32::focus;
 use crate::win32::window::{self as native, open_external};
 
@@ -145,8 +145,6 @@ struct LineCtx {
     /// Under the item: the lines the build picked, or how to connect Path of Building.
     build_note: Option<AnyElement>,
 }
-
-type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Click handler that changes the open check (the Search button runs it again).
 fn edit(state: &Entity<Pover>, f: impl Fn(&mut PriceCheck) + 'static) -> OnClick {

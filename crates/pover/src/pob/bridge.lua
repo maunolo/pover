@@ -142,12 +142,27 @@ local function groups()
 			skills[#skills + 1] = name ~= "" and name or "?"
 		end
 		if #skills > 0 then
+			local supports = 0
+			for _, gem in ipairs(group.gemList or { }) do
+				local effect = gem.gemData and gem.gemData.grantedEffect
+				if effect and effect.support and gem.enabled ~= false then
+					supports = supports + 1
+				end
+			end
+			-- A buff or aura that deals no damage itself: shown faint in the main skill's list.
+			local ok, buff = pcall(function()
+				local types = group.displaySkillList[1].skillTypes or { }
+				return (types[SkillType.Buff] or types[SkillType.Aura] or types[SkillType.Persistent])
+					and not (types[SkillType.Attack] or types[SkillType.Damage] or types[SkillType.Spell]) and true or false
+			end)
 			list[#list + 1] = obj({
 				index = index,
 				label = clean(group.displayLabel or group.label) or ("#" .. index),
 				enabled = group.enabled ~= false,
 				skills = skills,
 				active = group.mainActiveSkill or 1,
+				supports = supports,
+				buff = ok and buff or false,
 			})
 		end
 	end

@@ -1,6 +1,6 @@
 //! The Build page's inventory: the build's items where the game's inventory panel draws them, the jewels below.
-//! Each item shows its base's picture (poe2db's art) or its class's icon, and its mods on hover. A click picks it:
-//! its mods show beside the inventory, with the upgrade search when Pover can search one for it.
+//! Each item shows its picture (poe2db's art) or its class's icon, and its mods on hover. A click opens its card
+//! over the inventory: its mods, and Find upgrades when Pover can search one for it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -8,21 +8,24 @@ use std::path::PathBuf;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Render, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, px, rgb, rgba, svg,
+    Render, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, anchored, deferred, div, img, px, rgb,
+    rgba, svg,
 };
 use pover_core::inventory::{self, HEIGHT, Place, WIDTH};
-use pover_core::pob::{Selection, Summary, WornItem};
+use pover_core::pob::{Selection, Summary, UpgradeFocus, WornItem};
 use pover_core::tr;
 
 use crate::images::Picture;
 use crate::theme;
+use crate::ui::build::{BuildView, focus_label};
 use crate::ui::icons;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::choice;
+use crate::ui::widgets::{choice, icon_button, primary_button};
 
-/// One cell of the game's inventory grid, in pixels.
-const CELL: f32 = 40.;
+/// The smallest and largest cell of the game's inventory grid, in pixels: as big as the workspace lets it be.
+pub const MIN_CELL: f32 = 34.;
+pub const MAX_CELL: f32 = 60.;
 /// Inside a slot.
 const SLOT_BG: u32 = 0x0b0c0f;
 
@@ -33,7 +36,7 @@ pub fn wanted(summary: &Summary) -> Vec<Picture> {
     summary.worn.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect()
 }
 
-fn art(item: &WornItem) -> Option<&'static str> {
+pub(crate) fn art(item: &WornItem) -> Option<&'static str> {
     let unique = matches!(item.rarity.as_deref(), Some("UNIQUE" | "RELIC"));
     unique
         .then(|| inventory::unique_art(item.name.as_deref()?))
@@ -42,7 +45,7 @@ fn art(item: &WornItem) -> Option<&'static str> {
 }
 
 /// The colour of PoB's rarity, as the item popup draws it.
-fn rarity(item: &WornItem) -> u32 {
+pub(crate) fn rarity(item: &WornItem) -> u32 {
     rarity_color(match item.rarity.as_deref() {
         Some("UNIQUE" | "RELIC") => "Unique",
         Some("RARE") => "Rare",
@@ -51,7 +54,7 @@ fn rarity(item: &WornItem) -> u32 {
     })
 }
 
-fn line_color(kind: &str) -> u32 {
+pub(crate) fn line_color(kind: &str) -> u32 {
     match kind {
         "enchant" | "rune" => 0x9fb8e8,
         "fractured" => 0xc9a66b,
@@ -165,24 +168,108 @@ fn slot_box(
 }
 
 impl MainWindow {
-    /// An item clicked in the inventory: its mods show, and the upgrade search is for its slot when Pover can
-    /// search one. A weapon of the other set switches to that set: the build is calculated with it.
-    fn pob_pick_item(&mut self, slot: String, upgradable: bool, other_set: Option<u8>, cx: &mut Context<Self>) {
-        self.pages.pob_item = Some(slot.clone());
+    /// An item clicked in the inventory: its card opens. A weapon of the other set switches to that set: the
+    /// build is calculated with it.
+    fn pob_pick_item(&mut self, slot: String, other_set: Option<u8>, cx: &mut Context<Self>) {
+        self.pages.pob_item = Some(slot);
         if let Some(n) = other_set {
             self.state.update(cx, |s, cx| s.pob_select(Selection { weapon_set: Some(n), ..Default::default() }, cx));
-        }
-        if upgradable || other_set.is_some() {
-            self.pages.pob_upgrade_open = None;
-            self.state.update(cx, |s, cx| s.pob_upgrade_slot(slot, cx));
         }
         cx.notify();
     }
 
-    /// The build's inventory as the game draws it, then its jewels and the items with no place in it.
-    pub(crate) fn pob_inventory(&mut self, summary: &Summary, picked: Option<&str>, cx: &mut Context<Self>) -> Div {
+    /// Find upgrades for a slot: the results take the inventory's place. A slot already searched shows what was
+    /// found; another is searched on trade.
+    pub(crate) fn pob_find_upgrades(&mut self, slot: String, cx: &mut Context<Self>) {
+        self.pages.pob_item = None;
+        self.pages.pob_view = BuildView::Upgrades;
+        self.pages.pob_preview = None;
+        self.state.update(cx, |s, cx| {
+            let u = &s.pob.upgrades;
+            let found = u.slot.as_deref() == Some(slot.as_str())
+                && (u.search.is_some() || u.waiting || u.phase != crate::pob::upgrades::UpgradePhase::Idle);
+            if !found {
+                s.pob_upgrade_slot(slot, cx);
+                s.pob_upgrade_search(cx);
+            }
+        });
+        cx.notify();
+    }
+
+    /// The card of the item clicked: its mods, and Find upgrades with what the upgrade should improve.
+    fn pob_item_card(&mut self, summary: &Summary, item: &WornItem, cx: &mut Context<Self>) -> Div {
+        let upgradable = summary.gear.iter().any(|g| g.slot == item.slot);
+        let focus = self.state.read(cx).config.pob.upgrade_focus.get(&item.slot).copied().unwrap_or_default();
+        let speed_kind = summary.speed_kind.clone();
+        let mut card = div()
+            .w(px(300.))
+            .p(px(10.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_HI))
+            .bg(rgb(theme::RAISED))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.pages.pob_item = None;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w(px(0.)).child(item_card(item)))
+                    .child(icon_button(
+                        "pob-item-close",
+                        "✕",
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.pob_item = None;
+                            cx.notify();
+                        }),
+                    )),
+            );
+        if upgradable {
+            let mut look = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Look for")));
+            for f in UpgradeFocus::ALL {
+                let slot = item.slot.clone();
+                look = look.child(choice(
+                    ("pob-card-focus", f as usize),
+                    focus_label(f, speed_kind.as_deref()),
+                    focus == f,
+                    cx.listener(move |this, _, _, cx| {
+                        let slot = slot.clone();
+                        this.state.update(cx, |s, cx| {
+                            s.pob_upgrade_slot(slot, cx);
+                            s.pob_upgrade_focus(f, cx);
+                        });
+                    }),
+                ));
+            }
+            let slot = item.slot.clone();
+            card = card.child(look).child(div().flex().child(primary_button(
+                "pob-find-upgrades",
+                tr!("Find upgrades"),
+                cx.listener(move |this, _, _, cx| this.pob_find_upgrades(slot.clone(), cx)),
+            )));
+        }
+        card
+    }
+
+    /// The build's inventory as the game draws it, `cell` pixels to a cell of its grid, then its jewels and the
+    /// items with no place in it. The item clicked has its card open over it.
+    pub(crate) fn pob_inventory(&mut self, summary: &Summary, cell: f32, cx: &mut Context<Self>) -> Div {
         let wanted = wanted(summary);
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let picked = self.pages.pob_item.clone();
         // With the second weapon set in use, its weapons take the big slots.
         let second = summary.weapon_set.map_or_else(
             || summary.worn.iter().any(|w| w.active && w.slot.starts_with("Weapon") && w.slot.ends_with(" Swap")),
@@ -201,63 +288,79 @@ impl MainWindow {
         let item =
             |id: (&'static str, usize), slot: &str, w: f32, h: f32, this: &mut Context<Self>| {
                 let found = worn.get(slot).copied();
-                let b = slot_box(id, slot, w, h, found, &pics, picked == Some(slot));
+                let on = picked.as_deref() == Some(slot);
+                let b = slot_box(id, slot, w, h, found, &pics, on);
                 match found {
                     Some(i) => {
                         let tip = i.clone();
                         let slot = slot.to_string();
-                        let upgradable = summary.gear.iter().any(|g| g.slot == slot);
                         let other_set = (!i.active && slot.starts_with("Weapon"))
                             .then_some(if slot.ends_with(" Swap") { 2 } else { 1 });
-                        b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into()).on_click(this.listener(
-                            move |this, _, _, cx| this.pob_pick_item(slot.clone(), upgradable, other_set, cx),
-                        ))
+                        b.when(!on, |b| b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into())).on_click(
+                            this.listener(move |this, _, _, cx| this.pob_pick_item(slot.clone(), other_set, cx)),
+                        )
                     }
                     None => b,
                 }
             };
 
-        let mut doll = div().relative().flex_none().w(px(WIDTH * CELL)).h(px(HEIGHT * CELL));
+        let mut doll = div().relative().flex_none().w(px(WIDTH * cell)).h(px(HEIGHT * cell));
+        let mut anchor = None;
         for (i, (slot, p)) in boxes.iter().enumerate() {
-            let b = item(("pob-inv", i), slot, p.w * CELL, p.h * CELL, cx);
-            doll = doll.child(b.absolute().left(px(p.x * CELL)).top(px(p.y * CELL)));
-        }
-        // The weapon sets, as the game's I and II above the weapons.
-        if summary.weapon_sets {
-            let mut tabs = div().absolute().left(px(CELL)).top(px(0.)).flex().gap(px(4.));
-            for (n, label) in [(1u8, "I"), (2, "II")] {
-                let st = self.state.clone();
-                tabs = tabs.child(choice(("pob-inv-set", n as usize), label, (n == 2) == second, move |_, _, cx| {
-                    st.update(cx, |s, cx| s.pob_select(Selection { weapon_set: Some(n), ..Default::default() }, cx))
-                }));
+            let b = item(("pob-inv", i), slot, p.w * cell, p.h * cell, cx);
+            doll = doll.child(b.absolute().left(px(p.x * cell)).top(px(p.y * cell)));
+            if picked.as_deref() == Some(slot.as_str()) {
+                anchor = Some(((p.x + p.w) * cell + 8., p.y * cell));
             }
-            doll = doll.child(tabs);
         }
 
         // Below: the jewels (in the tree, or in an item's other sockets), then what the game's panel has no place for.
         let unplaced = summary.worn.iter().filter(|w| inventory::place(&w.slot, second).is_none());
         let (jewels, other): (Vec<&WornItem>, Vec<&WornItem>) = unplaced.partition(|w| inventory::is_jewel(&w.slot));
+        let jewel_cell = (cell * 0.8).max(MIN_CELL);
         let row =
             |label: &str, id: &'static str, items: &[&WornItem], cx: &mut Context<Self>| {
                 let mut r =
-                    div().flex().flex_wrap().items_center().gap(px(4.)).child(
-                        div().w(px(54.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(label.to_string()),
+                    div().flex().flex_wrap().justify_center().items_center().gap(px(5.)).child(
+                        div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(label.to_string()),
                     );
                 for (i, w) in items.iter().enumerate() {
-                    r = r.child(item((id, i), &w.slot, CELL, CELL, cx));
+                    r = r.child(item((id, i), &w.slot, jewel_cell, jewel_cell, cx));
                 }
                 r
             };
         let jewel_row = (!jewels.is_empty()).then(|| row(tr!("Jewels"), "pob-inv-jewel", &jewels, cx));
         let other_row = (!other.is_empty()).then(|| row(tr!("Also worn"), "pob-inv-other", &other, cx));
+
+        // The card of the item clicked, beside it (on its other side when the window has no room).
+        let open = picked.as_deref().and_then(|slot| worn.get(slot).copied()).cloned();
+        let card = open.map(|w| self.pob_item_card(summary, &w, cx));
+        match (card, anchor) {
+            (Some(card), Some((x, y))) => {
+                doll =
+                    doll.child(
+                        div().absolute().left(px(x)).top(px(y)).child(
+                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
+                        ),
+                    );
+            }
+            (Some(card), None) => {
+                // A jewel or an item below the inventory: its card opens above the rows.
+                doll =
+                    doll.child(
+                        div().absolute().left(px(WIDTH * cell / 2. - 150.)).bottom(px(0.)).child(
+                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
+                        ),
+                    );
+            }
+            _ => {}
+        }
         div()
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .p(px(10.))
-            .rounded(px(6.))
-            .bg(rgb(theme::SIDE))
+            .items_center()
+            .gap(px(10.))
             .child(doll)
             .children(jewel_row)
             .children(other_row)
