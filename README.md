@@ -207,7 +207,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   announced for the next league (Traps for now) are marked "(new)": their modifiers come from the game files and may
   change at launch.
 - **Chat macros** (F3 menu, press 1–9) and a **`/hideout` key** (F5).
-- **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game.
+- **Hold ESC** in game to bring Pover's window over the game. A short ESC still reaches the game. Pover's window
+  stays open when you go back to the game or to another program, behind it: only the overlays hide with the game.
+  ESC in Pover's window closes it.
 
 **App**
 - Tray icon (left click opens Pover, right click for the menu), one instance only, optional start minimized.
@@ -262,7 +264,8 @@ Pover reads items copied on the English or the Portuguese game client.
 ## Building
 
 Requires Rust (stable, MSVC toolchain) on Windows. The Visual C++ runtime is linked into the exe
-(`.cargo/config.toml`), so it runs without the VC++ Redistributable.
+(`.cargo/config.toml`), so it runs without the VC++ Redistributable. The build script embeds the app icon and the
+version in the exe with the Windows SDK's `rc.exe` (installed with the MSVC build tools).
 
     cargo run -p pover                 # debug
     cargo build -p pover --release     # target/release/pover.exe
@@ -367,6 +370,7 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
   `tools/gen_augments.py`: `data/augments.json` (see above); `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
+- `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".
 
 ## License

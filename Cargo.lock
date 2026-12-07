@@ -4302,6 +4302,7 @@ name = "pover"
 version = "0.5.0"
 dependencies = [
  "anyhow",
+ "embed-resource",
  "flate2",
  "futures",
  "gpui",

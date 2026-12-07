@@ -134,6 +134,18 @@ pub fn set_topmost(hwnd: isize, on: bool) {
     }
 }
 
+/// Takes a window off the top without activating it: just behind the window in the foreground (the game the player
+/// went back to, or another program), so it stays open but covers nothing.
+pub fn drop_behind(hwnd: isize, foreground: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::HWND_NOTOPMOST;
+    unsafe {
+        // Behind a window that is on top itself, or with none: under the windows on top.
+        let on_top = foreground != 0 && GetWindowLongPtrW(h(foreground), GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
+        let after = if foreground == 0 || on_top { HWND_NOTOPMOST } else { h(foreground) };
+        let _ = SetWindowPos(h(hwnd), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
 /// Moves and resizes an overlay (physical pixels, outer size = client size: overlays have no frame),
 /// keeping it on top and without activating it.
 pub fn place(hwnd: isize, x: i32, y: i32, w: i32, hgt: i32) {

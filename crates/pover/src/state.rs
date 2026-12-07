@@ -136,7 +136,8 @@ pub struct MenuEntry {
 pub struct Windows {
     pub main: Option<WindowHandle<MainWindow>>,
     pub main_hwnd: isize,
-    /// The main window was opened over the game (hold ESC): it is topmost and hides when the game is back.
+    /// The main window was opened over the game (hold ESC): it is topmost until another window takes the focus,
+    /// then stays open behind it.
     pub main_over_game: bool,
     /// ESC went down in the main window: it closes when that ESC is released.
     pub esc_armed: bool,
@@ -463,9 +464,12 @@ impl Pover {
         }
         self.game.idle_secs = native::idle_seconds();
 
-        // The main window opened over the game hides as soon as the player goes back to the game.
-        if self.windows.main_over_game && fg.hwnd != self.windows.main_hwnd {
-            self.hide_main(false, cx);
+        // The main window opened over the game stays open when the player goes back to the game or to another
+        // program: it only stops being on top, behind that window. Only the overlays hide with the game.
+        if self.windows.main_over_game && fg.hwnd != 0 && fg.hwnd != self.windows.main_hwnd {
+            self.windows.main_over_game = false;
+            let (hwnd, foreground) = (self.windows.main_hwnd, fg.hwnd);
+            cx.foreground_executor().spawn(async move { native::drop_behind(hwnd, foreground) }).detach();
         }
 
         let env = timer_env_of(&self.game);

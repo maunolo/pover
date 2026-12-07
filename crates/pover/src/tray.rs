@@ -25,6 +25,19 @@ fn item_texts() -> [&'static str; 3] {
     [tr!("Open Pover"), tr!("Show / hide HUD"), tr!("Quit")]
 }
 
+/// The app icon embedded in pover.exe, at the tray's size for the screen's scale; else the one drawn in code.
+fn app_icon() -> Option<Icon> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+    let side = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
+    Icon::from_resource(1, Some((side, side)))
+        .inspect_err(|err| log::warn!("tray icon from the exe: {err}"))
+        .ok()
+        .or_else(|| {
+            let (rgba, size) = icon_rgba();
+            Icon::from_rgba(rgba, size, size).inspect_err(|err| log::error!("tray icon: {err}")).ok()
+        })
+}
+
 /// 32×32 app icon drawn in code: a teal rounded square with a dark "P".
 pub fn icon_rgba() -> (Vec<u8>, u32) {
     const N: i32 = 32;
@@ -64,14 +77,7 @@ pub fn install(tx: UnboundedSender<AppEvent>) {
     if let Err(err) = menu.append_items(&[&open, &hud, &PredefinedMenuItem::separator(), &quit]) {
         log::error!("tray menu: {err}");
     }
-    let (rgba, size) = icon_rgba();
-    let icon = match Icon::from_rgba(rgba, size, size) {
-        Ok(icon) => icon,
-        Err(err) => {
-            log::error!("tray icon: {err}");
-            return;
-        }
-    };
+    let Some(icon) = app_icon() else { return };
     let tray = TrayIconBuilder::new()
         .with_tooltip("Pover")
         .with_icon(icon)
