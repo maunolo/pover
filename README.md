@@ -130,8 +130,16 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
+- **Upgrades on trade**: pick a slot (weapons, armour and jewellery you wear) and search. PoB weighs every mod the
+  slot can roll for your build, as its own trade search does (DPS, and half as much effective HP), then the trade
+  site looks for rares with several of the mods that help most at a middling roll or better: as many damage and
+  defence mods as it takes to match what your item gives, fewer if none has that many. No account or login is
+  needed. PoB then puts each item found in the slot: map hit, boss DPS and effective HP, best first, with every
+  change PoB lists, the price, and the whisper to copy. Set a top price in exalted or divine orbs; the search uses
+  your price check's league, seller status and listing age.
 - PoB runs headless in a second Pover process, at low priority, started on the first visit to the page and stopped
-  after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online.
+  after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
+  (upgrade searches go through Pover's own trade queue, within the site's rate limits).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
 
 **Maps (endgame)**
@@ -231,7 +239,9 @@ Debug builds only:
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
   enchantment), `build` (your most recent PoB build, calculated by your PoB), `build-compare` (and a sample ring
-  compared with it), `build-missing` (a folder without PoB), `help`, `settings`.
+  compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
+  `build-upgrades-open` (a sample listing compared and opened, without searching), `build-upgrades-search` (a real
+  upgrade search), `help`, `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
@@ -291,7 +301,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   poe.ninja answers, rate limits, settings).
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray). `src/pob/` runs Path of Building:
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
-  JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover.
+  JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
+  `session.rs` is the Build page's state and `upgrades.rs` the upgrade search.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

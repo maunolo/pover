@@ -564,6 +564,10 @@ pub struct PobConfig {
     pub selection: crate::pob::Selection,
     /// Don't compare the items copied in game with the build (in the item popup).
     pub no_popup: bool,
+    /// The top price of the upgrades searched on trade (none: any price).
+    pub upgrade_max: Option<f64>,
+    /// That price is in divine orbs (else exalted orbs).
+    pub upgrade_divine: bool,
 }
 
 /// poe.ninja price tables.

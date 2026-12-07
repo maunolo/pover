@@ -20,7 +20,7 @@ pub struct PobState {
     pub install: Option<Install>,
     /// Why the folder picked isn't usable.
     pub install_error: Option<String>,
-    client: Option<Pob>,
+    pub(crate) client: Option<Pob>,
     pub builds_dir: Option<PathBuf>,
     pub builds: Vec<BuildFile>,
     /// The build shown: its name, and PoB's numbers once calculated.
@@ -37,16 +37,16 @@ pub struct PobState {
     pending_compare: Option<(String, Target)>,
     /// The item copied in game (its text, as the popup has it) and PoB's answer for the item popup.
     pub popup: Option<(String, Option<Result<Compare, String>>)>,
+    /// Upgrades of a slot searched on trade.
+    pub upgrades: super::upgrades::Upgrades,
     /// Bumped by every load and pick: answers to an older one are dropped.
-    generation: u64,
+    pub(crate) generation: u64,
 }
 
 fn install_error(e: InstallError) -> String {
     match e {
         InstallError::NotPob => tr!("This folder doesn't have Path of Building in it").to_string(),
-        InstallError::Poe1 => {
-            tr!("This is Path of Building for Path of Exile 1: Pover needs the PoE2 one").to_string()
-        }
+        InstallError::Poe1 => tr!("This is Path of Building for Path of Exile 1: Pover needs the PoE2 one").to_string(),
     }
 }
 
@@ -182,6 +182,7 @@ impl Pover {
         self.pob.compare_item = None;
         self.pob.error = None;
         self.pob.busy = true;
+        self.pob_upgrades_reset();
         let selection = self.config.pob.selection.clone();
         cx.spawn(async move |this, cx| {
             let mut answer = client.get::<Summary>(Request::Load { xml, name, boss: selection.boss }).await;
@@ -231,11 +232,15 @@ impl Pover {
             Ok(summary) => {
                 self.pob.summary = Some(summary);
                 self.pob.error = None;
+                self.pob_upgrades_recompare(cx);
                 if let Some((text, target)) = self.pob.pending_compare.take() {
                     self.pob_compare(text, target, cx);
                 }
             }
-            Err(e) => self.pob.error = Some(e),
+            Err(e) => {
+                self.pob.error = Some(e);
+                self.pob.upgrades.waiting = false;
+            }
         }
         cx.notify();
     }
@@ -307,7 +312,7 @@ impl Pover {
             self.pob.comparing = true;
         }
         cx.spawn(async move |this, cx| {
-            let answer = client.get::<Compare>(Request::Compare { item: english }).await;
+            let answer = client.get::<Compare>(Request::Compare { item: english, slot: None }).await;
             let _ = this.update(cx, |s, cx| {
                 if generation != s.pob.generation {
                     return;

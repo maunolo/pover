@@ -177,6 +177,57 @@ local function loadouts()
 	return list
 end
 
+-- PoB's trade search data (its trade category of a slot, its list of trade mods), loaded on first use.
+local trade = { }
+local function tradeData()
+	if not trade.mods then
+		local file = io.open("Data/QueryMods.lua", "r")
+		if not file then
+			error("this Path of Building has no trade mod list")
+		end
+		file:close()
+		trade.helpers = LoadModule("Classes/TradeHelpers")
+		trade.mods = LoadModule("Data/QueryMods.lua")
+	end
+	return trade
+end
+
+-- Whether a slot is in use: the weapon set active, the slots the build shows.
+local function slotActive(slot)
+	local items = build.itemsTab
+	return not slot.inactive
+		and (not slot.weaponSet or slot.weaponSet == (items.activeItemSet.useSecondWeaponSet and 2 or 1))
+		and (slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown()))
+end
+
+-- The slots an upgrade can be searched for: weapons, armour and jewellery worn, with their trade category.
+local function gear()
+	local list = arr()
+	local ok, t = pcall(tradeData)
+	if not ok then
+		return list
+	end
+	local items = build.itemsTab
+	for _, slot in ipairs(items.orderedSlots) do
+		local name = slot.slotName
+		local item = items.items[slot.selItemId]
+		if item and slotActive(slot) and not name:find("Jewel") and not name:find("Flask") and not name:find("Charm") then
+			local query, category = t.helpers.getTradeCategory(name, item)
+			if query and category then
+				list[#list + 1] = obj({
+					slot = name,
+					label = clean(slot.label or name),
+					item = clean(item.title or item.name),
+					base = item.baseName,
+					rarity = item.rarity,
+					category = query,
+				})
+			end
+		end
+	end
+	return list
+end
+
 local function summary()
 	local stats = obj()
 	for _, context in ipairs(contexts()) do
@@ -195,6 +246,7 @@ local function summary()
 		specs = specs(),
 		skill_sets = sets(build.skillsTab.skillSetOrderList, build.skillsTab.skillSets, build.skillsTab.activeSkillSetId),
 		loadouts = loadouts(),
+		gear = gear(),
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,
@@ -323,7 +375,7 @@ local function parseItem(text)
 	return item
 end
 
--- The item in every slot it fits, as PoB's item tooltip does it.
+-- The item in every slot it fits (or only in `slot`), as PoB's item tooltip does it.
 function commands.compare(p)
 	needBuild()
 	local item = parseItem(p.item)
@@ -331,9 +383,8 @@ function commands.compare(p)
 	items:UpdateSockets()
 	local slots = { }
 	for _, slot in ipairs(items.orderedSlots) do
-		local fits = items:IsItemValidForSlot(item, slot.slotName) and not slot.inactive
-			and (not slot.weaponSet or slot.weaponSet == (items.activeItemSet.useSecondWeaponSet and 2 or 1))
-			and (slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown()))
+		local fits = items:IsItemValidForSlot(item, slot.slotName) and slotActive(slot)
+			and (not p.slot or p.slot == slot.slotName)
 		if fits then
 			slots[#slots + 1] = slot
 		end
@@ -362,6 +413,170 @@ function commands.compare(p)
 		rarity = item.rarity,
 		type = item.base.type,
 		slots = result,
+	})
+end
+
+-- PoB's default trade weighting (its trade query generator): full DPS, and half as much the effective hit pool.
+local STAT_WEIGHTS = { { stat = "FullDPS", weightMult = 1.0 }, { stat = "TotalEHP", weightMult = 0.5 } }
+
+local function ratio(baseOutput, newOutput, stats)
+	local before, after = 0, 0
+	for _, stat in ipairs(stats) do
+		before = before + data.powerStatList.GetFromOutput(baseOutput, stat, true)
+		after = after + data.powerStatList.GetFromOutput(newOutput, stat, true)
+	end
+	if before == math.huge then
+		return 0
+	elseif after == math.huge then
+		return data.misc.maxStatIncrease
+	end
+	return math.min(after / (before ~= 0 and before or 1), data.misc.maxStatIncrease)
+end
+
+-- PoB's weighting of an output against the base one (1.5 when equal), in thousandths; and its two parts, the
+-- damage and the defence.
+local function weighted(baseOutput, newOutput)
+	local parts = { }
+	for i, weight in ipairs(STAT_WEIGHTS) do
+		local r
+		if weight.stat == "FullDPS" and not (baseOutput.FullDPS and newOutput.FullDPS) then
+			r = ratio(baseOutput, newOutput, { { stat = "TotalDPS" }, { stat = "TotalDotDPS" }, { stat = "CombinedDPS" } })
+		else
+			r = ratio(baseOutput, newOutput, { weight })
+		end
+		parts[i] = r * weight.weightMult * 1000
+	end
+	return parts[1] + parts[2], parts[1], parts[2]
+end
+
+-- A trade mod's text with a roll, the way PoB's trade query generator writes it for its test item.
+local function modLine(entry, value)
+	local special = entry.specialCaseData or { }
+	local line
+	if (value == 1 or value == -1) and special.overrideModLineSingular then
+		line = special.overrideModLineSingular
+	elseif value ~= 1 and value ~= -1 and special.overrideModLinePlural then
+		line = special.overrideModLinePlural
+	elseif special.overrideModLine then
+		line = special.overrideModLine
+	else
+		line = entry.tradeMod.text
+	end
+	if line:find("+#", 1, true) then
+		line = line:gsub("#", tostring(value))
+	elseif entry.usePositiveSign then
+		line = line:gsub("#", "+" .. tostring(value))
+	else
+		line = line:gsub("+?#", tostring(value))
+	end
+	return (line:gsub("%(Local%)", ""))
+end
+
+local DEFENCES = { Armour = "Armour", Evasion = "Evasion", ["Energy Shield"] = "EnergyShield" }
+
+-- Whether a base can have a mod: armour pieces roll only the defences their base has ("#% increased Armour and
+-- Evasion" on an evasion and energy shield base can't be).
+local function fitsBase(text, base)
+	local armour = base and base.armour
+	if not armour then
+		return true
+	end
+	local what = text:match("^#%% increased (.+)$") or text:match("^%+?# to (.+)$")
+	if not what then
+		return true
+	end
+	what = what:gsub(" %(Local%)$", ""):gsub("^maximum ", ""):gsub("Evasion Rating", "Evasion")
+	what = what:gsub(" and ", ", ")
+	for part in what:gmatch("[^,]+") do
+		local key = DEFENCES[part:match("^%s*(.-)%s*$")]
+		if not key then
+			return true
+		end
+		if not armour[key] then
+			return false
+		end
+	end
+	return true
+end
+
+-- What each explicit trade mod the slot can roll would add to the build, against the boss: PoB's own way (its
+-- trade query generator). Each mod, at a middling roll, goes alone on a rare of the base worn, in place of the
+-- item worn; its gain is PoB's trade weighting (1000 = twice as good), split in damage and defence. The mods
+-- that help, best first, and the same for the mods of the item worn.
+function commands.weights(p)
+	needBuild()
+	local t = tradeData()
+	local items = build.itemsTab
+	local slot = items.slots[p.slot]
+	local current = slot and items.items[slot.selItemId]
+	if not current then
+		error("nothing worn in " .. tostring(p.slot))
+	end
+	local query, category = t.helpers.getTradeCategory(slot.slotName, current)
+	if not query or not category or category == "Jewel" then
+		error("Pover can't search upgrades for this slot")
+	end
+	setContext("boss")
+	local tester = new("Item", "Rarity: RARE\nStat Tester\n" .. current.baseName)
+	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
+	local blank, blankOffence, blankDefence = weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }))
+	local quality = main and main.defaultItemAffixQuality or 0.5
+	local mods = { }
+	local seen = { }
+	for _, entry in pairs(t.mods.Explicit or { }) do
+		local range = entry[category]
+		local id = entry.tradeMod and entry.tradeMod.id
+		if range and id and not seen[id] then
+			seen[id] = true
+			local value = math.ceil((range.max - range.min) * quality + range.min)
+			if value > 0 and fitsBase(entry.tradeMod.text or "", current.base) then
+				tester.explicitModLines[1] = { line = modLine(entry, value), custom = true }
+				tester:BuildAndParseRaw()
+				local output = calcFunc({ repSlotName = slot.slotName, repItem = tester })
+				local total, offence, defence = weighted(baseOutput, output)
+				local gain = total - blank
+				if gain > 0.01 then
+					mods[#mods + 1] = {
+						id = id,
+						text = clean(entry.tradeMod.text),
+						value = value,
+						gain = gain,
+						offence = num(offence - blankOffence),
+						defence = num(defence - blankDefence),
+					}
+				end
+			end
+		end
+	end
+	table.sort(mods, function(a, b)
+		if a.gain == b.gain then
+			return a.gain / a.value > b.gain / b.value
+		end
+		return a.gain > b.gain
+	end)
+	local list = arr()
+	for i = 1, math.min(#mods, 40) do
+		list[i] = obj(mods[i])
+	end
+	-- The mods of the item worn on the same rare, weighed the same way: what an upgrade has to beat.
+	tester.explicitModLines = { }
+	for _, line in ipairs(current.explicitModLines or { }) do
+		tester.explicitModLines[#tester.explicitModLines + 1] = line
+	end
+	for _, line in ipairs(current.implicitModLines or { }) do
+		tester.explicitModLines[#tester.explicitModLines + 1] = line
+	end
+	tester:BuildAndParseRaw()
+	local worn, wornOffence, wornDefence = weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }))
+	return obj({
+		slot = slot.slotName,
+		label = clean(slot.label or slot.slotName),
+		category = query,
+		item = clean(current.title or current.name),
+		mods = list,
+		current_gain = num(worn - blank),
+		current_offence = num(wornOffence - blankOffence),
+		current_defence = num(wornDefence - blankDefence),
 	})
 end
 

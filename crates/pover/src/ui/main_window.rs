@@ -188,6 +188,8 @@ pub(crate) struct Pages {
     pub pob_changes: Option<String>,
     pub pob_pick_open: bool,
     pub pob_skills_open: bool,
+    /// The upgrade listing opened (its listing id).
+    pub pob_upgrade_open: Option<String>,
 }
 
 impl Default for Pages {
@@ -225,6 +227,7 @@ impl Default for Pages {
             pob_changes: None,
             pob_pick_open: false,
             pob_skills_open: false,
+            pob_upgrade_open: None,
         }
     }
 }
@@ -421,7 +424,12 @@ impl MainWindow {
             "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
-            "build" | "build-compare" | "build-missing" => Tab::Build,
+            "build"
+            | "build-compare"
+            | "build-missing"
+            | "build-upgrades"
+            | "build-upgrades-search"
+            | "build-upgrades-open" => Tab::Build,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {

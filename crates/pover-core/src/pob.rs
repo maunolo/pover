@@ -303,8 +303,16 @@ pub enum Request {
     },
     Summary,
     Set(Selection),
-    /// An item's text, as the game copies it (English client).
-    Compare { item: String },
+    /// An item's text, as the game copies it (English client), in every slot it fits or only in `slot`.
+    Compare {
+        item: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
+    },
+    /// How much each trade mod a slot can roll would add to the build ([`Weights`]).
+    Weights {
+        slot: String,
+    },
 }
 
 /// One line to the worker.
@@ -396,6 +404,8 @@ pub struct Summary {
     pub specs: Vec<BuildSet>,
     pub item_sets: Vec<BuildSet>,
     pub skill_sets: Vec<BuildSet>,
+    /// The equipment worn that upgrades can be searched for.
+    pub gear: Vec<GearSlot>,
     pub boss_kind: BossKind,
     /// Against a normal monster at the character's level.
     pub map: Stats,
@@ -458,15 +468,266 @@ pub struct Compare {
 impl Compare {
     /// The slot where the item helps most: the biggest boss DPS gain, then map hit, then life and ES.
     pub fn best_slot(&self) -> Option<&SlotCompare> {
-        self.slots.iter().max_by(|a, b| slot_score(a).total_cmp(&slot_score(b)))
+        self.slots.iter().max_by(|a, b| a.score().total_cmp(&b.score()))
     }
 }
 
-fn slot_score(s: &SlotCompare) -> f64 {
-    let dps = change(s.boss.before.dps(), s.boss.after.dps()).unwrap_or(0.0);
-    let hit = change(s.map.before.hit(), s.map.after.hit()).unwrap_or(0.0);
-    let ehp = change(s.boss.before.get("TotalEHP"), s.boss.after.get("TotalEHP")).unwrap_or(0.0);
-    dps * 1.0 + hit * 0.5 + ehp * 0.25
+impl SlotCompare {
+    /// How much the item helps in this slot: the boss DPS change in percent, plus half the map hit's and a
+    /// quarter of the effective HP's.
+    pub fn score(&self) -> f64 {
+        let dps = change(self.boss.before.dps(), self.boss.after.dps()).unwrap_or(0.0);
+        let hit = change(self.map.before.hit(), self.map.after.hit()).unwrap_or(0.0);
+        let ehp = change(self.boss.before.get("TotalEHP"), self.boss.after.get("TotalEHP")).unwrap_or(0.0);
+        dps * 1.0 + hit * 0.5 + ehp * 0.25
+    }
+}
+
+// ---------------------------------------------------------------- upgrades on trade
+
+/// A piece of equipment worn that upgrades can be searched for.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GearSlot {
+    /// PoB's slot name ("Ring 1", "Weapon 1").
+    pub slot: String,
+    pub label: String,
+    #[serde(default)]
+    pub item: Option<String>,
+    #[serde(default)]
+    pub base: Option<String>,
+    /// PoB's rarity ("RARE", "UNIQUE").
+    #[serde(default)]
+    pub rarity: Option<String>,
+    /// The trade site's category ("accessory.ring", "weapon.bow").
+    pub category: String,
+}
+
+/// A trade mod and what it would add to the build.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ModWeight {
+    /// The trade site's stat id ("explicit.stat_3299347043").
+    pub id: String,
+    /// Its text on the trade site ("+# to maximum Life").
+    pub text: String,
+    /// The roll PoB tested (the middle of the mod's range for the slot).
+    pub value: f64,
+    /// PoB's trade weighting of the gain: full DPS plus half the effective hit pool, 1000 for twice as good.
+    pub gain: f64,
+    /// The two parts of the gain: the DPS's and the effective hit pool's.
+    #[serde(default)]
+    pub offence: f64,
+    #[serde(default)]
+    pub defence: f64,
+}
+
+impl ModWeight {
+    /// It adds more damage than defence.
+    pub fn is_offence(&self) -> bool {
+        self.offence > self.defence
+    }
+}
+
+/// The trade mods that would help the build in one slot, best first.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Weights {
+    pub slot: String,
+    pub label: String,
+    /// The trade site's category.
+    pub category: String,
+    /// The item worn.
+    pub item: Option<String>,
+    pub mods: Vec<ModWeight>,
+    /// What the mods of the item worn add, weighed the same way (what an upgrade has to beat), and its damage
+    /// and defence parts.
+    pub current_gain: Option<f64>,
+    pub current_offence: Option<f64>,
+    pub current_defence: Option<f64>,
+}
+
+/// The mods an upgrade search looks for, at most.
+pub const UPGRADE_MODS: usize = 12;
+
+/// The mods of an upgrade search that add damage, and the ones that add defence, with how many of each an item
+/// needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModGroups<'a> {
+    pub offence: Vec<&'a ModWeight>,
+    pub defence: Vec<&'a ModWeight>,
+    pub offence_count: usize,
+    pub defence_count: usize,
+}
+
+impl Weights {
+    /// The mods the upgrade search looks for: the best ones that add damage and the best ones that add defence,
+    /// half each when both kinds help, [`UPGRADE_MODS`] in all; best first.
+    pub fn searched(&self) -> Vec<&ModWeight> {
+        let (offence, defence): (Vec<&ModWeight>, Vec<&ModWeight>) = self.mods.iter().partition(|m| m.is_offence());
+        let half = UPGRADE_MODS / 2;
+        let take_offence = offence.len().min(half.max(UPGRADE_MODS.saturating_sub(defence.len())));
+        let take_defence = defence.len().min(UPGRADE_MODS - take_offence);
+        let mut out: Vec<&ModWeight> =
+            offence.into_iter().take(take_offence).chain(defence.into_iter().take(take_defence)).collect();
+        out.sort_by(|a, b| b.gain.total_cmp(&a.gain));
+        out
+    }
+
+    /// The fewest of them an item has to have: 3 (jewels 2), or all of them when fewer help.
+    pub fn least(&self) -> usize {
+        let least = if self.category.starts_with("jewel") { 2 } else { 3 };
+        least.min(self.searched().len()).max(1)
+    }
+
+    /// How many of them an item needs to be worth about what the item worn adds, at middling rolls: from
+    /// [`Weights::least`] up to 5 (jewels 3).
+    pub fn needed(&self) -> usize {
+        let mods = self.searched();
+        let least = self.least();
+        let Some(worn) = self.current_gain.filter(|g| *g > 0.0) else { return least };
+        let mean = mods.iter().map(|m| m.gain).sum::<f64>() / mods.len().max(1) as f64;
+        if mean <= 0.0 {
+            return least;
+        }
+        let most = if self.category.starts_with("jewel") { 3 } else { 5 };
+        ((worn / mean).ceil() as usize).clamp(least, most.max(least)).min(mods.len())
+    }
+
+    /// The mods searched in two groups, and how many of each `count` mods takes: as much damage against
+    /// defence as the item worn adds (else as the mods searched).
+    pub fn groups(&self, count: usize) -> ModGroups<'_> {
+        let (offence, defence): (Vec<&ModWeight>, Vec<&ModWeight>) =
+            self.searched().into_iter().partition(|m| m.is_offence());
+        let worn = (self.current_offence.unwrap_or(0.0).max(0.0), self.current_defence.unwrap_or(0.0).max(0.0));
+        let (off, def) = if worn.0 + worn.1 > 0.0 {
+            worn
+        } else {
+            (offence.iter().map(|m| m.gain).sum(), defence.iter().map(|m| m.gain).sum())
+        };
+        let share = if off + def > 0.0 { off / (off + def) } else { 0.5 };
+        let count = count.min(offence.len() + defence.len());
+        let mut offence_count = ((count as f64 * share).round() as usize).min(offence.len());
+        let defence_count = (count - offence_count).min(defence.len());
+        offence_count = (count - defence_count).min(offence.len());
+        ModGroups { offence, defence, offence_count, defence_count }
+    }
+
+    /// The trade search for upgrades without an account (the site's weighted sums need one): items of the
+    /// slot's category, not unique, with `count` of the mods searched as [`Weights::groups`] splits them, each
+    /// rolled at least as high as PoB tested it; the cheapest first. `price` is a top price: in exalted orbs'
+    /// worth, or in the currency given. None when no mod helps.
+    pub fn search_body(
+        &self,
+        count: usize,
+        status: crate::trade::ListingStatus,
+        listed: crate::trade::ListedWithin,
+        price: Option<(f64, Option<&str>)>,
+    ) -> Option<serde_json::Value> {
+        let g = self.groups(count);
+        let filters = |mods: &[&ModWeight]| -> Vec<serde_json::Value> {
+            mods.iter()
+                .map(|m| serde_json::json!({ "id": m.id, "value": { "min": m.value }, "disabled": false }))
+                .collect()
+        };
+        let groups: Vec<(Vec<serde_json::Value>, usize)> =
+            [(filters(&g.offence), g.offence_count), (filters(&g.defence), g.defence_count)]
+                .into_iter()
+                .filter(|(f, n)| !f.is_empty() && *n > 0)
+                .collect();
+        if groups.is_empty() {
+            return None;
+        }
+        Some(crate::trade::upgrade_body(&self.category, groups, status, listed, price))
+    }
+}
+
+/// A trade listing's item (the `item` of a fetch answer) as Path of Building's item text, written the way PoB's
+/// own trade search writes it.
+pub fn listing_item_text(item: &serde_json::Value) -> String {
+    use crate::trade::clean_markup;
+    let text = |v: &serde_json::Value| v.as_str().map(clean_markup).unwrap_or_default();
+    let mut lines = vec![format!("Rarity: {}", text(&item["rarity"]))];
+    let name = text(&item["name"]);
+    if !name.is_empty() {
+        lines.push(name);
+    }
+    lines.push(text(&item["typeLine"]));
+    let mut props: HashMap<String, String> = HashMap::new();
+    for p in item["properties"].as_array().into_iter().flatten() {
+        if let Some(v) = p["values"][0][0].as_str() {
+            props.insert(text(&p["name"]), v.to_string());
+        }
+    }
+    for (prop, line) in [
+        ("Charm Slots", "Charm Slots"),
+        ("Spirit", "Spirit"),
+        ("Armour", "Armour"),
+        ("Evasion Rating", "Evasion"),
+        ("Energy Shield", "Energy Shield"),
+    ] {
+        if let Some(v) = props.get(prop) {
+            lines.push(format!("{line}: {v}"));
+        }
+    }
+    if let Some(ilvl) = item["ilvl"].as_u64() {
+        lines.push(format!("Item Level: {ilvl}"));
+    }
+    if let Some(q) = props.get("Quality") {
+        lines.push(format!("Quality: {}", q.trim_matches(|c: char| c == '+' || c == '%')));
+    }
+    if let Some(sockets) = item["sockets"].as_array().filter(|s| !s.is_empty()) {
+        lines.push(format!("Sockets: {}", vec!["S"; sockets.len()].join(" ")));
+    }
+    for r in item["requirements"].as_array().into_iter().flatten() {
+        if text(&r["name"]) == "Level"
+            && let Some(v) = r["values"][0][0].as_str()
+        {
+            lines.push(format!("LevelReq: {v}"));
+        }
+    }
+    for (prop, line) in [("Radius", "Radius"), ("Limited to", "Limited to")] {
+        if let Some(v) = props.get(prop) {
+            lines.push(format!("{line}: {v}"));
+        }
+    }
+    // Each modifier's lines (one modifier can be several lines), with PoB's tag for where it comes from.
+    let mods = |key: &str, tag: &str| -> Vec<String> {
+        item[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m.as_str().or_else(|| m["description"].as_str()))
+            .flat_map(|m| clean_markup(m).lines().map(|l| format!("{tag}{l}")).collect::<Vec<_>>())
+            .filter(|l| !l.trim().is_empty())
+            .collect()
+    };
+    let implicits: Vec<String> =
+        [mods("enchantMods", "{enchant}"), mods("runeMods", "{enchant}{rune}"), mods("implicitMods", "")].concat();
+    lines.push(format!("Implicits: {}", implicits.len()));
+    lines.extend(implicits);
+    lines.extend(mods("fracturedMods", "{fractured}"));
+    lines.extend(mods("explicitMods", ""));
+    lines.extend(mods("desecratedMods", ""));
+    lines.extend(mods("craftedMods", "{crafted}"));
+    if item["mirrored"].as_bool() == Some(true) {
+        lines.push("Mirrored".into());
+    }
+    if item["corrupted"].as_bool() == Some(true) {
+        lines.push("Corrupted".into());
+    }
+    lines.join("\n")
+}
+
+/// The PoB item text of each listing in a fetch answer, by listing id.
+pub fn listing_item_texts(answer: &str) -> HashMap<String, String> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(answer) else {
+        return HashMap::new();
+    };
+    v["result"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["id"].as_str()?.to_string(), listing_item_text(&r["item"]))))
+        .collect()
 }
 
 /// The change from `before` to `after` in percent, when both are known and `before` isn't 0.
@@ -507,7 +768,10 @@ mod tests {
         assert_eq!(attr(xml, "Build", "className").as_deref(), Some("Ranger"));
         assert_eq!(attr(xml, "Build", "level").as_deref(), Some("92"));
         // "className" is not the end of "ascendClassName".
-        assert_eq!(attr(r#"<Build ascendClassName="Deadeye" className="Ranger">"#, "Build", "className").as_deref(), Some("Ranger"));
+        assert_eq!(
+            attr(r#"<Build ascendClassName="Deadeye" className="Ranger">"#, "Build", "className").as_deref(),
+            Some("Ranger")
+        );
         assert_eq!(attr(r#"<Misc buildPath="C:/A &amp; B/"/>"#, "Misc", "buildPath").as_deref(), Some("C:/A & B/"));
         assert_eq!(attr(xml, "Build", "missing"), None);
         assert_eq!(attr(xml, "Items", "x"), None);
@@ -524,7 +788,8 @@ mod tests {
         std::fs::write(dir.join("Modules").join("Main.lua"), "").unwrap();
         assert_eq!(check_install(&dir), Err(InstallError::Poe1));
         std::fs::write(dir.join("Launch.lua"), "APP_NAME = \"Path of Building (PoE2)\"\n").unwrap();
-        std::fs::write(dir.join("manifest.xml"), "<PoBVersion>\n\t<Version number=\"0.23.1\" branch=\"master\"/>").unwrap();
+        std::fs::write(dir.join("manifest.xml"), "<PoBVersion>\n\t<Version number=\"0.23.1\" branch=\"master\"/>")
+            .unwrap();
         assert_eq!(check_install(&dir).unwrap().version, "0.23.1");
         let builds = dir.join("Builds");
         std::fs::create_dir_all(builds.join("League")).unwrap();
@@ -556,7 +821,7 @@ mod tests {
         assert_eq!(request_line(2, &set), r#"{"id":2,"cmd":"set","group":3,"boss":"Uber"}"#);
         let load = Request::Load { xml: "<x/>".into(), name: "a".into(), boss: None };
         assert_eq!(request_line(3, &load), r#"{"id":3,"cmd":"load","xml":"<x/>","name":"a"}"#);
-        assert!(request_line(4, &Request::Compare { item: "a\nb".into() }).contains(r#""item":"a\nb""#));
+        assert!(request_line(4, &Request::Compare { item: "a\nb".into(), slot: None }).contains(r#""item":"a\nb""#));
     }
 
     #[test]
@@ -630,5 +895,127 @@ mod tests {
         assert_eq!(short_number(1_402_163.0), "1.40M");
         assert_eq!(short_number(-1_402_163.0), "-1.40M");
         assert_eq!(short_number(2_100_000_000.0), "2.10B");
+    }
+
+    /// `n` mods worth 100, 99, 98...: the even ones add damage, the odd ones defence.
+    fn weights(category: &str, n: usize) -> Weights {
+        Weights {
+            slot: "Ring 1".into(),
+            category: category.into(),
+            mods: (0..n)
+                .map(|i| {
+                    let gain = 100.0 - i as f64;
+                    ModWeight {
+                        id: format!("explicit.stat_{i}"),
+                        text: "+# to maximum Life".into(),
+                        value: 10.0,
+                        gain,
+                        offence: if i % 2 == 0 { gain } else { 0.0 },
+                        defence: if i % 2 == 0 { 0.0 } else { gain },
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn upgrade_search() {
+        use crate::trade::{ListedWithin, ListingStatus};
+        let mut w = weights("accessory.ring", 20);
+        let ids = |mods: &[&ModWeight]| {
+            mods.iter().map(|m| m.id.trim_start_matches("explicit.stat_").to_string()).collect::<Vec<_>>()
+        };
+        // The 6 best of each kind, best first.
+        assert_eq!(ids(&w.searched()), ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]);
+        // Only 2 mods add defence: 10 add damage.
+        w.mods.iter_mut().skip(4).filter(|m| !m.is_offence()).for_each(|m| (m.offence, m.defence) = (m.gain, 0.0));
+        assert_eq!(w.searched().iter().filter(|m| !m.is_offence()).count(), 2);
+        let mut w = weights("accessory.ring", 20);
+        assert_eq!(w.least(), 3);
+        assert_eq!(weights("jewel", 5).least(), 2);
+        assert_eq!(weights("accessory.ring", 2).least(), 2);
+
+        // The mods searched are worth 94.5 on average: an item worn worth 300 takes 4 of them, 1000 at most 5.
+        assert_eq!(w.needed(), 3);
+        w.current_gain = Some(300.0);
+        assert_eq!(w.needed(), 4);
+        w.current_gain = Some(1000.0);
+        assert_eq!(w.needed(), 5);
+
+        // Split like the mods searched (about half each), or like the item worn.
+        let g = w.groups(4);
+        assert_eq!((g.offence.len(), g.defence.len(), g.offence_count, g.defence_count), (6, 6, 2, 2));
+        (w.current_offence, w.current_defence) = (Some(200.0), Some(80.0));
+        let g = w.groups(5);
+        assert_eq!((g.offence_count, g.defence_count), (4, 1));
+        (w.current_offence, w.current_defence) = (Some(200.0), Some(0.0));
+        let g = w.groups(5);
+        assert_eq!((g.offence_count, g.defence_count), (5, 0));
+
+        let any = (ListingStatus::Available, ListedWithin::AnyTime);
+        assert!(weights("accessory.ring", 0).search_body(3, any.0, any.1, None).is_none());
+        (w.current_offence, w.current_defence) = (Some(200.0), Some(80.0));
+        let body = w.search_body(4, ListingStatus::Securable, ListedWithin::Week, Some((50.0, None))).unwrap();
+        let q = &body["query"];
+        assert_eq!(q["status"]["option"], "securable");
+        assert_eq!(q["stats"].as_array().unwrap().len(), 2);
+        assert_eq!(q["stats"][0]["type"], "count");
+        assert_eq!(q["stats"][0]["value"]["min"], 3);
+        assert_eq!(q["stats"][0]["filters"].as_array().unwrap().len(), 6);
+        assert_eq!(q["stats"][0]["filters"][0]["id"], "explicit.stat_0");
+        assert_eq!(q["stats"][0]["filters"][0]["value"]["min"], 10.0);
+        assert_eq!(q["stats"][1]["value"]["min"], 1);
+        assert_eq!(q["stats"][1]["filters"][0]["id"], "explicit.stat_1");
+        assert_eq!(q["filters"]["type_filters"]["filters"]["category"]["option"], "accessory.ring");
+        assert_eq!(q["filters"]["type_filters"]["filters"]["rarity"]["option"], "nonunique");
+        assert_eq!(q["filters"]["trade_filters"]["filters"]["price"], serde_json::json!({ "max": 50.0 }));
+        assert_eq!(q["filters"]["trade_filters"]["filters"]["indexed"]["option"], "1week");
+        assert_eq!(body["sort"], serde_json::json!({ "price": "asc" }));
+        // A group no mod is needed from isn't sent.
+        (w.current_offence, w.current_defence) = (Some(200.0), Some(0.0));
+        let body = w.search_body(3, any.0, any.1, Some((2.0, Some("divine")))).unwrap();
+        assert_eq!(body["query"]["stats"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            body["query"]["filters"]["trade_filters"]["filters"]["price"],
+            serde_json::json!({ "max": 2.0, "option": "divine" })
+        );
+        let body = w.search_body(3, any.0, any.1, None).unwrap();
+        assert!(body["query"]["filters"].get("trade_filters").is_none());
+    }
+
+    #[test]
+    fn listing_items_for_pob() {
+        let answer = r#"{"result":[{"id":"abc","listing":{},"item":{
+            "rarity":"Rare","name":"Gale Coil","typeLine":"Sapphire Ring","baseType":"Sapphire Ring","ilvl":81,
+            "properties":[{"name":"[Quality]","values":[["+20%",1]]}],
+            "requirements":[{"name":"Level","values":[["60",0]]},{"name":"[Intelligence|Int]","values":[["40",0]]}],
+            "enchantMods":["Allocates Heavy Ammunition"],
+            "implicitMods":["+[Resistances|25]% to [Cold] Resistance"],
+            "fracturedMods":["+80 to maximum [Life|Life]"],
+            "explicitMods":[{"description":"+30% to [Fire|Fire] Resistance"},"Adds 1 to 10 Lightning Damage\nto Attacks"],
+            "corrupted":true}}]}"#;
+        let texts = listing_item_texts(answer);
+        let lines: Vec<&str> = texts["abc"].lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "Rarity: Rare",
+                "Gale Coil",
+                "Sapphire Ring",
+                "Item Level: 81",
+                "Quality: 20",
+                "LevelReq: 60",
+                "Implicits: 2",
+                "{enchant}Allocates Heavy Ammunition",
+                "+25% to Cold Resistance",
+                "{fractured}+80 to maximum Life",
+                "+30% to Fire Resistance",
+                "Adds 1 to 10 Lightning Damage",
+                "to Attacks",
+                "Corrupted",
+            ]
+        );
+        assert!(listing_item_texts("not json").is_empty());
     }
 }

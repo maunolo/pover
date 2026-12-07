@@ -7,13 +7,16 @@ use gpui::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, div, px, rgb, rgba,
 };
+use pover_core::item::ModKind;
 use pover_core::pob::{self, BossKind, BuildSet, Compare, Selection, SlotCompare, StatChange, Stats, Summary};
 use pover_core::tr;
+use pover_core::trade::{self, SellerStatus};
 
+use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, choice, chip, link, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{button, chip, choice, link, panel, primary_button, section_title, toggle};
 use crate::win32::window::open_external;
 
 /// Where to get Path of Building.
@@ -50,28 +53,23 @@ pub(crate) fn delta(before: Option<f64>, after: Option<f64>) -> Option<(String, 
 
 /// A number and what it is, with its change when comparing.
 fn figure(label: impl Into<SharedString>, value: String, change: Option<(String, u32)>, big: bool) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(1.))
-        .child(small(label, theme::FAINT))
-        .child(
-            div()
-                .flex()
-                .items_baseline()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(if big { 20. } else { 13. }))
-                        .font_weight(if big { FontWeight::BOLD } else { FontWeight::NORMAL })
-                        .text_color(rgb(theme::TEXT))
-                        .child(value),
-                )
-                .children(change.map(|(t, c)| {
-                    div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(c)).child(t)
-                })),
-        )
+    div().flex().flex_col().gap(px(1.)).child(small(label, theme::FAINT)).child(
+        div()
+            .flex()
+            .items_baseline()
+            .gap(px(6.))
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(if big { 20. } else { 13. }))
+                    .font_weight(if big { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(rgb(theme::TEXT))
+                    .child(value),
+            )
+            .children(
+                change.map(|(t, c)| div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(c)).child(t)),
+            ),
+    )
 }
 
 /// A context card: "Maps" with the average hit, "Pinnacle boss" with the DPS.
@@ -182,7 +180,10 @@ impl MainWindow {
             }
             return page.into_any_element();
         };
-        page.child(self.pob_numbers(&summary, cx)).child(self.pob_compare_panel(cx)).into_any_element()
+        page.child(self.pob_numbers(&summary, cx))
+            .child(self.pob_compare_panel(cx))
+            .child(self.pob_upgrades_panel(&summary, cx))
+            .into_any_element()
     }
 
     /// No PoB found: where to get it, or which folder it's in.
@@ -232,7 +233,10 @@ impl MainWindow {
         let file = s.config.pob.build.as_ref().and_then(|p| s.pob.builds.iter().find(|b| &b.path == p));
         let who = match &s.pob.summary {
             Some(x) => [x.ascendancy.clone().or(x.class.clone()), x.level.map(|l| tr!("level {}", l))],
-            None => [file.and_then(|b| b.ascendancy.clone().or(b.class.clone())), file.and_then(|b| b.level).map(|l| tr!("level {}", l))],
+            None => [
+                file.and_then(|b| b.ascendancy.clone().or(b.class.clone())),
+                file.and_then(|b| b.level).map(|l| tr!("level {}", l)),
+            ],
         }
         .into_iter()
         .flatten()
@@ -289,7 +293,11 @@ impl MainWindow {
         let shown: Vec<_> = builds
             .iter()
             .enumerate()
-            .filter(|(_, b)| filter.is_empty() || b.name.to_lowercase().contains(&filter) || b.folder.to_lowercase().contains(&filter))
+            .filter(|(_, b)| {
+                filter.is_empty()
+                    || b.name.to_lowercase().contains(&filter)
+                    || b.folder.to_lowercase().contains(&filter)
+            })
             .take(40)
             .collect();
         for (i, b) in &shown {
@@ -363,30 +371,23 @@ impl MainWindow {
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
             .child(list)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().flex_1().child(code_input))
-                    .child(button(
-                        "pob-code-load",
-                        tr!("Load code"),
-                        cx.listener(move |this, _, _, cx| {
-                            if busy {
-                                return;
-                            }
-                            let code = this.query("pob-code", cx);
-                            if code.trim().is_empty() {
-                                return;
-                            }
-                            this.set_query("pob-code", "", cx);
-                            this.pages.pob_pick_open = false;
-                            this.pages.pob_skills_open = false;
-                            this.state.update(cx, |s, cx| s.pob_load_code(&code, cx));
-                        }),
-                    )),
-            )
+            .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(code_input)).child(button(
+                "pob-code-load",
+                tr!("Load code"),
+                cx.listener(move |this, _, _, cx| {
+                    if busy {
+                        return;
+                    }
+                    let code = this.query("pob-code", cx);
+                    if code.trim().is_empty() {
+                        return;
+                    }
+                    this.set_query("pob-code", "", cx);
+                    this.pages.pob_pick_open = false;
+                    this.pages.pob_skills_open = false;
+                    this.state.update(cx, |s, cx| s.pob_load_code(&code, cx));
+                }),
+            )))
     }
 
     /// The build's numbers, and what to calculate them for.
@@ -421,7 +422,11 @@ impl MainWindow {
             }
         } else {
             skills = skills.child(
-                div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::ACCENT_HI)).child(main),
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::ACCENT_HI))
+                    .child(main),
             );
         }
         skills = skills.child(link(
@@ -482,7 +487,10 @@ impl MainWindow {
             type Make = fn(u32) -> Selection;
             let rows: [(&'static str, &str, &Vec<BuildSet>, Make); 3] = [
                 ("pob-spec", tr!("Tree"), &summary.specs, |id| Selection { spec: Some(id), ..Default::default() }),
-                ("pob-items", tr!("Items"), &summary.item_sets, |id| Selection { item_set: Some(id), ..Default::default() }),
+                ("pob-items", tr!("Items"), &summary.item_sets, |id| Selection {
+                    item_set: Some(id),
+                    ..Default::default()
+                }),
                 ("pob-skillset", tr!("Skills"), &summary.skill_sets, |id| Selection {
                     skill_set: Some(id),
                     ..Default::default()
@@ -582,8 +590,307 @@ impl MainWindow {
 }
 
 impl MainWindow {
+    /// Upgrades on trade for a slot: the mods searched, then each item listed with what it would change.
+    fn pob_upgrades_panel(&mut self, summary: &Summary, cx: &mut Context<Self>) -> Div {
+        let initial = self.state.read(cx).config.pob.upgrade_max.map(trade::format_number).unwrap_or_default();
+        let max_input = self.input(
+            "pob:upgrade-max",
+            tr!("Any"),
+            &initial,
+            Box::new(|s, t| {
+                s.config.pob.upgrade_max = t.trim().replace(',', ".").parse().ok().filter(|v: &f64| *v > 0.)
+            }),
+            cx,
+        );
+        let s = self.state.read(cx);
+        let u = &s.pob.upgrades;
+        let divine = s.config.pob.upgrade_divine;
+        let picked = u.slot.as_deref().and_then(|slot| summary.gear.iter().find(|g| g.slot == slot));
+        let st = self.state.clone();
+
+        let mut slots = div().flex().flex_wrap().gap(px(4.));
+        for (i, g) in summary.gear.iter().enumerate() {
+            let st = st.clone();
+            let slot = g.slot.clone();
+            slots = slots.child(choice(
+                ("pob-up-slot", i),
+                g.label.clone(),
+                picked.is_some_and(|p| p.slot == g.slot),
+                move |_, _, cx| {
+                    let slot = slot.clone();
+                    st.update(cx, |s, cx| s.pob_upgrade_slot(slot, cx));
+                },
+            ));
+        }
+        let busy = matches!(u.phase, UpgradePhase::Weighing | UpgradePhase::Searching | UpgradePhase::Comparing);
+        let currency = |id: &'static str, label: &'static str, on: bool| {
+            let st = st.clone();
+            choice(id, label, on, move |_, _, cx| {
+                st.update(cx, |s, cx| {
+                    s.config.pob.upgrade_divine = id == "pob-up-div";
+                    s.config_changed(cx);
+                })
+            })
+        };
+        let search_row = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(small(tr!("Max price"), theme::FAINT))
+            .child(div().w(px(70.)).child(max_input))
+            .child(currency("pob-up-ex", "Exalted", !divine))
+            .child(currency("pob-up-div", "Divine", divine))
+            .child(div().flex_1())
+            .when_some(picked, |d, _| {
+                d.child(primary_button(
+                    "pob-up-search",
+                    if u.search.is_some() { tr!("Search again") } else { tr!("Search") },
+                    cx.listener(move |this, _, _, cx| {
+                        if busy {
+                            return;
+                        }
+                        this.pages.pob_upgrade_open = None;
+                        this.state.update(cx, |s, cx| s.pob_upgrade_search(cx));
+                    }),
+                ))
+            });
+
+        let mut out = panel()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(section_title(tr!("Upgrades on trade")))
+                    .child(div().flex_1())
+                    .children(upgrade_status(u)),
+            )
+            .child(text(
+                tr!(
+                    "Path of Building weighs every mod the slot can roll for your build; the trade site finds items with several of the mods that help the most, and Path of Building compares each with what you wear."
+                ),
+                theme::MUTED,
+            ));
+        if summary.gear.is_empty() {
+            return out.child(text(tr!("Your build wears nothing Pover can search upgrades for."), theme::MUTED));
+        }
+        out = out.child(slots).children(picked.map(|g| {
+            let wearing = g.item.clone().unwrap_or_default();
+            small(tr!("Wearing: {}", wearing), theme::FAINT)
+        }));
+        out = out.child(search_row);
+        match &u.phase {
+            UpgradePhase::Failed(e) => out = out.child(text(e.clone(), theme::WARN)),
+            UpgradePhase::Private => out = out.child(text(
+                tr!("The trade site searches a private league only for its members: open the search there, signed in."),
+                theme::MUTED,
+            )),
+            _ => {}
+        }
+        if let Some(w) = u.weights.as_ref().filter(|w| u.slot.as_deref() == Some(w.slot.as_str()) && u.count > 0) {
+            let g = w.groups(u.count);
+            let group = |label: String, mods: &[&pob::ModWeight]| {
+                div().flex().flex_col().gap(px(3.)).child(small(label, theme::FAINT)).child(
+                    div().flex().flex_wrap().gap(px(4.)).children(
+                        mods.iter()
+                            .map(|m| chip(format!("{} ≥ {}", m.text, trade::format_number(m.value)), theme::MUTED)),
+                    ),
+                )
+            };
+            if g.offence_count > 0 {
+                out = out.child(group(tr!("Damage: {} or more of", g.offence_count), &g.offence));
+            }
+            if g.defence_count > 0 {
+                out = out.child(group(tr!("Defence: {} or more of", g.defence_count), &g.defence));
+            }
+        }
+        let page = s.pob_upgrade_page();
+        let found = u.search.as_ref().map(|r| r.total);
+        if found.is_some() || page.is_some() {
+            out = out.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(found.map(|n| small(tr!("{} found on trade", n), theme::MUTED)))
+                    .child(div().flex_1())
+                    .children(page.map(|url| {
+                        link("pob-up-site", tr!("Open on the trade site"), move |_, _, _| open_external(&url))
+                    })),
+            );
+        }
+        let boss_kind = summary.boss_kind;
+        let open = self.pages.pob_upgrade_open.clone();
+        let changes = self.pages.pob_changes.clone();
+        let ranked: Vec<Upgrade> = u.ranked().into_iter().cloned().collect();
+        let more = u.more_to_fetch() && !u.fetching;
+        let none_better = u.none_better();
+        let mut list = div().flex().flex_col().gap(px(2.));
+        for (i, up) in ranked.iter().enumerate() {
+            let shown = open.as_deref() == Some(up.listing.id.as_str());
+            list = list.child(upgrade_row(i, up, shown, cx));
+            if shown {
+                list = list.child(upgrade_detail(i, up, boss_kind, changes.clone(), cx));
+            }
+        }
+        out = out.child(list);
+        if none_better {
+            out = out.child(text(
+                tr!("None of these beats what you wear: raise the top price, or search again later."),
+                theme::MUTED,
+            ));
+        }
+        if more {
+            out = out.child(link(
+                "pob-up-more",
+                tr!("Show {} more", trade::FETCH_PAGE),
+                cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_upgrade_fetch(cx))),
+            ));
+        }
+        out
+    }
+}
+
+/// Where the search is at.
+fn upgrade_status(u: &Upgrades) -> Option<Div> {
+    if u.waiting {
+        return Some(chip(tr!("Calculating…"), theme::WARN));
+    }
+    Some(match &u.phase {
+        UpgradePhase::Weighing => chip(tr!("Weighing the mods…"), theme::WARN),
+        UpgradePhase::Searching => chip(tr!("Searching…"), theme::WARN),
+        UpgradePhase::Comparing => {
+            let done = u.listings.len() - u.pending();
+            chip(tr!("Comparing {} of {}…", done, u.listings.len()), theme::WARN)
+        }
+        UpgradePhase::Done if u.listings.is_empty() => chip(tr!("Nothing found"), theme::MUTED),
+        _ => return None,
+    })
+}
+
+/// The change of a stat in the slot, as "+12.3%" in color.
+fn upgrade_delta(label: impl Into<SharedString>, change: Option<(String, u32)>) -> Div {
+    let (value, color) = change.unwrap_or_else(|| ("0%".into(), theme::FAINT));
+    div()
+        .w(px(92.))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .child(small(label, theme::FAINT))
+        .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(value))
+}
+
+fn upgrade_row(i: usize, up: &Upgrade, shown: bool, cx: &mut Context<MainWindow>) -> gpui::Stateful<Div> {
+    let l = &up.listing;
+    let price = l
+        .price
+        .as_ref()
+        .map(|p| format!("{} {}", trade::format_number(p.amount), trade::currency_short(&p.currency)))
+        .unwrap_or_else(|| tr!("no price").into());
+    let name_color = rarity_color(&l.item.rarity);
+    let id = l.id.clone();
+    let mut row = div()
+        .id(("pob-up", i))
+        .px(px(6.))
+        .py(px(4.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(3.))
+        .cursor_pointer()
+        .border_1()
+        .border_color(rgb(if shown { theme::ACCENT } else { theme::BORDER }))
+        .when(shown, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))))
+        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+        .child(
+            div()
+                .w(px(70.))
+                .flex_none()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::GOLD))
+                .child(price),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .child(div().truncate().text_size(px(12.)).text_color(rgb(name_color)).child(l.item.name.clone()))
+                .child(div().truncate().child(small(l.item.base.clone(), theme::MUTED))),
+        );
+    row = match &up.compare {
+        None => row.child(small(tr!("Comparing…"), theme::FAINT)),
+        Some(Err(e)) => row.child(div().max_w(px(200.)).truncate().child(small(e.clone(), theme::WARN))),
+        Some(Ok(c)) => match c.slots.first() {
+            None => row.child(small(tr!("Your build can't use this item."), theme::WARN)),
+            Some(s) => row
+                .child(upgrade_delta(tr!("Map hit"), delta(s.map.before.hit(), s.map.after.hit())))
+                .child(upgrade_delta(tr!("Boss DPS"), delta(s.boss.before.dps(), s.boss.after.dps())))
+                .child(upgrade_delta(
+                    tr!("Effective HP"),
+                    delta(s.boss.before.get("TotalEHP"), s.boss.after.get("TotalEHP")),
+                )),
+        },
+    };
+    row.on_click(cx.listener(move |this, _, _, cx| {
+        this.pages.pob_upgrade_open =
+            if this.pages.pob_upgrade_open.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+        cx.notify();
+    }))
+}
+
+/// An upgrade opened: the item's mods, what it changes, and how to buy it.
+fn upgrade_detail(
+    i: usize,
+    up: &Upgrade,
+    boss: BossKind,
+    changes: Option<String>,
+    cx: &mut Context<MainWindow>,
+) -> Div {
+    let l = &up.listing;
+    let mut lines = div().flex().flex_col().gap(px(1.));
+    for line in &l.item.lines {
+        let color = match line.kind {
+            ModKind::Implicit | ModKind::Enchant | ModKind::Rune => theme::MUTED,
+            _ => theme::TEXT,
+        };
+        lines = lines.child(div().text_size(px(12.)).text_color(rgb(color)).child(line.text.clone()));
+    }
+    let mut out =
+        div().ml(px(12.)).p(px(8.)).rounded(px(4.)).bg(rgb(theme::PANEL_HI)).flex().flex_col().gap(px(8.)).child(lines);
+    if let Some(Ok(c)) = &up.compare
+        && let Some(slot) = c.slots.first()
+    {
+        // Its own key for "all changes", apart from the compared item's.
+        let key = format!("up:{}", l.id);
+        let mut slot = slot.clone();
+        slot.slot = key.clone();
+        out = out.child(slot_view(1000 + i, &slot, boss, false, changes.as_deref() == Some(key.as_str()), cx));
+    }
+    let buy = if l.instant {
+        Some(small(tr!("Instant buyout: buy it on the trade site."), theme::MUTED))
+    } else {
+        l.whisper.clone().filter(|_| l.status != SellerStatus::Offline).map(|w| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(button(("pob-up-whisper", i), tr!("Copy whisper"), move |_, _, _| {
+                    crate::win32::clipboard::write_text(&w);
+                }))
+                .child(small(tr!("then paste it in the game's chat"), theme::FAINT))
+        })
+    };
+    out.children(buy)
+}
+
+impl MainWindow {
     /// Debug demo: "build" loads the most recent build, "build-compare" also compares a ring with it,
-    /// "build-missing" points Pover at a folder without PoB.
+    /// "build-missing" points Pover at a folder without PoB, "build-upgrades" picks the first ring for upgrades
+    /// and "build-upgrades-search" also searches them on trade (one real search).
     #[cfg(debug_assertions)]
     pub(crate) fn build_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         self.state.update(cx, |s, cx| {
@@ -600,9 +907,32 @@ impl MainWindow {
             if page == "build-compare" {
                 s.pob_compare_text(DEMO_RING.to_string(), cx);
             }
+            if page.starts_with("build-upgrades") {
+                s.pob_upgrade_slot("Ring 1".into(), cx);
+                if page == "build-upgrades-search" {
+                    s.pob_upgrade_search(cx);
+                }
+                if page == "build-upgrades-open" {
+                    s.pob_upgrade_demo(DEMO_LISTING, cx);
+                }
+            }
         });
+        if page == "build-upgrades-open" {
+            self.pages.pob_upgrade_open = Some("demo".into());
+        }
     }
 }
+
+/// A listing of the demo ring, as the trade site's fetch answers it (made up).
+#[cfg(debug_assertions)]
+const DEMO_LISTING: &str = r#"{"result":[{"id":"demo","listing":{"indexed":"2026-12-01T10:00:00Z",
+"price":{"type":"~price","amount":3,"currency":"divine"},"whisper":"@Demo Hi, I would like to buy your Demo Loop",
+"account":{"name":"Demo","online":{"league":"Standard"},"lastCharacterName":"Demo"}},
+"item":{"rarity":"Rare","name":"Demo Loop","typeLine":"Ruby Ring","baseType":"Ruby Ring","ilvl":80,
+"requirements":[{"name":"Level","values":[["50",0]]}],
+"implicitMods":["+25% to [Fire|Fire] Resistance"],
+"explicitMods":["+80 to maximum [Life|Life]","+40% to [Cold|Cold] Resistance","+35% to [Lightning|Lightning] Resistance",
+"Adds 10 to 20 [Physical|Physical] Damage to Attacks","+30% to [Critical|Critical] Damage Bonus"]}}]}"#;
 
 #[cfg(debug_assertions)]
 const DEMO_RING: &str = "Item Class: Rings
@@ -701,7 +1031,12 @@ fn slot_view(
                     delta(b.before.dps(), b.after.dps()),
                     false,
                 ))
-                .child(figure(tr!("Life"), num(b.after.get("Life")), delta(b.before.get("Life"), b.after.get("Life")), false))
+                .child(figure(
+                    tr!("Life"),
+                    num(b.after.get("Life")),
+                    delta(b.before.get("Life"), b.after.get("Life")),
+                    false,
+                ))
                 .child(figure(
                     tr!("Energy shield"),
                     num(b.after.get("EnergyShield")),
@@ -716,17 +1051,16 @@ fn slot_view(
                 )),
         )
         .when(count > 0, |d| {
-            d.child(
-                link(
-                    ("pob-changes", index),
-                    if shown { tr!("Hide the changes").to_string() } else { tr!("All {} changes", count) },
-                    cx.listener(move |this, _, _, cx| {
-                        let k = key.clone();
-                        this.pages.pob_changes = if this.pages.pob_changes.as_deref() == Some(k.as_str()) { None } else { Some(k) };
-                        cx.notify();
-                    }),
-                ),
-            )
+            d.child(link(
+                ("pob-changes", index),
+                if shown { tr!("Hide the changes").to_string() } else { tr!("All {} changes", count) },
+                cx.listener(move |this, _, _, cx| {
+                    let k = key.clone();
+                    this.pages.pob_changes =
+                        if this.pages.pob_changes.as_deref() == Some(k.as_str()) { None } else { Some(k) };
+                    cx.notify();
+                }),
+            ))
         })
         .when(shown, |d| {
             d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(|ch| {
@@ -735,7 +1069,14 @@ fn slot_view(
                     .flex()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .child(div().w(px(96.)).flex_none().font_family(theme::FONT_MONO).text_color(rgb(color)).child(ch.diff))
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .flex_none()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(rgb(color))
+                            .child(ch.diff),
+                    )
                     .child(div().text_color(rgb(theme::TEXT)).child(ch.label))
                     .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::FAINT)))
             })))

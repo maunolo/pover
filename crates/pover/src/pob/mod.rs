@@ -6,6 +6,7 @@
 
 pub mod host;
 pub mod session;
+pub mod upgrades;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
@@ -63,7 +64,10 @@ impl Pob {
     /// A client for the PoB in `dir`; PoB reads its settings from `documents`.
     pub fn new(dir: PathBuf, documents: Option<PathBuf>) -> Pob {
         let (jobs, rx) = mpsc::channel();
-        thread::Builder::new().name("pob".into()).spawn(move || serve(&dir, documents.as_deref(), rx)).expect("pob thread");
+        thread::Builder::new()
+            .name("pob".into())
+            .spawn(move || serve(&dir, documents.as_deref(), rx))
+            .expect("pob thread");
         Pob { jobs }
     }
 
@@ -257,7 +261,13 @@ fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
     }
 }
 
-fn run_job(dir: &Path, documents: Option<&Path>, worker: &mut Option<Worker>, loaded: &Loaded, request: &Request) -> Answer {
+fn run_job(
+    dir: &Path,
+    documents: Option<&Path>,
+    worker: &mut Option<Worker>,
+    loaded: &Loaded,
+    request: &Request,
+) -> Answer {
     // A crashed worker is replaced once; a stuck one is replaced for the next request.
     let mut retried = false;
     loop {

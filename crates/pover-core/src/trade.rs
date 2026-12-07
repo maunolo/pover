@@ -723,6 +723,47 @@ impl PriceQuery {
     }
 }
 
+/// A search for items of `category`, not unique, with at least so many of each group of stat filters ("count"
+/// groups): the upgrade search, which works without an account. `price` is a top price, in exalted orbs' worth
+/// or in the currency given.
+pub fn upgrade_body(
+    category: &str,
+    groups: Vec<(Vec<Value>, usize)>,
+    status: ListingStatus,
+    listed: ListedWithin,
+    price: Option<(f64, Option<&str>)>,
+) -> Value {
+    let stats: Vec<Value> = groups
+        .into_iter()
+        .map(|(filters, min)| json!({ "type": "count", "value": { "min": min }, "filters": filters }))
+        .collect();
+    let mut groups = json!({
+        "type_filters": { "filters": { "category": { "option": category }, "rarity": { "option": "nonunique" } } },
+    });
+    let mut trade = serde_json::Map::new();
+    if let Some(option) = listed.option() {
+        trade.insert("indexed".into(), json!({ "option": option }));
+    }
+    if let Some((max, currency)) = price {
+        let mut p = json!({ "max": max });
+        if let Some(c) = currency {
+            p["option"] = json!(c);
+        }
+        trade.insert("price".into(), p);
+    }
+    if !trade.is_empty() {
+        groups["trade_filters"] = json!({ "filters": trade });
+    }
+    json!({
+        "query": {
+            "status": { "option": status.option() },
+            "stats": stats,
+            "filters": groups,
+        },
+        "sort": { "price": "asc" },
+    })
+}
+
 /// Builds the default search for an item.
 pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQuery {
     let category = category_for(&item.item_class, data);
