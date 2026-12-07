@@ -161,9 +161,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
 - **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
-  charms), with the jewels below: in the tree, and in items' own sockets. Each shows its base's picture; hover it for
-  its mods, or click it to see them beside the inventory. Click the other set's weapon, or I / II above the weapons,
-  to switch weapon sets.
+  charms), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
+  the others their base's); hover it for its mods, or click it to see them beside the inventory. Click the other
+  set's weapon, or I / II above the weapons, to switch weapon sets.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
   search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
@@ -347,6 +347,8 @@ cargo test -p pover-core craft
 
 The price check's augments (runes, soul cores, idols and what they do on each kind of item) live in
 `data/augments.json`; `python tools/gen_augments.py` rebuilds it from poe2db's Augment page (one request).
+The Build page's pictures of uniques live in `data/unique-art.json`; `python tools/gen_unique_art.py` rebuilds it
+from poe2db's unique item list (one request).
 
 ## Layout
 
@@ -358,7 +360,7 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/inventory.rs` draws the build's inventory,
-  with `pover-core`'s `inventory.rs` placing each slot and finding each base's art. `stash.rs` and `ui/stash.rs`
+  with `pover-core`'s `inventory.rs` placing each slot and finding each base's and unique's art. `stash.rs` and `ui/stash.rs`
   are the stash prices; the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
   The Remnant reader is `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with
   `pover-core`'s `remnant.rs` finding the rewards in the lines read (`data/runeshape-rewards.json`).
@@ -368,7 +370,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
-  `tools/gen_augments.py`: `data/augments.json` (see above); `tools/gen_type_icons.py`: `assets/icons/` (to change an
+  `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json` (see above);
+  `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.
 - `docs/mockups/`: the design directions. Pover uses D, "Slate Compact".

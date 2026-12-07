@@ -34,7 +34,11 @@ pub fn wanted(summary: &Summary) -> Vec<Picture> {
 }
 
 fn art(item: &WornItem) -> Option<&'static str> {
-    inventory::base_art(item.base.as_deref()?)
+    let unique = matches!(item.rarity.as_deref(), Some("UNIQUE" | "RELIC"));
+    unique
+        .then(|| inventory::unique_art(item.name.as_deref()?))
+        .flatten()
+        .or_else(|| inventory::base_art(item.base.as_deref()?))
 }
 
 /// The colour of PoB's rarity, as the item popup draws it.

@@ -143,6 +143,19 @@ pub fn base_class(base: &str) -> Option<&'static str> {
     BASES.get(base).map(|(cls, _)| cls.as_str())
 }
 
+/// Unique name → its own picture (`data/unique-art.json`, from poe2db's unique list: `tools/gen_unique_art.py`).
+static UNIQUES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../data/unique-art.json")).unwrap_or_else(|e| {
+        log::warn!("unique pictures not read: {e}");
+        HashMap::new()
+    })
+});
+
+/// A unique's own picture, as a path on poe2db's image server ("Art/2DItems/Rings/Uniques/…webp").
+pub fn unique_art(name: &str) -> Option<&'static str> {
+    UNIQUES.get(name).map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +197,8 @@ mod tests {
         assert!(base_art("Emerald").is_some_and(|a| a.starts_with("Art/2DItems/Jewels/")));
         assert_eq!(base_class("Hunting Spear"), Some("Spears"));
         assert_eq!(base_art("Not A Base"), None);
+        assert!(unique_art("The Wicked Quill").is_some_and(|a| a.contains("/Uniques/")));
+        assert_eq!(unique_art("Iron Ring"), None);
         assert_eq!(slot_class("Flask 2"), Some("Mana Flasks"));
         assert_eq!(slot_class("Weapon 1"), None);
         assert!(is_jewel("Gloves Jewel Socket 1") && is_jewel("Jewel 26725") && !is_jewel("Gloves"));
