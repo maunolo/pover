@@ -529,6 +529,7 @@ impl Pover {
     }
 
     /// Demo runs: a Portuguese item's text in English, loading the lists right away (blocking).
+    #[cfg(debug_assertions)]
     pub(crate) fn demo_pt_text(&mut self, raw: &str) -> String {
         if !item_lang::is_pt_item(raw) {
             return raw.to_string();

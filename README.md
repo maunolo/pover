@@ -167,8 +167,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   needed. PoB then puts each item found in the slot: map hit, boss DPS and effective HP, best first, with every
   change PoB lists, the price, and the whisper to copy. Set a top price in exalted or divine orbs; the search uses
   your price check's league, seller status and listing age.
-- PoB runs headless in a second Pover process, at low priority, started on the first visit to the page and stopped
-  after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
+- PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
+  equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
   (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
   downloaded by Pover and the build PoB makes of it saved by Pover).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
