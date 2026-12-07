@@ -33,8 +33,10 @@ pub struct PobState {
     pub compare_item: Option<String>,
     pub compare: Option<Result<Compare, String>>,
     pub comparing: bool,
-    /// An item to compare once the build is calculated.
-    pub pending_compare: Option<String>,
+    /// An item to compare once the build is calculated, and where its answer goes.
+    pending_compare: Option<(String, Target)>,
+    /// The item copied in game (its text, as the popup has it) and PoB's answer for the item popup.
+    pub popup: Option<(String, Option<Result<Compare, String>>)>,
     /// Bumped by every load and pick: answers to an older one are dropped.
     generation: u64,
 }
@@ -58,6 +60,13 @@ fn code_xml(code: &str) -> Result<String, String> {
         return Err(bad());
     }
     Ok(xml)
+}
+
+/// Where a comparison is shown.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Target {
+    Page,
+    Popup,
 }
 
 impl Pover {
@@ -222,8 +231,8 @@ impl Pover {
             Ok(summary) => {
                 self.pob.summary = Some(summary);
                 self.pob.error = None;
-                if let Some(text) = self.pob.pending_compare.take() {
-                    self.pob_compare_text(text, cx);
+                if let Some((text, target)) = self.pob.pending_compare.take() {
+                    self.pob_compare(text, target, cx);
                 }
             }
             Err(e) => self.pob.error = Some(e),
@@ -244,19 +253,47 @@ impl Pover {
         }
     }
 
-    /// Compares an item's text with the build. Items copied on a Portuguese client are read in English first.
+    /// Compares an item's text with the build on the Build page. Items copied on a Portuguese client are read in
+    /// English first.
     pub fn pob_compare_text(&mut self, text: String, cx: &mut Context<Self>) {
+        self.pob_compare(text, Target::Page, cx);
+    }
+
+    /// An item copied in game, in English, shown in the item popup: compared with the build when the player has
+    /// one (PoB is started and the build loaded if need be).
+    pub fn pob_popup_compare(&mut self, item_class: &str, raw: &str, cx: &mut Context<Self>) {
+        self.pob.popup = None;
+        if self.config.pob.no_popup || !pob::is_equipment(item_class) {
+            return;
+        }
+        if self.pob.summary.is_none() && !self.pob.busy {
+            if self.config.pob.build.is_none() {
+                return;
+            }
+            self.pob_open(cx);
+        }
+        if self.pob.client.is_none() {
+            return;
+        }
+        self.pob.popup = Some((raw.to_string(), None));
+        self.pob_compare(raw.to_string(), Target::Popup, cx);
+    }
+
+    fn pob_compare(&mut self, text: String, target: Target, cx: &mut Context<Self>) {
         let Some(client) = self.pob.client.clone() else { return };
         if self.pob.summary.is_none() || self.pob.busy {
             // Compared once the build is calculated.
-            self.pob.pending_compare = Some(text);
+            self.pob.pending_compare = Some((text, target));
             return;
         }
         let english = if item_lang::is_pt_item(&text) {
             match self.translate_pt(&text, cx) {
                 Some(en) => en,
                 None => {
-                    self.pob.compare = Some(Err(tr!("Reading the Portuguese item… try again in a moment").to_string()));
+                    if target == Target::Page {
+                        self.pob.compare =
+                            Some(Err(tr!("Reading the Portuguese item… try again in a moment").to_string()));
+                    }
                     cx.notify();
                     return;
                 }
@@ -265,20 +302,42 @@ impl Pover {
             text.clone()
         };
         let generation = self.pob.generation;
-        self.pob.compare_item = Some(text);
-        self.pob.comparing = true;
+        if target == Target::Page {
+            self.pob.compare_item = Some(text.clone());
+            self.pob.comparing = true;
+        }
         cx.spawn(async move |this, cx| {
             let answer = client.get::<Compare>(Request::Compare { item: english }).await;
             let _ = this.update(cx, |s, cx| {
                 if generation != s.pob.generation {
                     return;
                 }
-                s.pob.comparing = false;
-                s.pob.compare = Some(answer);
+                match target {
+                    Target::Page => {
+                        s.pob.comparing = false;
+                        s.pob.compare = Some(answer);
+                    }
+                    // Only while the popup still shows that item.
+                    Target::Popup => {
+                        if let Some((raw, result)) = &mut s.pob.popup
+                            && *raw == text
+                        {
+                            *result = Some(answer);
+                        }
+                    }
+                }
                 cx.notify();
             });
         })
         .detach();
         cx.notify();
+    }
+
+    /// The item popup's comparison, opened on the Build page.
+    pub fn pob_popup_to_page(&mut self) {
+        if let Some((raw, Some(result))) = self.pob.popup.clone() {
+            self.pob.compare_item = Some(raw);
+            self.pob.compare = Some(result);
+        }
     }
 }

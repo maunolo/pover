@@ -601,6 +601,7 @@ impl Pover {
             (info, v)
         });
         let cursor = native::cursor();
+        self.pob_popup_compare(&item.item_class, &raw, cx);
         self.item = Some(ItemCard { item, raw, map, shown_at: Instant::now(), cursor });
         self.close_menu();
         if let Some(slot) = &self.windows.item {

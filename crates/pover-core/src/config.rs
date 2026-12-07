@@ -562,6 +562,8 @@ pub struct PobConfig {
     pub build: Option<PathBuf>,
     /// Main skill, sets and boss kind picked for that build.
     pub selection: crate::pob::Selection,
+    /// Don't compare the items copied in game with the build (in the item popup).
+    pub no_popup: bool,
 }
 
 /// poe.ninja price tables.

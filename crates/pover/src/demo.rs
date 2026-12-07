@@ -196,8 +196,10 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     s.game.on_login = false;
                 }
                 "item" | "waystone" | "waystone-pt" => {
+                    // POVER_DEMO_ITEM: a file with another item's copied text for "item".
+                    let custom = std::env::var("POVER_DEMO_ITEM").ok().and_then(|f| std::fs::read_to_string(f).ok());
                     let raw = match part {
-                        "item" => BOW,
+                        "item" => custom.as_deref().unwrap_or(BOW),
                         "waystone" => WAYSTONE,
                         _ => WAYSTONE_PT,
                     };

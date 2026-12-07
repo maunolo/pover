@@ -198,6 +198,45 @@ pub fn code_bytes(code: &str) -> Option<Vec<u8>> {
     (out.len() > 2).then_some(out)
 }
 
+/// Item classes a character wears (as the English client names them): the ones worth comparing with a build.
+pub const EQUIPMENT: [&str; 31] = [
+    "Helmets",
+    "Body Armours",
+    "Gloves",
+    "Boots",
+    "Shields",
+    "Bucklers",
+    "Foci",
+    "Quivers",
+    "Amulets",
+    "Rings",
+    "Belts",
+    "Bows",
+    "Crossbows",
+    "Daggers",
+    "One Hand Swords",
+    "Two Hand Swords",
+    "One Hand Axes",
+    "Two Hand Axes",
+    "One Hand Maces",
+    "Two Hand Maces",
+    "Quarterstaves",
+    "Spears",
+    "Talismans",
+    "Traps",
+    "Wands",
+    "Staves",
+    "Sceptres",
+    "Jewels",
+    "Life Flasks",
+    "Mana Flasks",
+    "Charms",
+];
+
+pub fn is_equipment(item_class: &str) -> bool {
+    EQUIPMENT.contains(&item_class)
+}
+
 /// The kind of boss the boss numbers are against (PoB's "Is the enemy a Boss?").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum BossKind {
@@ -561,6 +600,15 @@ mod tests {
         assert_eq!(change(Some(1000.0), Some(1100.0)).map(|v| v.round()), Some(10.0));
         assert_eq!(change(Some(0.0), Some(5.0)), None);
         assert_eq!(change(None, Some(5.0)), None);
+    }
+
+    #[test]
+    fn equipment_classes_are_item_types() {
+        let types: Vec<&str> = crate::item_search::catalog().types.iter().map(|t| t.name.as_str()).collect();
+        for class in EQUIPMENT {
+            assert!(types.contains(&class), "{class}");
+        }
+        assert!(is_equipment("Rings") && !is_equipment("Waystones") && !is_equipment("Stackable Currency"));
     }
 
     #[test]

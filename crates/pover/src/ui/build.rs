@@ -13,7 +13,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, choice, chip, link, panel, primary_button, section_title};
+use crate::ui::widgets::{button, choice, chip, link, panel, primary_button, section_title, toggle};
 use crate::win32::window::open_external;
 
 /// Where to get Path of Building.
@@ -31,7 +31,7 @@ fn num(v: Option<f64>) -> String {
     v.map(pob::short_number).unwrap_or_else(|| "—".into())
 }
 
-fn boss_label(kind: BossKind) -> &'static str {
+pub(crate) fn boss_label(kind: BossKind) -> &'static str {
     match kind {
         BossKind::Boss => tr!("Map boss"),
         BossKind::Pinnacle => tr!("Pinnacle boss"),
@@ -40,7 +40,7 @@ fn boss_label(kind: BossKind) -> &'static str {
 }
 
 /// "+12.3%" in green, "-4.0%" in red, nothing when it doesn't move.
-fn delta(before: Option<f64>, after: Option<f64>) -> Option<(String, u32)> {
+pub(crate) fn delta(before: Option<f64>, after: Option<f64>) -> Option<(String, u32)> {
     let pc = pob::change(before, after)?;
     if pc.abs() < 0.05 {
         return None;
@@ -540,6 +540,7 @@ impl MainWindow {
         let comparing = s.pob.comparing;
         let result = s.pob.compare.clone();
         let boss_kind = s.pob.summary.as_ref().map(|x| x.boss_kind).unwrap_or_default();
+        let popup = !s.config.pob.no_popup;
         let open = self.pages.pob_changes.clone();
         let mut out = panel()
             .child(
@@ -559,6 +560,17 @@ impl MainWindow {
             .child(text(
                 tr!("Hover an item in game and press Ctrl+C, then compare: Path of Building puts it in each slot it fits."),
                 theme::MUTED,
+            ))
+            .child(toggle(
+                "pob-popup",
+                tr!("Also show it in the item popup, for every piece of equipment copied in game"),
+                popup,
+                cx.listener(|this, _, _, cx| {
+                    this.state.update(cx, |s, cx| {
+                        s.config.pob.no_popup = !s.config.pob.no_popup;
+                        s.config_changed(cx);
+                    })
+                }),
             ));
         match result {
             None => {}

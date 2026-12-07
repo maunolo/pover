@@ -1,5 +1,6 @@
 {
   "All {} changes": "Todas as {} mudanças",
+  "Also show it in the item popup, for every piece of equipment copied in game": "Mostrar também no popup do item, para todo equipamento copiado no jogo",
   "Average hit": "Acerto médio",
   "Best slot": "Melhor espaço",
   "Block": "Bloqueio",
@@ -43,6 +44,7 @@
   "Path of Building (PoE2) not found": "Path of Building (PoE2) não encontrado",
   "Path of Building did not start": "O Path of Building não iniciou",
   "Path of Building failed": "O Path of Building falhou",
+  "Path of Building is calculating…": "O Path of Building está calculando…",
   "Path of Building stopped": "O Path of Building parou",
   "Path of Building took too long": "O Path of Building demorou demais",
   "Path of Building's folder": "Pasta do Path of Building",

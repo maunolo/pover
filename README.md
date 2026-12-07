@@ -127,6 +127,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Compare an item**: copy an item in game (Ctrl+C) and compare it: PoB puts it in each slot it fits and shows
   what changes on maps and against bosses, every stat PoB lists, and the best slot. Items copied on a Portuguese
   client are read in English first.
+- **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
+  what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
+  off on the Build page.
 - PoB runs headless in a second Pover process, at low priority, started on the first visit to the page and stopped
   after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online.
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).

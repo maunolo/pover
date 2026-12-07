@@ -14,6 +14,8 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
+use crate::ui::build::{boss_label, delta};
+use crate::ui::main_window::Tab;
 use crate::ui::widgets::chip;
 use crate::win32::window::open_external;
 
@@ -165,6 +167,83 @@ fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
                 state.update(cx, |s, cx| s.show_main(true, cx));
             }
         })
+}
+
+/// What the copied item would change in the player's Path of Building build, in the slot where it helps most.
+/// A click opens the comparison on the Build page.
+fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoElement> {
+    let (for_raw, result) = s.pob.popup.as_ref()?;
+    if for_raw != raw {
+        return None;
+    }
+    let boss = s.pob.summary.as_ref().map(|x| x.boss_kind).unwrap_or_default();
+    let faint = |t: String| div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(t);
+    let change = |label: String, before: Option<f64>, after: Option<f64>| {
+        let (text, color) = delta(before, after).unwrap_or(("=".into(), theme::FAINT));
+        div()
+            .flex()
+            .flex_col()
+            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(label))
+            .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(text))
+    };
+    let body = match result {
+        None => faint(tr!("Path of Building is calculating…").to_string()),
+        Some(Err(e)) => faint(e.clone()),
+        Some(Ok(c)) => match c.best_slot() {
+            None => faint(tr!("Your build can't use this item.").to_string()),
+            Some(b) => div()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(faint(match &b.current {
+                    Some(cur) => tr!("{} · replacing {}", b.label, cur),
+                    None => tr!("{} · empty", b.label),
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(12.))
+                        .child(change(tr!("Map hit").into(), b.map.before.hit(), b.map.after.hit()))
+                        .child(change(tr!("{} DPS", boss_label(boss)), b.boss.before.dps(), b.boss.after.dps()))
+                        .child(change(
+                            tr!("Effective HP").into(),
+                            b.boss.before.get("TotalEHP"),
+                            b.boss.after.get("TotalEHP"),
+                        )),
+                ),
+        },
+    };
+    let state = state.clone();
+    Some(
+        div()
+            .id("t-build")
+            .px(px(10.))
+            .py(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(rgb(theme::BORDER))
+            .bg(rgb(theme::PANEL))
+            .cursor_pointer()
+            .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
+            .child(div().text_color(rgb(theme::MUTED)).text_size(px(12.)).child("⚔"))
+            .child(div().flex_1().min_w(px(0.)).child(body))
+            .on_click(move |_, _, cx| {
+                let main = state.read(cx).windows.main;
+                if let Some(main) = main {
+                    let _ = main.update(cx, |w, _, cx| {
+                        w.tab = Tab::Build;
+                        cx.notify();
+                    });
+                }
+                state.update(cx, |s, cx| {
+                    s.pob_popup_to_page();
+                    s.show_main(true, cx);
+                });
+            }),
+    )
 }
 
 /// The item can go to the crafting simulator: a normal, magic or rare item of a kind with a modifier pool.
@@ -525,6 +604,7 @@ impl Render for ItemPopup {
             })
             .when(s.config.trade.enabled, |d| d.child(price_tile(&self.state, &s.config.hotkeys.price_check)))
             .when(craftable(item), |d| d.child(craft_tile(&self.state)))
+            .children(build_tile(&self.state, s, &card.raw))
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
     }
