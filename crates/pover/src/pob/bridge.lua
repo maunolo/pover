@@ -200,7 +200,13 @@ local function slotActive(slot)
 		and (slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown()))
 end
 
--- The slots an upgrade can be searched for: weapons, armour and jewellery worn, with their trade category.
+-- Whether a jewel is a radius jewel (Time-Lost): it rolls the radius mods, not the others.
+local function radiusJewel(item)
+	return item.jewelRadiusLabel ~= nil or (item.baseName or ""):find("^Time%-Lost") ~= nil
+end
+
+-- The slots an upgrade can be searched for: weapons, armour and jewellery worn, and the jewels socketed in the
+-- tree that aren't unique, with their trade category.
 local function gear()
 	local list = arr()
 	local ok, t = pcall(tradeData)
@@ -208,19 +214,24 @@ local function gear()
 		return list
 	end
 	local items = build.itemsTab
+	pcall(items.UpdateSockets, items)
 	for _, slot in ipairs(items.orderedSlots) do
 		local name = slot.slotName
 		local item = items.items[slot.selItemId]
-		if item and slotActive(slot) and not name:find("Jewel") and not name:find("Flask") and not name:find("Charm") then
+		local jewel = name:find("^Jewel") ~= nil
+		if item and slotActive(slot) and not name:find("Flask") and not name:find("Charm")
+			and not (jewel and item.rarity == "UNIQUE") then
 			local query, category = t.helpers.getTradeCategory(name, item)
 			if query and category then
 				list[#list + 1] = obj({
 					slot = name,
-					label = clean(slot.label or name),
+					-- Jewel sockets are all called "Socket": a jewel goes by its name.
+					label = clean(jewel and (item.title or item.name) or slot.label or name),
 					item = clean(item.title or item.name),
 					base = item.baseName,
 					rarity = item.rarity,
 					category = query,
+					jewel = jewel,
 				})
 			end
 		end
@@ -513,11 +524,21 @@ function commands.weights(p)
 		error("nothing worn in " .. tostring(p.slot))
 	end
 	local query, category = t.helpers.getTradeCategory(slot.slotName, current)
-	if not query or not category or category == "Jewel" then
+	if not query or not category then
 		error("Pover can't search upgrades for this slot")
 	end
+	local raw = "Rarity: RARE\nStat Tester\n" .. current.baseName
+	if category == "Jewel" then
+		-- Radius jewels are weighed on the radius mods, in the same radius; the others on the jewel mods.
+		if radiusJewel(current) then
+			category = "RadiusJewel"
+			raw = raw .. "\nRadius: " .. (current.jewelRadiusLabel or "Small") .. "\nImplicits: 0"
+		else
+			category = "BaseJewel"
+		end
+	end
 	setContext("boss")
-	local tester = new("Item", "Rarity: RARE\nStat Tester\n" .. current.baseName)
+	local tester = new("Item", raw)
 	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
 	local blank, blankOffence, blankDefence = weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }))
 	local quality = main and main.defaultItemAffixQuality or 0.5

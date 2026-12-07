@@ -498,8 +498,11 @@ pub struct GearSlot {
     /// PoB's rarity ("RARE", "UNIQUE").
     #[serde(default)]
     pub rarity: Option<String>,
-    /// The trade site's category ("accessory.ring", "weapon.bow").
+    /// The trade site's category ("accessory.ring", "weapon.bow", "jewel").
     pub category: String,
+    /// A jewel socketed in the tree (named after the jewel: its sockets have no names).
+    #[serde(default)]
+    pub jewel: bool,
 }
 
 /// A trade mod and what it would add to the build.

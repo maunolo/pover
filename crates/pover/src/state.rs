@@ -470,6 +470,7 @@ impl Pover {
 
         self.watch_clipboard(now, cx);
         self.tick_update(now, cx);
+        self.pob_watch(now, cx);
         changed |= self.auto_hide(now);
         self.update_overlays(cx);
         self.update_price_window(cx);

@@ -123,15 +123,18 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   average hit of your main skill on maps (against normal monsters at your level) and its DPS against bosses (map,
   pinnacle or uber), with your life, energy shield, effective HP, armour, evasion and resistances. Pick one of the
   builds PoB saved, or paste a build code; change the main skill, the loadout or the tree, item and skill sets as
-  in PoB. Your build's own configuration is used; only the enemy changes.
+  in PoB. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
+  saves it: to compare against your character's latest gear, import the character in PoB (Import/Export Build) and
+  save.
 - **Compare an item**: copy an item in game (Ctrl+C) and compare it: PoB puts it in each slot it fits and shows
   what changes on maps and against bosses, every stat PoB lists, and the best slot. Items copied on a Portuguese
   client are read in English first.
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
-- **Upgrades on trade**: pick a slot (weapons, armour and jewellery you wear) and search. PoB weighs every mod the
-  slot can roll for your build, as its own trade search does (DPS, and half as much effective HP), then the trade
+- **Upgrades on trade**: pick a slot (weapons, armour and jewellery you wear, or a jewel in your tree that isn't
+  unique) and search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
+  half as much effective HP; Time-Lost jewels on their radius mods), then the trade
   site looks for rares with several of the mods that help most at a middling roll or better: as many damage and
   defence mods as it takes to match what your item gives, fewer if none has that many. No account or login is
   needed. PoB then puts each item found in the slot: map hit, boss DPS and effective HP, best first, with every
@@ -238,7 +241,7 @@ Debug builds only:
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
-  enchantment), `build` (your most recent PoB build, calculated by your PoB), `build-compare` (and a sample ring
+  enchantment), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and opened, without searching), `build-upgrades-search` (a real
   upgrade search), `help`, `settings`.

@@ -274,6 +274,14 @@ impl MainWindow {
                     }),
                 )),
         )
+        .when(from_file, |d| {
+            d.child(small(
+                tr!(
+                    "Pover loads this build again whenever Path of Building saves it. For your character's latest gear, import it in Path of Building (Import/Export Build › character import) and save."
+                ),
+                theme::FAINT,
+            ))
+        })
     }
 
     /// The player's builds, and a box for a build code.
@@ -608,11 +616,13 @@ impl MainWindow {
         let picked = u.slot.as_deref().and_then(|slot| summary.gear.iter().find(|g| g.slot == slot));
         let st = self.state.clone();
 
-        let mut slots = div().flex().flex_wrap().gap(px(4.));
+        // The equipment, then the jewels (by name), each in a row of its own.
+        let mut equipment = div().flex().flex_wrap().gap(px(4.));
+        let mut jewels = div().flex().flex_wrap().items_center().gap(px(4.)).child(small(tr!("Jewels:"), theme::FAINT));
         for (i, g) in summary.gear.iter().enumerate() {
             let st = st.clone();
             let slot = g.slot.clone();
-            slots = slots.child(choice(
+            let chip = choice(
                 ("pob-up-slot", i),
                 g.label.clone(),
                 picked.is_some_and(|p| p.slot == g.slot),
@@ -620,8 +630,15 @@ impl MainWindow {
                     let slot = slot.clone();
                     st.update(cx, |s, cx| s.pob_upgrade_slot(slot, cx));
                 },
-            ));
+            );
+            if g.jewel {
+                jewels = jewels.child(chip);
+            } else {
+                equipment = equipment.child(chip);
+            }
         }
+        let has_jewels = summary.gear.iter().any(|g| g.jewel);
+        let slots = div().flex().flex_col().gap(px(4.)).child(equipment).when(has_jewels, |d| d.child(jewels));
         let busy = matches!(u.phase, UpgradePhase::Weighing | UpgradePhase::Searching | UpgradePhase::Comparing);
         let currency = |id: &'static str, label: &'static str, on: bool| {
             let st = st.clone();
@@ -675,8 +692,12 @@ impl MainWindow {
             return out.child(text(tr!("Your build wears nothing Pover can search upgrades for."), theme::MUTED));
         }
         out = out.child(slots).children(picked.map(|g| {
-            let wearing = g.item.clone().unwrap_or_default();
-            small(tr!("Wearing: {}", wearing), theme::FAINT)
+            let what = [g.item.clone(), g.base.clone().filter(|b| g.jewel && Some(b) != g.item.as_ref())]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ");
+            small(tr!("Wearing: {}", what), theme::FAINT)
         }));
         out = out.child(search_row);
         match &u.phase {
@@ -898,7 +919,10 @@ impl MainWindow {
                 s.config.pob.dir = Some(std::env::temp_dir());
             }
             s.pob_open(cx);
-            if s.pob.summary.is_none()
+            // POVER_DEMO_BUILD=<file> loads that build instead of the most recent one.
+            if let Some(file) = std::env::var_os("POVER_DEMO_BUILD") {
+                s.pob_load_file(file.into(), cx);
+            } else if s.pob.summary.is_none()
                 && !s.pob.busy
                 && let Some(b) = s.pob.builds.first()
             {

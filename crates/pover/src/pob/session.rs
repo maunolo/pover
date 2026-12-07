@@ -3,6 +3,7 @@
 
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::Context;
 use pover_core::item_lang;
@@ -41,7 +42,15 @@ pub struct PobState {
     pub upgrades: super::upgrades::Upgrades,
     /// Bumped by every load and pick: answers to an older one are dropped.
     pub(crate) generation: u64,
+    /// When the build file loaded was last saved, when Pover last looked, and a newer save seen once (loaded
+    /// when seen twice: PoB is done writing).
+    build_modified: Option<SystemTime>,
+    watched_at: Option<Instant>,
+    build_saved: Option<SystemTime>,
 }
+
+/// How often Pover looks whether PoB saved the build again.
+const WATCH_EVERY: Duration = Duration::from_secs(2);
 
 fn install_error(e: InstallError) -> String {
     match e {
@@ -138,6 +147,7 @@ impl Pover {
     /// Loads a build file (again). The main skill and sets picked are kept for the same build, reset for another.
     pub fn pob_load_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         let xml = match std::fs::read_to_string(&path) {
             Ok(xml) => xml,
             Err(e) => {
@@ -146,13 +156,37 @@ impl Pover {
                 return;
             }
         };
+        let again = self.config.pob.build.as_ref() == Some(&path) && self.pob.summary.is_some();
         if self.config.pob.build.as_ref() != Some(&path) {
             let boss = self.config.pob.selection.boss;
             self.config.pob.selection = Selection { boss, ..Default::default() };
         }
         self.config.pob.build = Some(path);
         self.config_changed(cx);
-        self.pob_load(xml, name, cx);
+        self.pob.build_modified = modified;
+        self.pob.build_saved = None;
+        self.pob_load(xml, name, again, cx);
+    }
+
+    /// The build file saved again by PoB (after importing the character, or any change): loaded again, a couple
+    /// of seconds later.
+    pub(crate) fn pob_watch(&mut self, now: Instant, cx: &mut Context<Self>) {
+        if self.pob.summary.is_none() || self.pob.busy || self.pob.watched_at.is_some_and(|t| now - t < WATCH_EVERY) {
+            return;
+        }
+        self.pob.watched_at = Some(now);
+        let Some(path) = self.config.pob.build.clone() else { return };
+        let Ok(modified) = std::fs::metadata(&path).and_then(|m| m.modified()) else { return };
+        if self.pob.build_modified.is_none_or(|m| m == modified) {
+            self.pob.build_saved = None;
+            return;
+        }
+        if self.pob.build_saved == Some(modified) {
+            log::info!("Path of Building saved the build again: loading it");
+            self.pob_load_file(path, cx);
+        } else {
+            self.pob.build_saved = Some(modified);
+        }
     }
 
     /// Loads a build from a code exported by PoB.
@@ -163,7 +197,8 @@ impl Pover {
                 self.config.pob.selection = Selection { boss, ..Default::default() };
                 self.config.pob.build = None;
                 self.config_changed(cx);
-                self.pob_load(xml, tr!("Imported build").to_string(), cx);
+                self.pob.build_modified = None;
+                self.pob_load(xml, tr!("Imported build").to_string(), false, cx);
             }
             Err(e) => {
                 self.pob.error = Some(e);
@@ -172,17 +207,25 @@ impl Pover {
         }
     }
 
-    fn pob_load(&mut self, xml: String, name: String, cx: &mut Context<Self>) {
+    /// Loads a build; `again` when it is the build shown, saved again: its numbers stay until the new ones come,
+    /// and the item compared and the upgrades found are compared again.
+    fn pob_load(&mut self, xml: String, name: String, again: bool, cx: &mut Context<Self>) {
         let Some(client) = self.pob.client.clone() else { return };
         self.pob.generation += 1;
         let generation = self.pob.generation;
         self.pob.build_name = Some(name.clone());
-        self.pob.summary = None;
-        self.pob.compare = None;
-        self.pob.compare_item = None;
+        if again {
+            if let Some(text) = self.pob.compare.is_some().then(|| self.pob.compare_item.clone()).flatten() {
+                self.pob.pending_compare = Some((text, Target::Page));
+            }
+        } else {
+            self.pob.summary = None;
+            self.pob.compare = None;
+            self.pob.compare_item = None;
+            self.pob_upgrades_reset();
+        }
         self.pob.error = None;
         self.pob.busy = true;
-        self.pob_upgrades_reset();
         let selection = self.config.pob.selection.clone();
         cx.spawn(async move |this, cx| {
             let mut answer = client.get::<Summary>(Request::Load { xml, name, boss: selection.boss }).await;
