@@ -190,7 +190,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   add to the main skill.
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). It follows the weapon set picked in the bar: that set's
-  weapon set passives in blue, the other set's faded. Hover a passive for what it gives and what planning it (with
+  weapon set passives in blue, the other set's faded. Passives an item allocates (an amulet's anointment, a jewel
+  socket from a helmet) show allocated too; hovering one shows what the build would lose without it. Hover a passive for what it gives and what planning it (with
   the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective
   HP. Click to plan or refund it: the tree changes at once and the stats follow when PoB has calculated them (clicks
   made meanwhile are kept too); right-click an attribute passive you have to switch its attribute. "Tree points"

@@ -95,6 +95,8 @@ pub struct Now {
     pub state: TreeState,
     /// The passives allocated and the points each takes (0: the tree's, 1 or 2: a weapon set's).
     pub alloc: HashMap<u32, u8>,
+    /// Passives an item allocates (not the tree).
+    pub granted: HashSet<u32>,
     /// The build's own, while passives are changed in Pover.
     pub own: Option<HashMap<u32, u8>>,
     /// The way to each passive that can be allocated: the next passive on it (0: it touches the tree).
@@ -110,6 +112,7 @@ impl Now {
     pub fn new(state: TreeState) -> Self {
         Now {
             alloc: state.alloc.iter().copied().collect(),
+            granted: state.granted.iter().copied().collect(),
             own: state.own.as_ref().map(|o| o.iter().copied().collect()),
             next: state.paths.iter().copied().collect(),
             depends: state.depends.iter().filter_map(|d| Some((*d.first()?, d[1..].to_vec()))).collect(),
@@ -121,6 +124,9 @@ impl Now {
 
     /// The passives allocating `id` takes (it and the way to it), or, allocated, those refunding it gives back.
     pub fn path(&self, id: u32) -> Vec<u32> {
+        if self.granted.contains(&id) && !self.alloc.contains_key(&id) {
+            return Vec::new();
+        }
         if self.alloc.contains_key(&id) {
             let mut out = vec![id];
             out.extend(self.depends.get(&id).into_iter().flatten().copied());
@@ -150,6 +156,7 @@ impl Now {
         let mut now = Now {
             state: self.state.clone(),
             alloc: self.alloc.clone(),
+            granted: self.granted.clone(),
             own: Some(self.own.clone().unwrap_or_else(|| self.alloc.clone())),
             next: self.next.clone(),
             depends: self.depends.clone(),
@@ -396,7 +403,10 @@ impl Pover {
     pub fn pob_tree_click(&mut self, id: u32, cx: &mut Context<Self>) {
         let (Some(drawing), Some(now)) = (self.pob.tree.drawing.clone(), self.pob.tree.now.clone()) else { return };
         let Some(node) = drawing.node(id) else { return };
-        if matches!(node.kind, NodeKind::Class | NodeKind::AscendancyStart) {
+        // An item's passive isn't the tree's to plan or refund.
+        if matches!(node.kind, NodeKind::Class | NodeKind::AscendancyStart)
+            || (now.granted.contains(&id) && !now.alloc.contains_key(&id))
+        {
             return;
         }
         let name = passive_name(Some(node));
@@ -601,6 +611,17 @@ mod tests {
     use pover_core::pob::TreePoints;
 
     use super::*;
+
+    #[test]
+    fn an_items_passive_is_not_the_trees_to_plan() {
+        // 7 is an amulet's anointment: reachable from the tree, but planning it takes nothing.
+        let now =
+            Now::new(TreeState { alloc: vec![(1, 0)], granted: vec![7], paths: vec![(7, 0)], ..Default::default() });
+        assert!(now.granted.contains(&7) && !now.alloc.contains_key(&7));
+        assert!(now.path(7).is_empty());
+        let plan = PassiveEdit::Alloc { node: 7, mode: 0, attribute: Attribute::Str };
+        assert!(now.guess(&plan, &Drawing::new(TreeData::default())).is_none());
+    }
 
     #[test]
     fn lines_bend_as_pob_draws_them() {

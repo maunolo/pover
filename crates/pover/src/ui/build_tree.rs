@@ -116,6 +116,8 @@ enum Look {
     OtherSet,
     Planned,
     Refunded,
+    /// Allocated by an item (an amulet's anointment), not the tree: drawn allocated, its lines not (as PoB does).
+    Granted,
 }
 
 impl Look {
@@ -130,6 +132,7 @@ fn look(now: &Now, id: u32, set: u8) -> Look {
         (Some(&m), Some(_)) => Look::Own(m),
         (Some(_), None) => Look::Planned,
         (None, Some(_)) => Look::Refunded,
+        (None, None) if now.granted.contains(&id) => Look::Granted,
         (None, None) => Look::Idle,
     }
 }
@@ -374,7 +377,7 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 }
                 drawn += 1;
                 let color = match look(now, n.id, scene.set) {
-                    Look::Own(0) => 0xd9c48f,
+                    Look::Own(0) | Look::Granted => 0xd9c48f,
                     Look::Own(_) => 0x9cc4f2,
                     Look::Planned => 0x86efac,
                     Look::Refunded => 0xfca5a5,
@@ -406,7 +409,7 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
     let (fill_color, ring) = match l {
         _ if previewed && scene.refund => (0x3a1717, REFUNDED),
         _ if previewed => (0x123a25, PLANNED),
-        Look::Own(0) => (0x3b3220, OWN),
+        Look::Own(0) | Look::Granted => (0x3b3220, OWN),
         Look::Own(_) => (0x1d2b3d, SET),
         Look::OtherSet => (IDLE_FILL, 0x34506f),
         Look::Planned => (0x123a25, PLANNED),
@@ -892,6 +895,7 @@ impl MainWindow {
             }
             Look::Planned => tr!("Planned").to_string(),
             Look::Refunded => tr!("Refunded").to_string(),
+            Look::Granted => tr!("Allocated by an item").to_string(),
             Look::Idle if path.len() > 1 => tr!("Not allocated · {} points with the way to it", path.len()),
             Look::Idle if path.len() == 1 => tr!("Not allocated · 1 point").to_string(),
             Look::Idle => tr!("Not allocated · not reachable from your tree").to_string(),
@@ -917,7 +921,7 @@ impl MainWindow {
         }
         let gains = match tried {
             None if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
-            None if !allocated && path.is_empty() => None,
+            None if !allocated && path.is_empty() && l != Look::Granted => None,
             None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::WARN))),
             Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::DANGER))),
             Some(Ok(t)) => {
@@ -957,6 +961,7 @@ impl MainWindow {
         };
         let hint = match () {
             _ if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
+            _ if l == Look::Granted => Some(tr!("An item gives it: the numbers are without it").to_string()),
             _ if allocated && n.attribute => {
                 Some(tr!("Click to refund it · right-click to switch its attribute").to_string())
             }

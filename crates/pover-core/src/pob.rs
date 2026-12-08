@@ -578,6 +578,9 @@ pub struct TreeState {
     pub secondary: Option<String>,
     /// The passives allocated, each with its points: 0 the tree's, 1 or 2 a weapon set's.
     pub alloc: Vec<(u32, u8)>,
+    /// Passives an item allocates ("Allocates …", as an amulet's anointment) and the tree doesn't: PoB counts them as
+    /// allocated, but they aren't the tree's to refund.
+    pub granted: Vec<u32>,
     /// With passives changed in Pover: the build's own.
     pub own: Option<Vec<(u32, u8)>>,
     /// The way to each passive not allocated that can be: the next passive on it, 0 when it touches the tree.

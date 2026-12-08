@@ -1395,12 +1395,32 @@ function commands.tree()
 	return obj({ version = spec.treeVersion, nodes = nodes, edges = edges, radii = radii })
 end
 
--- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's).
+-- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's). Not those an item allocates.
 local function allocList(spec)
 	local list = arr()
 	for id, node in pairs(spec.allocNodes) do
-		if spec.nodes[id] then
+		if spec.nodes[id] and not (node.isGrantedPassive and node.isFreeAllocate) then
 			list[#list + 1] = arr({ id, node.allocMode or 0 })
+		end
+	end
+	return list
+end
+
+-- Whether an item allocates a passive (an amulet's anointment: "Allocates ..."): PoB adds those as it calculates the
+-- build, not in the tree.
+local function granted(id)
+	local env = build.calcsTab.mainEnv
+	return env and env.grantedPassives and env.grantedPassives[id] or false
+end
+
+-- The passives items allocate and the tree doesn't.
+local function grantedList(spec)
+	local list = arr()
+	local env = build.calcsTab.mainEnv
+	for id in pairs(env and env.grantedPassives or { }) do
+		local node = spec.nodes[id]
+		if node and (not node.alloc or (node.isGrantedPassive and node.isFreeAllocate)) then
+			list[#list + 1] = id
 		end
 	end
 	return list
@@ -1461,6 +1481,7 @@ function commands.tree_state()
 		ascendancy = spec.curAscendClassBaseName,
 		secondary = spec.curSecondaryAscendClass and spec.curSecondaryAscendClass.id or nil,
 		alloc = allocList(spec),
+		granted = grantedList(spec),
 		own = own,
 		paths = paths,
 		depends = depends,
@@ -1623,8 +1644,8 @@ local function withAttribute(spec, node, index)
 end
 
 -- A passive tried without keeping it (p.node; p.mode, p.attribute as for "alloc"): allocated with the way to it, or,
--- allocated, refunded with those only it connects. The numbers before and after as an item's comparison, and the
--- passives it takes or gives back.
+-- allocated, refunded with those only it connects; one an item allocates, without it (as PoB's tooltip does). The
+-- numbers before and after as an item's comparison, and the passives it takes or gives back.
 function commands.try_passive(p)
 	needBuild()
 	local spec = build.spec
@@ -1633,7 +1654,9 @@ function commands.try_passive(p)
 	local index = ATTRIBUTES[p.attribute] or spec.attributeIndex or 1
 	local list, ids, override = { }, arr(), nil
 	local moved = { }
-	if node.alloc then
+	if granted(node.id) and (not node.alloc or (node.isGrantedPassive and node.isFreeAllocate)) then
+		override = { removeNodes = { [node.id] = true } }
+	elseif node.alloc then
 		for _, other in ipairs(node.depends or { node }) do
 			list[other] = true
 			ids[#ids + 1] = other.id
