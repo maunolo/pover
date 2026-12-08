@@ -75,24 +75,26 @@ fn block(kind: &str) -> u8 {
 }
 
 /// An item's name, base and mods, laid out as the game's tooltip.
+///
+/// Block layout, not a flex column: a column measures a line's height before its width is known, so a long mod
+/// that wraps (in a tooltip) would run into the next line.
 pub fn item_card(item: &WornItem) -> Div {
     let color = rarity(item);
     let name = item.name.clone().unwrap_or_default();
     let base = item.base.clone().filter(|b| *b != name);
     let mut out = div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
-        .children(base.map(|b| div().text_size(px(12.)).text_color(rgb(color)).child(b)));
+        .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)));
     let mut last = None;
     for line in &item.lines {
         let b = block(&line.kind);
         if last != Some(b) {
-            out = out.child(div().h(px(1.)).my(px(3.)).bg(rgb(theme::BORDER_HI)));
+            out = out.child(div().h(px(1.)).mt(px(5.)).mb(px(3.)).bg(rgb(theme::BORDER_HI)));
             last = Some(b);
         }
-        out = out.child(div().text_size(px(12.)).text_color(rgb(line_color(&line.kind))).child(line.text.clone()));
+        out = out.child(
+            div().pt(px(2.)).text_size(px(12.)).text_color(rgb(line_color(&line.kind))).child(line.text.clone()),
+        );
     }
     if !item.active {
         out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Not in use")));
