@@ -3,7 +3,8 @@
 -- Two enemy contexts: "map" (enemy is not a boss, at the character's level: the hit damage that matters while
 -- mapping) and "boss" (the boss kind the player picked: the DPS that matters against bosses). The build's other
 -- config inputs are kept as the player set them in PoB. Nothing is ever saved: a build loaded from XML has no file.
--- Gem changes tried in Pover are applied to the build's own gems (kept aside), and only ever exported as a code.
+-- Gem and passive changes tried in Pover are applied to the build's own (kept aside). They leave the worker only as a
+-- build code, or as new sets (a tree, a skill set) that Pover adds to the build's file.
 
 local json = require("dkjson")
 
@@ -18,8 +19,13 @@ local DEFENCE = {
 }
 local BOSS_KINDS = { Boss = true, Pinnacle = true, Uber = true }
 
--- `gems`: the build's own gems, kept the first time Pover changes one; `edited`: Pover's changes are in.
-local state = { boss = "Pinnacle", context = nil, loaded = false, gems = nil, edited = false, viewMode = nil }
+-- `gems`: the build's own gems, kept the first time Pover changes one; `edited`: Pover's gem changes are in.
+-- `tree`, `treeEdited`: the same for the passive tree. `base`: PoB's numbers per context, until the next calculation.
+-- `own`: the build's own numbers per context while Pover's changes are in, until another pick or build.
+local state = {
+	boss = "Pinnacle", context = nil, loaded = false, gems = nil, edited = false, tree = nil, treeEdited = false,
+	viewMode = nil, base = nil, own = nil,
+}
 
 -- PoB's accelerated calculation for trying one gem after another (as its gem list sorted by DPS does it).
 local FAST = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
@@ -55,11 +61,13 @@ build.Init = function(self, ...)
 end
 
 local function recalc()
+	state.base = nil
 	build.buildFlag = true
 	runCallback("OnFrame")
 end
 
 local function settle()
+	state.base = nil
 	for _ = 1, 4 do
 		local level = build.characterLevel
 		runCallback("OnFrame")
@@ -405,18 +413,59 @@ local function restoreGems()
 	end
 end
 
--- `fn(calcFunc)` run with the build's own gems in place of Pover's changes, which are put back after.
-local function withOwnGems(fn)
-	local live = { }
-	for i, kept in ipairs(state.gems.groups) do
-		live[i] = kept.group.gemList
-		kept.group.gemList = ownGems(kept)
-		build.skillsTab:ProcessSocketGroup(kept.group)
+-- ---------------------------------------------------------------- passives changed in Pover
+
+-- A tree's passives as PoB's undo keeps them (with the secondary ascendancy PoB's undo misses).
+local function treeUndo(spec)
+	local undo = spec:CreateUndoState()
+	undo.secondaryAscendClassId = spec.curSecondaryAscendClassId
+	return undo
+end
+
+-- Keeps the tree's own passives, once: what Pover's changes start from.
+local function keepTree()
+	if state.tree and state.tree.spec == build.spec then
+		return
+	end
+	state.tree = { spec = build.spec, undo = treeUndo(build.spec) }
+end
+
+local function importTree(undo)
+	state.tree.spec:ImportFromNodeList(nil, undo.classId, undo.ascendClassId, undo.secondaryAscendClassId,
+		undo.hashList, undo.weaponSets, copyTable(undo.hashOverrides, true), undo.masteryEffects)
+end
+
+-- Puts the tree's own passives back.
+local function restoreTree()
+	if state.tree then
+		importTree(state.tree.undo)
+	end
+end
+
+-- `fn(calcFunc)` run on the build without Pover's changes (its own gems and passives), which are put back after.
+local function withOwn(fn)
+	local liveGems = { }
+	if state.edited and state.gems then
+		for i, kept in ipairs(state.gems.groups) do
+			liveGems[i] = kept.group.gemList
+			kept.group.gemList = ownGems(kept)
+			build.skillsTab:ProcessSocketGroup(kept.group)
+		end
+	end
+	local liveTree
+	if state.treeEdited and state.tree then
+		liveTree = treeUndo(state.tree.spec)
+		importTree(state.tree.undo)
 	end
 	local calcFunc = build.calcsTab:GetMiscCalculator()
 	local ok, result = pcall(fn, calcFunc)
-	for i, kept in ipairs(state.gems.groups) do
-		kept.group.gemList = live[i]
+	if liveTree then
+		importTree(liveTree)
+	end
+	for i, kept in ipairs(state.gems and state.gems.groups or { }) do
+		if liveGems[i] then
+			kept.group.gemList = liveGems[i]
+		end
 	end
 	if not ok then
 		error(result, 0)
@@ -426,16 +475,21 @@ end
 
 local function summary()
 	local stats = obj()
-	-- With gems changed in Pover: the build's own numbers too.
-	local original = state.edited and state.gems and obj() or nil
+	-- With gems or passives changed in Pover: the build's own numbers too.
+	local original = ((state.edited and state.gems) or (state.treeEdited and state.tree)) and obj() or nil
 	for _, context in ipairs(contexts()) do
 		setContext(context)
 		stats[context] = pick(build.calcsTab.mainOutput)
 		if original then
-			local ok, own = pcall(withOwnGems, function(calcFunc)
-				return pick(calcFunc(nil, true))
-			end)
-			original[context] = ok and own or nil
+			-- The same until another pick: Pover's changes don't change them.
+			state.own = state.own or { }
+			if state.own[context] == nil then
+				local ok, own = pcall(withOwn, function(calcFunc)
+					return pick(calcFunc(nil, true))
+				end)
+				state.own[context] = ok and own or false
+			end
+			original[context] = state.own[context] or nil
 		end
 	end
 	local spec = build.spec
@@ -514,6 +568,9 @@ function commands.load(p)
 	state.context = nil
 	state.gems = nil
 	state.edited = false
+	state.tree = nil
+	state.treeEdited = false
+	state.own = nil
 	-- The tab PoB opens the build on, for a build code.
 	state.viewMode = p.xml:match('<Build%s[^>]-viewMode="([^"]*)"')
 	-- The boss the player picked in Pover, else the one the build is set up against in PoB.
@@ -545,6 +602,12 @@ local function applySelection(p)
 		restoreGems()
 		state.gems = nil
 		state.edited = false
+	end
+	-- Another tree: the passives changed are dropped too.
+	if (p.loadout or p.spec) and state.tree then
+		restoreTree()
+		state.tree = nil
+		state.treeEdited = false
 	end
 	if p.loadout then
 		local loadout = build:GetLoadoutByName(p.loadout)
@@ -604,6 +667,7 @@ function commands.set(p)
 	end
 	-- Recalculate in both contexts from here.
 	state.context = nil
+	state.own = nil
 	recalc()
 	return summary()
 end
@@ -902,6 +966,9 @@ function commands.import(p)
 	state.context = nil
 	state.gems = nil
 	state.edited = false
+	state.tree = nil
+	state.treeEdited = false
+	state.own = nil
 	local xml = type(p.xml) == "string" and p.xml ~= "" and p.xml or nil
 	loadBuildFromXML(xml, p.name or char.name)
 	local tab = build.importTab
@@ -1028,7 +1095,7 @@ function commands.gems(p)
 		restoreGems()
 	end
 	state.edited = ok and #edits > 0
-	state.context = nil
+	-- The enemy stays: one calculation in the context it is set up for.
 	recalc()
 	if not ok then
 		error(err, 0)
@@ -1262,7 +1329,395 @@ function commands.try_gems(p)
 	return result
 end
 
--- The build as PoB would save it (with the gems changed in Pover and the boss picked), for a build code.
+-- ---------------------------------------------------------------- passive tree commands
+
+-- PoB's passive kinds, as Pover draws them (the rest, like the art in the middle of groups, isn't drawn).
+local NODE_KINDS = {
+	Normal = "normal", Notable = "notable", Keystone = "keystone", Socket = "socket", ClassStart = "class",
+	AscendClassStart = "ascendancy_start",
+}
+-- An attribute passive's choices, in PoB's order.
+local ATTRIBUTES = { str = 1, dex = 2, int = 3 }
+
+local function lines(list)
+	local out = arr()
+	for _, line in ipairs(list or { }) do
+		out[#out + 1] = clean(line)
+	end
+	return out
+end
+
+-- The tree's drawing (the build's tree version): each passive's place, kind, name and stats, and the lines between
+-- them; `orbit` (not 0) draws a line as an arc of that orbit's radius, its sign the side it bends to.
+function commands.tree()
+	needBuild()
+	local spec = build.spec
+	local tree = spec.tree
+	local nodes, edges, seen = arr(), arr(), { }
+	local function drawn(node)
+		return node and NODE_KINDS[node.type] and num(node.x) and num(node.y)
+	end
+	for id in pairs(spec.nodes) do
+		local node = tree.nodes[id]
+		if drawn(node) then
+			local classes
+			if node.classesStart then
+				classes = arr()
+				for i, name in ipairs(node.classesStart) do
+					classes[i] = name
+				end
+			end
+			nodes[#nodes + 1] = obj({
+				id = id, x = node.x, y = node.y, kind = NODE_KINDS[node.type], name = clean(node.dn),
+				stats = lines(node.sd), ascendancy = node.ascendancyName, attribute = node.isAttribute or nil,
+				classes = classes,
+			})
+			for _, connection in ipairs(node.connections or { }) do
+				local other = spec.nodes[connection.id] and tree.nodes[connection.id]
+				local key = math.min(id, connection.id) .. ":" .. math.max(id, connection.id)
+				-- Lines PoB draws: not to a class start, not between the tree and an ascendancy.
+				if drawn(other) and other.id ~= id and not seen[key] and node.ascendancyName == other.ascendancyName
+					and not node.classesStart and not other.classesStart then
+					seen[key] = true
+					edges[#edges + 1] = arr({ id, other.id, connection.orbit or 0 })
+				end
+			end
+		end
+	end
+	local radii = arr()
+	for i, radius in ipairs(tree.orbitRadii) do
+		radii[i] = radius * tree.scaleImage
+	end
+	return obj({ version = spec.treeVersion, nodes = nodes, edges = edges, radii = radii })
+end
+
+-- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's).
+local function allocList(spec)
+	local list = arr()
+	for id, node in pairs(spec.allocNodes) do
+		if spec.nodes[id] then
+			list[#list + 1] = arr({ id, node.allocMode or 0 })
+		end
+	end
+	return list
+end
+
+-- The tree now (Pover's changes in): the passives allocated, the build's own when they differ, the way to each
+-- passive not allocated (the next passive on it, 0 when it touches the tree), the passives only each allocated one
+-- connects, the attributes picked, the jewels, and the points used.
+function commands.tree_state()
+	needBuild()
+	local spec = build.spec
+	local own
+	if state.treeEdited and state.tree then
+		own = arr()
+		local undo = state.tree.undo
+		for _, id in ipairs(undo.hashList) do
+			if spec.nodes[id] then
+				own[#own + 1] = arr({ id, undo.weaponSets[id] or 0 })
+			end
+		end
+	end
+	local paths, depends = arr(), arr()
+	for id, node in pairs(spec.nodes) do
+		if node.alloc then
+			if node.depends and #node.depends > 1 then
+				local list = arr({ id })
+				for _, other in ipairs(node.depends) do
+					if other ~= node then
+						list[#list + 1] = other.id
+					end
+				end
+				depends[#depends + 1] = list
+			end
+		elseif node.path and #node.path > 0 and node.path[1] == node then
+			paths[#paths + 1] = arr({ id, node.path[2] and node.path[2].id or 0 })
+		end
+	end
+	local attributes = arr()
+	for id, node in pairs(spec.hashOverrides or { }) do
+		if node.isAttribute and spec.nodes[id] then
+			attributes[#attributes + 1] = arr({ id, clean(node.dn), lines(node.sd) })
+		end
+	end
+	local sockets = arr()
+	for id, itemId in pairs(spec.jewels) do
+		local item = build.itemsTab.items[itemId]
+		if item and spec.nodes[id] then
+			sockets[#sockets + 1] = arr({ id, clean(item.name) })
+		end
+	end
+	local used, asc, _, _, set1, set2 = spec:CountAllocNodes()
+	local output = build.calcsTab.mainOutput or { }
+	local sets = build.maxWeaponSets or 0
+	return obj({
+		version = spec.treeVersion,
+		title = clean(spec.title) or "Default",
+		class = spec.curClassName,
+		ascendancy = spec.curAscendClassBaseName,
+		secondary = spec.curSecondaryAscendClass and spec.curSecondaryAscendClass.id or nil,
+		alloc = allocList(spec),
+		own = own,
+		paths = paths,
+		depends = depends,
+		attributes = attributes,
+		sockets = sockets,
+		points = obj({
+			used = used - math.min(set1, set2), max = 99 + sets + (output.ExtraPoints or 0),
+			set1 = set1, set2 = set2, set_max = sets + (output.PassivePointsToWeaponSetPoints or 0),
+			ascendancy = asc, ascendancy_max = 8,
+		}),
+	})
+end
+
+local function treeNode(id)
+	local node = build.spec.nodes[tonumber(id) or 0]
+	if not node then
+		error("no passive " .. tostring(id))
+	end
+	return node
+end
+
+-- Keystones and jewel sockets only ever take the tree's points.
+local function global(node)
+	return node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket
+end
+
+-- One passive change: { kind = "alloc", node, mode, attribute } allocates a passive with the way to it (`mode`: 0 the
+-- tree's points, 1 or 2 a weapon set's; `attribute`: "str", "dex" or "int", what attribute passives on the way take);
+-- "refund" takes a passive back with those only it connects; "attribute" switches an attribute passive's attribute.
+local function applyPassive(e)
+	local spec = build.spec
+	local node = treeNode(e.node)
+	local attribute = ATTRIBUTES[e.attribute]
+	if e.kind == "alloc" then
+		if node.alloc then
+			return
+		end
+		local mode = tonumber(e.mode) or 0
+		if mode > 0 and global(node) then
+			error("keystones and jewel sockets take the tree's points, not a weapon set's")
+		end
+		if not node.path or (node.ascendancyName and node.ascendancyName ~= spec.curAscendClassBaseName
+			and not (spec.curSecondaryAscendClass and node.ascendancyName == spec.curSecondaryAscendClass.id)) then
+			error((clean(node.dn) or "this passive") .. " can't be reached from your tree")
+		end
+		spec.allocMode = (mode == 1 or mode == 2) and mode or 0
+		spec.attributeIndex = attribute or spec.attributeIndex
+		if node.isAttribute then
+			spec:SwitchAttributeNode(node.id, spec.attributeIndex or 1)
+		end
+		local ok, err = pcall(spec.AllocNode, spec, node)
+		spec.allocMode = 0
+		if not ok then
+			error(err, 0)
+		end
+	elseif e.kind == "refund" then
+		if not node.alloc then
+			return
+		end
+		if node.type == "ClassStart" or node.type == "AscendClassStart" then
+			error("a class start can't be refunded")
+		end
+		if node.isAttribute then
+			spec.hashOverrides[node.id] = nil
+		end
+		spec:DeallocNode(node)
+	elseif e.kind == "attribute" then
+		if not node.alloc or not node.isAttribute or not attribute then
+			error("not an attribute passive")
+		end
+		spec.attributeIndex = attribute
+		spec:SwitchAttributeNode(node.id, attribute)
+		spec:BuildAllDependsAndPaths()
+	else
+		error("unknown passive change " .. tostring(e.kind))
+	end
+end
+
+-- The tree's own passives with Pover's changes (p.edits, in order; none: the tree's own), and the new numbers. A
+-- change that fails leaves the tree's own passives.
+function commands.passives(p)
+	needBuild()
+	local edits = type(p.edits) == "table" and p.edits or { }
+	keepTree()
+	restoreTree()
+	local ok, err = pcall(function()
+		for _, e in ipairs(edits) do
+			applyPassive(e)
+		end
+	end)
+	if not ok then
+		restoreTree()
+	end
+	state.treeEdited = ok and #edits > 0
+	recalc()
+	if not ok then
+		error(err, 0)
+	end
+	return summary()
+end
+
+-- Sets the enemy of a context in PoB's config without calculating the build again (for PoB's calculator).
+local function useEnemy(context)
+	local value = context == "map" and "None" or state.boss
+	local config = build.configTab
+	config.input.enemyIsBoss = value
+	local control = config.varControls and config.varControls.enemyIsBoss
+	if control then
+		control:SelByValue(value, "val")
+	end
+	config:BuildModList()
+end
+
+-- `fn(calcFunc, base)` against a context's enemy, `base` PoB's numbers there; the build's calculation stays as it was.
+local function inContext(context, fn)
+	useEnemy(context)
+	local ok, result = pcall(function()
+		local calcFunc = build.calcsTab:GetMiscCalculator()
+		state.base = state.base or { }
+		state.base[context] = state.base[context] or calcFunc(nil, false)
+		return fn(calcFunc, state.base[context])
+	end)
+	if state.context then
+		useEnemy(state.context)
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
+-- An attribute passive as it is with an attribute picked, for PoB's calculator (the tree isn't changed).
+local function withAttribute(spec, node, index)
+	local copy = copyTableSafe(spec.tree.nodes[node.id], false, true)
+	local option = copy.options and copy.options[index]
+	if not option then
+		return node
+	end
+	spec:ReplaceNode(copy, option)
+	spec.tree:ProcessStats(copy)
+	return copy
+end
+
+-- A passive tried without keeping it (p.node; p.mode, p.attribute as for "alloc"): allocated with the way to it, or,
+-- allocated, refunded with those only it connects. The numbers before and after as an item's comparison, and the
+-- passives it takes or gives back.
+function commands.try_passive(p)
+	needBuild()
+	local spec = build.spec
+	local node = treeNode(p.node)
+	local mode = tonumber(p.mode) or 0
+	local index = ATTRIBUTES[p.attribute] or spec.attributeIndex or 1
+	local list, ids, override = { }, arr(), nil
+	local moved = { }
+	if node.alloc then
+		for _, other in ipairs(node.depends or { node }) do
+			list[other] = true
+			ids[#ids + 1] = other.id
+		end
+		override = { removeNodes = list }
+	else
+		if not node.path then
+			error((clean(node.dn) or "this passive") .. " can't be reached from your tree")
+		end
+		spec.allocMode = (mode == 1 or mode == 2) and not global(node) and mode or 0
+		local ok, path = pcall(spec.GetEffectiveAllocationPath, spec, node)
+		spec.allocMode = 0
+		if not ok or not path then
+			error((clean(node.dn) or "this passive") .. " can't be reached from your tree")
+		end
+		for _, other in ipairs(path) do
+			local entry = other.isAttribute and not other.alloc and withAttribute(spec, other, index) or other
+			if not other.alloc then
+				moved[#moved + 1] = { node = entry, mode = entry.allocMode }
+				entry.allocMode = (node.ascendancyName or global(other)) and 0 or (mode == 1 or mode == 2) and mode or 0
+			end
+			list[entry] = true
+			ids[#ids + 1] = other.id
+		end
+		override = { addNodes = list }
+	end
+	local result = obj({ slot = "", label = clean(node.dn) or "", nodes = ids })
+	local ok, err = pcall(function()
+		for _, context in ipairs(contexts()) do
+			inContext(context, function(calcFunc, base)
+				local output = calcFunc(override, false)
+				result[context] = obj({ before = pick(base), after = pick(output) })
+				result[context .. "_changes"] = changes(base, output)
+			end)
+		end
+	end)
+	for _, m in ipairs(moved) do
+		m.node.allocMode = m.mode
+	end
+	if not ok then
+		error(err, 0)
+	end
+	return result
+end
+
+local function compose(node)
+	local text, err = common.xml.ComposeXML(node)
+	if not text then
+		error(err or "Path of Building could not write the sets")
+	end
+	return (text:gsub("^<%?xml[^\n]*\n", ""))
+end
+
+-- A title not taken in `titles` (a set of titles): `title`, else "title 2", "title 3"...
+local function freeTitle(title, titles)
+	local name, n = title, 1
+	while titles[name] do
+		n = n + 1
+		name = title .. " " .. n
+	end
+	return name
+end
+
+-- Pover's changes as new sets for the build's file, named after the build's own with p.suffix: the passives as a new
+-- tree (`spec`, PoB's <Spec>, the tree list's next), the gems as a new skill set (`skill_set`, PoB's <SkillSet>,
+-- numbered after the build's own). Only what Pover changed.
+function commands.save_sets(p)
+	needBuild()
+	local suffix = type(p.suffix) == "string" and p.suffix or " (Pover)"
+	local out = obj()
+	if state.treeEdited then
+		local titles = { }
+		for _, spec in ipairs(build.treeTab.specList) do
+			titles[spec.title or "Default"] = true
+		end
+		local node = { elem = "Spec" }
+		build.spec:Save(node)
+		node.attrib.title = freeTitle((build.spec.title or "Default") .. suffix, titles)
+		out.spec = compose(node)
+		out.spec_id = #build.treeTab.specList + 1
+		out.spec_title = node.attrib.title
+	end
+	if state.edited then
+		local tab = build.skillsTab
+		local saved = { elem = "Skills" }
+		tab:Save(saved)
+		local titles, last = { }, 0
+		for id, set in pairs(tab.skillSets) do
+			titles[set.title or "Default"] = true
+			last = math.max(last, id)
+		end
+		for _, child in ipairs(saved) do
+			if child.elem == "SkillSet" and child.attrib.id == tostring(tab.activeSkillSetId) then
+				local own = tab.skillSets[tab.activeSkillSetId].title or "Default"
+				child.attrib.id = tostring(last + 1)
+				child.attrib.title = freeTitle(own .. suffix, titles)
+				out.skill_set = compose(child)
+				out.skill_set_id = last + 1
+				out.skill_set_title = child.attrib.title
+			end
+		end
+	end
+	return out
+end
+
+-- The build as PoB would save it (with the gems and passives changed in Pover and the boss picked), for a build code.
 function commands.export()
 	needBuild()
 	setContext("boss")

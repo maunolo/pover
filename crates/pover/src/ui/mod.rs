@@ -3,6 +3,7 @@
 pub mod build;
 pub mod build_skills;
 pub mod build_stats;
+pub mod build_tree;
 pub mod build_work;
 pub mod builder;
 pub mod craft;

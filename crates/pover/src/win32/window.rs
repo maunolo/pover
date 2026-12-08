@@ -267,3 +267,40 @@ pub fn open_external(target: &str) {
         }
     });
 }
+
+/// What Path of Building's window title ends with (after the build's name and class, when PoB shows them).
+const POB_TITLE: &str = "Path of Building (PoE2)";
+
+/// Whether a Path of Building window may have the build `name` open: its title names it, or names no build.
+pub fn pob_may_have_open(name: &str) -> bool {
+    let open = |title: &str| {
+        title == POB_TITLE
+            || title
+                .strip_suffix(POB_TITLE)
+                .and_then(|t| t.strip_suffix(" - "))
+                .is_some_and(|t| t == name || t.starts_with(&format!("{name} (")))
+    };
+    pob_titles().iter().any(|t| open(t))
+}
+
+/// The titles of the Path of Building windows shown.
+fn pob_titles() -> Vec<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsWindowVisible};
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+        let titles = unsafe { &mut *(lparam.0 as *mut Vec<String>) };
+        let mut buf = [0u16; 512];
+        let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
+        if len > 0 && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            let title = String::from_utf16_lossy(&buf[..len as usize]);
+            if title.ends_with(POB_TITLE) {
+                titles.push(title);
+            }
+        }
+        true.into()
+    }
+    let mut titles: Vec<String> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut titles as *mut Vec<String> as isize));
+    }
+    titles
+}

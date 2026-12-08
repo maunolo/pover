@@ -1,6 +1,7 @@
 //! The Build page's Skills tab: a skill group's gems and what each support adds, the supports that could go in a
-//! socket ranked by what they add, and gem changes tried in Pover. The changes go to the worker's build only, never
-//! to PoB's file: the whole list is sent every time, so undoing is sending it without its last change.
+//! socket ranked by what they add, and gem changes tried in Pover. The changes go to the worker's build only: the
+//! whole list is sent every time, so undoing is sending it without its last change. They reach PoB's file only when
+//! the player saves them as a new skill set ([`super::changes`]).
 
 use std::io::Write;
 
@@ -192,28 +193,15 @@ impl Pover {
     pub fn pob_skill_edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
         let mut edits = self.pob.skills.edits.clone();
         edits.push(edit);
+        self.pob.changes.push(super::changes::Change::Gem);
         self.pob_skill_send(edits, cx);
     }
 
-    /// Takes the last change back.
-    pub fn pob_skill_undo(&mut self, cx: &mut Context<Self>) {
-        let mut edits = self.pob.skills.edits.clone();
-        if edits.pop().is_some() {
-            self.pob_skill_send(edits, cx);
-        }
-    }
-
-    /// Back to the build's own gems.
-    pub fn pob_skill_reset(&mut self, cx: &mut Context<Self>) {
-        if !self.pob.skills.edits.is_empty() {
-            self.pob_skill_send(Vec::new(), cx);
-        }
-    }
-
     /// The build calculated with these changes. When PoB can't make one, the changes before stay.
-    fn pob_skill_send(&mut self, edits: Vec<Edit>, cx: &mut Context<Self>) {
+    pub(crate) fn pob_skill_send(&mut self, edits: Vec<Edit>, cx: &mut Context<Self>) {
         let Some(client) = self.pob.client.clone() else { return };
         if self.pob.summary.is_none() || self.pob.busy {
+            self.pob_fix_changes();
             return;
         }
         let before = std::mem::replace(&mut self.pob.skills.edits, edits.clone());
@@ -235,6 +223,7 @@ impl Pover {
                 if failed.is_some() && generation == s.pob.generation {
                     s.pob.skills.edits = before;
                 }
+                s.pob_fix_changes();
                 s.pob_answer(generation, answer, cx);
                 if let Some(e) = failed {
                     s.pob.error = Some(e);
@@ -262,6 +251,7 @@ impl Pover {
     pub(crate) fn pob_skills_reset(&mut self) {
         let open = self.pob.skills.open;
         self.pob.skills = Skills { open, ..Default::default() };
+        self.pob_fix_changes();
     }
 
     /// The PoB client, to export the build with (for its code).
@@ -270,7 +260,7 @@ impl Pover {
     }
 }
 
-/// The build in the worker, gem changes in, as a PoB build code.
+/// The build in the worker, gem and passive changes in, as a PoB build code.
 pub async fn export_code(client: Pob) -> Result<String, String> {
     let exported = client.get::<Exported>(Request::Export).await?;
     build_code(&exported.xml)

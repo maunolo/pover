@@ -146,7 +146,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   PoB saved, or a pasted build code; the loadout or the tree, item and skill sets as in PoB), the main skill (with
   its support count; buffs and auras dimmed), the weapon set and the boss. The stats stay on the left; whatever you
   try (an upgrade found on trade, or an item copied in game) shows there as the old number struck out, the new one
-  and the change, until you clear it. Nothing you try is saved to PoB. A build that swaps
+  and the change, until you clear it. Nothing you try is saved to PoB unless you click Save in build. A build that swaps
   weapons is calculated with either weapon set (I or II, as the game's swap), on its own skills and passives. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
   saves it. Until PoB is found and a build picked, the page shows how to connect it, in three steps. PoB runs
   hidden only while Pover needs it and stops after 15 minutes unused; without it, everything else works the same.
@@ -187,11 +187,23 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   it: the best tier your level allows, only higher tiers of the one there, none of a kind the skill already has,
   and "also in" when another skill has one. Click one to try it in the stats, then Use to keep it; "+ Add a
   support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by what they
-  add to the main skill. The gems kept show in a bar above the stats, which compare them with your build's own:
-  Undo, Reset, or Copy build code to import them in PoB (Import/Export Build). Pover never saves them to your
-  build; loading it again (or PoB saving it) starts from its own gems.
+  add to the main skill.
+- **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
+  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). It follows the weapon set picked in the bar: that set's
+  weapon set passives in blue, the other set's faded. Hover a passive for what it gives and what planning it (with
+  the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective
+  HP. Click to plan or refund it; right-click an attribute passive you have to switch its attribute. "Tree points"
+  or "Weapon set" picks which points the passives you plan take, and Str / Dex / Int what the attribute passives you
+  plan give. The points used show under the tree (red when over), and "Find a passive…" rings the ones that match.
+- **Changes kept**: the gems and passives you keep show in a bar above the stats, which compare them with your
+  build's own: Undo, Reset, Copy build code to import them in PoB (Import/Export Build), or Save in build. Saving
+  adds them to the build's file as a new passive tree and a new skill set, named after yours with "(Pover)", and
+  picks them in Pover; your own tree and skill sets stay as they are, and a copy of the file is kept first (in
+  `%APPDATA%\pover\build-backups`, the last 5 of each build). It only saves into the file Pover loaded, unchanged
+  since; with PoB open, it asks first (if PoB has the build open, open it again there after saving, or PoB's next
+  save drops the new sets). Loading the build again (or PoB saving it) starts from its own gems and passives.
 - PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
-  equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
+  equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder, writes to a build only when you click Save in build (or import a character), never updates PoB and never goes online
   (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
   downloaded by Pover and the build PoB makes of it saved by Pover).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
@@ -273,6 +285,7 @@ Everything lives in `%APPDATA%\pover`:
 - `cache\`: the trade site's leagues, modifiers and item names, and poe.ninja's league list. Downloaded again once a
   day; delete the folder to force it.
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
+- `build-backups\`: a copy of a build's file from before each Save in build (the last 5 of each build).
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
 Pover reads items copied on the English or the Portuguese game client.
@@ -310,7 +323,9 @@ Debug builds only:
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
   upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
   gloves' card open), `build-skills` (the Skills tab; `build-skills-pick` with the main skill's first support
-  picked, `build-skills-try` its best replacement tried, `build-skills-edited` kept), `build-characters` (made-up characters to import), `build-update-character` (updates the build
+  picked, `build-skills-try` its best replacement tried, `build-skills-edited` kept), `build-tree` (the Passive tree
+  tab; `build-tree-hover` with the notable nearest the tree hovered, `build-tree-plan` with it planned: Save in build
+  then writes the build's file, so point `POVER_DEMO_BUILD` at a copy), `build-characters` (made-up characters to import), `build-update-character` (updates the build
   from its character for real, with PoB's sign-in, and saves it: point `POVER_DEMO_BUILD` at a copy), `help`,
   `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
@@ -379,11 +394,13 @@ have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it f
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray). `src/pob/` runs Path of Building:
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
-  `session.rs` is the Build page's state, `upgrades.rs` the upgrade search, `skills.rs` the gem changes and
+  `session.rs` is the Build page's state, `upgrades.rs` the upgrade search, `skills.rs` the gem changes,
+  `tree.rs` the passive tree and its changes, `changes.rs` the changes kept (undo, and saving them in the build) and
   `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/build.rs` draws the Build page's bar and
   menus, `ui/build_stats.rs` its stats column, `ui/build_work.rs` its workspace (equipment, upgrades, the
-  compared item) and `ui/build_skills.rs` its Skills tab; `ui/inventory.rs` draws the build's inventory,
+  compared item), `ui/build_skills.rs` its Skills tab and `ui/build_tree.rs` its Passive tree tab;
+  `ui/inventory.rs` draws the build's inventory,
   with `pover-core`'s `inventory.rs` placing each slot and finding each base's and unique's art. `stash.rs` and `ui/stash.rs`
   are the stash prices; the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
   The Remnant reader is `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with

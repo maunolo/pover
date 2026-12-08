@@ -203,6 +203,15 @@ pub(crate) struct Pages {
     pub pob_changes: Option<String>,
     /// Every support that could go in the socket picked is listed, not only the best.
     pub pob_skill_all: bool,
+    /// Saving the changes in the build waits for "Save anyway" (Path of Building may have the build open), or is
+    /// under way.
+    pub pob_save_confirm: bool,
+    pub pob_saving: bool,
+    /// The Passive tree tab's view: where it looks and how close, the passive searched.
+    pub pob_tree: crate::ui::build_tree::TreeView,
+    /// The Build page's scroll: the passive tree goes along with it, but keeps its place when the page above it
+    /// changes.
+    pub pob_scroll: gpui::ScrollHandle,
 }
 
 impl Default for Pages {
@@ -246,6 +255,10 @@ impl Default for Pages {
             pob_up_mods: false,
             pob_changes: None,
             pob_skill_all: false,
+            pob_save_confirm: false,
+            pob_saving: false,
+            pob_tree: Default::default(),
+            pob_scroll: Default::default(),
         }
     }
 }
@@ -457,6 +470,9 @@ impl MainWindow {
             | "build-skills-pick"
             | "build-skills-try"
             | "build-skills-edited"
+            | "build-tree"
+            | "build-tree-hover"
+            | "build-tree-plan"
             | "build-update-character" => Tab::Build,
             _ => Tab::Campaign,
         };

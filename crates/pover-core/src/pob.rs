@@ -402,8 +402,28 @@ pub enum Request {
     TryGems {
         edit: GemEdit,
     },
-    /// The build as PoB would save it, gem changes in ([`Exported`]): for a build code.
+    /// The build as PoB would save it, gem and passive changes in ([`Exported`]): for a build code.
     Export,
+    /// The passive tree's drawing, for the build's tree version ([`TreeData`]).
+    Tree,
+    /// The tree as it is now, Pover's changes in ([`TreeState`]).
+    TreeState,
+    /// The tree's own passives with these changes, in order (none: as the build has them), answering the new
+    /// [`Summary`]. Nothing is saved.
+    Passives {
+        edits: Vec<PassiveEdit>,
+    },
+    /// A passive tried without keeping it ([`PassiveTry`]): allocated with the way to it (`mode`, `attribute` as
+    /// [`PassiveEdit::Alloc`]'s), or, allocated, refunded with the passives only it connects.
+    TryPassive {
+        node: u32,
+        mode: u8,
+        attribute: Attribute,
+    },
+    /// Pover's changes as new sets for the build's file, named after the build's own with `suffix` ([`NewSets`]).
+    SaveSets {
+        suffix: String,
+    },
 }
 
 /// A change to the build's gems, tried in Pover only. `group` is PoB's skill group, `gem` the gem's place in it
@@ -442,6 +462,150 @@ impl GemEdit {
             | GemEdit::Quality { group, .. } => *group,
         }
     }
+}
+
+/// What an attribute passive gives: PoE2's "+5 to any Attribute" passives take one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Attribute {
+    #[default]
+    Str,
+    Dex,
+    Int,
+}
+
+/// A change to the passive tree, tried in Pover only. `node` is the passive's id in PoB's tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PassiveEdit {
+    /// The passive and the passives on the way to it, with the tree's points (`mode` 0) or a weapon set's (1, 2).
+    /// Attribute passives taken on the way give `attribute`.
+    Alloc { node: u32, mode: u8, attribute: Attribute },
+    /// The passive and the passives only it connects to the tree, refunded.
+    Refund { node: u32 },
+    /// An allocated attribute passive switched to another attribute.
+    Attribute { node: u32, attribute: Attribute },
+}
+
+impl PassiveEdit {
+    pub fn node(&self) -> u32 {
+        match self {
+            PassiveEdit::Alloc { node, .. } | PassiveEdit::Refund { node } | PassiveEdit::Attribute { node, .. } => {
+                *node
+            }
+        }
+    }
+}
+
+/// A passive's kind, as Pover draws it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Normal,
+    Notable,
+    Keystone,
+    Socket,
+    /// A class's start (where its passives begin).
+    Class,
+    /// An ascendancy's start.
+    AscendancyStart,
+}
+
+/// A passive in the tree's drawing, at its place in PoB's tree space.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TreeNode {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+    pub kind: NodeKind,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub stats: Vec<String>,
+    /// The ascendancy it belongs to (PoB's id for it, as [`TreeState::ascendancy`]).
+    #[serde(default)]
+    pub ascendancy: Option<String>,
+    /// An attribute passive ("+5 to any Attribute"): it gives the attribute picked for it.
+    #[serde(default)]
+    pub attribute: bool,
+    /// A class start's classes.
+    #[serde(default)]
+    pub classes: Vec<String>,
+}
+
+/// The passive tree's drawing for one tree version.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TreeData {
+    pub version: String,
+    pub nodes: Vec<TreeNode>,
+    /// Two passives joined, and the orbit the line follows: an arc of that orbit's radius, bending to the side of
+    /// its sign, or a straight line for 0 (or an orbit with no radius).
+    pub edges: Vec<(u32, u32, i64)>,
+    /// Each orbit's radius, from orbit 0.
+    pub radii: Vec<f32>,
+}
+
+/// The points a tree uses, as PoB counts them.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TreePoints {
+    pub used: i64,
+    pub max: i64,
+    /// Weapon set passives, each set's, and how many each set has.
+    pub set1: i64,
+    pub set2: i64,
+    pub set_max: i64,
+    pub ascendancy: i64,
+    pub ascendancy_max: i64,
+}
+
+/// The passive tree now, Pover's changes in.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TreeState {
+    pub version: String,
+    /// The tree's name in the build.
+    pub title: String,
+    pub class: Option<String>,
+    /// The ascendancy (PoB's id for it, as [`TreeNode::ascendancy`]) and a second one, when the tree has it.
+    pub ascendancy: Option<String>,
+    pub secondary: Option<String>,
+    /// The passives allocated, each with its points: 0 the tree's, 1 or 2 a weapon set's.
+    pub alloc: Vec<(u32, u8)>,
+    /// With passives changed in Pover: the build's own.
+    pub own: Option<Vec<(u32, u8)>>,
+    /// The way to each passive not allocated that can be: the next passive on it, 0 when it touches the tree.
+    pub paths: Vec<(u32, u32)>,
+    /// An allocated passive, then the passives only it connects to the tree (refunded with it).
+    pub depends: Vec<Vec<u32>>,
+    /// Attribute passives with an attribute picked: its name and what it gives.
+    pub attributes: Vec<(u32, String, Vec<String>)>,
+    /// Jewel sockets with a jewel: its name.
+    pub sockets: Vec<(u32, String)>,
+    pub points: TreePoints,
+}
+
+/// A passive tried: the numbers before and after (as an item's comparison) and the passives it takes or gives back.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PassiveTry {
+    #[serde(flatten)]
+    pub compare: SlotCompare,
+    #[serde(default)]
+    pub nodes: Vec<u32>,
+}
+
+/// Pover's changes as new sets for the build's file: a tree (PoB's `<Spec>`, the tree list's next) and a skill set
+/// (`<SkillSet>`), for what was changed.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct NewSets {
+    pub spec: Option<String>,
+    pub spec_id: Option<u32>,
+    pub spec_title: Option<String>,
+    pub skill_set: Option<String>,
+    pub skill_set_id: Option<u32>,
+    pub skill_set_title: Option<String>,
 }
 
 /// The build as PoB saves it.
@@ -1259,6 +1423,33 @@ mod tests {
         assert_eq!(request_line(8, &Request::Skill { group: None }), r#"{"id":8,"cmd":"skill"}"#);
         assert!(request_line(9, &Request::TryGems { edit }).contains(r#""edit":{"kind":"support""#));
         assert_eq!(request_line(10, &Request::Export), r#"{"id":10,"cmd":"export"}"#);
+    }
+
+    #[test]
+    fn passive_requests() {
+        let edit = PassiveEdit::Alloc { node: 4242, mode: 1, attribute: Attribute::Dex };
+        assert_eq!(
+            request_line(3, &Request::Passives { edits: vec![edit, PassiveEdit::Refund { node: 7 }] }),
+            r#"{"id":3,"cmd":"passives","edits":[{"kind":"alloc","node":4242,"mode":1,"attribute":"dex"},{"kind":"refund","node":7}]}"#
+        );
+        assert_eq!(request_line(4, &Request::TreeState), r#"{"id":4,"cmd":"tree_state"}"#);
+        assert_eq!(
+            request_line(5, &Request::TryPassive { node: 9, mode: 0, attribute: Attribute::Int }),
+            r#"{"id":5,"cmd":"try_passive","node":9,"mode":0,"attribute":"int"}"#
+        );
+        let tried: PassiveTry = serde_json::from_str(
+            r#"{"slot":"","label":"Heavy Blade","nodes":[9,8],"boss":{"before":{"Dps":10},"after":{"Dps":12}}}"#,
+        )
+        .unwrap();
+        assert_eq!(tried.nodes, vec![9, 8]);
+        assert_eq!(tried.compare.boss.after.dps(), Some(12.0));
+        let state: TreeState = serde_json::from_str(
+            r#"{"version":"0_5","alloc":[[1,0],[2,1]],"paths":[[3,0]],"depends":[[1,2]],"attributes":[[2,"Dexterity",["+5 to Dexterity"]]],"points":{"used":2,"max":123}}"#,
+        )
+        .unwrap();
+        assert_eq!(state.alloc, vec![(1, 0), (2, 1)]);
+        assert_eq!(state.attributes[0].1, "Dexterity");
+        assert!(state.own.is_none());
     }
 
     #[test]

@@ -195,7 +195,14 @@ impl Card {
 
 impl MainWindow {
     /// The workspace: its tab and where it is, then the equipment, the upgrades of a slot, or the item compared.
-    pub(crate) fn pob_workspace(&mut self, summary: &Summary, cell: f32, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn pob_workspace(
+        &mut self,
+        summary: &Summary,
+        cell: f32,
+        width: f32,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let view = self.pages.pob_view;
         let back = cx.listener(|this, _, _, cx| {
             this.pages.pob_view = BuildView::Equipment;
@@ -212,6 +219,13 @@ impl MainWindow {
             .border_b_1()
             .border_color(rgb(theme::BORDER))
             .child(tab("pob-tab-equipment", tr!("Equipment"), view == BuildView::Equipment).on_click(back))
+            .child(tab("pob-tab-tree", tr!("Passive tree"), view == BuildView::Tree).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.pages.pob_view = BuildView::Tree;
+                    this.pages.pob_preview = None;
+                    cx.notify();
+                },
+            )))
             .child(tab("pob-tab-skills", tr!("Skills"), view == BuildView::Skills).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.pages.pob_view = BuildView::Skills;
@@ -239,6 +253,22 @@ impl MainWindow {
                 let (controls, body) = self.pob_skills_view(summary, width - 26., cx);
                 head = head.children(controls);
                 body
+            }
+            BuildView::Tree => {
+                let (controls, body) = self.pob_tree_view(summary, width - 2., height, cx);
+                head = head.child(div().flex_1()).children(controls);
+                // Edge to edge: no room around the tree.
+                return div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER))
+                    .bg(rgb(theme::PANEL))
+                    .flex()
+                    .flex_col()
+                    .child(head)
+                    .child(body);
             }
             BuildView::Compare => {
                 let close = cx.listener(|this, _, _, cx| {

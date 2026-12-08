@@ -5,9 +5,11 @@
 //! the player only maps.
 
 pub mod account;
+pub mod changes;
 pub mod host;
 pub mod session;
 pub mod skills;
+pub mod tree;
 pub mod upgrades;
 
 use std::io::{BufRead, BufReader, Write};
@@ -19,7 +21,7 @@ use std::thread;
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use pover_core::pob::{GemEdit, Reply, Request, Selection, request_line};
+use pover_core::pob::{GemEdit, PassiveEdit, Reply, Request, Selection, request_line};
 use pover_core::tr;
 use serde::de::DeserializeOwned;
 
@@ -216,12 +218,13 @@ impl Drop for Worker {
     }
 }
 
-/// The build loaded, what was picked since and the gems changed, to load again in a new worker.
+/// The build loaded, what was picked since and the gems and passives changed, to load again in a new worker.
 #[derive(Default)]
 struct Loaded {
     load: Option<Request>,
     selection: Selection,
     gems: Vec<GemEdit>,
+    passives: Vec<PassiveEdit>,
 }
 
 impl Loaded {
@@ -231,15 +234,20 @@ impl Loaded {
                 self.load = Some(request.clone());
                 self.selection = Selection::default();
                 self.gems.clear();
+                self.passives.clear();
             }
             Request::Set(s) => {
-                // Another skill set: the worker drops the gems changed.
+                // Another skill set or tree: the worker drops the gems or passives changed.
                 if s.loadout.is_some() || s.skill_set.is_some() {
                     self.gems.clear();
+                }
+                if s.loadout.is_some() || s.spec.is_some() {
+                    self.passives.clear();
                 }
                 self.selection.merge(s);
             }
             Request::Gems { edits } => self.gems = edits.clone(),
+            Request::Passives { edits } => self.passives = edits.clone(),
             _ => {}
         }
     }
@@ -252,6 +260,9 @@ impl Loaded {
         }
         if !out.is_empty() && !self.gems.is_empty() {
             out.push(Request::Gems { edits: self.gems.clone() });
+        }
+        if !out.is_empty() && !self.passives.is_empty() {
+            out.push(Request::Passives { edits: self.passives.clone() });
         }
         out
     }

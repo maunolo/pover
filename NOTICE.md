@@ -34,7 +34,9 @@ black background square is removed) and tints them with its theme.
 The Build page runs the player's own install of [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
 (MIT), which is not part of Pover. `crates/pover/src/pob/headless.lua` is adapted from PoB's `src/HeadlessWrapper.lua`
 (MIT, Copyright (c) 2016 David Gowor; license below); the idea of running PoB headless
-through its own LuaJIT comes from Guia do Exilado.
+through its own LuaJIT comes from Guia do Exilado. The Passive tree tab draws the tree from the player's PoB (its
+copy of the game's tree data, read while running, never shipped with Pover) with plain shapes, not the game's art;
+its curved lines bend as PoB's `PassiveTreeView.lua` draws them.
 
 The Crafting page shows pictures of currency and item bases. They are not part of Pover: it downloads them while
 running, from the official image server and from poe2db's, and keeps them in its cache folder. Game art © Grinding

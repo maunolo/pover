@@ -1,0 +1,1023 @@
+//! The Build page's Passive tree tab: PoB's passive tree drawn with simple shapes (not the game's art), to plan or
+//! refund passives. It follows the weapon set picked in the toolbar: that set's weapon set passives count, the other
+//! set's are faded. The passive under the mouse shows what it gives and what planning or refunding it would change;
+//! drag to move, the wheel to zoom.
+
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, App, Bounds, ContentMask, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, ScrollWheelEvent,
+    StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, fill, point, px, rgb, rgba, size,
+};
+use pover_core::pob::{Attribute, NodeKind, PassiveTry, Summary, TreeNode};
+use pover_core::tr;
+
+use crate::pob::tree::{Drawing, Now, attribute_name};
+use crate::theme;
+use crate::ui::build::{small, text};
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{segmented, tip};
+
+/// Allocated with the tree's points.
+const OWN: u32 = 0xc8a75a;
+/// Weapon set passives of the set in use.
+const SET: u32 = 0x6fa8ef;
+const PLANNED: u32 = theme::GOOD;
+const REFUNDED: u32 = theme::DANGER;
+const IDLE_FILL: u32 = 0x15171b;
+const IDLE_RING: u32 = 0x4a505a;
+const IDLE_LINE: u32 = 0x2a2e35;
+const BACKDROP: u32 = 0x0b0c0e;
+/// How close the view can get (pixels per tree unit).
+const MAX_ZOOM: f32 = 1.2;
+
+/// Where the view looks: the tree point in its middle, and how many pixels a tree unit takes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub zoom: f32,
+}
+
+impl Place {
+    /// The view fitting a box of the tree in `w` × `h` pixels, with some room around.
+    fn fit(min: (f32, f32), max: (f32, f32), w: f32, h: f32) -> Place {
+        let (bw, bh) = ((max.0 - min.0).max(400.) * 1.15, (max.1 - min.1).max(400.) * 1.15);
+        Place { x: (min.0 + max.0) / 2., y: (min.1 + max.1) / 2., zoom: (w / bw).min(h / bh).min(MAX_ZOOM) }
+    }
+
+    fn screen(&self, b: &Bounds<Pixels>, x: f32, y: f32) -> Point<Pixels> {
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        point(b.origin.x + px(w / 2. + (x - self.x) * self.zoom), b.origin.y + px(h / 2. + (y - self.y) * self.zoom))
+    }
+
+    fn tree(&self, b: &Bounds<Pixels>, p: Point<Pixels>) -> (f32, f32) {
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        let (sx, sy) = (f32::from(p.x - b.origin.x), f32::from(p.y - b.origin.y));
+        (self.x + (sx - w / 2.) / self.zoom, self.y + (sy - h / 2.) / self.zoom)
+    }
+
+    /// `zoom` times closer (or further), the tree point at `at` (in the view) staying where it is.
+    fn zoomed(&self, factor: f32, at: (f32, f32), min: f32) -> Place {
+        let zoom = (self.zoom * factor).clamp(min, MAX_ZOOM);
+        let k = self.zoom / zoom;
+        Place { x: at.0 + (self.x - at.0) * k, y: at.1 + (self.y - at.1) * k, zoom }
+    }
+
+    /// The same drawing on screen once the view's middle moved by `by` pixels.
+    fn moved(&self, by: (f32, f32)) -> Place {
+        Place { x: self.x + by.0 / self.zoom, y: self.y + by.1 / self.zoom, zoom: self.zoom }
+    }
+}
+
+/// The Passive tree tab's view.
+#[derive(Default)]
+pub struct TreeView {
+    place: Option<Place>,
+    /// How far the view's middle moved in the page since `place` was set (the changes bar showing above pushes it
+    /// down and shortens it): the drawing stays where it was, under the mouse.
+    moved: Rc<Cell<(f32, f32)>>,
+    /// Where the tree was laid out last in the page (not on screen: scrolling the page moves the drawing along).
+    laid: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The build and tree version the view was placed for: another is placed again.
+    placed_for: Option<(String, String)>,
+    /// A drag under way: where the mouse went down and the view then; whether it moved far enough to be a drag.
+    drag: Option<(Point<Pixels>, Place)>,
+    dragged: bool,
+    /// Where the tree was drawn on screen last, and its size in the page.
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    size: (f32, f32),
+}
+
+impl TreeView {
+    /// Where the view looks now.
+    fn place(&self) -> Option<Place> {
+        Some(self.place?.moved(self.moved.get()))
+    }
+
+    fn set_place(&mut self, place: Option<Place>) {
+        self.place = place;
+        self.moved.set((0., 0.));
+    }
+}
+
+/// How a passive looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Look {
+    Idle,
+    /// Allocated in the build, with its points (0: the tree's, else the weapon set's).
+    Own(u8),
+    /// A weapon set passive of the other set: allocated, but not counted.
+    OtherSet,
+    Planned,
+    Refunded,
+}
+
+impl Look {
+    fn allocated(self) -> bool {
+        matches!(self, Look::Own(_) | Look::OtherSet | Look::Planned)
+    }
+}
+
+fn look(now: &Now, id: u32, set: u8) -> Look {
+    match (now.alloc.get(&id), now.own_mode(id)) {
+        (Some(&m), Some(_)) if m > 0 && m != set => Look::OtherSet,
+        (Some(&m), Some(_)) => Look::Own(m),
+        (Some(_), None) => Look::Planned,
+        (None, Some(_)) => Look::Refunded,
+        (None, None) => Look::Idle,
+    }
+}
+
+/// A passive's size: its radius in tree units, and the least it takes on screen.
+fn radius(kind: NodeKind) -> (f32, f32) {
+    match kind {
+        NodeKind::Normal => (24., 1.8),
+        NodeKind::Notable => (38., 3.),
+        NodeKind::Keystone => (54., 4.5),
+        NodeKind::Socket => (36., 3.),
+        NodeKind::Class => (80., 5.),
+        NodeKind::AscendancyStart => (30., 2.5),
+    }
+}
+
+fn radius_px(kind: NodeKind, zoom: f32) -> f32 {
+    let (r, min) = radius(kind);
+    (r * zoom).max(min)
+}
+
+/// The passives drawn: the tree's, and the ascendancy's of the tree shown (each ascendancy has its own place around
+/// the tree; the others are left out).
+fn shown(node: &TreeNode, now: &Now) -> bool {
+    match &node.ascendancy {
+        None => true,
+        Some(a) => now.state.ascendancy.as_ref() == Some(a) || now.state.secondary.as_ref() == Some(a),
+    }
+}
+
+/// The box the passives in `ids` fit in.
+fn extent(drawing: &Drawing, ids: impl Iterator<Item = u32>) -> Option<((f32, f32), (f32, f32))> {
+    let mut b: Option<((f32, f32), (f32, f32))> = None;
+    for n in ids.filter_map(|id| drawing.node(id)) {
+        let ((x0, y0), (x1, y1)) = b.unwrap_or(((n.x, n.y), (n.x, n.y)));
+        b = Some(((x0.min(n.x), y0.min(n.y)), (x1.max(n.x), y1.max(n.y))));
+    }
+    b
+}
+
+/// Views worth a button: the build's tree (its passives outside the ascendancy), its ascendancy, the whole tree.
+#[derive(Clone, Copy)]
+enum Frame {
+    Yours,
+    Ascendancy,
+    Whole,
+}
+
+fn frame(drawing: &Drawing, now: &Now, frame: Frame, w: f32, h: f32) -> Option<Place> {
+    let nodes = drawing.data.nodes.iter();
+    let ext = match frame {
+        Frame::Yours => extent(
+            drawing,
+            nodes
+                .filter(|n| n.ascendancy.is_none() && n.kind != NodeKind::Class && now.alloc.contains_key(&n.id))
+                .map(|n| n.id),
+        ),
+        Frame::Ascendancy => extent(drawing, nodes.filter(|n| n.ascendancy.is_some() && shown(n, now)).map(|n| n.id)),
+        Frame::Whole => extent(drawing, nodes.filter(|n| n.ascendancy.is_none()).map(|n| n.id)),
+    }?;
+    Some(Place::fit(ext.0, ext.1, w, h))
+}
+
+/// The least zoom: the whole tree in the view, with room.
+fn min_zoom(drawing: &Drawing, now: &Now, w: f32, h: f32) -> f32 {
+    frame(drawing, now, Frame::Whole, w, h).map_or(0.01, |p| p.zoom * 0.7)
+}
+
+/// "+4.1%" in green, "−2.0%" in red, a dash when it doesn't change.
+fn change(before: Option<f64>, after: Option<f64>) -> (String, u32) {
+    match (before, after) {
+        (Some(b), Some(a)) if b > 0. => {
+            let v = (a / b - 1.) * 100.;
+            if v.abs() < 0.05 {
+                ("—".into(), theme::FAINT)
+            } else {
+                (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER })
+            }
+        }
+        _ => ("—".into(), theme::FAINT),
+    }
+}
+
+fn roman(set: u8) -> &'static str {
+    if set == 2 { "II" } else { "I" }
+}
+
+/// What the canvas draws.
+struct Scene {
+    drawing: Arc<Drawing>,
+    now: Arc<Now>,
+    place: Place,
+    set: u8,
+    hover: Option<u32>,
+    /// The passives the one under the mouse would take (allocate) or give back (refund).
+    preview: HashSet<u32>,
+    refund: bool,
+    found: HashSet<u32>,
+    class: Option<String>,
+}
+
+/// A line's look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Wire {
+    Idle,
+    Own,
+    Set,
+    OtherSet,
+    Planned,
+    Refunded,
+    Take,
+    GiveBack,
+}
+
+impl Wire {
+    fn style(self) -> (u32, f32, f32) {
+        // Colour, alpha, width in tree units (with its least on screen).
+        match self {
+            Wire::Idle => (IDLE_LINE, 1., 9.),
+            Wire::Own => (OWN, 1., 14.),
+            Wire::Set => (SET, 1., 14.),
+            Wire::OtherSet => (SET, 0.35, 12.),
+            Wire::Planned => (PLANNED, 1., 14.),
+            Wire::Refunded => (REFUNDED, 0.8, 12.),
+            Wire::Take => (PLANNED, 0.6, 14.),
+            Wire::GiveBack => (REFUNDED, 0.7, 14.),
+        }
+    }
+}
+
+fn wire(scene: &Scene, a: u32, b: u32) -> Wire {
+    let (la, lb) = (look(&scene.now, a, scene.set), look(&scene.now, b, scene.set));
+    let (pa, pb) = (scene.preview.contains(&a), scene.preview.contains(&b));
+    if scene.refund && (pa && (pb || lb.allocated()) || pb && la.allocated()) {
+        return Wire::GiveBack;
+    }
+    if !scene.refund && (pa || pb) && (pa || la.allocated()) && (pb || lb.allocated()) {
+        return Wire::Take;
+    }
+    match (la, lb) {
+        (x, y) if x.allocated() && y.allocated() => {
+            if x == Look::Planned || y == Look::Planned {
+                Wire::Planned
+            } else if x == Look::OtherSet || y == Look::OtherSet {
+                Wire::OtherSet
+            } else if matches!(x, Look::Own(m) if m > 0) || matches!(y, Look::Own(m) if m > 0) {
+                Wire::Set
+            } else {
+                Wire::Own
+            }
+        }
+        (Look::Refunded, y) | (y, Look::Refunded) if y.allocated() || y == Look::Refunded => Wire::Refunded,
+        _ => Wire::Idle,
+    }
+}
+
+fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let place = scene.place;
+    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    let margin = 120. / place.zoom;
+    let (x0, y0) = (place.x - w / 2. / place.zoom - margin, place.y - h / 2. / place.zoom - margin);
+    let (x1, y1) = (place.x + w / 2. / place.zoom + margin, place.y + h / 2. / place.zoom + margin);
+    let drawing = &scene.drawing;
+    let now = &scene.now;
+    window.with_content_mask(Some(ContentMask { bounds: b }), |window| {
+        window.paint_quad(fill(b, rgb(BACKDROP)));
+        // Lines, grouped by look, the plain ones first.
+        let mut wires: HashMap<Wire, Vec<usize>> = HashMap::new();
+        for (i, line) in drawing.lines.iter().enumerate() {
+            if line.max.0 < x0 || line.min.0 > x1 || line.max.1 < y0 || line.min.1 > y1 {
+                continue;
+            }
+            let (Some(na), Some(nb)) = (drawing.node(line.a), drawing.node(line.b)) else { continue };
+            if !shown(na, now) || !shown(nb, now) {
+                continue;
+            }
+            wires.entry(wire(scene, line.a, line.b)).or_default().push(i);
+        }
+        let order = [
+            Wire::Idle,
+            Wire::OtherSet,
+            Wire::Refunded,
+            Wire::Own,
+            Wire::Set,
+            Wire::Planned,
+            Wire::Take,
+            Wire::GiveBack,
+        ];
+        for kind in order {
+            let Some(list) = wires.get(&kind) else { continue };
+            let (color, alpha, width) = kind.style();
+            let width = (width * place.zoom).clamp(if kind == Wire::Idle { 0.8 } else { 1.4 }, 6.);
+            // A path takes at most 65,535 points: a few hundred lines each.
+            for chunk in list.chunks(400) {
+                let mut path = PathBuilder::stroke(px(width));
+                for &i in chunk {
+                    let pts = &drawing.lines[i].points;
+                    path.move_to(place.screen(&b, pts[0].0, pts[0].1));
+                    for p in &pts[1..] {
+                        path.line_to(place.screen(&b, p.0, p.1));
+                    }
+                }
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, rgba(theme::with_alpha(color, alpha)));
+                }
+            }
+        }
+        // Passives: plain ones first, then the others over them.
+        let mut later = Vec::new();
+        for n in &drawing.data.nodes {
+            if n.x < x0 || n.x > x1 || n.y < y0 || n.y > y1 || !shown(n, now) {
+                continue;
+            }
+            let l = look(now, n.id, scene.set);
+            let lit = l != Look::Idle
+                || scene.preview.contains(&n.id)
+                || scene.found.contains(&n.id)
+                || scene.hover == Some(n.id);
+            if lit {
+                later.push(n);
+            } else {
+                node(scene, n, l, b, window);
+            }
+        }
+        for n in later {
+            node(scene, n, look(now, n.id, scene.set), b, window);
+        }
+        // Names of notables and keystones, close enough to read.
+        if radius_px(NodeKind::Notable, place.zoom) >= 9. {
+            let font = window.text_style().font();
+            let mut drawn = 0;
+            for n in &drawing.data.nodes {
+                if !matches!(n.kind, NodeKind::Notable | NodeKind::Keystone)
+                    || n.x < x0
+                    || n.x > x1
+                    || n.y < y0
+                    || n.y > y1
+                    || !shown(n, now)
+                    || drawn > 250
+                {
+                    continue;
+                }
+                drawn += 1;
+                let color = match look(now, n.id, scene.set) {
+                    Look::Own(0) => 0xd9c48f,
+                    Look::Own(_) => 0x9cc4f2,
+                    Look::Planned => 0x86efac,
+                    Look::Refunded => 0xfca5a5,
+                    _ => 0x7d838e,
+                };
+                let name: gpui::SharedString = n.name.clone().into();
+                let run = TextRun {
+                    len: name.len(),
+                    font: font.clone(),
+                    color: rgb(color).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = window.text_system().shape_line(name, px(11.), &[run], None);
+                let at = place.screen(&b, n.x, n.y);
+                let r = radius_px(n.kind, place.zoom);
+                let origin = point(at.x - line.width / 2., at.y + px(r + 2.));
+                let _ = line.paint(origin, px(14.), window, cx);
+            }
+        }
+    });
+}
+
+fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Window) {
+    let at = scene.place.screen(&b, n.x, n.y);
+    let r = radius_px(n.kind, scene.place.zoom);
+    let previewed = scene.preview.contains(&n.id);
+    let (fill_color, ring) = match l {
+        _ if previewed && scene.refund => (0x3a1717, REFUNDED),
+        _ if previewed => (0x123a25, PLANNED),
+        Look::Own(0) => (0x3b3220, OWN),
+        Look::Own(_) => (0x1d2b3d, SET),
+        Look::OtherSet => (IDLE_FILL, 0x34506f),
+        Look::Planned => (0x123a25, PLANNED),
+        Look::Refunded => (0x3a1717, REFUNDED),
+        Look::Idle if n.kind == NodeKind::Notable || n.kind == NodeKind::Keystone => (IDLE_FILL, 0x6b6250),
+        // Small ones far away: a plain dot.
+        Look::Idle if r < 4. => (0x3a3f48, 0x3a3f48),
+        Look::Idle => (IDLE_FILL, IDLE_RING),
+    };
+    let disc = |r: f32| Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r)));
+    let ring_at = |r: f32, width: f32, color: u32| {
+        fill(disc(r), rgba(0)).corner_radii(px(r)).border_widths(px(width)).border_color(rgba(color))
+    };
+    let border = (r * 0.22).clamp(1., 3.);
+    match n.kind {
+        NodeKind::Class => {
+            let here = scene.class.as_ref().is_some_and(|c| n.classes.contains(c));
+            let color = if here { theme::with_alpha(OWN, 0.7) } else { theme::with_alpha(IDLE_RING, 0.6) };
+            window.paint_quad(ring_at(r, 2., color));
+            return;
+        }
+        NodeKind::Socket => window.paint_quad(
+            fill(disc(r), rgb(fill_color)).corner_radii(px(r * 0.3)).border_widths(px(border)).border_color(rgb(ring)),
+        ),
+        _ => {
+            window.paint_quad(
+                fill(disc(r), rgb(fill_color)).corner_radii(px(r)).border_widths(px(border)).border_color(rgb(ring)),
+            );
+            if n.kind == NodeKind::Keystone && r > 6. {
+                window.paint_quad(ring_at(r * 0.55, 1., theme::with_alpha(ring, 0.6)));
+            }
+        }
+    }
+    if scene.found.contains(&n.id) {
+        window.paint_quad(ring_at(r + 4., 2., theme::with_alpha(theme::WARN, 1.)));
+    }
+    if scene.hover == Some(n.id) {
+        window.paint_quad(ring_at(r + 3., 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+    }
+}
+
+impl MainWindow {
+    /// The Passive tree tab: the header's controls (search, whose points passives planned take, what attribute
+    /// passives give), and the tree, `width` × `height` pixels.
+    pub(crate) fn pob_tree_view(
+        &mut self,
+        summary: &Summary,
+        width: f32,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, Div) {
+        let search = self.search_input("pob-tree", tr!("Find a passive…"), cx);
+        let query = self.query("pob-tree", cx).trim().to_lowercase();
+        let set = summary.weapon_set.unwrap_or(1);
+        let s = self.state.read(cx);
+        let t = &s.pob.tree;
+        let build = s.pob.build_name.clone().unwrap_or_default();
+        let (weapon_set, attribute) = (t.weapon_set, t.attribute);
+        let (drawing, now, error) = (t.drawing.clone(), t.now.clone(), t.error.clone());
+        let (hover, tried) = (t.hover, t.tried.clone());
+        let points = segmented(
+            "pob-tree-points",
+            vec![
+                (
+                    tr!("Tree points").into(),
+                    !weapon_set,
+                    Box::new(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_tree_points(false, cx)))),
+                ),
+                (
+                    tr!("Weapon set {}", roman(set)).into(),
+                    weapon_set,
+                    Box::new(cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_tree_points(true, cx)))),
+                ),
+            ],
+        );
+        let attr = |a: Attribute, label: String| -> (gpui::SharedString, bool, crate::ui::widgets::OnClick) {
+            (
+                label.into(),
+                attribute == a,
+                Box::new(cx.listener(move |this, _, _, cx| this.state.update(cx, |s, cx| s.pob_tree_attribute(a, cx)))),
+            )
+        };
+        let attributes = segmented(
+            "pob-tree-attribute",
+            vec![
+                attr(Attribute::Str, tr!("Str").to_string()),
+                attr(Attribute::Dex, tr!("Dex").to_string()),
+                attr(Attribute::Int, tr!("Int").to_string()),
+            ],
+        );
+        let controls = vec![div().w(px(190.)).child(search).into_any_element()];
+        // Over the tree, top right: whose points passives planned take, what attribute passives give.
+        let options = div()
+            .id("pob-tree-options")
+            .absolute()
+            .top(px(8.))
+            .right(px(10.))
+            .flex()
+            .gap(px(6.))
+            .child(
+                div()
+                    .id("pob-tree-points-tip")
+                    .tooltip(tip(vec![
+                        tr!("The points the passives you plan take: the tree's, or the weapon set's.").into(),
+                        tr!("Weapon set passives count only with their weapon set, picked in the bar above.").into(),
+                    ]))
+                    .child(points),
+            )
+            .child(
+                div()
+                    .id("pob-tree-attribute-tip")
+                    .tooltip(tip(vec![
+                        tr!("What the attribute passives you plan give (right-click one you have to switch it).")
+                            .into(),
+                    ]))
+                    .child(attributes),
+            );
+        let options = shield(options, cx);
+        let (Some(drawing), Some(now)) = (drawing, now) else {
+            let note = match &error {
+                Some(e) => text(e.clone(), theme::DANGER),
+                None => text(tr!("Drawing the passive tree…"), theme::MUTED),
+            };
+            return (controls, div().p(px(12.)).child(note));
+        };
+        let (w, h) = (width.max(320.), height.max(360.));
+        // Placed on the build's own passives, once per build and tree version.
+        let key = (build, drawing.data.version.clone());
+        let view = &mut self.pages.pob_tree;
+        view.size = (w, h);
+        if view.place.is_none() || view.placed_for.as_ref() != Some(&key) {
+            view.set_place(
+                frame(&drawing, &now, Frame::Yours, w, h).or_else(|| frame(&drawing, &now, Frame::Whole, w, h)),
+            );
+            view.placed_for = Some(key);
+            view.laid.set(None);
+        } else {
+            view.set_place(view.place());
+        }
+        let Some(place) = view.place else {
+            return (controls, div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::MUTED)));
+        };
+        let found: HashSet<u32> = if query.chars().count() >= 2 {
+            drawing
+                .data
+                .nodes
+                .iter()
+                .filter(|n| shown(n, &now) && !matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart))
+                .filter(|n| {
+                    n.name.to_lowercase().contains(&query) || n.stats.iter().any(|l| l.to_lowercase().contains(&query))
+                })
+                .map(|n| n.id)
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        let refund = hover.is_some_and(|id| now.alloc.contains_key(&id));
+        let preview: HashSet<u32> = match (hover, &tried) {
+            // PoB's own path once it answered (it knows weapon set paths); Pover's until then.
+            (Some(id), Some((tid, Ok(t)))) if *tid == id => t.nodes.iter().copied().collect(),
+            (Some(id), _) => now.path(id).into_iter().collect(),
+            _ => HashSet::new(),
+        };
+        let scene = Scene {
+            drawing: drawing.clone(),
+            now: now.clone(),
+            place,
+            set,
+            hover,
+            preview,
+            refund,
+            found: found.clone(),
+            class: now.state.class.clone(),
+        };
+        let v = &self.pages.pob_tree;
+        let (cell, laid, moved) = (v.bounds.clone(), v.laid.clone(), v.moved.clone());
+        let scroll = self.pages.pob_scroll.clone();
+        let canvas = canvas(
+            move |bounds, _, _| {
+                cell.set(Some(bounds));
+                // Laid out elsewhere in the page (the changes bar showed or went, the toolbar wrapped): the drawing
+                // keeps its place. Scrolled with the page, it goes along.
+                let here = Bounds { origin: bounds.origin - scroll.offset(), size: bounds.size };
+                if let Some(old) = laid.replace(Some(here))
+                    && old != here
+                {
+                    let (c, o) = (here.center(), old.center());
+                    let (mx, my) = moved.get();
+                    moved.set((mx + f32::from(c.x - o.x), my + f32::from(c.y - o.y)));
+                }
+                moved.get()
+            },
+            move |bounds, by, window, cx| {
+                let mut scene = scene;
+                scene.place = scene.place.moved(by);
+                paint(&scene, bounds, window, cx)
+            },
+        )
+        .size_full();
+
+        let tooltip = hover.and_then(|id| {
+            let n = drawing.node(id)?;
+            let at = (w / 2. + (n.x - place.x) * place.zoom, h / 2. + (n.y - place.y) * place.zoom);
+            let r = radius_px(n.kind, place.zoom);
+            Some(self.pob_tree_tip(
+                n,
+                &now,
+                set,
+                attribute,
+                tried.as_ref().filter(|(t, _)| *t == id).map(|(_, r)| r),
+                at,
+                r,
+                (w, h),
+            ))
+        });
+
+        let p = &now.state.points;
+        let mut tally = format!("{} {}/{}", tr!("Points"), p.used, p.max);
+        if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 {
+            tally.push_str(&format!("  ·  {} {}/{} · {}/{}", tr!("Weapon sets"), p.set1, p.set_max, p.set2, p.set_max));
+        }
+        if p.ascendancy_max > 0 {
+            tally.push_str(&format!("  ·  {} {}/{}", tr!("Ascendancy"), p.ascendancy, p.ascendancy_max));
+        }
+        let over = p.used > p.max || p.ascendancy > p.ascendancy_max;
+        let (added, removed) = now.planned();
+        let found_note = (!query.is_empty())
+            .then(|| if found.is_empty() { tr!("Nothing found").to_string() } else { tr!("{} found", found.len()) });
+        let legend = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(10.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::FAINT))
+            .child(dot_label(OWN, tr!("Allocated").into()))
+            .child(dot_label(SET, tr!("Weapon set {}", roman(set))))
+            .child(dot_label(
+                PLANNED,
+                if added.is_empty() { tr!("Planned").into() } else { tr!("Planned: {}", added.len()) },
+            ))
+            .child(dot_label(
+                REFUNDED,
+                if removed.is_empty() { tr!("Refunded").into() } else { tr!("Refunded: {}", removed.len()) },
+            ));
+        // Bottom left, over a backdrop: the points used, then what the colours mean.
+        let key = div()
+            .absolute()
+            .left(px(8.))
+            .bottom(px(8.))
+            .max_w(px((w - 190.).max(200.)))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .px(px(8.))
+            .py(px(6.))
+            .rounded(px(5.))
+            .bg(rgba(theme::with_alpha(BACKDROP, 0.85)))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_family(theme::FONT_MONO)
+                            .text_color(rgb(if over { theme::DANGER } else { theme::MUTED }))
+                            .child(tally),
+                    )
+                    .children(found_note.map(|n| small(n, theme::WARN))),
+            )
+            .child(legend);
+        let zoom =
+            |id: &'static str, glyph: &'static str, hint: String, f: fn(&mut MainWindow, &mut Context<MainWindow>)| {
+                div()
+                    .id(id)
+                    .size(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER_HI))
+                    .bg(rgb(theme::PANEL))
+                    .text_size(px(13.))
+                    .text_color(rgb(theme::MUTED))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .tooltip(tip(vec![hint.into()]))
+                    .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
+                    .child(glyph)
+            };
+        let buttons = div()
+            .id("pob-tree-buttons")
+            .absolute()
+            .right(px(10.))
+            .bottom(px(8.))
+            .flex()
+            .gap(px(4.))
+            .child(zoom("pob-tree-in", "+", tr!("Closer").into(), |this, cx| this.pob_tree_zoom(1.5, cx)))
+            .child(zoom("pob-tree-out", "−", tr!("Further").into(), |this, cx| this.pob_tree_zoom(1. / 1.5, cx)))
+            .child(zoom("pob-tree-yours", "◎", tr!("Your tree").into(), |this, cx| {
+                this.pob_tree_frame(Frame::Yours, cx)
+            }))
+            .child(zoom("pob-tree-asc", "✦", tr!("Your ascendancy").into(), |this, cx| {
+                this.pob_tree_frame(Frame::Ascendancy, cx)
+            }))
+            .child(zoom("pob-tree-whole", "⤢", tr!("The whole tree").into(), |this, cx| {
+                this.pob_tree_frame(Frame::Whole, cx)
+            }));
+        let buttons = shield(buttons, cx);
+
+        let body = div()
+            .id("pob-tree")
+            .relative()
+            .w_full()
+            .h(px(h))
+            .overflow_hidden()
+            .rounded_b(px(6.))
+            .bg(rgb(BACKDROP))
+            .cursor(if self.pages.pob_tree.dragged { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::Arrow })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, e: &MouseDownEvent, _, _| {
+                    if let Some(place) = this.pages.pob_tree.place() {
+                        this.pages.pob_tree.drag = Some((e.position, place));
+                        this.pages.pob_tree.dragged = false;
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| this.pob_tree_mouse_move(e, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, e: &MouseUpEvent, _, cx| {
+                    let v = &mut this.pages.pob_tree;
+                    let dragged = v.dragged;
+                    v.drag = None;
+                    v.dragged = false;
+                    if dragged {
+                        cx.notify();
+                    } else if let Some(id) = this.pob_tree_hit(e.position, cx) {
+                        this.state.update(cx, |s, cx| s.pob_tree_click(id, cx));
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                    if let Some(id) = this.pob_tree_hit(e.position, cx) {
+                        this.state.update(cx, |s, cx| s.pob_tree_switch(id, cx));
+                    }
+                }),
+            )
+            .on_scroll_wheel(cx.listener(|this, e: &ScrollWheelEvent, _, cx| {
+                let dy = f32::from(e.delta.pixel_delta(px(18.)).y);
+                if dy != 0. {
+                    this.pob_tree_zoom_at(e.position, (dy * 0.004).exp(), cx);
+                }
+                cx.stop_propagation();
+            }))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !*hovered {
+                    this.state.update(cx, |s, cx| s.pob_tree_hover(None, cx));
+                }
+            }))
+            .child(canvas)
+            .child(key)
+            .children(tooltip)
+            .child(options)
+            .child(buttons);
+        (controls, div().child(body))
+    }
+
+    fn pob_tree_mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let v = &mut self.pages.pob_tree;
+        if let Some((start, place)) = v.drag {
+            if e.pressed_button == Some(MouseButton::Left) {
+                let (dx, dy) = (f32::from(e.position.x - start.x), f32::from(e.position.y - start.y));
+                if v.dragged || dx.abs() + dy.abs() > 4. {
+                    v.dragged = true;
+                    v.set_place(Some(place.moved((-dx, -dy))));
+                    self.state.update(cx, |s, cx| s.pob_tree_hover(None, cx));
+                    cx.notify();
+                }
+                return;
+            }
+            v.drag = None;
+            v.dragged = false;
+        }
+        let hit = self.pob_tree_hit(e.position, cx);
+        self.state.update(cx, |s, cx| s.pob_tree_hover(hit, cx));
+    }
+
+    /// The passive drawn under `at` (window coordinates).
+    fn pob_tree_hit(&self, at: Point<Pixels>, cx: &App) -> Option<u32> {
+        let v = &self.pages.pob_tree;
+        let (b, place) = (v.bounds.get()?, v.place()?);
+        if !b.contains(&at) {
+            return None;
+        }
+        let t = &self.state.read(cx).pob.tree;
+        let (drawing, now) = (t.drawing.as_ref()?, t.now.as_ref()?);
+        let (x, y) = place.tree(&b, at);
+        let mut best: Option<(f32, u32)> = None;
+        for n in &drawing.data.nodes {
+            if matches!(n.kind, NodeKind::Class) || !shown(n, now) {
+                continue;
+            }
+            let d = ((n.x - x).powi(2) + (n.y - y).powi(2)).sqrt() * place.zoom;
+            if d <= radius_px(n.kind, place.zoom) + 4. && best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, n.id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    fn pob_tree_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
+        let Some(place) = self.pages.pob_tree.place() else { return };
+        let min = self.pob_tree_min_zoom(cx);
+        self.pages.pob_tree.set_place(Some(place.zoomed(factor, (place.x, place.y), min)));
+        cx.notify();
+    }
+
+    fn pob_tree_zoom_at(&mut self, at: Point<Pixels>, factor: f32, cx: &mut Context<Self>) {
+        let v = &self.pages.pob_tree;
+        let (Some(b), Some(place)) = (v.bounds.get(), v.place()) else { return };
+        let min = self.pob_tree_min_zoom(cx);
+        self.pages.pob_tree.set_place(Some(place.zoomed(factor, place.tree(&b, at), min)));
+        cx.notify();
+    }
+
+    fn pob_tree_min_zoom(&self, cx: &App) -> f32 {
+        let t = &self.state.read(cx).pob.tree;
+        let (w, h) = self.pages.pob_tree.size;
+        match (&t.drawing, &t.now) {
+            (Some(d), Some(n)) => min_zoom(d, n, w, h),
+            _ => 0.01,
+        }
+    }
+
+    fn pob_tree_frame(&mut self, which: Frame, cx: &mut Context<Self>) {
+        let t = &self.state.read(cx).pob.tree;
+        let (w, h) = self.pages.pob_tree.size;
+        if let (Some(d), Some(n)) = (&t.drawing, &t.now)
+            && let Some(place) = frame(d, n, which, w, h)
+        {
+            self.pages.pob_tree.set_place(Some(place));
+        }
+        cx.notify();
+    }
+
+    /// The card of the passive under the mouse: what it gives, and what planning or refunding it would change.
+    #[allow(clippy::too_many_arguments)]
+    fn pob_tree_tip(
+        &self,
+        n: &TreeNode,
+        now: &Now,
+        set: u8,
+        attribute: Attribute,
+        tried: Option<&Result<PassiveTry, String>>,
+        at: (f32, f32),
+        r: f32,
+        view: (f32, f32),
+    ) -> Div {
+        const WIDTH: f32 = 280.;
+        let l = look(now, n.id, set);
+        let allocated = now.alloc.contains_key(&n.id);
+        let path = now.path(n.id);
+        let kind = match n.kind {
+            _ if n.attribute => tr!("Attribute passive"),
+            NodeKind::Notable => tr!("Notable"),
+            NodeKind::Keystone => tr!("Keystone"),
+            NodeKind::Socket => tr!("Jewel socket"),
+            NodeKind::Class => tr!("Class start"),
+            NodeKind::AscendancyStart => tr!("Ascendancy start"),
+            NodeKind::Normal => tr!("Passive"),
+        };
+        let status = match l {
+            Look::Own(0) => tr!("Allocated").to_string(),
+            Look::Own(m) => tr!("Weapon set {} passive", roman(m)),
+            Look::OtherSet => {
+                tr!("Weapon set {} passive: counts with that set only", roman(if set == 1 { 2 } else { 1 }))
+            }
+            Look::Planned => tr!("Planned").to_string(),
+            Look::Refunded => tr!("Refunded").to_string(),
+            Look::Idle if path.len() > 1 => tr!("Not allocated · {} points with the way to it", path.len()),
+            Look::Idle if path.len() == 1 => tr!("Not allocated · 1 point").to_string(),
+            Look::Idle => tr!("Not allocated · not reachable from your tree").to_string(),
+        };
+        let name_color = match n.kind {
+            NodeKind::Keystone => 0xe8b04a,
+            NodeKind::Notable => 0xe8cf8a,
+            _ => theme::TEXT,
+        };
+        let (name, stats) = match now.attributes.get(&n.id) {
+            Some((name, stats)) if allocated => (name.clone(), stats.clone()),
+            _ => (n.name.clone(), n.stats.clone()),
+        };
+        let mut lines = div().flex().flex_col().gap(px(2.)).px(px(10.)).py(px(6.));
+        for line in &stats {
+            lines = lines.child(div().text_size(px(12.)).text_color(rgb(0x8fb3ff)).child(line.clone()));
+        }
+        if n.attribute && !allocated {
+            lines = lines.child(small(tr!("Planned, it gives {}", attribute_name(attribute)), theme::FAINT));
+        }
+        if let Some(jewel) = now.sockets.get(&n.id) {
+            lines = lines.child(small(jewel.clone(), theme::MUTED));
+        }
+        let gains = match tried {
+            None if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
+            None if !allocated && path.is_empty() => None,
+            None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::WARN))),
+            Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::DANGER))),
+            Some(Ok(t)) => {
+                let c = &t.compare;
+                let cell = |label: String, (v, color): (String, u32), first: bool| {
+                    div()
+                        .flex_1()
+                        .py(px(6.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .when(!first, |d| d.border_l_1().border_color(rgb(theme::BORDER)))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_family(theme::FONT_MONO)
+                                .text_color(rgb(color))
+                                .child(v),
+                        )
+                        .child(small(label, theme::FAINT))
+                };
+                Some(
+                    div()
+                        .flex()
+                        .border_t_1()
+                        .border_color(rgb(theme::BORDER))
+                        .child(cell(tr!("Boss DPS").into(), change(c.boss.before.dps(), c.boss.after.dps()), true))
+                        .child(cell(tr!("Map hit").into(), change(c.map.before.hit(), c.map.after.hit()), false))
+                        .child(cell(
+                            tr!("Effective HP").into(),
+                            change(c.boss.before.get("TotalEHP"), c.boss.after.get("TotalEHP")),
+                            false,
+                        )),
+                )
+            }
+        };
+        let hint = match () {
+            _ if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
+            _ if allocated && n.attribute => {
+                Some(tr!("Click to refund it · right-click to switch its attribute").to_string())
+            }
+            _ if allocated && path.len() > 1 => {
+                Some(tr!("Click to refund it with the {} passives it connects", path.len() - 1))
+            }
+            _ if allocated => Some(tr!("Click to refund it").to_string()),
+            _ if path.is_empty() => None,
+            _ if path.len() > 1 => Some(tr!("Click to plan it with the {} passives on the way", path.len() - 1)),
+            _ => Some(tr!("Click to plan it").to_string()),
+        };
+        // Beside the passive, on the side with room, kept inside the view.
+        let left = if at.0 + r + 14. + WIDTH < view.0 { at.0 + r + 14. } else { (at.0 - r - 14. - WIDTH).max(4.) };
+        let top = (at.1 - 30.).clamp(4., (view.1 - 190.).max(4.));
+        div()
+            .absolute()
+            .left(px(left))
+            .top(px(top))
+            .w(px(WIDTH))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::BORDER_HI))
+            .bg(rgb(theme::PANEL))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .px(px(10.))
+                    .py(px(6.))
+                    .border_b_1()
+                    .border_color(rgb(theme::BORDER))
+                    .bg(rgba(theme::with_alpha(0xc8a75a, 0.1)))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(name_color))
+                            .child(name),
+                    )
+                    .child(small(format!("{kind} · {status}"), theme::MUTED)),
+            )
+            .child(lines)
+            .children(gains)
+            .children(hint.map(|h| {
+                div().px(px(10.)).py(px(5.)).border_t_1().border_color(rgb(theme::BORDER)).child(small(h, theme::FAINT))
+            }))
+    }
+}
+
+fn dot_label(color: u32, label: String) -> Div {
+    div().flex().items_center().gap(px(5.)).child(div().size(px(9.)).rounded_full().bg(rgb(color))).child(label)
+}
+
+/// Controls over the tree: the mouse on them doesn't reach the tree (no drag, no click on a passive under them).
+fn shield(d: gpui::Stateful<Div>, cx: &mut Context<MainWindow>) -> gpui::Stateful<Div> {
+    d.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| {
+            cx.stop_propagation();
+            this.state.update(cx, |s, cx| s.pob_tree_hover(None, cx));
+        }))
+}

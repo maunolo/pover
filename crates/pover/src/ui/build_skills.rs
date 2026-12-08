@@ -1,6 +1,6 @@
 //! The Build page's Skills tab: a skill group's gems and what each support adds to the main skill, and the
 //! supports that could go in a socket, best first by boss DPS. A click on one tries it in the stats, Use keeps it;
-//! the gems kept can be undone, and the build copied as a code. Path of Building's own file stays as it is.
+//! the gems kept can be undone, saved in the build as a new skill set, or copied as a build code.
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -43,9 +43,9 @@ fn percent(v: Option<f64>) -> (String, u32) {
     }
 }
 
-/// "1 gem change", "3 gem changes".
+/// "1 change", "3 changes" (gems and passives).
 pub(crate) fn changes_label(n: usize) -> String {
-    if n == 1 { tr!("1 gem change").to_string() } else { tr!("{} gem changes", n) }
+    if n == 1 { tr!("1 change").to_string() } else { tr!("{} changes", n) }
 }
 
 /// A small square button, faint and inert when it can't be used.

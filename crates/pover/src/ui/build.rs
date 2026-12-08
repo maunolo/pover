@@ -1,8 +1,9 @@
 //! Build page: the player's Path of Building build, calculated by their own PoB. A toolbar picks the build, the
 //! main skill, the weapon set and the boss; the stats stay on the left; the workspace beside them shows the
-//! equipment, the upgrades found on trade for a slot, the item copied in game, or the skills' gems. What is tried
-//! there shows in the stats as a change; gem changes kept have a bar to undo them or copy the build as a code.
-//! Nothing is saved to PoB.
+//! equipment, the upgrades found on trade for a slot, the item copied in game, the passive tree or the skills' gems.
+//! What is tried there shows in the stats as a change; gem and passive changes kept have a bar to undo them, copy
+//! the build as a code, or save them in the build's file as a new passive tree and skill set (the build's own stay
+//! as they are).
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -53,6 +54,8 @@ pub(crate) enum BuildView {
     Compare,
     /// A skill group's gems, and the supports that could go in a socket.
     Skills,
+    /// The passive tree, to plan or refund passives.
+    Tree,
 }
 
 pub(crate) fn small(text: impl Into<SharedString>, color: u32) -> Div {
@@ -195,16 +198,28 @@ fn separator() -> Div {
 
 impl MainWindow {
     pub(crate) fn build_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = div().id("build-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
+        let page = div()
+            .id("build-page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.pages.pob_scroll)
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.));
         let s = self.state.read(cx);
         if s.pob.install.is_none() {
             let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Build"));
             return page.child(title).child(self.pob_setup(cx)).into_any_element();
         }
-        // The Skills tab's gems are asked for while it shows.
+        // The Skills tab's gems, and the Passive tree tab's tree, are asked for while they show.
         let skills = self.pages.pob_view == BuildView::Skills;
         if s.pob.skills.open != skills {
             self.state.update(cx, |s, cx| s.pob_skills_open(skills, cx));
+        }
+        let tree = self.pages.pob_view == BuildView::Tree;
+        if self.state.read(cx).pob.tree.open != tree {
+            self.state.update(cx, |s, cx| s.pob_tree_open(tree, cx));
         }
         let toolbar = self.pob_toolbar(cx);
         let changes = self.pob_changes_bar(cx);
@@ -242,7 +257,11 @@ impl MainWindow {
         let cell = ((work - 26.) / pover_core::inventory::WIDTH)
             .min(tall / pover_core::inventory::HEIGHT)
             .clamp(MIN_CELL, MAX_CELL);
-        let workspace = self.pob_workspace(&summary, cell, work, cx);
+        // The passive tree takes the height left: the window less its title and status bars, the page's padding, the
+        // toolbar, the changes bar and the workspace's tabs.
+        let below = if changes.is_some() { 54. } else { 0. };
+        let tree_height = (f32::from(size.height) - 36. - 24. - 20. - 50. - 8. - 44. - below - 4.).max(360.);
+        let workspace = self.pob_workspace(&summary, cell, work, tree_height, cx);
         let preview = self.pob_preview(&summary, cx);
         let clear = cx.listener(|this, _, _, cx| {
             if this.pages.pob_view == BuildView::Compare {
@@ -259,7 +278,8 @@ impl MainWindow {
     }
 
     /// What the stats show as a change: the upgrade picked, the slot picked of the item compared (its best slot
-    /// until another is picked), or the gem change tried; else the gem changes kept, against the build's own gems.
+    /// until another is picked), or the gem change tried; else the gem and passive changes kept, against the build's
+    /// own.
     fn pob_preview(&self, summary: &Summary, cx: &Context<Self>) -> Option<Preview> {
         self.pob_tried(summary, cx).or_else(|| {
             let own = summary.original.as_ref()?;
@@ -277,7 +297,8 @@ impl MainWindow {
         let s = self.state.read(cx);
         let picked = self.pages.pob_preview.as_deref();
         match self.pages.pob_view {
-            BuildView::Equipment => None,
+            // The passive under the mouse shows its change in its card.
+            BuildView::Equipment | BuildView::Tree => None,
             BuildView::Skills => {
                 let edit = s.pob.skills.trying.as_ref()?;
                 let tried = s.pob.skills.tried.as_ref()?.as_ref().ok()?;
@@ -320,13 +341,19 @@ impl MainWindow {
         }
     }
 
-    /// The gem changes kept: how many and the last, with buttons to undo them and to copy the build as a code.
+    /// The gem and passive changes kept: how many and the last, with buttons to undo them, to save them in the build
+    /// as new sets, and to copy the build as a code.
     fn pob_changes_bar(&mut self, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
         let s = self.state.read(cx);
-        let edits = &s.pob.skills.edits;
-        let last = edits.last()?.label.clone();
-        let count = edits.len();
-        let busy = s.pob.busy;
+        let (count, last) = s.pob_changes();
+        if count == 0 {
+            self.pages.pob_save_confirm = false;
+            return None;
+        }
+        let last = last.unwrap_or_default();
+        let busy = s.pob.busy || self.pages.pob_saving;
+        let file = s.pob_save_target().is_some();
+        let confirm = self.pages.pob_save_confirm;
         let copy = cx.listener(|this, _, _, cx| {
             let Some(client) = this.state.read(cx).pob_client() else { return };
             let state = this.state.clone();
@@ -342,45 +369,128 @@ impl MainWindow {
             })
             .detach();
         });
-        Some(
+        let save = cx.listener(|this, _, _, cx| this.pob_save_changes(false, cx));
+        let save_anyway = cx.listener(|this, _, _, cx| this.pob_save_changes(true, cx));
+        let cancel = cx.listener(|this, _, _, cx| {
+            this.pages.pob_save_confirm = false;
+            cx.notify();
+        });
+        let bar = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::ACCENT_HI))
+                    .child(crate::ui::build_skills::changes_label(count)),
+            )
+            .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::MUTED)))
+            .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
+            .child(button(
+                "pob-changes-undo",
+                tr!("Undo"),
+                cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_undo(cx))),
+            ))
+            .child(button(
+                "pob-changes-reset",
+                tr!("Reset"),
+                cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_reset_changes(cx))),
+            ))
+            .child(button("pob-changes-code", tr!("Copy build code"), copy))
+            .when(file, |d| {
+                d.child(
+                    div()
+                        .id("pob-changes-save-tip")
+                        .tooltip(tip(vec![
+                            tr!("Adds your changes to the build file as a new passive tree and skill set, named after yours with “(Pover)”.").into(),
+                            tr!("Your own tree and skills stay as they are. Pick the new ones in Path of Building's lists.").into(),
+                        ]))
+                        .child(primary_button("pob-changes-save", tr!("Save in build"), save)),
+                )
+            });
+        let warning = confirm.then(|| {
             div()
-                .id("pob-changes")
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap(px(8.))
+                .pt(px(6.))
+                .border_t_1()
+                .border_color(rgb(theme::BORDER))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(200.))
+                        .child(small(
+                            tr!("Path of Building is open. If it has this build open, open the build again there after saving: saving it in Path of Building first would drop what Pover adds."),
+                            theme::WARN,
+                        )),
+                )
+                .child(button("pob-changes-cancel", tr!("Cancel"), cancel))
+                .child(primary_button("pob-changes-save-anyway", tr!("Save anyway"), save_anyway))
+        });
+        Some(
+            div()
+                .id("pob-changes")
+                .flex()
+                .flex_col()
+                .gap(px(6.))
                 .px(px(10.))
                 .py(px(6.))
                 .rounded(px(6.))
                 .border_1()
                 .border_color(rgb(theme::ACCENT_DIM))
                 .bg(gpui::rgba(theme::with_alpha(theme::ACCENT, 0.07)))
-                .tooltip(tip(vec![
-                    tr!("Tried in Pover only: your build in Path of Building stays as it is.").into(),
-                    tr!("To keep them, copy the build code and import it in Path of Building (Import/Export Build).")
-                        .into(),
-                ]))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::ACCENT_HI))
-                        .child(crate::ui::build_skills::changes_label(count)),
-                )
-                .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::MUTED)))
-                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
-                .child(button(
-                    "pob-changes-undo",
-                    tr!("Undo"),
-                    cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_skill_undo(cx))),
-                ))
-                .child(button(
-                    "pob-changes-reset",
-                    tr!("Reset"),
-                    cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_skill_reset(cx))),
-                ))
-                .child(primary_button("pob-changes-code", tr!("Copy build code"), copy)),
+                .child(bar)
+                .children(warning),
         )
+    }
+
+    /// Saves the gem and passive changes in the build's file as new sets, after a warning when Path of Building may
+    /// have the build open (unless `anyway`).
+    fn pob_save_changes(&mut self, anyway: bool, cx: &mut Context<Self>) {
+        let s = self.state.read(cx);
+        let (Some(client), Some((path, loaded))) = (s.pob_client(), s.pob_save_target()) else { return };
+        if s.pob.busy || self.pages.pob_saving {
+            return;
+        }
+        let name = s.pob.build_name.clone().unwrap_or_default();
+        if !anyway && crate::win32::window::pob_may_have_open(&name) {
+            self.pages.pob_save_confirm = true;
+            cx.notify();
+            return;
+        }
+        self.pages.pob_save_confirm = false;
+        self.pages.pob_saving = true;
+        let backups = crate::app::config_dir().join("build-backups");
+        let state = self.state.clone();
+        cx.spawn(async move |this, cx| {
+            let saved = crate::pob::changes::save_sets(client, path.clone(), loaded, backups).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pages.pob_saving = false;
+                match saved {
+                    Ok(sets) => {
+                        let text = match (&sets.spec_title, &sets.skill_set_title) {
+                            (Some(tree), Some(skills)) => {
+                                tr!("Saved in your build: the passive tree “{}” and the skill set “{}”", tree, skills)
+                            }
+                            (Some(tree), None) => tr!("Saved in your build as the passive tree “{}”", tree),
+                            (None, Some(skills)) => tr!("Saved in your build as the skill set “{}”", skills),
+                            (None, None) => tr!("Saved in your build").to_string(),
+                        };
+                        state.update(cx, |s, cx| s.pob_saved_sets(path, &sets, cx));
+                        this.toast(text, theme::GOOD, cx);
+                    }
+                    Err(e) => this.toast(e, theme::DANGER, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     /// Opens a menu, or closes it (a click on its box right after a click outside closed it stays closed).
@@ -1014,10 +1124,18 @@ impl MainWindow {
             _ => None,
         };
         self.state.update(cx, |s, _| s.pob.skills.demo = demo);
+        // The Passive tree tab: a notable next to the tree pointed at, or planned.
+        let demo = match page {
+            "build-tree-hover" => Some("hover"),
+            "build-tree-plan" => Some("plan"),
+            _ => None,
+        };
+        self.state.update(cx, |s, _| s.pob.tree.demo = demo);
         let p = &mut self.pages;
         p.pob_view = match page {
             p if p.starts_with("build-upgrades") => BuildView::Upgrades,
             p if p.starts_with("build-skills") => BuildView::Skills,
+            p if p.starts_with("build-tree") => BuildView::Tree,
             "build-compare" => BuildView::Compare,
             _ => BuildView::Equipment,
         };
