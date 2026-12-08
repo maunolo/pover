@@ -4299,7 +4299,7 @@ dependencies = [
 
 [[package]]
 name = "pover"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "anyhow",
  "embed-resource",
@@ -4324,7 +4324,7 @@ dependencies = [
 
 [[package]]
 name = "pover-core"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "log",
  "memchr",
