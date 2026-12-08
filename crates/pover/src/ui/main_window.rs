@@ -340,10 +340,10 @@ impl MainWindow {
         }
         self.hints.insert(key.clone(), placeholder.to_string());
         let input = cx.new(|cx| TextInput::new(cx, SharedString::from(placeholder.to_string()), ""));
-        cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
-            if let InputEvent::Changed = event {
-                cx.notify();
-            }
+        let name = key.trim_start_matches("q:").to_string();
+        cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
+            InputEvent::Changed => cx.notify(),
+            InputEvent::Submit => this.craft_search_submitted(&name, cx),
         })
         .detach();
         self.inputs.insert(key, input.clone());
@@ -482,7 +482,8 @@ impl MainWindow {
             "loot" | "loot-imported" | "loot-pick" | "loot-look" | "loot-edits" => Tab::Loot,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
-            "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" => Tab::Craft,
+            "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" | "craft-type"
+            | "craft-base" | "craft-base-search" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             "build"
@@ -515,7 +516,17 @@ impl MainWindow {
         if self.tab == Tab::Loot {
             self.loot_demo(page, cx);
         }
-        if matches!(page, "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal") {
+        if matches!(
+            page,
+            "craft"
+                | "craft-reveal"
+                | "craft-bone"
+                | "craft-lock"
+                | "craft-vaal"
+                | "craft-type"
+                | "craft-base"
+                | "craft-base-search"
+        ) {
             self.craft_demo(page, cx);
         }
         if page == "history-open"
@@ -598,6 +609,11 @@ impl MainWindow {
     /// would also fire for the repeats of the ESC still held to open the window, which closed it right away;
     /// closing on release also keeps the rest of the press away from the game.
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // ESC closes the crafting page's menu first.
+        if ev.keystroke.key == "escape" && self.tab == Tab::Craft && self.pages.craft.menu.is_some() {
+            self.craft_close_menu(window, cx);
+            return;
+        }
         if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() && !ev.is_held {
             self.state.update(cx, |s, _| s.windows.esc_armed = true);
         }
@@ -648,6 +664,9 @@ const ROMAN: [&str; 8] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.pages.craft.refocus) {
+            window.focus(&self.focus);
+        }
         let page: AnyElement = match self.tab {
             Tab::Campaign => self.campaign(cx).into_any_element(),
             Tab::Rewards => self.rewards_page(cx).into_any_element(),

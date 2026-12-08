@@ -208,11 +208,24 @@ pub fn select_box(
     open: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    picture_select_box(id, None, title, sub, open, on_click)
+}
+
+/// A [`select_box`] with a picture or icon before what is picked.
+pub fn picture_select_box(
+    id: impl Into<ElementId>,
+    lead: Option<AnyElement>,
+    title: impl Into<SharedString>,
+    sub: Option<SharedString>,
+    open: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     let tall = sub.is_some();
     div()
         .id(id.into())
         .h(px(if tall { 40. } else { 28. }))
-        .px(px(10.))
+        .pl(px(if lead.is_some() { 8. } else { 10. }))
+        .pr(px(10.))
         .flex()
         .flex_none()
         .items_center()
@@ -223,6 +236,7 @@ pub fn select_box(
         .bg(rgb(theme::PANEL_HI))
         .cursor_pointer()
         .hover(|d| d.border_color(rgb(if open { theme::ACCENT } else { theme::MUTED })))
+        .children(lead)
         .child(
             div()
                 .flex_1()

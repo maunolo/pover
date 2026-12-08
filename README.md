@@ -99,8 +99,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   are kept.
 
 **Crafting**
-- **Crafting simulator** (Crafting page): pick an item class, base and item level, or load the item you copied in
-  game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
+- **Crafting simulator** (Crafting page): pick an item type and base from menus you can type in (the base menu
+  shows the bases' pictures, one attribute at a time, or every attribute while you type) and the item level, or
+  load the item you copied in game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine, Fracturing and Vaal orbs, Hinekora's Lock, essences (Perfect and corrupted ones too), alloys, Liquid
   Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
@@ -346,7 +347,8 @@ Debug builds only:
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
-  enchantment), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
+  enchantment), `craft-type` (the item type menu, typed in), `craft-base` (the base menu), `craft-base-search` (the base
+  menu searching every attribute), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
   upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
