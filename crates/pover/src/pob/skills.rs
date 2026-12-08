@@ -7,7 +7,6 @@ use std::io::Write;
 
 use gpui::Context;
 use pover_core::pob::{self, Exported, GemEdit, Request, SkillGems, SlotCompare, Summary, SupportChoices};
-use pover_core::tr;
 
 use super::Pob;
 use crate::state::Pover;
@@ -138,7 +137,7 @@ impl Pover {
                     let best = c.choices.first()?;
                     let edit = Edit {
                         edit: GemEdit::Support { group, gem, id: best.id.clone() },
-                        label: tr!("{} in place of {}", best.name, c.current.clone().unwrap_or_default()),
+                        label: pover_core::tr!("{} in place of {}", best.name, c.current.clone().unwrap_or_default()),
                     };
                     Some((s.pob.skills.demo.take()?, edit))
                 });
