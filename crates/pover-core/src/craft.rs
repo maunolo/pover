@@ -117,6 +117,9 @@ pub struct KindDef {
     /// The enchantments a Vaal Orb can add, each as likely.
     #[serde(default)]
     pub enchants: Vec<usize>,
+    /// What an Orb of Sacrifice upgrades each of `enchants` into (the same family, larger values), as `enchants`.
+    #[serde(default)]
+    pub upgrades: Vec<Option<usize>>,
     /// Equivalent resistance modifiers, as fluxes turn them: [fire, cold, lightning, chaos], -1 where none.
     #[serde(default)]
     pub flux: Vec<[i64; 4]>,
@@ -201,6 +204,24 @@ impl KindDef {
     }
 
     /// Abyssal bone part for this kind: weapons and quivers take jawbones, armour ribs, jewellery collarbones.
+    /// The upgrade of a corruption enchantment, if it has one (an upgraded one has none).
+    pub fn upgrade_of(&self, enchant: usize) -> Option<usize> {
+        let i = self.enchants.iter().position(|&e| e == enchant)?;
+        self.upgrades.get(i).copied().flatten()
+    }
+
+    /// The Orb of Sacrifice for items of this kind.
+    pub fn sacrifice_name(&self) -> &'static str {
+        if self.is_jewel() {
+            return "Yugul's Orb of Sacrifice";
+        }
+        match self.bone() {
+            Some("Jawbone") => "Yaomac's Orb of Sacrifice",
+            Some("Collarbone") => "Kamasa's Orb of Sacrifice",
+            _ => "Kopec's Orb of Sacrifice",
+        }
+    }
+
     pub fn bone(&self) -> Option<&'static str> {
         match self.group.as_str() {
             "Weapons" => Some("Jawbone"),
@@ -685,6 +706,10 @@ pub enum Action {
     Reroll(usize),
     /// Corrupts the item, with one of four outcomes.
     Vaal,
+    /// Corrupts a corrupted item again: an enchantment more, or the item is destroyed.
+    Architect,
+    /// An Orb of Sacrifice (the one of the item's type): a corruption enchantment upgraded, a modifier removed.
+    Sacrifice,
     /// Hinekora's Lock: the item foresees the result of the next currency used on it.
     Lock,
     /// Fills the item's quality with this catalyst's type.
@@ -718,6 +743,8 @@ impl Action {
             Action::Reveal { .. } => String::new(),
             Action::Reroll(_) => Omen::AbyssalEchoes.name().into(),
             Action::Vaal => "Vaal Orb".into(),
+            Action::Architect => "Architect's Orb".into(),
+            Action::Sacrifice => kind.sacrifice_name().into(),
             Action::Lock => "Hinekora's Lock".into(),
             Action::Catalyst(c) => c.name(kind.is_jewel()),
             Action::Flux(e) => e.flux_name().into(),
@@ -728,6 +755,11 @@ impl Action {
     /// Steps that change the item without using currency: they work on a corrupted item, and aren't foreseen.
     fn is_reveal(&self) -> bool {
         matches!(self, Action::Reveal { .. } | Action::Reroll(_))
+    }
+
+    /// Vaal currency from Atziri's Temple, which only works on corrupted items.
+    pub fn for_corrupted(&self) -> bool {
+        matches!(self, Action::Architect | Action::Sacrifice)
     }
 }
 
@@ -760,6 +792,8 @@ pub enum Omen {
     /// The desecration replaces every modifier with unrevealed ones and corrupts the item.
     Putrefaction,
     AbyssalEchoes,
+    /// The next Vaal Orb always changes the item.
+    Corruption,
 }
 
 /// The step an omen works on.
@@ -772,11 +806,12 @@ pub enum OmenFor {
     Divine,
     Desecration,
     Reveal,
+    Vaal,
 }
 
 impl Omen {
     /// The omens kept on with a toggle (Abyssal Echoes is used from the reveal choices instead).
-    pub const TOGGLES: [Omen; 19] = [
+    pub const TOGGLES: [Omen; 20] = [
         Omen::SinistralExaltation,
         Omen::DextralExaltation,
         Omen::GreaterExaltation,
@@ -796,6 +831,7 @@ impl Omen {
         Omen::Liege,
         Omen::Blackblooded,
         Omen::Putrefaction,
+        Omen::Corruption,
     ];
 
     pub fn name(self) -> &'static str {
@@ -820,6 +856,7 @@ impl Omen {
             Omen::Liege => "Omen of the Liege",
             Omen::Blackblooded => "Omen of the Blackblooded",
             Omen::AbyssalEchoes => "Omen of Abyssal Echoes",
+            Omen::Corruption => "Omen of Corruption",
         }
     }
 
@@ -835,6 +872,7 @@ impl Omen {
                 OmenFor::Desecration
             }
             AbyssalEchoes => OmenFor::Reveal,
+            Corruption => OmenFor::Vaal,
         }
     }
 
@@ -876,6 +914,7 @@ fn omen_for(action: &Action) -> Option<OmenFor> {
         Action::Essence(_) => Some(OmenFor::Essence),
         Action::Divine => Some(OmenFor::Divine),
         Action::Desecrate(_) => Some(OmenFor::Desecration),
+        Action::Vaal => Some(OmenFor::Vaal),
         _ => None,
     }
 }
@@ -967,12 +1006,17 @@ pub struct CraftItem {
     pub ilvl: u32,
     pub rarity: Rarity,
     pub mods: Vec<CraftMod>,
-    /// Corrupted (a Vaal Orb, Omen of Putrefaction): only unrevealed modifiers can still be revealed.
+    /// Corrupted (a Vaal Orb, Omen of Putrefaction): unrevealed modifiers can still be revealed, and Vaal currency
+    /// from Atziri's Temple still works (Architect's Orb, Orbs of Sacrifice).
     pub corrupted: bool,
+    /// Corrupted again by an Architect's Orb: only an Orb of Sacrifice still changes it.
+    pub twice: bool,
+    /// An Architect's Orb destroyed it.
+    pub destroyed: bool,
     /// Sanctified (Omen of Sanctification): it can't be changed any more.
     pub sanctified: bool,
-    /// The enchantment a Vaal Orb added.
-    pub enchant: Option<CraftMod>,
+    /// Corruption enchantments: from a Vaal Orb, one more from an Architect's Orb.
+    pub enchants: Vec<CraftMod>,
     /// Catalyst quality: its type and how much.
     pub quality: Option<(Catalyst, u32)>,
     /// Runes in its augment sockets that change the crafting rules.
@@ -1097,6 +1141,13 @@ fn min_level(action: &Action) -> u32 {
     }
 }
 
+/// A corruption enchantment with rolled values.
+fn enchantment(id: usize, rng: &mut Rng) -> CraftMod {
+    let mut m = CraftMod::new(id, roll(&data().mods[id].text, rng));
+    m.affix = 0;
+    m
+}
+
 impl CraftItem {
     pub fn new(kind: usize, base: &str, ilvl: u32) -> Self {
         Self {
@@ -1107,7 +1158,9 @@ impl CraftItem {
             mods: Vec::new(),
             corrupted: false,
             sanctified: false,
-            enchant: None,
+            twice: false,
+            destroyed: false,
+            enchants: Vec::new(),
             quality: None,
             runes: BTreeSet::new(),
             vaal: None,
@@ -1381,8 +1434,17 @@ impl CraftItem {
         let kind = self.kind();
         let used_omens = omens_used(action, omens, self);
         let on: BTreeSet<Omen> = used_omens.iter().copied().collect();
-        if self.corrupted && !action.is_reveal() {
-            return Err(tr!("A corrupted item can't be changed."));
+        if self.destroyed {
+            return Err(tr!("The item was destroyed."));
+        }
+        if self.twice && !action.is_reveal() && *action != Action::Sacrifice {
+            return Err(tr!("A twice corrupted item can't be changed but by an Orb of Sacrifice."));
+        }
+        if self.corrupted && !action.is_reveal() && !action.for_corrupted() {
+            return Err(tr!("A corrupted item can't be changed but by Vaal currency from Atziri's Temple."));
+        }
+        if !self.corrupted && action.for_corrupted() {
+            return Err(tr!("Needs a corrupted item."));
         }
         if self.sanctified && !action.is_reveal() {
             return Err(tr!("A sanctified item can't be changed."));
@@ -1410,7 +1472,9 @@ impl CraftItem {
             Action::Desecrate(bone) => self.desecrate(*bone, &on, rng)?,
             Action::Reveal { at, pick } => self.reveal(*at, *pick, rng)?,
             Action::Reroll(at) => self.reroll(*at, rng)?,
-            Action::Vaal => self.vaal(rng),
+            Action::Vaal => self.vaal(on.contains(&Omen::Corruption), rng),
+            Action::Architect => self.architect(rng),
+            Action::Sacrifice => self.sacrifice(rng)?,
             Action::Lock => {
                 if self.locked.is_some() {
                     return Err(tr!("The item already foresees its next result."));
@@ -1476,19 +1540,33 @@ impl CraftItem {
     }
 
     /// A Vaal Orb: corrupts the item with one of four outcomes, each as likely: nothing more, one to three modifiers
-    /// replaced by new ones, an enchantment, or the kind's own (a socket, quality, or a modifier more or less).
-    fn vaal(&self, rng: &mut Rng) -> CraftItem {
+    /// replaced by new ones, an enchantment, or the kind's own (a socket, quality, or a modifier more or less). With
+    /// the Omen of Corruption (`change`), one of the outcomes that change the item.
+    fn vaal(&self, change: bool, rng: &mut Rng) -> CraftItem {
+        if !change {
+            return self.vaal_outcome(rng.below(4), rng);
+        }
+        let mut order = vec![1, 2, 3];
+        while !order.is_empty() {
+            let it = self.vaal_outcome(order.swap_remove(rng.below(order.len())), rng);
+            if it.vaal != Some(Vaal::Nothing) {
+                return it;
+            }
+        }
+        self.vaal_outcome(0, rng)
+    }
+
+    /// The Vaal Orb's outcome `n`: 0 nothing more, 1 modifiers replaced, 2 an enchantment, 3 the kind's own.
+    fn vaal_outcome(&self, n: usize, rng: &mut Rng) -> CraftItem {
         let mut it = self.clone();
         it.corrupted = true;
         let kind = self.kind();
-        let outcome = match rng.below(4) {
+        let outcome = match n {
             0 => Vaal::Nothing,
             1 => it.vaal_reroll(rng),
             2 if !kind.enchants.is_empty() => {
                 let id = kind.enchants[rng.below(kind.enchants.len())];
-                let mut m = CraftMod::new(id, roll(&data().mods[id].text, rng));
-                m.affix = 0;
-                it.enchant = Some(m);
+                it.enchants.push(enchantment(id, rng));
                 Vaal::Enchanted
             }
             2 => Vaal::Nothing,
@@ -1545,6 +1623,51 @@ impl CraftItem {
             }
         }
         Vaal::Rerolled(n as u8)
+    }
+
+    /// An Architect's Orb on a corrupted item: destroyed, or twice corrupted with a corruption enchantment more (of
+    /// another kind than the one it has). Half and half, as players count it: the game doesn't publish the odds.
+    fn architect(&self, rng: &mut Rng) -> CraftItem {
+        let mut it = self.clone();
+        if rng.below(2) == 0 {
+            it.destroyed = true;
+            return it;
+        }
+        it.twice = true;
+        let fams: HashSet<&str> =
+            self.enchants.iter().filter_map(CraftMod::def).flat_map(|d| d.fam.iter().map(String::as_str)).collect();
+        let pool: Vec<usize> = self
+            .kind()
+            .enchants
+            .iter()
+            .copied()
+            .filter(|&id| !data().mods[id].fam.iter().any(|f| fams.contains(f.as_str())))
+            .collect();
+        if !pool.is_empty() {
+            it.enchants.push(enchantment(pool[rng.below(pool.len())], rng));
+        }
+        it
+    }
+
+    /// An Orb of Sacrifice on a rare corrupted item: one of its corruption enchantments upgraded (the same kind,
+    /// larger values; once each) and a random modifier removed (not a fractured one).
+    fn sacrifice(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
+        self.need(&[Rarity::Rare])?;
+        let kind = self.kind();
+        let can: Vec<(usize, usize)> = (0..self.enchants.len())
+            .filter_map(|i| self.enchants[i].def.and_then(|d| kind.upgrade_of(d)).map(|up| (i, up)))
+            .collect();
+        if can.is_empty() {
+            return Err(tr!("The item has no corruption enchantment left to upgrade."));
+        }
+        let mut it = self.clone();
+        let (at, up) = can[rng.below(can.len())];
+        it.enchants[at] = enchantment(up, rng);
+        let remove = it.removable([true, true]);
+        if !remove.is_empty() {
+            it.mods.remove(remove[rng.below(remove.len())]);
+        }
+        Ok(it)
     }
 
     /// A catalyst: the item's quality becomes this type, filled to the most it can have (how many catalysts that takes
@@ -2029,9 +2152,6 @@ impl CraftItem {
         if item.unidentified {
             return Err(tr!("Identify the item first."));
         }
-        if item.corrupted {
-            return Err(tr!("A corrupted item can't be changed."));
-        }
         let rarity = match item.rarity.as_str() {
             "Normal" => Rarity::Normal,
             "Magic" => Rarity::Magic,
@@ -2052,6 +2172,38 @@ impl CraftItem {
             .collect();
         let mut out = CraftItem::new(kind, &item.base, item.item_level.unwrap_or(1));
         out.rarity = rarity;
+        out.corrupted = item.corrupted;
+        out.twice = item.twice_corrupted;
+        out.sanctified = item.sanctified;
+        // Its corruption enchantments: a Vaal Orb's, or their Orb of Sacrifice upgrades.
+        let enchant_pool: Vec<usize> = k.enchants.iter().copied().chain(k.upgrades.iter().flatten().copied()).collect();
+        for m in item.mods.iter().filter(|m| m.kind == ModKind::Enchant) {
+            // An enchantment and its upgrade read the same: the values tell them apart.
+            let read: Vec<(usize, Vec<f64>)> = enchant_pool
+                .iter()
+                .filter_map(|&id| read_values(&d.mods[id].text, &m.lines).map(|v| (id, v)))
+                .collect();
+            let fits = |(id, v): &&(usize, Vec<f64>)| {
+                ranges(&d.mods[*id].text).iter().zip(v).all(|(&(lo, hi, _), &x)| (lo..=hi).contains(&x))
+            };
+            let found = read.iter().find(fits).or(read.first()).cloned();
+            out.enchants.push(match found {
+                Some((id, values)) => {
+                    let mut cm = CraftMod::new(id, values);
+                    cm.affix = 0;
+                    cm
+                }
+                None => CraftMod {
+                    def: None,
+                    affix: 0,
+                    values: Vec::new(),
+                    copied: m.lines.clone(),
+                    fractured: false,
+                    desecrated: false,
+                    unrevealed: None,
+                },
+            });
+        }
         for m in item.mods.iter().filter(|m| explicit(m.kind)) {
             let affix = if m.kind == ModKind::Prefix { PREFIX } else { SUFFIX };
             let found = |by_name: bool| {
@@ -2544,9 +2696,124 @@ Something no pool has";
         assert_eq!(it.mods[1].def().unwrap().name, "of Skill");
         assert!(it.mods[2].fractured && it.mods[2].def.is_some());
         assert_eq!((it.mods[3].def, it.mods[3].lines()), (None, vec!["Something no pool has".to_string()]));
+        // A corrupted item loads, for the currency that works on corrupted items.
         let mut corrupted = parsed.clone();
         corrupted.corrupted = true;
-        assert!(CraftItem::from_parsed(&corrupted).is_err());
+        let it = CraftItem::from_parsed(&corrupted).unwrap();
+        assert!(it.corrupted && !it.twice);
+        assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err());
+        // Twice corrupted, with a Vaal Orb's enchantment, an upgraded one and one no pool has.
+        let text = "Item Class: Rings
+Rarity: Rare
+Grim Loop
+Ruby Ring
+--------
+Item Level: 80
+--------
+{ Corruption Enhancement }
++22(20-25) to maximum Mana
+{ Corruption Enhancement }
++40(31-47)% to Chaos Resistance
+{ Corruption Enhancement }
+Something else
+--------
+{ Prefix Modifier \"Hale\" (Tier: 9) — Life }
++12(10-14) to maximum Life
+--------
+Twice Corrupted";
+        let it = CraftItem::from_parsed(&parse_item(text).unwrap()).unwrap();
+        assert!(it.corrupted && it.twice);
+        assert_eq!(it.enchants.len(), 3);
+        let k = it.kind();
+        assert_eq!(it.enchants[0].def, Some(k.enchants[0]));
+        assert_eq!(it.enchants[0].values, [22.]);
+        assert_eq!(it.enchants[1].def, k.upgrade_of(k.enchants[1]));
+        assert_eq!((it.enchants[2].def, it.enchants[2].lines()), (None, vec!["Something else".to_string()]));
+        assert!(it.check(&Action::Architect, &none()).is_err());
+        assert!(it.check(&Action::Sacrifice, &none()).is_ok(), "the Mana one can still be upgraded");
+    }
+
+    #[test]
+    fn architects_orb_corrupts_twice_or_destroys() {
+        let mut rng = Rng::new(5);
+        let fresh = rare("rings", 4, &mut rng);
+        assert!(fresh.check(&Action::Architect, &none()).is_err(), "needs a corrupted item");
+        let mut once = fresh.clone();
+        once.corrupted = true;
+        let (mut destroyed, mut twice) = (0, 0);
+        for _ in 0..2000 {
+            let out = once.apply(&Action::Architect, &none(), &mut rng).unwrap();
+            assert_eq!(out.used, ["Architect's Orb"]);
+            let it = out.item;
+            if it.destroyed {
+                destroyed += 1;
+                assert!(it.check(&Action::Sacrifice, &none()).is_err());
+                continue;
+            }
+            twice += 1;
+            assert!(it.twice && it.enchants.len() == 1 && it.mods == once.mods);
+            assert!(it.check(&Action::Architect, &none()).is_err(), "only once");
+        }
+        assert!((f64::from(destroyed) / 2000. - 0.5).abs() < 0.04, "{destroyed} of 2000");
+        assert!(twice > 0);
+        // A second enchantment of another kind than the first.
+        let mut enchanted = once.clone();
+        let first = enchanted.kind().enchants[0];
+        enchanted.enchants.push(enchantment(first, &mut rng));
+        for _ in 0..200 {
+            let it = enchanted.apply(&Action::Architect, &none(), &mut rng).unwrap().item;
+            if it.twice {
+                assert_eq!(it.enchants.len(), 2);
+                assert_ne!(data().mods[it.enchants[1].def.unwrap()].fam, data().mods[first].fam);
+            }
+        }
+    }
+
+    #[test]
+    fn orb_of_sacrifice_upgrades_an_enchantment() {
+        let mut rng = Rng::new(8);
+        let mut it = rare("rings", 5, &mut rng);
+        assert_eq!(it.kind().sacrifice_name(), "Kamasa's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("bows")].sacrifice_name(), "Yaomac's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("quivers")].sacrifice_name(), "Yaomac's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("foci")].sacrifice_name(), "Kopec's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("ruby")].sacrifice_name(), "Yugul's Orb of Sacrifice");
+        it.corrupted = true;
+        assert!(it.check(&Action::Sacrifice, &none()).is_err(), "no enchantment to upgrade");
+        let base = it.kind().enchants[0];
+        let up = it.kind().upgrade_of(base).unwrap();
+        assert_eq!(data().mods[base].fam, data().mods[up].fam);
+        it.enchants.push(enchantment(base, &mut rng));
+        let out = it.apply(&Action::Sacrifice, &none(), &mut rng).unwrap();
+        assert_eq!(out.used, ["Kamasa's Orb of Sacrifice"]);
+        let done = out.item;
+        assert_eq!(done.enchants[0].def, Some(up));
+        assert_eq!(done.mods.len(), 4, "a modifier removed");
+        assert!(done.check(&Action::Sacrifice, &none()).is_err(), "upgraded once");
+        // Twice corrupted: still takes one, for its other enchantment.
+        let mut twice = done.clone();
+        twice.twice = true;
+        twice.enchants.push(enchantment(it.kind().enchants[1], &mut rng));
+        assert!(twice.check(&Action::Sacrifice, &none()).is_ok());
+        assert!(twice.check(&Action::Architect, &none()).is_err());
+        // Rare items only.
+        let mut magic = item("rings", 82);
+        magic.rarity = Rarity::Magic;
+        magic.corrupted = true;
+        magic.enchants.push(enchantment(base, &mut rng));
+        assert!(magic.check(&Action::Sacrifice, &none()).is_err());
+    }
+
+    #[test]
+    fn omen_of_corruption_always_changes() {
+        let mut rng = Rng::new(13);
+        let omen = with(&[Omen::Corruption]);
+        for _ in 0..300 {
+            let it = rare("body_armours_str", 6, &mut rng);
+            let out = it.apply(&Action::Vaal, &omen, &mut rng).unwrap();
+            assert_eq!(out.used, ["Vaal Orb", "Omen of Corruption"]);
+            assert_ne!(out.item.vaal, Some(Vaal::Nothing));
+        }
     }
 
     /// With the trade site's lists (`POVER_TRADE_DIR`, as in `item_lang`), most pool lines read in Portuguese.
@@ -2601,7 +2868,7 @@ Something no pool has";
                     "rerolled"
                 }
                 Vaal::Enchanted => {
-                    assert!(v.enchant.as_ref().is_some_and(|m| it.kind().enchants.contains(&m.def.unwrap())));
+                    assert!(v.enchants.len() == 1 && it.kind().enchants.contains(&v.enchants[0].def.unwrap()));
                     "enchanted"
                 }
                 Vaal::Socket => "socket",

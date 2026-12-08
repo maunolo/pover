@@ -171,6 +171,9 @@ fn orbs(grade: Grade) -> [Action; 11] {
     ]
 }
 
+/// Vaal currency from Atziri's Temple, for corrupted items.
+const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
+
 /// What a currency does, for those whose name doesn't say it.
 fn action_note(action: &Action) -> Option<&'static str> {
     Some(match action {
@@ -182,6 +185,12 @@ fn action_note(action: &Action) -> Option<&'static str> {
             "Corrupts the item: nothing more, 1 to 3 modifiers replaced, an enchantment, or an outcome of the item type. 25% each, a community estimate."
         ),
         Action::Lock => tr!("The item foresees the result of the next currency used on it: pick one to see it."),
+        Action::Architect => tr!(
+            "Corrupts a corrupted item again: one more enchantment, or the item is destroyed. 50% each, a community estimate."
+        ),
+        Action::Sacrifice => tr!(
+            "On a corrupted rare item: one of its corruption enchantments gets larger values, and a random modifier (not fractured) is removed."
+        ),
         _ => return None,
     })
 }
@@ -878,7 +887,8 @@ impl MainWindow {
 
     /// Debug demo: a rare item a few steps in, with targets; "craft-reveal" with a desecrated modifier to reveal;
     /// "craft-bone" with the odds of an abyssal bone; "craft-lock" with catalyst quality and Hinekora's Lock
-    /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment.
+    /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment; "craft-temple" twice corrupted by
+    /// an Architect's Orb, with an Orb of Sacrifice picked.
     #[cfg(debug_assertions)]
     pub(crate) fn craft_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         let kinds = &craft::data().kinds;
@@ -887,6 +897,7 @@ impl MainWindow {
             "craft-bone" => ("rings", "Ruby Ring"),
             "craft-lock" => ("rings", "Sapphire Ring"),
             "craft-vaal" => ("body_armours_str", ""),
+            "craft-temple" => ("rings", "Ruby Ring"),
             _ => ("boots_dex", "Lizardscale Boots"),
         };
         let Some(kind) = kinds.iter().position(|k| k.id == id) else { return };
@@ -901,6 +912,7 @@ impl MainWindow {
             "craft-bone" => &[Action::Alchemy],
             "craft-lock" => &[Action::Alchemy, Action::Catalyst(Catalyst::Flesh), Action::Lock],
             "craft-vaal" => &[Action::Alchemy, Action::Rune(MetaRune::SerlesTriumph)],
+            "craft-temple" => &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)],
             _ => &[
                 Action::Transmutation(Grade::Greater),
                 Action::Augmentation(Grade::Normal),
@@ -912,11 +924,20 @@ impl MainWindow {
                 if matches!(a, Action::Desecrate(_)) { [Omen::Liege].into_iter().collect() } else { none.clone() };
             let _ = s.apply(a, &omens, &mut c.rng);
         }
-        // A Vaal Orb that added an enchantment.
-        if page == "craft-vaal" {
+        // A Vaal Orb that added an enchantment; then an Architect's Orb that didn't destroy the item.
+        if page == "craft-vaal" || page == "craft-temple" {
             for _ in 0..50 {
                 let _ = s.apply(&Action::Vaal, &none, &mut c.rng);
                 if s.item.vaal == Some(Vaal::Enchanted) {
+                    break;
+                }
+                s.undo();
+            }
+        }
+        if page == "craft-temple" {
+            for _ in 0..50 {
+                let _ = s.apply(&Action::Architect, &none, &mut c.rng);
+                if s.item.twice {
                     break;
                 }
                 s.undo();
@@ -951,10 +972,11 @@ impl MainWindow {
                     c.open.insert(g);
                 }
             }
-            c.omens = [Omen::SinistralExaltation].into_iter().collect();
+            c.omens = if page == "craft-temple" { none } else { [Omen::SinistralExaltation].into_iter().collect() };
             c.selected = match page {
                 "craft" => Some(Action::Exalted(Grade::Normal)),
                 "craft-lock" => Some(Action::Chaos(Grade::Normal)),
+                "craft-temple" => Some(Action::Sacrifice),
                 _ => None,
             };
             c.odds_for = None;
@@ -1003,6 +1025,7 @@ impl MainWindow {
         if kind.bone().is_some() {
             names.extend(Bone::ALL.map(|b| Action::Desecrate(b).item_name(kind)));
         }
+        names.extend(TEMPLE.iter().map(|a| a.item_name(kind)));
         names.extend(Omen::TOGGLES.iter().chain([&Omen::AbyssalEchoes]).map(|o| o.name().to_string()));
         names.extend(s.spent.keys().cloned());
         names.extend(c.selected.as_ref().map(|a| a.item_name(kind)));
@@ -1463,6 +1486,18 @@ impl MainWindow {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
             p = p.child(section_title(i18n::game_word_plural("abyssal_bone"))).child(bones);
         }
+        let temple = slots(TEMPLE.to_vec(), self, cx);
+        p = p
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(8.))
+                    .child(section_title(tr!("Atziri's Temple")))
+                    .child(small(tr!("Vaal currency for corrupted items"), theme::FAINT)),
+            )
+            .child(temple);
         if kind.takes_catalysts() {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             p = p
@@ -1487,13 +1522,14 @@ impl MainWindow {
         }
 
         // Omens, by the step they change.
-        let groups: [(OmenFor, String); 6] = [
+        let groups: [(OmenFor, String); 7] = [
             (OmenFor::Exalted, game_name("Exalted Orb")),
             (OmenFor::Chaos, game_name("Chaos Orb")),
             (OmenFor::Annulment, game_name("Orb of Annulment")),
             (OmenFor::Essence, tr!("Perfect essence").to_string()),
             (OmenFor::Divine, game_name("Divine Orb")),
             (OmenFor::Desecration, i18n::game_word("abyssal_bone")),
+            (OmenFor::Vaal, game_name("Vaal Orb")),
         ];
         let mut list = div().flex().flex_col().gap(px(5.));
         for (on, label) in groups {
@@ -1548,7 +1584,9 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(chip(rarity, color))
-            .when(item.corrupted, |d| d.child(chip(i18n::game_word("corrupted"), CORRUPTED)))
+            .when(item.corrupted && !item.twice, |d| d.child(chip(i18n::game_word("corrupted"), CORRUPTED)))
+            .when(item.twice, |d| d.child(chip(i18n::game_word("twice_corrupted"), CORRUPTED)))
+            .when(item.destroyed, |d| d.child(chip(tr!("Destroyed"), theme::DANGER)))
             .when(item.sanctified, |d| d.child(chip(tr!("Sanctified"), theme::GOLD)))
             .when(item.locked.is_some(), |d| d.child(chip(game_name("Hinekora's Lock"), theme::ACCENT)))
             .child(div().flex_1())
@@ -1621,16 +1659,15 @@ impl MainWindow {
         if !extras.is_empty() {
             card = card.child(div().flex().flex_col().items_center().children(extras));
         }
-        if let Some(m) = &item.enchant {
+        if !item.enchants.is_empty() {
+            let lines: Vec<String> = item.enchants.iter().flat_map(CraftMod::lines).collect();
             card = card.child(
                 div()
                     .flex()
                     .items_start()
                     .gap(px(6.))
                     .child(small(tr!("Enchant"), theme::FAINT).w(px(48.)).flex_none())
-                    .child(
-                        div().flex_1().text_size(px(12.)).text_color(rgb(ENCHANT)).children(game_lines(&m.lines(), pt)),
-                    ),
+                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(ENCHANT)).children(game_lines(&lines, pt))),
             );
         }
         if item.mods.is_empty() {

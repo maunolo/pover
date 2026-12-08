@@ -105,17 +105,26 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine, Fracturing and Vaal orbs, Hinekora's Lock, essences (Perfect and corrupted ones too), alloys, Liquid
   Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
-  Creativity runes, and the omens that change them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure,
-  Whittling, Annulment, Light, Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and
-  Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
+  Creativity runes, the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
+  them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure, Whittling, Annulment, Light,
+  Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction, Abyssal Echoes and Corruption). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
   Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left out. The
   Orb of Chance isn't simulated.
 - The 0.5 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
-  alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted or sanctified
-  item can't be changed (only its unrevealed modifiers revealed).
+  alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted item takes
+  only the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
+  revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
 - **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
   from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
-  less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate.
+  less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate. With the
+  **Omen of Corruption** it always changes the item (one of the other three outcomes).
+- **Architect's Orb** (corrupted items): destroys the item or corrupts it twice, with one more corruption
+  enchantment of another kind; 50% each, also a community estimate. A twice corrupted item takes only an Orb of
+  Sacrifice. **Orbs of Sacrifice** (corrupted rare items; the one for the item type: Yaomac's for weapons and
+  quivers, Kopec's for armour and off-hands, Kamasa's for jewellery, Yugul's for jewels): one of the corruption
+  enchantments gets its larger version, and a random modifier (not fractured) is removed. Vaal infusers, the Vaal
+  Siphoner, Vaal Cultivation Orbs, Crystallised Corruption, Core Destabilisers and Ancient Infusers aren't
+  simulated (uniques, gems, soul cores and tablets aren't crafted here, and the infusers' odds aren't known).
 - **Hinekora's Lock**: once used, pick a currency and the item card shows its result before you use it; that result
   stays the same until you use it.
 - **Catalysts** fill the item's quality to 20% (not counted in what you used) and show the enhanced values; with
@@ -347,7 +356,8 @@ Debug builds only:
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
-  enchantment), `craft-type` (the item type menu, typed in), `craft-base` (the base menu), `craft-base-search` (the base
+  enchantment), `craft-temple` (a ring twice corrupted by an Architect's Orb, with an Orb of Sacrifice picked),
+  `craft-type` (the item type menu, typed in), `craft-base` (the base menu), `craft-base-search` (the base
   menu searching every attribute), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
@@ -400,7 +410,7 @@ builder. After the league starts, run the script again: their modifiers are chec
 "(new)" mark goes away on its own.
 
 The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures,
-the Vaal Orb's enchantments and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
+the Vaal Orb's enchantments with their Orb of Sacrifice upgrades and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
 modifier calculator pages and its Blazing Flux page, one request every 1.5 s, and the trade site's item and static
 lists; item classes with no base on the trade site yet are left out):
 

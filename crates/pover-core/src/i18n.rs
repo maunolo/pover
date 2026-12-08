@@ -73,6 +73,7 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("magic", "Magic", "Magic", "Mágico", "Mágicos"),
     ("normal", "Normal", "Normal", "Normal", "Normais"),
     ("corrupted", "Corrupted", "Corrupted", "Corrompido", "Corrompidos"),
+    ("twice_corrupted", "Twice Corrupted", "Twice Corrupted", "Corrompido Duas Vezes", "Corrompidos Duas Vezes"),
     ("desecrated", "Desecrated", "Desecrated", "Profanado", "Profanados"),
     ("fractured", "Fractured", "Fractured", "Fraturado", "Fraturados"),
     ("unidentified", "Unidentified", "Unidentified", "Não identificado", "Não identificados"),
