@@ -792,8 +792,6 @@ pub enum Omen {
     /// The desecration replaces every modifier with unrevealed ones and corrupts the item.
     Putrefaction,
     AbyssalEchoes,
-    /// The next Vaal Orb always changes the item.
-    Corruption,
 }
 
 /// The step an omen works on.
@@ -806,12 +804,11 @@ pub enum OmenFor {
     Divine,
     Desecration,
     Reveal,
-    Vaal,
 }
 
 impl Omen {
     /// The omens kept on with a toggle (Abyssal Echoes is used from the reveal choices instead).
-    pub const TOGGLES: [Omen; 20] = [
+    pub const TOGGLES: [Omen; 19] = [
         Omen::SinistralExaltation,
         Omen::DextralExaltation,
         Omen::GreaterExaltation,
@@ -831,7 +828,6 @@ impl Omen {
         Omen::Liege,
         Omen::Blackblooded,
         Omen::Putrefaction,
-        Omen::Corruption,
     ];
 
     pub fn name(self) -> &'static str {
@@ -856,7 +852,6 @@ impl Omen {
             Omen::Liege => "Omen of the Liege",
             Omen::Blackblooded => "Omen of the Blackblooded",
             Omen::AbyssalEchoes => "Omen of Abyssal Echoes",
-            Omen::Corruption => "Omen of Corruption",
         }
     }
 
@@ -872,7 +867,6 @@ impl Omen {
                 OmenFor::Desecration
             }
             AbyssalEchoes => OmenFor::Reveal,
-            Corruption => OmenFor::Vaal,
         }
     }
 
@@ -914,7 +908,6 @@ fn omen_for(action: &Action) -> Option<OmenFor> {
         Action::Essence(_) => Some(OmenFor::Essence),
         Action::Divine => Some(OmenFor::Divine),
         Action::Desecrate(_) => Some(OmenFor::Desecration),
-        Action::Vaal => Some(OmenFor::Vaal),
         _ => None,
     }
 }
@@ -1472,7 +1465,7 @@ impl CraftItem {
             Action::Desecrate(bone) => self.desecrate(*bone, &on, rng)?,
             Action::Reveal { at, pick } => self.reveal(*at, *pick, rng)?,
             Action::Reroll(at) => self.reroll(*at, rng)?,
-            Action::Vaal => self.vaal(on.contains(&Omen::Corruption), rng),
+            Action::Vaal => self.vaal(rng),
             Action::Architect => self.architect(rng),
             Action::Sacrifice => self.sacrifice(rng)?,
             Action::Lock => {
@@ -1540,28 +1533,12 @@ impl CraftItem {
     }
 
     /// A Vaal Orb: corrupts the item with one of four outcomes, each as likely: nothing more, one to three modifiers
-    /// replaced by new ones, an enchantment, or the kind's own (a socket, quality, or a modifier more or less). With
-    /// the Omen of Corruption (`change`), one of the outcomes that change the item.
-    fn vaal(&self, change: bool, rng: &mut Rng) -> CraftItem {
-        if !change {
-            return self.vaal_outcome(rng.below(4), rng);
-        }
-        let mut order = vec![1, 2, 3];
-        while !order.is_empty() {
-            let it = self.vaal_outcome(order.swap_remove(rng.below(order.len())), rng);
-            if it.vaal != Some(Vaal::Nothing) {
-                return it;
-            }
-        }
-        self.vaal_outcome(0, rng)
-    }
-
-    /// The Vaal Orb's outcome `n`: 0 nothing more, 1 modifiers replaced, 2 an enchantment, 3 the kind's own.
-    fn vaal_outcome(&self, n: usize, rng: &mut Rng) -> CraftItem {
+    /// replaced by new ones, an enchantment, or the kind's own (a socket, quality, or a modifier more or less).
+    fn vaal(&self, rng: &mut Rng) -> CraftItem {
         let mut it = self.clone();
         it.corrupted = true;
         let kind = self.kind();
-        let outcome = match n {
+        let outcome = match rng.below(4) {
             0 => Vaal::Nothing,
             1 => it.vaal_reroll(rng),
             2 if !kind.enchants.is_empty() => {
@@ -2802,18 +2779,6 @@ Twice Corrupted";
         magic.corrupted = true;
         magic.enchants.push(enchantment(base, &mut rng));
         assert!(magic.check(&Action::Sacrifice, &none()).is_err());
-    }
-
-    #[test]
-    fn omen_of_corruption_always_changes() {
-        let mut rng = Rng::new(13);
-        let omen = with(&[Omen::Corruption]);
-        for _ in 0..300 {
-            let it = rare("body_armours_str", 6, &mut rng);
-            let out = it.apply(&Action::Vaal, &omen, &mut rng).unwrap();
-            assert_eq!(out.used, ["Vaal Orb", "Omen of Corruption"]);
-            assert_ne!(out.item.vaal, Some(Vaal::Nothing));
-        }
     }
 
     /// With the trade site's lists (`POVER_TRADE_DIR`, as in `item_lang`), most pool lines read in Portuguese.

@@ -107,17 +107,17 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
   Creativity runes, the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
   them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure, Whittling, Annulment, Light,
-  Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction, Abyssal Echoes and Corruption). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
-  Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left out. The
-  Orb of Chance isn't simulated.
+  Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and Abyssal Echoes). Only what can
+  be had in the current leagues is offered: omens that no longer drop (Greater Annulment, the Coronation, Alchemy
+  and Homogenising omens, and Omen of Corruption) and item classes not released yet are left out. The Orb of Chance
+  isn't simulated.
 - The 0.5 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
   alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted item takes
   only the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
 - **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
   from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
-  less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate. With the
-  **Omen of Corruption** it always changes the item (one of the other three outcomes).
+  less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate.
 - **Architect's Orb** (corrupted items): destroys the item or corrupts it twice, with one more corruption
   enchantment of another kind; 50% each, also a community estimate. A twice corrupted item takes only an Orb of
   Sacrifice. **Orbs of Sacrifice** (corrupted rare items; the one for the item type: Yaomac's for weapons and

@@ -89,8 +89,8 @@ LEFT_OUT = {"Claws", "Flails"}
 LORDS = ("amanamu", "kurgal", "ulaman")
 
 # The omens the Crafting page offers (`Omen` in crates/pover-core/src/craft.rs): the crafting omens a player can get
-# in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, and the
-# Homogenising ones are Standard-only since 0.4.0.
+# in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the
+# Homogenising ones are Standard-only since 0.4.0, and Omen of Corruption since 0.5.0.
 OMENS = {
     "Omen of Sinistral Exaltation", "Omen of Dextral Exaltation", "Omen of Greater Exaltation",
     "Omen of Sinistral Erasure", "Omen of Dextral Erasure", "Omen of Whittling",
@@ -98,7 +98,7 @@ OMENS = {
     "Omen of Sinistral Crystallisation", "Omen of Dextral Crystallisation",
     "Omen of Sinistral Necromancy", "Omen of Dextral Necromancy",
     "Omen of the Sovereign", "Omen of the Liege", "Omen of the Blackblooded", "Omen of Abyssal Echoes",
-    "Omen of Catalysing Exaltation", "Omen of Sanctification", "Omen of Putrefaction", "Omen of Corruption",
+    "Omen of Catalysing Exaltation", "Omen of Sanctification", "Omen of Putrefaction",
 }
 # Trade site groups whose pictures the page shows (orbs, essences, bones), and the items it shows of other groups:
 # alloys, fluxes, catalysts, Liquid Emotions, and the Vaal currency that works on corrupted items.

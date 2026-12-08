@@ -1522,14 +1522,13 @@ impl MainWindow {
         }
 
         // Omens, by the step they change.
-        let groups: [(OmenFor, String); 7] = [
+        let groups: [(OmenFor, String); 6] = [
             (OmenFor::Exalted, game_name("Exalted Orb")),
             (OmenFor::Chaos, game_name("Chaos Orb")),
             (OmenFor::Annulment, game_name("Orb of Annulment")),
             (OmenFor::Essence, tr!("Perfect essence").to_string()),
             (OmenFor::Divine, game_name("Divine Orb")),
             (OmenFor::Desecration, i18n::game_word("abyssal_bone")),
-            (OmenFor::Vaal, game_name("Vaal Orb")),
         ];
         let mut list = div().flex().flex_col().gap(px(5.));
         for (on, label) in groups {
