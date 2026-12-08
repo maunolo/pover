@@ -189,9 +189,11 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   "+ Add a support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by
   what they add to the main skill.
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
-  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). It follows the weapon set picked in the bar: that set's
-  weapon set passives in blue, the other set's faded. Passives an item allocates (an amulet's anointment, a jewel
-  socket from a helmet) show allocated too; hovering one shows what the build would lose without it. Hover a passive for what it gives and what planning it (with
+  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Close up, passives show the game's icons and frames
+  (and sockets their jewel), read from your PoB's own files; further away, plain dots. It follows the weapon set
+  picked in the bar: that set's weapon set passives in blue, the other set's faded. Passives an item allocates (an
+  amulet's anointment, a jewel socket from a helmet) show allocated too; hovering one shows what the build would lose
+  without it. Hover a passive for what it gives and what planning it (with
   the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective
   HP. Click to plan or refund it: the tree changes at once and the stats follow when PoB has calculated them (clicks
   made meanwhile are kept too); right-click an attribute passive you have to switch its attribute. "Tree points"
@@ -399,7 +401,8 @@ from poe2db's gem list (one request).
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search, `skills.rs` the gem changes,
-  `tree.rs` the passive tree and its changes, `changes.rs` the changes kept (undo, and saving them in the build) and
+  `tree.rs` the passive tree and its changes, `art.rs` the tree's pictures (PoB's `TreeData` sheets: zstd-compressed
+  DDS texture arrays), `changes.rs` the changes kept (undo, and saving them in the build) and
   `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/build.rs` draws the Build page's bar and
   menus, `ui/build_stats.rs` its stats column, `ui/build_work.rs` its workspace (equipment, upgrades, the
@@ -412,7 +415,9 @@ from poe2db's gem list (one request).
   `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
   Windows reads in screenshots of that window. `cargo test -p pover gem_commands -- --ignored --nocapture`, with
   `POVER_WORKER_EXE` set to a built `pover.exe` and `POVER_TEST_BUILD` to a build's XML, runs the gem commands on
-  that build with your PoB and prints the gems and the supports ranked.
+  that build with your PoB and prints the gems and the supports ranked. `cargo test -p pover reads_pobs_sheets --
+  --ignored --nocapture`, with `POVER_TREE_DATA` set to a tree version's folder in PoB's (`TreeData\0_5`), reads
+  every picture sheet the Passive tree tab draws from.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

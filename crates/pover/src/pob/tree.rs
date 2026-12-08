@@ -11,6 +11,7 @@ use gpui::Context;
 use pover_core::pob::{Attribute, NodeKind, PassiveEdit, PassiveTry, Request, Summary, TreeData, TreeNode, TreeState};
 use pover_core::tr;
 
+use crate::pob::art::{self, Art};
 use crate::state::Pover;
 
 /// How long the mouse rests on a passive before PoB is asked what it would change.
@@ -106,6 +107,9 @@ pub struct Now {
     /// Attribute passives' attribute: name and what it gives.
     pub attributes: HashMap<u32, (String, Vec<String>)>,
     pub sockets: HashMap<u32, String>,
+    /// Pictures other than the tree's: an attribute passive's icon (the attribute picked), a socket's jewel.
+    pub icons: HashMap<u32, String>,
+    pub jewels: HashMap<u32, String>,
 }
 
 impl Now {
@@ -118,6 +122,8 @@ impl Now {
             depends: state.depends.iter().filter_map(|d| Some((*d.first()?, d[1..].to_vec()))).collect(),
             attributes: state.attributes.iter().map(|(id, name, stats)| (*id, (name.clone(), stats.clone()))).collect(),
             sockets: state.sockets.iter().cloned().collect(),
+            icons: state.icons.iter().cloned().collect(),
+            jewels: state.jewels.iter().cloned().collect(),
             state,
         }
     }
@@ -162,6 +168,8 @@ impl Now {
             depends: self.depends.clone(),
             attributes: self.attributes.clone(),
             sockets: self.sockets.clone(),
+            icons: self.icons.clone(),
+            jewels: self.jewels.clone(),
         };
         // PoB's count: every passive but the class and ascendancy starts, weapon set ones too, less the smaller
         // set's (ascendancy passives apart).
@@ -277,6 +285,11 @@ pub struct Tree {
     /// The passive under the mouse, and PoB's numbers for it.
     pub hover: Option<u32>,
     pub tried: Option<(u32, Result<PassiveTry, String>)>,
+    /// The tree's pictures read so far for the drawing's tree version, and the names asked for (read, being read or
+    /// not found).
+    pub art: Arc<Art>,
+    art_asked: HashSet<String>,
+    art_version: String,
     /// Debug demo: what to do once the tree is in ("plan": plan a notable, "hover": point at one).
     #[cfg(debug_assertions)]
     pub demo: Option<&'static str>,
@@ -352,6 +365,7 @@ impl Pover {
                         }
                         t.now = Some(Arc::new(Now::new(state)));
                         t.error = None;
+                        s.pob_tree_art(cx);
                     }
                 }
                 #[cfg(debug_assertions)]
@@ -361,6 +375,48 @@ impl Pover {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Reads the pictures the tree shown needs and doesn't have yet (the passives' icons and frames, the jewels), in
+    /// the background, from PoB's folder; the tree redraws once they're in.
+    fn pob_tree_art(&mut self, cx: &mut Context<Self>) {
+        let Some(dir) = self.pob.install.as_ref().map(|i| i.dir.clone()) else { return };
+        let t = &mut self.pob.tree;
+        let (Some(drawing), Some(now)) = (t.drawing.clone(), t.now.clone()) else { return };
+        if t.art_version != drawing.data.version {
+            t.art_version = drawing.data.version.clone();
+            t.art = Arc::default();
+            t.art_asked.clear();
+        }
+        // The tree's passives and the ascendancy's of the tree (not the other ascendancies').
+        let shown = |a: &Option<String>| a.is_none() || *a == now.state.ascendancy || *a == now.state.secondary;
+        let mut names: HashSet<String> = HashSet::new();
+        for n in drawing.data.nodes.iter().filter(|n| shown(&n.ascendancy)) {
+            names.extend(n.icon.iter().cloned());
+            names.extend(n.frames.iter().flatten().cloned());
+        }
+        names.extend(drawing.data.more_icons.iter().cloned());
+        names.extend(now.icons.values().cloned());
+        names.extend(now.jewels.values().cloned());
+        names.retain(|n| !t.art_asked.contains(n));
+        if names.is_empty() {
+            return;
+        }
+        t.art_asked.extend(names.iter().cloned());
+        let folder = dir.join(&drawing.data.folder);
+        let version = drawing.data.version.clone();
+        cx.spawn(async move |this, cx| {
+            let read = cx.background_executor().spawn(async move { art::load(&folder, &drawing.data.sheets, &names) });
+            let more = read.await;
+            let _ = this.update(cx, |s, cx| {
+                let t = &mut s.pob.tree;
+                if t.art_version == version {
+                    t.art = Arc::new(t.art.merged(more));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// The mouse is on a passive (or none): after a moment, PoB is asked what planning or refunding it changes.
@@ -656,6 +712,10 @@ mod tests {
             ascendancy: None,
             attribute: false,
             classes: Vec::new(),
+            icon: None,
+            frames: None,
+            size: 0.,
+            frame_size: 0.,
         };
         let drawing = Drawing::new(TreeData {
             nodes: vec![

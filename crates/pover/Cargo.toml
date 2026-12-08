@@ -21,6 +21,12 @@ ureq = "3"
 sha2 = "0.10"
 # Deflate and Inflate for Path of Building (build codes).
 flate2 = "1"
+# The passive tree's pictures, from PoB's own TreeData files: zstd-compressed DDS texture arrays (BC1 and BC7),
+# handed to GPUI as its image crate's frames.
+ruzstd = "0.8"
+texture2ddecoder = "0.1"
+image = { version = "0.25", default-features = false }
+smallvec = "1"
 
 [dependencies.windows]
 # Same major as gpui uses, so the crate is compiled once.

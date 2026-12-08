@@ -5,6 +5,7 @@
 //! the player only maps.
 
 pub mod account;
+pub mod art;
 pub mod changes;
 pub mod host;
 pub mod session;

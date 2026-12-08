@@ -536,6 +536,17 @@ pub struct TreeNode {
     /// A class start's classes.
     #[serde(default)]
     pub classes: Vec<String>,
+    /// Its icon, by its name in the tree's sheets ([`TreeData::sheets`]).
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Its frame not allocated, on the way to a passive, and allocated.
+    #[serde(default)]
+    pub frames: Option<[String; 3]>,
+    /// How big PoB draws its icon and its frame: half their width, in tree units.
+    #[serde(default)]
+    pub size: f32,
+    #[serde(default)]
+    pub frame_size: f32,
 }
 
 /// The passive tree's drawing for one tree version.
@@ -549,6 +560,12 @@ pub struct TreeData {
     pub edges: Vec<(u32, u32, i64)>,
     /// Each orbit's radius, from orbit 0.
     pub radii: Vec<f32>,
+    /// The tree's pictures: their folder in PoB's ("TreeData/0_5"), and in each of its sheets (a file of pictures,
+    /// one per layer) each picture's layer, from 1.
+    pub folder: String,
+    pub sheets: HashMap<String, HashMap<String, u32>>,
+    /// The icons passives take with a choice (an attribute picked).
+    pub more_icons: Vec<String>,
 }
 
 /// The points a tree uses, as PoB counts them.
@@ -589,8 +606,12 @@ pub struct TreeState {
     pub depends: Vec<Vec<u32>>,
     /// Attribute passives with an attribute picked: its name and what it gives.
     pub attributes: Vec<(u32, String, Vec<String>)>,
+    /// Attribute passives with an attribute picked: the icon it takes.
+    pub icons: Vec<(u32, String)>,
     /// Jewel sockets with a jewel: its name.
     pub sockets: Vec<(u32, String)>,
+    /// Jewel sockets with a jewel: its picture in the tree's sheets.
+    pub jewels: Vec<(u32, String)>,
     pub points: TreePoints,
 }
 

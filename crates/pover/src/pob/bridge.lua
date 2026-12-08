@@ -1342,6 +1342,44 @@ local NODE_KINDS = {
 }
 -- An attribute passive's choices, in PoB's order.
 local ATTRIBUTES = { str = 1, dex = 2, int = 3 }
+-- The sheets of pictures in PoB's TreeData folder Pover draws from: passive icons, frames and jewels (the others hold
+-- backgrounds and effects).
+local ART_SHEETS = { "^skills", "^group%-background", "^jewel%-sockets" }
+-- The passive kinds drawn with an icon.
+local ICONS = { Normal = true, Notable = true, Keystone = true }
+
+-- A passive's frames (not allocated, on the way to a passive, allocated), as PoB draws them.
+local function nodeFrames(tree, node)
+	if node.type == "AscendClassStart" then
+		local name = "AscendancyMiddle"
+		if node.ascendancyName and tree.secondaryAscendNameMap and tree.secondaryAscendNameMap[node.ascendancyName] then
+			name = "Azmeri" .. name
+		end
+		return arr({ name, name, name })
+	end
+	local o = node.overlay
+	if type(o) == "table" and type(o.unalloc) == "string" then
+		return arr({ o.unalloc, o.path or o.unalloc, o.alloc or o.unalloc })
+	end
+end
+
+-- Where each picture Pover draws is: its sheet, and its layer in it (from 1).
+local function artSheets(tree)
+	local sheets = obj()
+	for file, names in pairs(tree.ddsCoords or { }) do
+		for _, pattern in ipairs(ART_SHEETS) do
+			if file:match(pattern) then
+				local list = obj()
+				for name, layer in pairs(names) do
+					list[name] = layer
+				end
+				sheets[file] = list
+				break
+			end
+		end
+	end
+	return sheets
+end
 
 local function lines(list)
 	local out = arr()
@@ -1351,13 +1389,15 @@ local function lines(list)
 	return out
 end
 
--- The tree's drawing (the build's tree version): each passive's place, kind, name and stats, and the lines between
--- them; `orbit` (not 0) draws a line as an arc of that orbit's radius, its sign the side it bends to.
+-- The tree's drawing (the build's tree version): each passive's place, kind, name, stats and pictures, and the lines
+-- between them; `orbit` (not 0) draws a line as an arc of that orbit's radius, its sign the side it bends to. The
+-- pictures are in PoB's TreeData folder: `sheets` says where each one is.
 function commands.tree()
 	needBuild()
 	local spec = build.spec
 	local tree = spec.tree
 	local nodes, edges, seen = arr(), arr(), { }
+	local more, moreSeen = arr(), { }
 	local function drawn(node)
 		return node and NODE_KINDS[node.type] and num(node.x) and num(node.y)
 	end
@@ -1371,11 +1411,22 @@ function commands.tree()
 					classes[i] = name
 				end
 			end
+			local size = node.targetSize or { }
 			nodes[#nodes + 1] = obj({
 				id = id, x = node.x, y = node.y, kind = NODE_KINDS[node.type], name = clean(node.dn),
 				stats = lines(node.sd), ascendancy = node.ascendancyName, attribute = node.isAttribute or nil,
-				classes = classes,
+				classes = classes, icon = ICONS[node.type] and type(node.icon) == "string" and node.icon or nil,
+				frames = nodeFrames(tree, node), size = num(size.width),
+				frame_size = size.overlay and num(size.overlay.width) or nil,
 			})
+			-- The icons a choice gives it (an attribute picked).
+			for _, option in pairs(node.isAttribute and node.options or { }) do
+				local icon = rawget(option, "icon")
+				if type(icon) == "string" and not moreSeen[icon] then
+					moreSeen[icon] = true
+					more[#more + 1] = icon
+				end
+			end
 			for _, connection in ipairs(node.connections or { }) do
 				local other = spec.nodes[connection.id] and tree.nodes[connection.id]
 				local key = math.min(id, connection.id) .. ":" .. math.max(id, connection.id)
@@ -1392,7 +1443,10 @@ function commands.tree()
 	for i, radius in ipairs(tree.orbitRadii) do
 		radii[i] = radius * tree.scaleImage
 	end
-	return obj({ version = spec.treeVersion, nodes = nodes, edges = edges, radii = radii })
+	return obj({
+		version = spec.treeVersion, nodes = nodes, edges = edges, radii = radii,
+		folder = "TreeData/" .. tostring(tree.treeVersion), sheets = artSheets(tree), more_icons = more,
+	})
 end
 
 -- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's). Not those an item allocates.
@@ -1458,17 +1512,26 @@ function commands.tree_state()
 			paths[#paths + 1] = arr({ id, node.path[2] and node.path[2].id or 0 })
 		end
 	end
-	local attributes = arr()
+	local attributes, icons = arr(), arr()
 	for id, node in pairs(spec.hashOverrides or { }) do
 		if node.isAttribute and spec.nodes[id] then
 			attributes[#attributes + 1] = arr({ id, clean(node.dn), lines(node.sd) })
+			if type(node.icon) == "string" then
+				icons[#icons + 1] = arr({ id, node.icon })
+			end
 		end
 	end
-	local sockets = arr()
+	local sockets, jewels = arr(), arr()
+	local ddsMap = spec.tree.ddsMap or { }
 	for id, itemId in pairs(spec.jewels) do
 		local item = build.itemsTab.items[itemId]
 		if item and spec.nodes[id] then
 			sockets[#sockets + 1] = arr({ id, clean(item.name) })
+			-- Its picture in the socket, as PoB picks it: a unique's own, else its base's.
+			local art = item.rarity == "UNIQUE" and item.title and ddsMap[item.title] and item.title or item.baseName
+			if type(art) == "string" then
+				jewels[#jewels + 1] = arr({ id, art })
+			end
 		end
 	end
 	local used, asc, _, _, set1, set2 = spec:CountAllocNodes()
@@ -1486,7 +1549,9 @@ function commands.tree_state()
 		paths = paths,
 		depends = depends,
 		attributes = attributes,
+		icons = icons,
 		sockets = sockets,
+		jewels = jewels,
 		points = obj({
 			used = used - math.min(set1, set2), max = 99 + sets + (output.ExtraPoints or 0),
 			set1 = set1, set2 = set2, set_max = sets + (output.PassivePointsToWeaponSetPoints or 0),

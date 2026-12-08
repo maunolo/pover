@@ -1,7 +1,7 @@
-//! The Build page's Passive tree tab: PoB's passive tree drawn with simple shapes (not the game's art), to plan or
-//! refund passives. It follows the weapon set picked in the toolbar: that set's weapon set passives count, the other
-//! set's are faded. The passive under the mouse shows what it gives and what planning or refunding it would change;
-//! drag to move, the wheel to zoom.
+//! The Build page's Passive tree tab: PoB's passive tree, to plan or refund passives, drawn close up with PoB's
+//! pictures (icons, frames, jewels: `pob/art.rs`) and further away with simple shapes. It follows the weapon set
+//! picked in the toolbar: that set's weapon set passives count, the other set's are faded. The passive under the
+//! mouse shows what it gives and what planning or refunding it would change; drag to move, the wheel to zoom.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -10,13 +10,15 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, ScrollWheelEvent,
-    StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, fill, point, px, rgb, rgba, size,
+    AnyElement, App, Bounds, ContentMask, Context, Corners, Div, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels, Point,
+    ScrollWheelEvent, StatefulInteractiveElement, Styled, TextRun, Window, canvas, div, fill, point, px, rgb, rgba,
+    size,
 };
 use pover_core::pob::{Attribute, NodeKind, PassiveTry, Summary, TreeNode};
 use pover_core::tr;
 
+use crate::pob::art::Art;
 use crate::pob::tree::{Drawing, Now, attribute_name};
 use crate::theme;
 use crate::ui::build::{small, text};
@@ -154,6 +156,86 @@ fn radius_px(kind: NodeKind, zoom: f32) -> f32 {
     (r * zoom).max(min)
 }
 
+/// The least zoom passives are drawn with PoB's pictures at (a small passive's frame then about 15 pixels wide): all
+/// at once, further away they're plain discs.
+const ART_ZOOM: f32 = 0.14;
+
+/// A passive drawn with PoB's pictures at this zoom: it has some, and the view is close enough.
+fn pictured(n: &TreeNode, zoom: f32) -> bool {
+    n.frames.is_some() && zoom >= ART_ZOOM
+}
+
+/// How big a passive is on screen (its radius, in pixels): its icon (or frame, without one) when drawn with PoB's
+/// pictures (`art`: they're in), else its disc.
+fn size_px(n: &TreeNode, zoom: f32, art: bool) -> f32 {
+    if art && pictured(n, zoom) {
+        let r = if n.icon.is_some() && n.size > 0. { n.size } else { n.frame_size.max(n.size) * 0.8 };
+        r * zoom
+    } else {
+        radius_px(n.kind, zoom)
+    }
+}
+
+/// A ring of radius `r` around `at`.
+fn ring(at: Point<Pixels>, r: f32, width: f32, color: u32) -> gpui::PaintQuad {
+    let disc = Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r)));
+    fill(disc, rgba(0)).corner_radii(px(r)).border_widths(px(width)).border_color(rgba(color))
+}
+
+/// A passive drawn with PoB's pictures: its icon (lit when allocated, dimmed when not) in its frame (allocated, on the
+/// way to the passive under the mouse, or not), a socket's jewel, then Pover's rings (planned, refunded, weapon set,
+/// found, under the mouse). False when its frame isn't read (yet): it's drawn plain.
+fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut Window) -> bool {
+    let Some(frames) = &n.frames else { return false };
+    let zoom = scene.place.zoom;
+    let previewed = scene.preview.contains(&n.id);
+    let taken = matches!(l, Look::Own(_) | Look::Planned | Look::Granted);
+    let state = if taken || scene.hover == Some(n.id) {
+        2
+    } else if previewed && !scene.refund {
+        1
+    } else {
+        0
+    };
+    let Some(frame) = scene.art.get(&frames[state], true) else { return false };
+    let square = |r: f32| Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r)));
+    let frame_r = n.frame_size.max(n.size) * zoom;
+    let icon_name = scene.now.icons.get(&n.id).or(n.icon.as_ref());
+    let icon_r = n.size * zoom;
+    if let Some(icon) = icon_name.and_then(|name| scene.art.get(name, taken)) {
+        let _ = window.paint_image(square(icon_r), Corners::all(px(icon_r)), icon.clone(), 0, false);
+    }
+    let _ = window.paint_image(square(frame_r), Corners::default(), frame.clone(), 0, false);
+    if n.kind == NodeKind::Socket
+        && taken
+        && let Some(jewel) = scene.now.jewels.get(&n.id).and_then(|name| scene.art.get(name, true))
+    {
+        let _ = window.paint_image(square(frame_r), Corners::default(), jewel.clone(), 0, false);
+    }
+    // Pover's marks, just round the icon (or inside the frame, without one).
+    let mark_r = if icon_name.is_some() && icon_r > 0. { icon_r + 1. } else { frame_r * 0.8 };
+    let width = (frame_r * 0.08).clamp(1.5, 3.);
+    let mark = match l {
+        _ if previewed && scene.refund => Some(theme::with_alpha(REFUNDED, 1.)),
+        _ if previewed => Some(theme::with_alpha(PLANNED, 0.9)),
+        Look::Planned => Some(theme::with_alpha(PLANNED, 1.)),
+        Look::Refunded => Some(theme::with_alpha(REFUNDED, 1.)),
+        Look::Own(m) if m > 0 => Some(theme::with_alpha(SET, 1.)),
+        Look::OtherSet => Some(theme::with_alpha(SET, 0.45)),
+        _ => None,
+    };
+    if let Some(color) = mark {
+        window.paint_quad(ring(at, mark_r, width, color));
+    }
+    if scene.found.contains(&n.id) {
+        window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::WARN, 1.)));
+    }
+    if scene.hover == Some(n.id) {
+        window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+    }
+    true
+}
+
 /// The passives drawn: the tree's, and the ascendancy's of the tree shown (each ascendancy has its own place around
 /// the tree; the others are left out).
 fn shown(node: &TreeNode, now: &Now) -> bool {
@@ -232,6 +314,8 @@ struct Scene {
     refund: bool,
     found: HashSet<u32>,
     class: Option<String>,
+    /// PoB's pictures read so far.
+    art: Arc<Art>,
 }
 
 /// A line's look.
@@ -394,7 +478,12 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 };
                 let line = window.text_system().shape_line(name, px(11.), &[run], None);
                 let at = place.screen(&b, n.x, n.y);
-                let r = radius_px(n.kind, place.zoom);
+                let art = !scene.art.is_empty();
+                let r = if art && pictured(n, place.zoom) {
+                    n.frame_size.max(n.size) * place.zoom * 0.85
+                } else {
+                    radius_px(n.kind, place.zoom)
+                };
                 let origin = point(at.x - line.width / 2., at.y + px(r + 2.));
                 let _ = line.paint(origin, px(14.), window, cx);
             }
@@ -404,6 +493,9 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
 
 fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Window) {
     let at = scene.place.screen(&b, n.x, n.y);
+    if !scene.art.is_empty() && pictured(n, scene.place.zoom) && picture(scene, n, l, at, window) {
+        return;
+    }
     let r = radius_px(n.kind, scene.place.zoom);
     let previewed = scene.preview.contains(&n.id);
     let (fill_color, ring) = match l {
@@ -470,6 +562,7 @@ impl MainWindow {
         let (weapon_set, attribute) = (t.weapon_set, t.attribute);
         let (drawing, now, error) = (t.drawing.clone(), t.now.clone(), t.error.clone());
         let (hover, tried) = (t.hover, t.tried.clone());
+        let art = t.art.clone();
         let points = segmented(
             "pob-tree-points",
             vec![
@@ -583,6 +676,7 @@ impl MainWindow {
             refund,
             found: found.clone(),
             class: now.state.class.clone(),
+            art: art.clone(),
         };
         let v = &self.pages.pob_tree;
         let (cell, laid, moved) = (v.bounds.clone(), v.laid.clone(), v.moved.clone());
@@ -613,7 +707,7 @@ impl MainWindow {
         let tooltip = hover.and_then(|id| {
             let n = drawing.node(id)?;
             let at = (w / 2. + (n.x - place.x) * place.zoom, h / 2. + (n.y - place.y) * place.zoom);
-            let r = radius_px(n.kind, place.zoom);
+            let r = size_px(n, place.zoom, !art.is_empty());
             Some(self.pob_tree_tip(
                 n,
                 &now,
@@ -813,13 +907,14 @@ impl MainWindow {
         let t = &self.state.read(cx).pob.tree;
         let (drawing, now) = (t.drawing.as_ref()?, t.now.as_ref()?);
         let (x, y) = place.tree(&b, at);
+        let art = !t.art.is_empty();
         let mut best: Option<(f32, u32)> = None;
         for n in &drawing.data.nodes {
             if matches!(n.kind, NodeKind::Class) || !shown(n, now) {
                 continue;
             }
             let d = ((n.x - x).powi(2) + (n.y - y).powi(2)).sqrt() * place.zoom;
-            if d <= radius_px(n.kind, place.zoom) + 4. && best.is_none_or(|(bd, _)| d < bd) {
+            if d <= size_px(n, place.zoom, art) + 4. && best.is_none_or(|(bd, _)| d < bd) {
                 best = Some((d, n.id));
             }
         }
@@ -970,7 +1065,8 @@ impl MainWindow {
             }
             _ if allocated => Some(tr!("Click to refund it").to_string()),
             _ if path.is_empty() => None,
-            _ if path.len() > 1 => Some(tr!("Click to plan it with the {} passives on the way", path.len() - 1)),
+            _ if path.len() == 2 => Some(tr!("Click to plan it with the passive on the way").to_string()),
+            _ if path.len() > 2 => Some(tr!("Click to plan it with the {} passives on the way", path.len() - 1)),
             _ => Some(tr!("Click to plan it").to_string()),
         };
         // Beside the passive, on the side with room, kept inside the view.
