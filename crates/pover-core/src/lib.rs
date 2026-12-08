@@ -6,6 +6,7 @@ pub mod config;
 pub mod craft;
 pub mod data;
 pub mod db;
+pub mod filter;
 pub mod guide;
 pub mod hotkey;
 pub mod i18n;

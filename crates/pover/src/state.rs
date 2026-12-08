@@ -161,7 +161,7 @@ pub struct Pover {
     pub config: Config,
     /// Settings, progress and runs (`pover.db`).
     db: Db,
-    data_dir: PathBuf,
+    pub(crate) data_dir: PathBuf,
     pub guide: Guide,
     /// Bonuses received and optionals done, per character.
     pub checks: Checks,
@@ -190,6 +190,8 @@ pub struct Pover {
     pub pob: crate::pob::session::PobState,
     /// Stash prices shown over the game (while their key is held).
     pub stash: Option<crate::stash::StashShown>,
+    /// The Loot filter page's work, once it opened.
+    pub loot: Option<crate::loot::LootWork>,
     /// The Remnant window is being read, before any price shows.
     pub(crate) stash_reading: bool,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
@@ -254,6 +256,7 @@ impl Pover {
             update: Updater::default(),
             pob: Default::default(),
             stash: None,
+            loot: None,
             stash_reading: false,
             pending_price: None,
             pending_pt_copy: None,

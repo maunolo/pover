@@ -15,6 +15,7 @@ pub mod icons;
 pub mod inventory;
 pub mod item;
 pub mod library;
+pub mod loot;
 pub mod main_window;
 pub mod maps;
 pub mod menu;

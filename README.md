@@ -212,6 +212,24 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   downloaded by Pover and the build PoB makes of it saved by Pover).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
 
+**Loot filter**
+- **Your filter, edited**: the Loot filter page imports a filter you already use, NeverSink's made on FilterBlade or
+  any other: one the game downloaded from your account (FilterBlade's "Save & Sync") or a `.filter` file in the
+  game's filter folder (`Documents\My Games\Path of Exile 2`). Pover keeps its own copy; the one you imported stays
+  as it is.
+- **Tiers**: NeverSink's filters come in tier lists (currency, essences, uniques, socketables...). Pick a list to see
+  its tiers, each with its label as the game draws it, its sound, minimap icon and beam, and its bases with their
+  pictures. Click a base, then **Move here** on another tier; show or hide a tier; give a tier the look of another
+  one, or take away its sound, icon or beam. Search finds a base in every list.
+- **Your edits stay**: each edit is listed (take any one back, or all). When the game downloads a newer copy of the
+  filter, **Update** imports it and does your edits again; one that no longer fits (a tier gone) is skipped and said.
+- **Check an item**: copy an item in game and the page shows what the filter does with it: shown or hidden, its
+  label, the tier that picks it (move its base to another tier from there), and the rules before it that hang on
+  what a copy doesn't tell (an item's size, its drop level...).
+- **Save for the game** writes `Pover - <name>.filter` into the game's filter folder, then pick it in Options → Game →
+  Item Filter (pick it again after saving, for the game to read the changes). Pover writes only files it made, and
+  keeps a copy of the one it writes over.
+
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
   1 to 3 stars (how much you want it), with a minimum value for the numeric ones. Keep several profiles per build or
@@ -270,6 +288,9 @@ account or login is used, and requests stay within the trade site's rate limits 
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
 The only use of an account is importing your characters on the Build page, when you ask for it: with Path of
 Building's own sign-in to pathofexile.com (from PoB's settings), sent to pathofexile.com only.
+The Loot filter page reads the filters in the game's filter folder and the filter picked in the game's settings
+file (`poe2_production_Config.ini`), and never writes either: it writes only its own `Pover - <name>.filter` there.
+Nothing is uploaded to your account.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
 The Crafting and Build pages download the pictures they show once, into the cache folder: currency from the
 official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
@@ -291,6 +312,8 @@ Everything lives in `%APPDATA%\pover`:
   day; delete the folder to force it.
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
 - `build-backups\`: a copy of a build's file from before each Save in build (the last 5 of each build).
+- `filters\`: the Loot filter page's copy of the filter you imported (`source.filter`), and in `backups\` the last 5
+  copies of the filter it saved for the game, from before each save.
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
 Pover reads items copied on the English or the Portuguese game client.

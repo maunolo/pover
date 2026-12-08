@@ -42,6 +42,8 @@ pub enum Tab {
     Runs,
     Maps,
     Regex,
+    /// The loot filter: imported, its tiers edited, saved for the game.
+    Loot,
     /// Crafting simulator.
     Craft,
     /// The player's Path of Building build.
@@ -214,6 +216,13 @@ pub(crate) struct Pages {
     pub pob_scroll: gpui::ScrollHandle,
     /// Settings: the hotkey being recorded (its row), with the modifiers held so far.
     pub hk_recording: Option<(&'static str, gpui::Modifiers)>,
+    /// Loot filter: the tier list shown, the base picked to move (its list, the base, its tier), the tier whose
+    /// look is being changed, the list of filters to import is open, the list of edits is open.
+    pub loot_list: Option<String>,
+    pub loot_pick: Option<(String, String, String)>,
+    pub loot_look: Option<String>,
+    pub loot_import: bool,
+    pub loot_edits: bool,
 }
 
 impl Default for Pages {
@@ -262,6 +271,11 @@ impl Default for Pages {
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
             hk_recording: None,
+            loot_list: None,
+            loot_pick: None,
+            loot_look: None,
+            loot_import: false,
+            loot_edits: false,
         }
     }
 }
@@ -465,6 +479,7 @@ impl MainWindow {
             | "builder-edit-tablets"
             | "builder-edit-waystones" => Tab::Regex,
             "macros" => Tab::Macros,
+            "loot" | "loot-imported" | "loot-pick" | "loot-look" | "loot-edits" => Tab::Loot,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
             "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-empty" => Tab::Craft,
@@ -496,6 +511,9 @@ impl MainWindow {
         }
         if self.tab == Tab::Build {
             self.build_demo(page, cx);
+        }
+        if self.tab == Tab::Loot {
+            self.loot_demo(page, cx);
         }
         if matches!(page, "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal") {
             self.craft_demo(page, cx);
@@ -636,6 +654,7 @@ impl Render for MainWindow {
             Tab::Runs => self.runs_page(cx).into_any_element(),
             Tab::Maps => self.maps_page(cx).into_any_element(),
             Tab::Regex => self.regex_page(cx).into_any_element(),
+            Tab::Loot => self.loot_page(cx).into_any_element(),
             Tab::Craft => self.craft_page(cx).into_any_element(),
             Tab::Build => self.build_page(window, cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
@@ -683,6 +702,9 @@ impl Render for MainWindow {
                     }
                     if tab == Tab::Build {
                         this.state.update(cx, |s, cx| s.pob_open(cx));
+                    }
+                    if tab == Tab::Loot {
+                        this.state.update(cx, |s, cx| s.loot_open(cx));
                     }
                     cx.notify();
                 }))
@@ -827,6 +849,7 @@ impl Render for MainWindow {
             .child(nav(Tab::Runs, "◷", tr!("Runs"), cx))
             .child(nav(Tab::Maps, "◎", tr!("Maps"), cx))
             .child(nav(Tab::Regex, "✱", "Regex", cx))
+            .child(nav(Tab::Loot, "▽", tr!("Loot filter"), cx))
             .child(nav(Tab::Craft, "⚒", tr!("Crafting"), cx))
             .child(nav(Tab::Build, "⚔", tr!("Build"), cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))

@@ -27,6 +27,7 @@ pub struct Config {
     pub language: LanguageConfig,
     pub pob: PobConfig,
     pub stash: StashConfig,
+    pub loot: LootConfig,
 }
 
 /// Pover's language, and the game client's.
@@ -59,6 +60,7 @@ impl Default for Config {
             language: LanguageConfig::default(),
             pob: PobConfig::default(),
             stash: StashConfig::default(),
+            loot: LootConfig::default(),
         }
     }
 }
@@ -605,4 +607,20 @@ pub struct StashConfig {
 pub struct EconomyConfig {
     /// Starred item ids ("divine", "lesser-desert-rune").
     pub favorites: Vec<String>,
+}
+
+/// The loot filter Pover edits: a copy of one the player imported (kept in the app's folder), and their edits.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LootConfig {
+    /// The filter imported, as the game lists it ("" = none yet).
+    pub name: String,
+    /// The file it was imported from (a filter the game downloaded, or one of the player's).
+    pub from: Option<PathBuf>,
+    /// That file's time when it was imported (epoch ms): a newer file is a newer copy of the filter.
+    pub from_modified: u64,
+    /// When it was imported (epoch ms).
+    pub imported: u64,
+    /// The player's edits, in order.
+    pub changes: Vec<crate::filter::Change>,
 }
