@@ -49,7 +49,7 @@ impl MainWindow {
         let history: Vec<TimerRun> = s.timer.state.history.clone();
         let current_act = s.timer.state.current_act;
 
-        // One row per act that has steps.
+        // One row per act that has steps or a time (the guide may not have an act's steps yet).
         struct ActRow {
             act: u32,
             secs: f64,
@@ -71,7 +71,7 @@ impl MainWindow {
                     first_step: steps.first().map(|(_, st)| st.id.clone()),
                 }
             })
-            .filter(|r| r.total > 0)
+            .filter(|r| r.total > 0 || r.secs > 0.0 || r.rec > 0.0)
             .collect();
         let compared: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 && r.rec > 0.0).collect();
         let comparison =
@@ -203,12 +203,19 @@ impl MainWindow {
                         .flex()
                         .flex_col()
                         .gap(px(3.))
-                        .child(progress_bar(pct, if r.done == r.total { theme::GOOD } else { theme::ACCENT }))
-                        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!(
-                            "{} of {} steps",
-                            r.done,
-                            r.total
-                        ))),
+                        .when(r.total > 0, |d| {
+                            d.child(progress_bar(pct, if r.done == r.total { theme::GOOD } else { theme::ACCENT }))
+                                .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!(
+                                    "{} of {} steps",
+                                    r.done,
+                                    r.total
+                                )))
+                        })
+                        .when(r.total == 0, |d| {
+                            d.child(
+                                div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("No guide steps yet")),
+                            )
+                        }),
                 )
                 .child(cell(if r.secs > 0.0 { format_seconds(r.secs) } else { "—".into() }, 70., theme::TEXT))
                 .child(cell(if r.rec > 0.0 { format_seconds(r.rec) } else { "—".into() }, 70., theme::MUTED))

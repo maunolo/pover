@@ -783,7 +783,9 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("body", "Armour", "Body Armours", "Peitorais", "s: bod", "m: pei"),
     c("gloves", "Armour", "Gloves", "Luvas", "s: gl", "m: lu"),
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
-    c("shields", "Off-hand", "Shields", "Escudos", "s: sh", "m: esc"),
+    // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
+    // class.
+    c("shields", "Off-hand", "Shields", "Escudos", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),
@@ -794,12 +796,12 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("spears", "One-handed", "Spears", "Lanças", "s: spe", "m: la"),
     c("daggers", "One-handed", "Daggers", "Adagas", "s: da", "m: ad"),
     c("bows", "Two-handed", "Bows", "Arcos", "s: bow", "m: arc"),
-    c("crossbows", "Two-handed", "Crossbows", "Bestas", "s: cr", "m: be"),
+    c("crossbows", "Two-handed", "Crossbows", "Bestas", "s: cro", "m: be"),
     c("staves", "Two-handed", "Staves", "Cajados", "s: st", "m: ca"),
     c("qstaves", "Two-handed", "Quarterstaves", "Bastões", "s: qua", "m: ba"),
     c("swords2", "Two-handed", "Two Hand Swords", "Espadas de Duas Mãos", "s: two hand sw", "m: espadas de d"),
     c("maces2", "Two-handed", "Two Hand Maces", "Maças de Duas Mãos", "s: two hand m", "m: ma.as de d"),
-    c("talismans", "Two-handed", "Talismans", "Talismãs", "s: ta", "m: tal"),
+    c("talismans", "Two-handed", "Talismans", "Talismãs", "s: tal", "m: tal"),
     c("traps", "Two-handed", "Traps", "Armadilhas", "s: tra", "m: arm"),
     c("amulets", "Jewellery", "Amulets", "Amuletos", "s: am", "m: am"),
     c("rings", "Jewellery", "Rings", "Anéis", "s: ri", "m: an"),
@@ -1275,6 +1277,21 @@ mod tests {
         assert!(!sel.need_both());
         let s = sel.search(Lang::En);
         assert_eq!(s.text.matches('"').count(), 6, "class, prefixes, suffixes: {}", s.text);
+    }
+
+    #[test]
+    fn class_patterns_find_only_their_class() {
+        let lines = |cls: &str| format!("Item Class: {cls}");
+        let finds = |id: &str, cls: &str| {
+            let re = regex::RegexBuilder::new(base_class(id).unwrap().pattern(Lang::En)).case_insensitive(true).build();
+            re.unwrap().is_match(&lines(cls))
+        };
+        for cls in ["Shields", "Tower Shields", "Crest Shields", "Targes"] {
+            assert!(finds("shields", cls), "{cls}");
+            assert!(!finds("crossbows", cls) && !finds("talismans", cls), "{cls}");
+        }
+        assert!(finds("crossbows", "Crossbows") && finds("talismans", "Talismans"));
+        assert!(!finds("shields", "Bucklers") && !finds("shields", "Crossbows") && !finds("shields", "Talismans"));
     }
 
     #[test]

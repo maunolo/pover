@@ -912,7 +912,8 @@ impl MainWindow {
         let view = s.guide.view(s.data, &s.config.guide);
         let current_act = view.current.map(|st| st.act).unwrap_or(1);
         let act = self.act_filter.unwrap_or(current_act);
-        let last_act = s.data.last_act().max(1);
+        // Every act, also those the guide has no steps for yet.
+        let last_act = s.data.last_act();
 
         let acts = div().flex().items_center().gap(px(4.)).child(section_title(tr!("Act"))).children(
             (1..=last_act).map(|a| {
@@ -1090,8 +1091,24 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().flex().items_center().child(acts).child(div().flex_1()).child(counter))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(acts)
+                    .child(div().flex_1())
+                    .when(!in_act.is_empty(), |d| d.child(counter)),
+            )
             .child(ticks)
+            .when(in_act.is_empty(), |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::MUTED))
+                        .child(tr!("The guide has no steps for this act yet. The timer still times it.")),
+                )
+            })
             .child(
                 div()
                     .id("steps")

@@ -27,6 +27,7 @@
   "Any currency": "Qualquer moeda",
   "Exalted or divine": "Exalted ou divine",
   "Settings": "Configurações",
+  "{} is no longer on the trade site: Pover uses {} until you pick another league.": "{} não está mais no site de trade: o Pover usa {} até você escolher outra liga.",
   "Loading the trade site's data…": "Carregando os dados do site de trade…",
   "Could not load the trade site's data: {}": "Não foi possível carregar os dados do site de trade: {}",
   "Leagues show once the trade site's data is loaded.": "As ligas aparecem quando os dados do site de trade carregarem.",

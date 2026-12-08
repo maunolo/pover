@@ -52,6 +52,8 @@
   "Record": "Recorde",
   "Difference": "Diferença",
   "{} of {} steps": "{} de {} etapas",
+  "No guide steps yet": "Ainda sem etapas do guia",
+  "The guide has no steps for this act yet. The timer still times it.": "O guia ainda não tem etapas para este ato. O cronômetro marca o tempo dele mesmo assim.",
   "Time per act": "Tempo por ato",
   "Unfinished": "Incompleto",
   "Delete? Click again": "Excluir? Clique de novo",

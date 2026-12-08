@@ -235,6 +235,9 @@ impl MainWindow {
             .map(|r| r.version)
             .filter(|_| matches!(s.update.status, UpdateStatus::Available | UpdateStatus::InstallFailed(_)));
         let auto_league = s.public_league();
+        let ended = s.ended_league().map(|l| {
+            tr!("{} is no longer on the trade site: Pover uses {} until you pick another league.", l, auto_league)
+        });
         let leagues: Vec<String> = s
             .market
             .data
@@ -650,6 +653,7 @@ impl MainWindow {
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
+                    .children(ended.map(|text| div().text_size(px(12.)).text_color(rgb(theme::WARN)).child(text)))
                     .child(row(tr!("Private league"), private))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
                         "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above."

@@ -413,10 +413,11 @@ impl Pover {
     }
 
     /// The public league: the player's pick, else the current challenge league. poe.ninja's prices come from it
-    /// (it has none for private leagues).
+    /// (it has none for private leagues). A pick the trade site no longer lists (the league ended) gives way to the
+    /// current league, as with no pick.
     pub fn public_league(&self) -> String {
         let picked = self.config.trade.league.trim();
-        if !picked.is_empty() {
+        if !picked.is_empty() && self.ended_league().is_none() {
             return picked.to_string();
         }
         let indexed: Vec<String> =
@@ -425,6 +426,14 @@ impl Pover {
             Some(d) => pick_league(&d.leagues, &indexed),
             None => indexed.first().cloned().unwrap_or_else(|| "Standard".into()),
         }
+    }
+
+    /// The league picked in Settings when the trade site no longer lists it: it ended (as the Early Access leagues
+    /// did for new characters at 1.0).
+    pub fn ended_league(&self) -> Option<&str> {
+        let picked = self.config.trade.league.trim();
+        let data = self.market.data.as_ref()?;
+        (!picked.is_empty() && !data.leagues.iter().any(|l| l.id == picked)).then_some(picked)
     }
 
     /// poe.ninja's URL slug for the league.

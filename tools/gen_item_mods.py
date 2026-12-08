@@ -53,6 +53,10 @@ TYPES = [
     ("Gloves", "gloves", "Gloves", "Armour"),
     ("Boots", "boots", "Boots", "Armour"),
     ("Shields", "shields", "Shields", "Off-hand"),
+    # 1.0 split Shields into these three (all still Shields).
+    ("Tower Shields", "towershields", "Tower Shields", "Off-hand"),
+    ("Crest Shields", "crestshields", "Crest Shields", "Off-hand"),
+    ("Targes", "targes", "Targes", "Off-hand"),
     ("Bucklers", "bucklers", "Bucklers", "Off-hand"),
     ("Foci", "foci", "Foci", "Off-hand"),
     ("Quivers", "quivers", "Quivers", "Off-hand"),

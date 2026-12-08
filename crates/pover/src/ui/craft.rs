@@ -144,7 +144,7 @@ fn orbs(grade: Grade) -> [Action; 11] {
 fn action_note(action: &Action) -> Option<&'static str> {
     Some(match action {
         Action::Catalyst(c) => c.label(),
-        Action::Flux(_) => tr!("Turns the other elements' resistance modifiers into this one."),
+        Action::Flux(_) => tr!("Turns one random resistance modifier of another element into this one."),
         Action::Rune(MetaRune::SerlesTriumph) => tr!("+1 suffix modifier allowed on a rare item."),
         Action::Rune(MetaRune::AstridsCreativity) => tr!("The item can have 1 more crafted modifier."),
         Action::Vaal => tr!(

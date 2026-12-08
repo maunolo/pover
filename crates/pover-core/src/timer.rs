@@ -440,6 +440,24 @@ mod tests {
     }
 
     #[test]
+    fn times_acts_5_and_6_since_1_0() {
+        let d = GameData::load();
+        let cfg = TimerConfig::default();
+        let mut t = CampaignTimer::new(TimerState::default());
+        t.start(&d, Some("g4_town"), "Hero", 0);
+        t.state.current_act = 4;
+        // Act 5 no longer ends the run, even before the guide has its steps.
+        t.on_area(&d, &cfg, "g5_1", "Hero", 1000);
+        assert_eq!((t.state.current_act, t.status(&cfg, &env("g5_1"))), (5, TimerStatus::Running));
+        t.on_area(&d, &cfg, "g6_1", "Hero", 2000);
+        assert_eq!(t.state.current_act, 6);
+        assert!(t.state.history.is_empty());
+        t.on_area(&d, &cfg, "g_endgame_town", "Hero", 3000);
+        assert_eq!(t.status(&cfg, &env("g_endgame_town")), TimerStatus::Finished);
+        assert_eq!(t.state.history[0].last_act, Some(6));
+    }
+
+    #[test]
     fn new_character_restarts_old_run() {
         let d = GameData::load();
         let cfg = TimerConfig::default();

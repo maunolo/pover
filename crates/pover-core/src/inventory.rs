@@ -26,6 +26,18 @@ const fn at(x: f32, y: f32, w: f32, h: f32) -> Place {
 pub const WIDTH: f32 = 11.8;
 pub const HEIGHT: f32 = 9.25;
 
+/// How a build's panel is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Layout {
+    /// The second weapon set is in use: its weapons take the big slots.
+    pub second_set: bool,
+    /// Charm 4–6 hold something (up to six charm slots since 1.0): the charms take two rows of three.
+    pub two_charm_rows: bool,
+}
+
+/// Where the charm rows sit when there are two, between the flasks.
+const CHARM_ROWS: [f32; 2] = [7.25, 8.3];
+
 /// The slots the game draws, where it draws them, and whether they show when empty. The weapon set in use is the
 /// big pair; the other set's weapons are the small slots beside them.
 const SLOTS: &[(&str, Place, bool)] = &[
@@ -48,6 +60,10 @@ const SLOTS: &[(&str, Place, bool)] = &[
     ("Charm 1", at(4.4, 7.75, 0.95, 0.95), true),
     ("Charm 2", at(5.425, 7.75, 0.95, 0.95), true),
     ("Charm 3", at(6.45, 7.75, 0.95, 0.95), true),
+    // Shown when they hold a charm; Charm 1–3 then move up a row (`laid_out`).
+    ("Charm 4", at(4.4, CHARM_ROWS[1], 0.95, 0.95), false),
+    ("Charm 5", at(5.425, CHARM_ROWS[1], 0.95, 0.95), false),
+    ("Charm 6", at(6.45, CHARM_ROWS[1], 0.95, 0.95), false),
     ("Flask 2", at(7.8, 7.25, 1.0, 2.0), true),
 ];
 
@@ -65,16 +81,27 @@ fn drawn_as(slot: &str, second_set: bool) -> &str {
     }
 }
 
+/// A slot's place in this layout: with two charm rows, the first three charms take the upper one.
+fn laid_out(slot: &str, p: Place, layout: Layout) -> Place {
+    match slot {
+        "Charm 1" | "Charm 2" | "Charm 3" if layout.two_charm_rows => Place { y: CHARM_ROWS[0], ..p },
+        _ => p,
+    }
+}
+
 /// Where a slot of PoB is drawn; None for the jewels (in the tree, or in an item's other sockets), drawn in a row
-/// below. `second_set`: the build uses its second weapon set.
-pub fn place(slot: &str, second_set: bool) -> Option<Place> {
-    let slot = drawn_as(slot, second_set);
-    SLOTS.iter().find(|(s, _, _)| *s == slot).map(|(_, p, _)| *p)
+/// below.
+pub fn place(slot: &str, layout: Layout) -> Option<Place> {
+    let slot = drawn_as(slot, layout.second_set);
+    SLOTS.iter().find(|(s, _, _)| *s == slot).map(|(s, p, _)| laid_out(s, *p, layout))
 }
 
 /// The slots drawn even when nothing is in them, with the slot of PoB each one shows.
-pub fn always(second_set: bool) -> impl Iterator<Item = (&'static str, Place)> {
-    SLOTS.iter().filter(|(_, _, always)| *always).map(move |(s, p, _)| (drawn_as(s, second_set), *p))
+pub fn always(layout: Layout) -> impl Iterator<Item = (&'static str, Place)> {
+    SLOTS
+        .iter()
+        .filter(|(_, _, always)| *always)
+        .map(move |(s, p, _)| (drawn_as(s, layout.second_set), laid_out(s, *p, layout)))
 }
 
 /// The item class a slot holds, as the trade site and the class icons name it ("Helmets"), for an empty slot or
@@ -183,35 +210,57 @@ pub fn gem_art(name: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    const ONE: Layout = Layout { second_set: false, two_charm_rows: false };
+    const TWO: Layout = Layout { second_set: true, two_charm_rows: false };
+
     #[test]
     fn slots_sit_where_the_game_draws_them() {
-        let helmet = place("Helmet", false).unwrap();
-        let body = place("Body Armour", false).unwrap();
+        let helmet = place("Helmet", ONE).unwrap();
+        let body = place("Body Armour", ONE).unwrap();
         assert_eq!(helmet.x, body.x);
         assert!(helmet.y + helmet.h <= body.y);
         // Jewels are drawn below the inventory; a glove's socket beside the gloves.
-        assert_eq!(place("Jewel 26725", false), None);
-        assert_eq!(place("Helmet Jewel Socket 1", false), None);
-        assert!(place("Gloves Jewel Socket 1", false).is_some());
-        // Nothing overlaps, and everything fits.
-        for (i, (a, pa, _)) in SLOTS.iter().enumerate() {
-            assert!(pa.x >= 0.0 && pa.y >= 0.0 && pa.x + pa.w <= WIDTH && pa.y + pa.h <= HEIGHT, "{a}");
-            for (b, pb, _) in &SLOTS[i + 1..] {
-                let apart = pa.x + pa.w <= pb.x || pb.x + pb.w <= pa.x || pa.y + pa.h <= pb.y || pb.y + pb.h <= pa.y;
-                assert!(apart, "{a} overlaps {b}");
+        assert_eq!(place("Jewel 26725", ONE), None);
+        assert_eq!(place("Helmet Jewel Socket 1", ONE), None);
+        assert!(place("Gloves Jewel Socket 1", ONE).is_some());
+        // Nothing overlaps, and everything fits, with one row of charms (no Charm 4–6) or two.
+        for two_charm_rows in [false, true] {
+            let layout = Layout { second_set: false, two_charm_rows };
+            let shown = |s: &&str| two_charm_rows || !matches!(*s, "Charm 4" | "Charm 5" | "Charm 6");
+            let slots: Vec<(&str, Place)> =
+                SLOTS.iter().map(|(s, _, _)| *s).filter(shown).map(|s| (s, place(s, layout).unwrap())).collect();
+            for (i, (a, pa)) in slots.iter().enumerate() {
+                assert!(pa.x >= 0.0 && pa.y >= 0.0 && pa.x + pa.w <= WIDTH && pa.y + pa.h <= HEIGHT, "{a}");
+                for (b, pb) in &slots[i + 1..] {
+                    let apart =
+                        pa.x + pa.w <= pb.x || pb.x + pb.w <= pa.x || pa.y + pa.h <= pb.y || pb.y + pb.h <= pa.y;
+                    assert!(apart, "{a} overlaps {b} ({layout:?})");
+                }
             }
         }
     }
 
     #[test]
+    fn six_charms_take_two_rows() {
+        let rows = Layout { second_set: false, two_charm_rows: true };
+        let (c1, c4) = (place("Charm 1", rows).unwrap(), place("Charm 4", rows).unwrap());
+        assert_eq!(c1.x, c4.x);
+        assert!(c1.y + c1.h <= c4.y);
+        // One row as before when the build has three.
+        assert_eq!(place("Charm 1", ONE).unwrap().y, 7.75);
+        assert!(!always(ONE).any(|(slot, _)| slot == "Charm 4"));
+        assert!(always(rows).any(|(slot, p)| slot == "Charm 2" && p.y == CHARM_ROWS[0]));
+    }
+
+    #[test]
     fn the_weapon_set_in_use_is_the_big_one() {
-        let big = place("Weapon 1", false).unwrap();
-        let small = place("Weapon 1 Swap", false).unwrap();
+        let big = place("Weapon 1", ONE).unwrap();
+        let small = place("Weapon 1 Swap", ONE).unwrap();
         assert!(big.h > small.h);
-        assert_eq!(place("Weapon 1 Swap", true), Some(big));
-        assert_eq!(place("Weapon 1", true), Some(small));
-        assert!(always(true).any(|(slot, p)| slot == "Weapon 2 Swap" && p == place("Weapon 2", false).unwrap()));
-        assert!(!always(false).any(|(slot, _)| slot == "Ring 3" || is_jewel(slot)));
+        assert_eq!(place("Weapon 1 Swap", TWO), Some(big));
+        assert_eq!(place("Weapon 1", TWO), Some(small));
+        assert!(always(TWO).any(|(slot, p)| slot == "Weapon 2 Swap" && p == place("Weapon 2", ONE).unwrap()));
+        assert!(!always(ONE).any(|(slot, _)| slot == "Ring 3" || is_jewel(slot)));
     }
 
     #[test]

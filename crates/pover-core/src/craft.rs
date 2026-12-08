@@ -19,7 +19,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::item::{ModKind, ParsedItem};
+use crate::item::{ModKind, ParsedItem, covers_class};
 use crate::item_lang::PtDicts;
 use crate::tr;
 
@@ -507,6 +507,9 @@ pub enum Catalyst {
 
 /// Most catalyst quality an item can have.
 pub const MAX_QUALITY: u32 = 20;
+
+/// Essences whose modifier comes fractured (1.0).
+const FRACTURED_ESSENCES: [&str; 1] = ["Essence of the Breach"];
 
 impl Catalyst {
     pub const ALL: [Catalyst; 13] = [
@@ -1420,7 +1423,7 @@ impl CraftItem {
                 it
             }
             Action::Catalyst(c) => self.catalyse(*c)?,
-            Action::Flux(e) => self.flux(*e)?,
+            Action::Flux(e) => self.flux(*e, rng)?,
             Action::Rune(r) => {
                 if !kind.takes_runes() {
                     return Err(tr!("This item has no augment sockets."));
@@ -1561,40 +1564,47 @@ impl CraftItem {
         Ok(it)
     }
 
-    /// A flux: every resistance modifier of the other elements (not fractured) becomes its equivalent of this one,
-    /// its values at the same place in the new ranges.
-    fn flux(&self, to: Element) -> Result<CraftItem, &'static str> {
+    /// A flux (since 1.0): one random resistance modifier of another element (not fractured) becomes its
+    /// equivalent of this one, its values at the same place in the new ranges. It never makes a second modifier of
+    /// its element.
+    fn flux(&self, to: Element, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Magic, Rarity::Rare])?;
         let kind = self.kind();
         let col = to.column();
-        let mut it = self.clone();
-        let mut changed = false;
-        for m in it.mods.iter_mut().filter(|m| !m.fractured && m.unrevealed.is_none()) {
-            let Some(id) = m.def else { continue };
-            // Chaos resistance is never turned into another.
-            let from = |r: &[i64; 4]| (0..3).any(|c| c != col && r[c] == id as i64);
-            let Some(new) = kind.flux.iter().find(|r| from(r)).map(|r| r[col]).filter(|&n| n >= 0) else { continue };
-            let new = new as usize;
-            let (old_ranges, new_ranges) = (ranges(&data().mods[id].text), ranges(&data().mods[new].text));
-            m.values = new_ranges
-                .iter()
-                .enumerate()
-                .map(|(i, &(lo, hi, dec))| {
-                    let at = match (old_ranges.get(i), m.values.get(i)) {
-                        (Some(&(a, b, _)), Some(&v)) if b > a => ((v - a) / (b - a)).clamp(0.0, 1.0),
-                        _ => 0.5,
-                    };
-                    let scale = 10f64.powi(dec as i32);
-                    ((lo + at * (hi - lo)) * scale).round() / scale
-                })
-                .collect();
-            m.def = Some(new);
-            m.affix = data().mods[new].affix;
-            changed = true;
+        let of_element = |id: usize| kind.flux.iter().any(|r| r[col] == id as i64);
+        if self.mods.iter().any(|m| m.def.is_some_and(of_element)) {
+            return Err(tr!("The item already has a resistance modifier of this element."));
         }
-        if !changed {
+        // What each modifier would become. Chaos resistance is never turned into another.
+        let turned = |m: &CraftMod| {
+            let id = m.def.filter(|_| !m.fractured && m.unrevealed.is_none())? as i64;
+            let row = kind.flux.iter().find(|r| (0..3).any(|c| c != col && r[c] == id))?;
+            usize::try_from(row[col]).ok()
+        };
+        let pool: Vec<(usize, usize)> =
+            self.mods.iter().enumerate().filter_map(|(i, m)| Some((i, turned(m)?))).collect();
+        if pool.is_empty() {
             return Err(tr!("There is no resistance modifier it can change."));
         }
+        let (at, new) = pool[rng.below(pool.len())];
+        let mut it = self.clone();
+        let m = &mut it.mods[at];
+        let old = m.def.unwrap_or(new);
+        let (old_ranges, new_ranges) = (ranges(&data().mods[old].text), ranges(&data().mods[new].text));
+        m.values = new_ranges
+            .iter()
+            .enumerate()
+            .map(|(i, &(lo, hi, dec))| {
+                let at = match (old_ranges.get(i), m.values.get(i)) {
+                    (Some(&(a, b, _)), Some(&v)) if b > a => ((v - a) / (b - a)).clamp(0.0, 1.0),
+                    _ => 0.5,
+                };
+                let scale = 10f64.powi(dec as i32);
+                ((lo + at * (hi - lo)) * scale).round() / scale
+            })
+            .collect();
+        m.def = Some(new);
+        m.affix = data().mods[new].affix;
         Ok(it)
     }
 
@@ -1613,15 +1623,18 @@ impl CraftItem {
         Ok(it)
     }
 
+    /// Fracturing Orb: one random modifier becomes fractured. Since 1.0 a desecrated modifier (revealed or not)
+    /// can't be fractured, and the item needs at least 4 that can.
     fn fracture(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Rare])?;
-        if self.mods.len() < 4 {
-            return Err(tr!("Needs a rare item with at least 4 modifiers."));
+        let pool: Vec<usize> =
+            (0..self.mods.len()).filter(|&i| !self.mods[i].desecrated && self.mods[i].unrevealed.is_none()).collect();
+        if pool.len() < 4 {
+            return Err(tr!("Needs a rare item with at least 4 modifiers that can be fractured (not desecrated)."));
         }
         if self.mods.iter().any(|m| m.fractured) {
             return Err(tr!("The item already has a fractured modifier."));
         }
-        let pool: Vec<usize> = (0..self.mods.len()).filter(|&i| self.mods[i].unrevealed.is_none()).collect();
         let mut it = self.clone();
         it.mods[pool[rng.below(pool.len())]].fractured = true;
         Ok(it)
@@ -1649,6 +1662,7 @@ impl CraftItem {
                 return Err(tr!("The item already has a modifier of this kind."));
             }
             it.add(fit[rng.below(fit.len())], rng);
+            it.fracture_essence(name);
             return Ok(it);
         }
         self.need(&[Rarity::Rare])?;
@@ -1676,7 +1690,17 @@ impl CraftItem {
         let mut it = self.clone();
         it.mods.remove(remove[rng.below(remove.len())]);
         it.add(*id, rng);
+        it.fracture_essence(name);
         Ok(it)
+    }
+
+    /// Since 1.0 the Essence of the Breach's modifier (the one just added) comes fractured.
+    fn fracture_essence(&mut self, name: &str) {
+        if FRACTURED_ESSENCES.contains(&name)
+            && let Some(m) = self.mods.last_mut()
+        {
+            m.fractured = true;
+        }
     }
 
     fn desecrate(&self, bone: Bone, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<CraftItem, &'static str> {
@@ -2021,8 +2045,9 @@ impl CraftItem {
         let Some(kind) = d
             .kinds
             .iter()
-            .position(|k| k.cls == item.item_class && k.bases.contains(&item.base))
+            .position(|k| covers_class(&k.cls, &item.item_class) && k.bases.contains(&item.base))
             .or_else(|| d.kinds.iter().position(|k| k.cls == item.item_class))
+            .or_else(|| d.kinds.iter().position(|k| covers_class(&k.cls, &item.item_class)))
         else {
             return Err(tr!("Pover has no modifier list for this item."));
         };
@@ -2701,6 +2726,60 @@ Something no pool has";
         fractured.mods[0].fractured = true;
         assert!(fractured.check(&Action::Flux(Element::Cold), &none()).is_err());
         assert!(item("rings", 82).check(&Action::Flux(Element::Cold), &none()).is_err(), "a normal item");
+    }
+
+    #[test]
+    fn fluxes_turn_one_modifier_since_1_0() {
+        let k = &data().kinds[kind("rings")];
+        let row = k.flux.iter().find(|r| data().mods[r[0] as usize].text[0].contains("(16-20)")).unwrap();
+        let mut it = item("rings", 82);
+        it.rarity = Rarity::Rare;
+        it.mods.push(CraftMod::new(row[0] as usize, vec![18.0]));
+        it.mods.push(CraftMod::new(row[1] as usize, vec![18.0]));
+        let (fire, cold, lightning) = (Some(row[0] as usize), Some(row[1] as usize), Some(row[2] as usize));
+        let mut turned = [false; 2];
+        for seed in 0..20 {
+            let out = it.apply(&Action::Flux(Element::Lightning), &none(), &mut Rng::new(seed)).unwrap().item;
+            let defs: Vec<Option<usize>> = out.mods.iter().map(|m| m.def).collect();
+            assert_eq!(defs.iter().filter(|d| **d == lightning).count(), 1, "one modifier: {defs:?}");
+            turned[usize::from(defs.contains(&fire))] = true;
+            // Never a second modifier of its element.
+            assert!(out.check(&Action::Flux(Element::Lightning), &none()).is_err());
+        }
+        assert_eq!(turned, [true, true], "either one, at random");
+        // Nor when the item already has one.
+        assert!(it.check(&Action::Flux(Element::Fire), &none()).is_err());
+        assert!(it.check(&Action::Flux(Element::Cold), &none()).is_err());
+        assert_eq!(it.mods[1].def, cold);
+    }
+
+    #[test]
+    fn fracturing_skips_desecrated_modifiers_since_1_0() {
+        let mut rng = Rng::new(31);
+        let mut four = rare("gloves_str", 4, &mut rng);
+        assert!(four.check(&Action::Fracturing, &none()).is_ok());
+        four.mods[0].desecrated = true;
+        assert!(four.check(&Action::Fracturing, &none()).is_err(), "3 that can be fractured");
+        let mut five = rare("gloves_str", 5, &mut rng);
+        five.mods[0].desecrated = true;
+        for seed in 0..20 {
+            let out = five.apply(&Action::Fracturing, &none(), &mut Rng::new(seed)).unwrap().item;
+            assert!(!out.mods[0].fractured && out.mods.iter().filter(|m| m.fractured).count() == 1);
+        }
+    }
+
+    #[test]
+    fn the_breach_essence_comes_fractured() {
+        let mut rng = Rng::new(32);
+        let it = rare("rings", 4, &mut rng);
+        let out = it.apply(&Action::Essence("Essence of the Breach".into()), &none(), &mut rng).unwrap().item;
+        let m = out.mods.iter().find(|m| m.fractured).expect("a fractured modifier");
+        assert_eq!(m.def().map(|d| d.text[0].as_str()), Some("+20% to Maximum Quality"));
+        assert!(out.check(&Action::Fracturing, &none()).is_err(), "already fractured");
+        // Other essences don't.
+        let body = item("body_armours_str", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng);
+        let body = body.unwrap().item.apply(&Action::Essence("Essence of the Body".into()), &none(), &mut rng);
+        assert!(body.unwrap().item.mods.iter().all(|m| !m.fractured));
     }
 
     #[test]

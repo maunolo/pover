@@ -49,7 +49,7 @@ fn kind_of(item_class: &str) -> Kind {
     const CASTER: [&str; 4] = ["wand", "staves", "sceptre", "foci"];
     const WEAPON: [&str; 10] =
         ["bow", "crossbow", "mace", "sword", "axe", "spear", "quarterstaves", "dagger", "talisman", "trap"];
-    const ARMOUR: [&str; 5] = ["helmet", "body armour", "glove", "shield", "buckler"];
+    const ARMOUR: [&str; 6] = ["helmet", "body armour", "glove", "shield", "buckler", "targe"];
     const JEWELLERY: [&str; 3] = ["amulet", "ring", "belt"];
     if CASTER.iter().any(|k| c.contains(k)) {
         Kind::Caster
@@ -188,6 +188,8 @@ mod tests {
         assert_eq!(weight("+# to Light Radius", kind_of("Rings")), 0.05);
         assert_eq!(kind_of("Two Hand Maces"), Kind::Weapon);
         assert_eq!(kind_of("Foci"), Kind::Caster);
+        assert_eq!(kind_of("Targes"), Kind::Armour);
+        assert_eq!(kind_of("Tower Shields"), Kind::Armour);
     }
 
     #[test]

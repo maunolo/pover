@@ -359,6 +359,15 @@ fn magic_base(item: &ParsedItem) -> String {
     base.trim().to_string()
 }
 
+/// The item classes 1.0 split Shields into. They are all still Shields (as are Bucklers, a class of their own).
+pub const SHIELD_CLASSES: [&str; 3] = ["Tower Shields", "Crest Shields", "Targes"];
+
+/// Whether data that names an item class (`data_class`) covers an item of this class: the same class, or
+/// "Shields" from data made before 1.0 for one of the classes Shields were split into.
+pub fn covers_class(data_class: &str, item_class: &str) -> bool {
+    data_class == item_class || (data_class == "Shields" && SHIELD_CLASSES.contains(&item_class))
+}
+
 static TABLET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Tablet\b").unwrap());
 static RELIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z]+ Relic\b").unwrap());
 static JEWEL: LazyLock<Regex> =

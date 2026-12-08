@@ -79,7 +79,11 @@ icons![
 /// The icon of an item class, tablet or relic type ("Body Armours", "Breach Tablet") or tab ("item-bases"), as
 /// the path `gpui::svg()` takes.
 pub fn icon(name: &str) -> Option<&'static str> {
-    let key = name.trim().to_lowercase().replace(' ', "-");
+    let mut key = name.trim().to_lowercase().replace(' ', "-");
+    // The classes 1.0 split Shields into share its icon.
+    if matches!(key.as_str(), "tower-shields" | "crest-shields" | "targes") {
+        key = "shields".into();
+    }
     ICONS.iter().find(|(n, _, _)| *n == key).map(|(_, path, _)| *path)
 }
 
@@ -112,6 +116,9 @@ mod tests {
         }
         for c in &BASE_CLASSES {
             assert!(icon(c.name(Lang::En)).is_some(), "{}", c.name(Lang::En));
+        }
+        for c in pover_core::item::SHIELD_CLASSES {
+            assert_eq!(icon(c), icon("Shields"), "{c}");
         }
         for kind in [ModKind::Tablet, ModKind::Relic] {
             for b in ModSelection::new(kind, "rings").base_list("", Lang::En) {

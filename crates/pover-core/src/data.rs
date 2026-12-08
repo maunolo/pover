@@ -361,9 +361,15 @@ impl GameData {
         area_id.to_lowercase().starts_with("hideout")
     }
 
-    /// Last act that has guide steps (the timer ends the campaign there).
+    /// Last act of the campaign: the timer ends the run there (Act 6 since 1.0, which removed the Interludes),
+    /// whether or not the guide has its steps yet.
     pub fn last_act(&self) -> u32 {
-        self.steps.iter().map(|s| s.act).max().unwrap_or(CAMPAIGN_ACTS).clamp(1, CAMPAIGN_ACTS)
+        CAMPAIGN_ACTS
+    }
+
+    /// Last act that has guide steps.
+    pub fn last_guide_act(&self) -> u32 {
+        self.steps.iter().map(|s| s.act).max().unwrap_or(1).clamp(1, CAMPAIGN_ACTS)
     }
 
     /// Recommended level range for an area ("12" or "12–14").
@@ -392,7 +398,8 @@ mod tests {
         assert_eq!(d.act_of("g6_3"), Some(6));
         assert_eq!(d.act_of("hideoutfelled"), None);
         assert!(GameData::is_town("g1_town"));
-        assert_eq!(d.last_act(), 4);
+        assert_eq!(d.last_act(), 6);
+        assert!((4..=6).contains(&d.last_guide_act()));
         assert!(d.map_mods.iter().any(|m| m.id == "048"));
         assert!(d.bonuses.iter().any(|b| b.title == "+10% Cold Resistance" && b.value == Some(10)));
         assert!(d.bonuses.iter().any(|b| b.warn.as_deref() == Some("All three choices are permanent.")));

@@ -464,6 +464,7 @@ pub fn category_of(item_class: &str) -> Option<&'static str> {
         ("boot", "armour.boots"),
         ("quiver", "armour.quiver"),
         ("shield", "armour.shield"),
+        ("targe", "armour.shield"),
         ("foci", "armour.focus"),
         ("focus", "armour.focus"),
         ("buckler", "armour.buckler"),
@@ -1915,6 +1916,9 @@ Corrupted";
         assert_eq!(category_of("Body Armours"), Some("armour.chest"));
         assert_eq!(category_of("Rings"), Some("accessory.ring"));
         assert_eq!(category_of("Waystones"), Some("map.waystone"));
+        for shield in ["Shields", "Tower Shields", "Crest Shields", "Targes"] {
+            assert_eq!(category_of(shield), Some("armour.shield"), "{shield}");
+        }
         assert_eq!(category_of("Stackable Currency"), None);
     }
 

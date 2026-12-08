@@ -217,12 +217,15 @@ pub fn code_text(bytes: &[u8]) -> String {
 }
 
 /// Item classes a character wears (as the English client names them): the ones worth comparing with a build.
-pub const EQUIPMENT: [&str; 29] = [
+pub const EQUIPMENT: [&str; 32] = [
     "Helmets",
     "Body Armours",
     "Gloves",
     "Boots",
     "Shields",
+    "Tower Shields",
+    "Crest Shields",
+    "Targes",
     "Bucklers",
     "Foci",
     "Quivers",
@@ -1412,8 +1415,9 @@ mod tests {
     #[test]
     fn equipment_classes_are_item_types() {
         let types: Vec<&str> = crate::item_search::catalog().types.iter().map(|t| t.name.as_str()).collect();
+        // The 1.0 shield classes come with the data made after 1.0; before, "Shields" covers them.
         for class in EQUIPMENT {
-            assert!(types.contains(&class), "{class}");
+            assert!(types.iter().any(|t| crate::item::covers_class(t, class)), "{class}");
         }
         assert!(is_equipment("Rings") && !is_equipment("Waystones") && !is_equipment("Stackable Currency"));
     }

@@ -11,7 +11,7 @@ use gpui::{
     Render, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, anchored, deferred, div, img, px, rgb,
     rgba, svg,
 };
-use pover_core::inventory::{self, HEIGHT, Place, WIDTH};
+use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
 use pover_core::pob::{Selection, Summary, UpgradeFocus, WornItem};
 use pover_core::tr;
 
@@ -275,10 +275,13 @@ impl MainWindow {
             || summary.worn.iter().any(|w| w.active && w.slot.starts_with("Weapon") && w.slot.ends_with(" Swap")),
             |n| n == 2,
         );
+        // Up to six charm slots since 1.0: Charm 4–6 make a second row.
+        let two_charm_rows = summary.worn.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
+        let layout = Layout { second_set: second, two_charm_rows };
         let worn: HashMap<&str, &WornItem> = summary.worn.iter().map(|w| (w.slot.as_str(), w)).collect();
-        let mut boxes: Vec<(String, Place)> = inventory::always(second).map(|(s, p)| (s.to_string(), p)).collect();
+        let mut boxes: Vec<(String, Place)> = inventory::always(layout).map(|(s, p)| (s.to_string(), p)).collect();
         for w in &summary.worn {
-            if let Some(p) = inventory::place(&w.slot, second)
+            if let Some(p) = inventory::place(&w.slot, layout)
                 && !boxes.iter().any(|(s, _)| *s == w.slot)
             {
                 boxes.push((w.slot.clone(), p));
@@ -315,7 +318,7 @@ impl MainWindow {
         }
 
         // Below: the jewels (in the tree, or in an item's other sockets), then what the game's panel has no place for.
-        let unplaced = summary.worn.iter().filter(|w| inventory::place(&w.slot, second).is_none());
+        let unplaced = summary.worn.iter().filter(|w| inventory::place(&w.slot, layout).is_none());
         let (jewels, other): (Vec<&WornItem>, Vec<&WornItem>) = unplaced.partition(|w| inventory::is_jewel(&w.slot));
         let jewel_cell = (cell * 0.8).max(MIN_CELL);
         let row =

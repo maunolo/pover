@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::item::{ItemMod, ModKind, ParsedItem};
+use crate::item::{ItemMod, ModKind, ParsedItem, SHIELD_CLASSES};
 use crate::trade::format_number;
 
 const AUGMENTS_JSON: &str = include_str!("../../../data/augments.json");
@@ -71,9 +71,11 @@ const ARMOUR: [&str; 7] = ["body armour", "helmet", "glove", "boot", "shield", "
 /// Does an effect for this item group apply to an item of this class?
 fn applies(on: &str, item_class: &str) -> bool {
     let class = singular(item_class);
+    // Tower Shields, Crest Shields and Targes (1.0) are still Shields.
+    let shield = SHIELD_CLASSES.contains(&item_class.trim());
     let martial = MARTIAL.contains(&class.as_str());
     let caster = CASTER.contains(&class.as_str());
-    let armour = ARMOUR.contains(&class.as_str());
+    let armour = shield || ARMOUR.contains(&class.as_str());
     on.split(", ").flat_map(|p| p.split(" or ")).flat_map(|p| p.split(" and ")).any(|group| {
         match singular(group).as_str() {
             "all equipment" => martial || caster || armour,
@@ -81,6 +83,7 @@ fn applies(on: &str, item_class: &str) -> bool {
             "martial weapon" => martial,
             "caster weapon" => caster,
             "armour" => armour,
+            "shield" => shield || class == "shield",
             other => other == class,
         }
     })
@@ -331,6 +334,9 @@ mod tests {
         assert!(lines_on(iron, "Rings").is_empty());
         assert!(applies("Crossbow, Bow or Spear", "Crossbows") && !applies("Crossbow, Bow or Spear", "Wands"));
         assert!(applies("Shields and Bucklers", "Bucklers"));
+        assert!(applies("Shields", "Targes") && applies("Shields and Bucklers", "Tower Shields"));
+        assert!(applies("Armour", "Crest Shields") && !applies("Martial Weapons", "Targes"));
+        assert!(applies("Tower Shields", "Tower Shields") && !applies("Tower Shields", "Targes"));
         assert!(applies("Quarterstaff or Spear", "Quarterstaves"));
         assert!(choices("Bows").contains(&index("Iron Rune")));
     }

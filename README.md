@@ -20,8 +20,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   The game does not log quests or waypoints, so those still move on with the next area.
 - **Campaign HUD** over the game: the current step, the speedrun timer and your level against the area level.
   Drag it by its header; opacity, size and position are in Settings.
-- **Speedrun timer**: total time and time per act, with splits and your best run. It pauses on its own when the game
-  is not in front, when you are AFK, in the hideout or at the login screen.
+- **Speedrun timer**: total time and time per act, with splits and your best run, through Act 6 (the run ends in the
+  endgame town). It pauses on its own when the game is not in front, when you are AFK, in the hideout or at the
+  login screen.
 - **Area level indicator**: green when your level fits the area, yellow or red when you are under or over.
 - **Rewards page**: every permanent bonus of the campaign (passive points, spirit, resistances, life, mana, choices),
   where it is and how to get it. Search by name, place or act, see what you should have by now and what you may have
@@ -77,6 +78,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Private leagues**: the trade site searches them only for their members, logged in, so with a private league set
   in Settings the window builds the search from the lines you pick and opens it in your browser. poe.ninja prices
   keep coming from the public league.
+- **Leagues**: Pover prices in the current challenge league unless you pick another in Settings. When a league you
+  picked ends (the trade site no longer lists it), Pover goes back to the current one and says so in Settings.
 - Ctrl+Alt+D opens it pinned. Unpinned, it closes when the mouse moves away. The item popup has a Price button too.
 - **Stash prices** (hold F7 with the stash open): each slot of a special stash tab (currency, fragments, essences,
   runes, soul cores, idols, delirium, breach, ritual, abyss, expedition) shows its poe.ninja price in exalted or
@@ -109,8 +112,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
   Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left out. The
   Orb of Chance isn't simulated.
-- The 0.5 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
-  alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted or sanctified
+- The 1.0 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
+  alloys replace a modifier like Perfect essences; a flux turns one random resistance modifier (never a fractured
+  one) and never makes a second of its element; the Fracturing Orb needs 4 modifiers that aren't desecrated and
+  never fractures a desecrated one; the Essence of the Breach's modifier comes fractured; a corrupted or sanctified
   item can't be changed (only its unrevealed modifiers revealed).
 - **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
   from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
@@ -166,7 +171,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
 - **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
-  charms), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
+  charms; a build with more than three charms gets a second row), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
   the others their base's); hover it for its mods, or click it to see them beside it, with what an upgrade should
   improve and Find upgrades. Click the other set's weapon, or Weapon set I / II in the bar, to switch weapon sets.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and

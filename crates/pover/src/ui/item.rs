@@ -252,7 +252,7 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
 fn craftable(item: &ParsedItem) -> bool {
     matches!(item.rarity.as_str(), "Normal" | "Magic" | "Rare")
         && !item.corrupted
-        && pover_core::craft::data().kinds.iter().any(|k| k.cls == item.item_class)
+        && pover_core::craft::data().kinds.iter().any(|k| pover_core::item::covers_class(&k.cls, &item.item_class))
 }
 
 fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {

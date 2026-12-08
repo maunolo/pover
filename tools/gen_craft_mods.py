@@ -55,6 +55,10 @@ CLASSES = {
     "Gloves": ("Armour", 3, 3),
     "Boots": ("Armour", 3, 3),
     "Shields": ("Off-hand", 3, 3),
+    # 1.0 split Shields into these three (all still Shields).
+    "Tower Shields": ("Off-hand", 3, 3),
+    "Crest Shields": ("Off-hand", 3, 3),
+    "Targes": ("Off-hand", 3, 3),
     "Bucklers": ("Off-hand", 3, 3),
     "Foci": ("Off-hand", 3, 3),
     "Quivers": ("Off-hand", 3, 3),
