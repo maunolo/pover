@@ -1,5 +1,5 @@
-//! The Build page's Passive tree tab: PoB's passive tree, to plan or refund passives, drawn close up with PoB's
-//! pictures (icons, frames, jewels: `pob/art.rs`) and further away with simple shapes. It follows the weapon set
+//! The Build page's Passive tree tab: PoB's passive tree, to plan or refund passives, drawn with PoB's pictures
+//! (icons, frames, jewels: `pob/art.rs`) at any zoom, and with simple shapes until they're read. It follows the weapon set
 //! picked in the toolbar: that set's weapon set passives count, the other set's are faded. The passive under the
 //! mouse shows what it gives and what planning or refunding it would change; drag to move, the wheel to zoom.
 
@@ -156,21 +156,24 @@ fn radius_px(kind: NodeKind, zoom: f32) -> f32 {
     (r * zoom).max(min)
 }
 
-/// The least zoom passives are drawn with PoB's pictures at (a small passive's frame then about 15 pixels wide): all
-/// at once, further away they're plain discs.
-const ART_ZOOM: f32 = 0.14;
+/// A passive drawn with PoB's pictures: it has some.
+fn pictured(n: &TreeNode) -> bool {
+    n.frames.is_some()
+}
 
-/// A passive drawn with PoB's pictures at this zoom: it has some, and the view is close enough.
-fn pictured(n: &TreeNode, zoom: f32) -> bool {
-    n.frames.is_some() && zoom >= ART_ZOOM
+/// The zoom a passive's pictures are drawn at: the view's, or more far away, so its frame is never smaller than its
+/// disc would be.
+fn art_zoom(n: &TreeNode, zoom: f32) -> f32 {
+    let r = n.frame_size.max(n.size);
+    if r > 0. { zoom.max(radius(n.kind).1 / r) } else { zoom }
 }
 
 /// How big a passive is on screen (its radius, in pixels): its icon (or frame, without one) when drawn with PoB's
 /// pictures (`art`: they're in), else its disc.
 fn size_px(n: &TreeNode, zoom: f32, art: bool) -> f32 {
-    if art && pictured(n, zoom) {
+    if art && pictured(n) {
         let r = if n.icon.is_some() && n.size > 0. { n.size } else { n.frame_size.max(n.size) * 0.8 };
-        r * zoom
+        r * art_zoom(n, zoom)
     } else {
         radius_px(n.kind, zoom)
     }
@@ -187,7 +190,7 @@ fn ring(at: Point<Pixels>, r: f32, width: f32, color: u32) -> gpui::PaintQuad {
 /// found, under the mouse). False when its frame isn't read (yet): it's drawn plain.
 fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut Window) -> bool {
     let Some(frames) = &n.frames else { return false };
-    let zoom = scene.place.zoom;
+    let zoom = art_zoom(n, scene.place.zoom);
     let previewed = scene.preview.contains(&n.id);
     let taken = matches!(l, Look::Own(_) | Look::Planned | Look::Granted);
     let state = if taken || scene.hover == Some(n.id) {
@@ -479,8 +482,8 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 let line = window.text_system().shape_line(name, px(11.), &[run], None);
                 let at = place.screen(&b, n.x, n.y);
                 let art = !scene.art.is_empty();
-                let r = if art && pictured(n, place.zoom) {
-                    n.frame_size.max(n.size) * place.zoom * 0.85
+                let r = if art && pictured(n) {
+                    n.frame_size.max(n.size) * art_zoom(n, place.zoom) * 0.85
                 } else {
                     radius_px(n.kind, place.zoom)
                 };
@@ -493,7 +496,7 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
 
 fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Window) {
     let at = scene.place.screen(&b, n.x, n.y);
-    if !scene.art.is_empty() && pictured(n, scene.place.zoom) && picture(scene, n, l, at, window) {
+    if !scene.art.is_empty() && pictured(n) && picture(scene, n, l, at, window) {
         return;
     }
     let r = radius_px(n.kind, scene.place.zoom);

@@ -199,8 +199,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   "+ Add a support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by
   what they add to the main skill.
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
-  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Close up, passives show the game's icons and frames
-  (and sockets their jewel), read from your PoB's own files; further away, plain dots. It follows the weapon set
+  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Passives show the game's icons and frames (and sockets
+  their jewel) at any zoom, read from your PoB's own files. It follows the weapon set
   picked in the bar: that set's weapon set passives in blue, the other set's faded. Passives an item allocates (an
   amulet's anointment, a jewel socket from a helmet) show allocated too; hovering one shows what the build would lose
   without it. Hover a passive for what it gives and what planning it (with
