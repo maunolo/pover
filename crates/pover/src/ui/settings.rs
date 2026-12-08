@@ -2,11 +2,11 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px, rgb,
+    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    Modifiers, ModifiersChangedEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb,
 };
 use pover_core::config::{Config, Hotkeys};
-use pover_core::hotkey::Accelerator;
+use pover_core::hotkey::{self, Accelerator};
 use pover_core::i18n::Lang;
 use pover_core::tr;
 use pover_core::trade::{self, ListedWithin, ListingStatus, PricedIn};
@@ -19,6 +19,7 @@ use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
 use crate::ui::text_input::TextInput;
 use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle};
 use crate::update::UpdateStatus;
+use crate::win32::input;
 use crate::win32::window::open_external;
 
 /// "− value +" control for a number setting.
@@ -149,7 +150,75 @@ impl MainWindow {
         input
     }
 
-    pub(crate) fn settings_page(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    /// A click on a hotkey's box: the next keys pressed become its hotkey. A click on the box recording stops it.
+    fn hk_record(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pages.hk_recording.is_some_and(|(r, _)| r == id) && self.key_focus.is_focused(window) {
+            self.hk_stop(window, cx);
+            return;
+        }
+        self.pages.hk_recording = Some((id, Modifiers::default()));
+        window.focus(&self.key_focus);
+        cx.notify();
+    }
+
+    fn hk_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pages.hk_recording = None;
+        window.focus(&self.focus);
+        cx.notify();
+    }
+
+    fn hk_set(&mut self, field: HotkeyField, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, cx| {
+            *field(&mut s.config.hotkeys) = text;
+            s.config_changed(cx);
+        });
+        self.hk_stop(window, cx);
+    }
+
+    /// A key pressed while recording: with the modifiers held, it is the hotkey. Esc stops recording, Backspace or
+    /// Delete clears the hotkey. The key comes from what Windows saw (the names the window gives keys follow the
+    /// keyboard's layout); nothing else hears it.
+    fn hk_key_down(&mut self, field: HotkeyField, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let m = ev.keystroke.modifiers;
+        if ev.is_held || m.platform {
+            return;
+        }
+        let held: Vec<u32> = hotkey::known_keys().filter(|vk| input::was_key_down(*vk)).collect();
+        let Some(vk) = hotkey::pressed_key(&held, &ev.keystroke.key) else {
+            return;
+        };
+        // Shift+1 reaches the window as "!" without Shift: the keyboard says whether it is held.
+        let acc =
+            Accelerator { ctrl: m.control, alt: m.alt, shift: m.shift || input::was_key_down(input::VK_SHIFT), vk };
+        let plain = !acc.ctrl && !acc.alt && !acc.shift;
+        match vk {
+            input::VK_ESCAPE => self.hk_stop(window, cx),
+            0x08 | 0x2E if plain => self.hk_set(field, String::new(), window, cx),
+            _ => self.hk_set(field, acc.label(), window, cx),
+        }
+    }
+
+    /// Ctrl, Alt or Shift pressed or let go while recording: shown in the box. Capslock only comes this way.
+    fn hk_modifiers(
+        &mut self,
+        id: &'static str,
+        field: HotkeyField,
+        ev: &ModifiersChangedEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let m = ev.modifiers;
+        if input::was_key_down(input::VK_CAPITAL) {
+            let acc = Accelerator { ctrl: m.control, alt: m.alt, shift: m.shift, vk: input::VK_CAPITAL };
+            self.hk_set(field, acc.label(), window, cx);
+            return;
+        }
+        self.pages.hk_recording = Some((id, m));
+        cx.notify();
+    }
+
+    pub(crate) fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let st = self.state.clone();
         let s = self.state.read(cx);
         let c = s.config.clone();
@@ -271,26 +340,78 @@ impl MainWindow {
             .child(row(tr!("Character"), character));
 
         // ---- hotkeys
+        let keys: Vec<(&'static str, String)> = hotkey_fields()
+            .into_iter()
+            .map(|(label, _, field)| (label, field(&mut c.hotkeys.clone()).trim().to_string()))
+            .collect();
+        let recording = self.pages.hk_recording.filter(|_| self.key_focus.is_focused(window));
         let mut hk_rows = Vec::new();
-        for (label, key, field) in hotkey_fields() {
-            let mut tmp = c.hotkeys.clone();
-            let value = field(&mut tmp).clone();
-            let input = self.field(
-                format!("hk:{key}"),
-                tr!("Not set"),
-                &value,
-                Box::new(move |s, t| *field(&mut s.config.hotkeys) = t.trim().to_string()),
-                cx,
-            );
+        for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
+            let value = keys[i].1.clone();
             let parsed = Accelerator::parse(&value);
-            let note = if value.trim().is_empty() {
+            let twin = parsed.and_then(|a| {
+                keys.iter()
+                    .enumerate()
+                    .find(|(j, (_, v))| *j != i && Accelerator::parse(v) == Some(a))
+                    .map(|(_, k)| k.0)
+            });
+            let note = if value.is_empty() {
                 None
             } else if parsed.is_none() {
                 Some(chip_ok(false, tr!("Unknown key")))
             } else if parsed.is_some_and(|a| conflicts.contains(&a.label())) {
                 Some(chip_ok(false, tr!("Taken by another program")))
             } else {
-                None
+                twin.map(|other| chip_ok(false, &tr!("Same key as {}", other)))
+            };
+            let held = recording.filter(|(r, _)| *r == id).map(|(_, m)| m);
+            let shown = match held {
+                Some(m) if m.control || m.alt || m.shift => {
+                    let mut parts: Vec<&str> = Vec::new();
+                    for (on, name) in [(m.control, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift")] {
+                        if on {
+                            parts.push(name);
+                        }
+                    }
+                    (format!("{}+…", parts.join("+")), theme::ACCENT)
+                }
+                Some(_) => (tr!("Press a key…").to_string(), theme::ACCENT),
+                None if value.is_empty() => (tr!("Not set").to_string(), theme::FAINT),
+                None => (value.clone(), theme::TEXT),
+            };
+            let key_box = div()
+                .id(ElementId::Name(format!("hk-box-{id}").into()))
+                .w(px(150.))
+                .h(px(28.))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(if held.is_some() { theme::ACCENT } else { theme::BORDER }))
+                .bg(rgb(theme::BG))
+                .font_family(theme::FONT_MONO)
+                .text_size(px(13.))
+                .text_color(rgb(shown.1))
+                .cursor_pointer()
+                .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::BORDER_HI))))
+                .child(shown.0)
+                .on_click(cx.listener(move |this, _, window, cx| this.hk_record(id, window, cx)))
+                .when(held.is_some(), |d| {
+                    d.track_focus(&self.key_focus)
+                        .on_key_down(cx.listener(move |this, ev, window, cx| this.hk_key_down(field, ev, window, cx)))
+                        .on_modifiers_changed(
+                            cx.listener(move |this, ev, window, cx| this.hk_modifiers(id, field, ev, window, cx)),
+                        )
+                });
+            let clear = {
+                let st = st.clone();
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    st.update(cx, |s, cx| {
+                        field(&mut s.config.hotkeys).clear();
+                        s.config_changed(cx);
+                    })
+                }
             };
             hk_rows.push(row(
                 label,
@@ -298,14 +419,17 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().w(px(150.)).font_family(theme::FONT_MONO).child(input))
+                    .child(key_box)
+                    .when(!value.is_empty() && held.is_none(), |d| {
+                        d.child(icon_button(ElementId::Name(format!("hk-clear-{id}").into()), "×", clear))
+                    })
                     .children(note),
             ));
         }
         let hotkeys = panel()
             .child(section_title(tr!("Hotkeys")))
             .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
-                "Active only while the game is in front. Write keys like F5, Ctrl+Alt+D, Capslock. Hold ESC to open this window over the game."
+                "Active only while the game is in front. Click a hotkey and press the keys you want (Esc cancels, Backspace clears it). Hold ESC to open this window over the game."
             )))
             .children(hk_rows);
 

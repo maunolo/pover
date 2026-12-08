@@ -242,7 +242,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 
 **App**
 - Tray icon (left click opens Pover, right click for the menu), one instance only, optional start minimized.
-- All hotkeys can be changed in Settings. Pover shows which ones are unknown or already taken by another program.
+- All hotkeys can be changed in Settings: click one and press the keys you want (Esc cancels, Backspace clears it).
+  Pover shows which ones are unknown, set twice or already taken by another program.
 - Hotkeys are only active while the game is in front, so they never get in the way elsewhere.
 - **Help page**: every hotkey as you set it, the other keys and clicks, and links.
 - **Updates**: Pover looks for a new version on GitHub at start and every 6 hours. When one is out, "Update to x.y.z"

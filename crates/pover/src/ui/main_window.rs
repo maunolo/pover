@@ -212,6 +212,8 @@ pub(crate) struct Pages {
     /// The Build page's scroll: the passive tree goes along with it, but keeps its place when the page above it
     /// changes.
     pub pob_scroll: gpui::ScrollHandle,
+    /// Settings: the hotkey being recorded (its row), with the modifiers held so far.
+    pub hk_recording: Option<(&'static str, gpui::Modifiers)>,
 }
 
 impl Default for Pages {
@@ -259,6 +261,7 @@ impl Default for Pages {
             pob_saving: false,
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
+            hk_recording: None,
         }
     }
 }
@@ -266,6 +269,8 @@ impl Default for Pages {
 pub struct MainWindow {
     pub(crate) state: Entity<Pover>,
     pub(crate) focus: FocusHandle,
+    /// Settings: the box of the hotkey being recorded has it, so the keys pressed go there.
+    pub(crate) key_focus: FocusHandle,
     pub(crate) tab: Tab,
     /// Act shown in the step list; `None` follows the current step.
     pub(crate) act_filter: Option<u32>,
@@ -278,6 +283,7 @@ pub struct MainWindow {
     toast: Option<(SharedString, u32)>,
     toast_gen: u64,
     _observe: Subscription,
+    _key_blur: Subscription,
 }
 
 /// Writes an input's text into the state.
@@ -288,9 +294,17 @@ impl MainWindow {
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
         let focus = cx.focus_handle();
         window.focus(&focus);
+        let key_focus = cx.focus_handle();
+        // A click anywhere else stops recording a hotkey.
+        let key_blur = cx.on_blur(&key_focus, window, |this, _, cx| {
+            if this.pages.hk_recording.take().is_some() {
+                cx.notify();
+            }
+        });
         Self {
             state,
             focus,
+            key_focus,
             tab: Tab::Campaign,
             act_filter: None,
             inputs: HashMap::new(),
@@ -300,6 +314,7 @@ impl MainWindow {
             toast: None,
             toast_gen: 0,
             _observe: observe,
+            _key_blur: key_blur,
         }
     }
 

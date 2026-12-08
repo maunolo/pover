@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use pover_core::hotkey::Accelerator;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
-    MapVirtualKeyW, SendInput, VIRTUAL_KEY,
+    GetAsyncKeyState, GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+    MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VIRTUAL_KEY,
 };
 
 pub const VK_SHIFT: u32 = 0x10;
@@ -15,6 +15,7 @@ pub const VK_CONTROL: u32 = 0x11;
 pub const VK_MENU: u32 = 0x12;
 pub const VK_RETURN: u32 = 0x0D;
 pub const VK_ESCAPE: u32 = 0x1B;
+pub const VK_CAPITAL: u32 = 0x14;
 
 /// Presses or releases a key, with both the virtual code and the scan code (like a real keyboard).
 fn key(vk: u32, up: bool) {
@@ -45,6 +46,12 @@ fn up(vk: u32) {
 /// Only reads whether a key is down right now (does not capture or block it).
 pub fn is_key_down(vk: u32) -> bool {
     (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0
+}
+
+/// Whether a key was down when the key message Pover's window is handling came (the window's own view of the
+/// keyboard: only reads it). Recording a hotkey in Settings uses it, while Pover is in front.
+pub fn was_key_down(vk: u32) -> bool {
+    (unsafe { GetKeyState(vk as i32) } as u16 & 0x8000) != 0
 }
 
 /// Releases the modifiers of the hotkey that triggered us, so the game does not see Alt+Enter or Ctrl+Alt+V.

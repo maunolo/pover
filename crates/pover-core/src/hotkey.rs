@@ -100,6 +100,23 @@ pub fn vk_of(token: &str) -> Option<u32> {
     NAMED.iter().find(|(n, _)| n.eq_ignore_ascii_case(alias)).map(|(_, vk)| *vk)
 }
 
+/// Every main key a hotkey can use (those [`key_name`] has a name for).
+pub fn known_keys() -> impl Iterator<Item = u32> {
+    (0x30..=0x39).chain(0x41..=0x5A).chain(0x60..=0x69).chain(0x70..=0x87).chain(NAMED.iter().map(|(_, vk)| *vk))
+}
+
+/// The main key of a press being recorded. `held` are the [`known_keys`] down as it came, `name` what the window
+/// called it ("f5", "a", "!" for Shift+1: it depends on the keyboard's layout). The named key when it is held, else
+/// the one key held, else the name alone (when the keys held can't be read). `None` when it can't be told.
+pub fn pressed_key(held: &[u32], name: &str) -> Option<u32> {
+    let named = vk_of(name);
+    match held {
+        [] => named,
+        [one] => Some(*one),
+        many => named.filter(|vk| many.contains(vk)),
+    }
+}
+
 /// Display name of a virtual-key code (inverse of [`vk_of`]).
 pub fn key_name(vk: u32) -> String {
     match vk {
@@ -126,5 +143,25 @@ mod tests {
         assert_eq!(Accelerator::parse("Ctrl"), None);
         assert_eq!(Accelerator::parse("A+B"), None);
         assert_eq!(key_name(0x7B), "F12");
+    }
+
+    #[test]
+    fn a_recorded_press_takes_the_key_held() {
+        // The window's name for the key wins when that key is held.
+        assert_eq!(pressed_key(&[0x74], "f5"), Some(0x74));
+        assert_eq!(pressed_key(&[0x41, 0x74], "f5"), Some(0x74));
+        // Names that follow the layout (Shift+1 is "!", the key left of 1 is "'" on some keyboards): the key held.
+        assert_eq!(pressed_key(&[0x31], "!"), Some(0x31));
+        assert_eq!(pressed_key(&[0xC0], "'"), Some(0xC0));
+        // The numpad's 1 is named like the top row's.
+        assert_eq!(pressed_key(&[0x61], "1"), Some(0x61));
+        // No key held to read: the name alone, if Pover knows it.
+        assert_eq!(pressed_key(&[], "space"), Some(0x20));
+        assert_eq!(pressed_key(&[], "pagedown"), Some(0x22));
+        assert_eq!(pressed_key(&[], ","), None);
+        // Two keys held and the name is neither: can't tell.
+        assert_eq!(pressed_key(&[0x41, 0xC0], "'"), None);
+        assert!(known_keys().all(|vk| !key_name(vk).starts_with("0x")));
+        assert!(known_keys().any(|vk| vk == 0x14));
     }
 }
