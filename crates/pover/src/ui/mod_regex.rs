@@ -404,7 +404,7 @@ impl MainWindow {
                     .items_center()
                     .gap(px(4.))
                     .child(small_label(label).w(px(96.)).flex_none())
-                    .child(div().w(px(48.)).flex_none().child(self.search_input(key, tr!("any"), cx))),
+                    .child(div().w(px(60.)).flex_none().child(self.search_input(key, tr!("any"), cx))),
             );
         }
         p
@@ -493,7 +493,7 @@ impl MainWindow {
         if !(on && l.has_min()) {
             return row;
         }
-        row.child(div().w(px(56.)).flex_none().child(self.search_input(&min_key(kind, &l.key), tr!("min"), cx)))
+        row.child(div().w(px(60.)).flex_none().child(self.search_input(&min_key(kind, &l.key), tr!("min"), cx)))
             .child(small_label(tr!("up to {}", max_text(l.max))).w(px(64.)).flex_none())
     }
 

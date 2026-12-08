@@ -1142,7 +1142,7 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .child(div().w(px(48.)).flex_none().child(ilvl))
+                        .child(div().w(px(60.)).flex_none().child(ilvl))
                         .child(small(tr!("Modifiers above the item level can't roll."), theme::FAINT)),
                 )),
         )
