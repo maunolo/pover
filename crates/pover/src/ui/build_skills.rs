@@ -2,14 +2,19 @@
 //! supports that could go in a socket, best first by boss DPS. A click on one tries it in the stats, Use keeps it;
 //! the gems kept can be undone, saved in the build as a new skill set, or copied as a build code.
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledImage, div, img, px, rgb, rgba,
 };
-use pover_core::pob::{Gem, GemEdit, SkillGems, Summary, SupportChoice};
+use pover_core::inventory;
+use pover_core::pob::{Gem, GemEdit, SkillGems, Summary, SupportChoice, SupportChoices};
 use pover_core::tr;
 
+use crate::images::Picture;
 use crate::pob::skills::Edit;
 use crate::theme;
 use crate::ui::build::{BuildMenu, dropdown, small, text};
@@ -33,6 +38,39 @@ fn gem_color(color: Option<&str>) -> u32 {
 
 fn dot(color: Option<&str>) -> Div {
     div().size(px(8.)).flex_none().rounded_full().bg(rgb(gem_color(color)))
+}
+
+/// The gem pictures on disk, by picture.
+type Pictures = HashMap<Picture, PathBuf>;
+
+/// The supports a filter keeps, best first.
+fn matching<'a>(list: &'a SupportChoices, filter: &'a str) -> impl Iterator<Item = &'a SupportChoice> {
+    list.choices.iter().filter(move |c| filter.is_empty() || c.name.to_lowercase().contains(filter))
+}
+
+/// How many supports the list shows: the first few, or all of them.
+fn rows_shown(all: bool) -> usize {
+    if all { usize::MAX } else { FIRST_CHOICES }
+}
+
+/// The pictures of these gems (those not on disk yet start downloading).
+fn wanted<'a>(names: impl Iterator<Item = &'a str>) -> Vec<Picture> {
+    let set: HashSet<Picture> = names.filter_map(inventory::gem_art).map(|a| Picture::Art(a.to_string())).collect();
+    set.into_iter().collect()
+}
+
+/// A gem's icon, edged in its attribute's colour; its colour's dot while the picture isn't there.
+fn gem_icon(name: &str, color: Option<&str>, size: f32, pics: &Pictures) -> Div {
+    let file = inventory::gem_art(name).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+    let frame = div().size(px(size)).flex_none().flex().items_center().justify_center();
+    match file {
+        Some(f) => frame
+            .rounded(px(size * 0.22))
+            .border_1()
+            .border_color(rgb(gem_color(color)))
+            .child(img(f).size_full().rounded(px(size * 0.22)).object_fit(ObjectFit::Cover)),
+        None => frame.child(dot(color)),
+    }
 }
 
 /// "+12.3%" in green, "-4.0%" in red, a dash when it doesn't change.
@@ -139,7 +177,13 @@ impl MainWindow {
             Some(Err(e)) => return (controls, div().child(text(e, theme::DANGER))),
             Some(Ok(g)) => g,
         };
-        let left = self.pob_gem_list(&gems, socket, cx);
+        // Pictures for the gems, and for the supports the list shows (not the hundreds behind "Show all").
+        let all = self.pages.pob_skill_all || !filter.is_empty();
+        let names = gems.gems.iter().map(|g| g.name.as_str());
+        let listed = choices.iter().flatten().flat_map(|l| matching(l, &filter).take(rows_shown(all)));
+        let wanted = wanted(names.chain(listed.map(|c| c.name.as_str())));
+        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
             None => div().p(px(4.)).child(text(
                 tr!("Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it."),
@@ -159,6 +203,7 @@ impl MainWindow {
                     tried,
                     filter,
                     filter_input: filter_input.into_any_element(),
+                    pics: &pics,
                 }, cx)
             }
         };
@@ -176,7 +221,13 @@ impl MainWindow {
     }
 
     /// The group's skill gems (level and quality), then its supports with what each adds, and room for one more.
-    fn pob_gem_list(&mut self, gems: &SkillGems, socket: Option<(u32, u32)>, cx: &mut Context<Self>) -> Div {
+    fn pob_gem_list(
+        &mut self,
+        gems: &SkillGems,
+        socket: Option<(u32, u32)>,
+        pics: &Pictures,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let group = gems.group;
         let edit = |this: &mut Self, e: GemEdit, label: String, cx: &mut Context<Self>| {
             this.state.update(cx, |s, cx| s.pob_skill_edit(Edit { edit: e, label }, cx));
@@ -212,8 +263,8 @@ impl MainWindow {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(7.))
-                            .child(dot(g.color.as_deref()))
+                            .gap(px(8.))
+                            .child(gem_icon(&g.name, g.color.as_deref(), 30., pics))
                             .child(
                                 div()
                                     .flex_1()
@@ -261,7 +312,8 @@ impl MainWindow {
         );
         let count = gems.supports().count();
         for g in gems.supports() {
-            out = out.child(self.pob_support_row(group, g, socket == Some((group, g.index)), gems.editable, cx));
+            let on = socket == Some((group, g.index));
+            out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
         }
         if !gems.editable {
             out = out.child(text(
@@ -299,7 +351,15 @@ impl MainWindow {
 
     /// A support: its colour and name, what it adds, and a button to take it out. A click looks for what could go
     /// in its place.
-    fn pob_support_row(&mut self, group: u32, g: &Gem, on: bool, editable: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn pob_support_row(
+        &mut self,
+        group: u32,
+        g: &Gem,
+        on: bool,
+        editable: bool,
+        pics: &Pictures,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let index = g.index;
         let name = g.name.clone();
         let (adds, color) = percent(g.adds_dps);
@@ -335,7 +395,7 @@ impl MainWindow {
                 invert(g.adds_dps),
                 invert(g.adds_hit)
             ))]))
-            .child(dot(g.color.as_deref()))
+            .child(gem_icon(&g.name, g.color.as_deref(), 22., pics))
             .child(
                 div()
                     .flex_1()
@@ -380,7 +440,7 @@ impl MainWindow {
 
     /// The supports that could go in a socket, best first, with the one tried lit and a button to keep it.
     fn pob_choice_list(&mut self, v: ChoiceView, cx: &mut Context<Self>) -> Div {
-        let ChoiceView { group, gem, current, skill, choices, ranking, trying, tried, filter, filter_input } = v;
+        let ChoiceView { group, gem, current, skill, choices, ranking, trying, tried, filter, filter_input, pics } = v;
         let title = match &current {
             Some(c) => tr!("In place of {}", c),
             None => tr!("A new support for {}", skill),
@@ -410,12 +470,11 @@ impl MainWindow {
             tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
             theme::FAINT,
         ));
-        let shown: Vec<&SupportChoice> =
-            list.choices.iter().filter(|c| filter.is_empty() || c.name.to_lowercase().contains(&filter)).collect();
+        let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();
         let all = self.pages.pob_skill_all || !filter.is_empty();
         let total = shown.len();
         let mut rows = div().flex().flex_col().gap(px(2.));
-        for c in shown.iter().take(if all { usize::MAX } else { FIRST_CHOICES }) {
+        for c in shown.iter().take(rows_shown(all)) {
             let edit = Edit {
                 edit: GemEdit::Support { group, gem, id: c.id.clone() },
                 label: match &current {
@@ -424,7 +483,7 @@ impl MainWindow {
                 },
             };
             let lit = trying.as_ref() == Some(&edit);
-            rows = rows.child(self.pob_choice_row(c, edit, lit, tried.clone().filter(|_| lit), cx));
+            rows = rows.child(self.pob_choice_row(c, edit, lit, tried.clone().filter(|_| lit), pics, cx));
         }
         if shown.is_empty() {
             rows = rows.child(text(tr!("No support fits this skill."), theme::MUTED));
@@ -449,6 +508,7 @@ impl MainWindow {
         edit: Edit,
         lit: bool,
         tried: Option<Result<(), String>>,
+        pics: &Pictures,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (change, color) = percent(c.change);
@@ -480,7 +540,7 @@ impl MainWindow {
             .cursor_pointer()
             .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
             .on_click(try_it)
-            .child(dot(c.color.as_deref()))
+            .child(gem_icon(&c.name, c.color.as_deref(), 22., pics))
             .child(
                 div()
                     .flex_1()
@@ -543,19 +603,20 @@ impl MainWindow {
 }
 
 /// What the list of supports for a socket shows.
-struct ChoiceView {
+struct ChoiceView<'a> {
     group: u32,
     gem: u32,
     /// The gem in the socket; none for a new one.
     current: Option<String>,
     /// The group's skill.
     skill: String,
-    choices: Option<Result<pover_core::pob::SupportChoices, String>>,
+    choices: Option<Result<SupportChoices, String>>,
     ranking: bool,
     trying: Option<Edit>,
     tried: Option<Result<(), String>>,
     filter: String,
     filter_input: AnyElement,
+    pics: &'a Pictures,
 }
 
 /// What the main skill loses without a support that adds `adds` percent: "-23.1%".

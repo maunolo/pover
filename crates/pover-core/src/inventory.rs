@@ -166,6 +166,19 @@ pub fn unique_art(name: &str) -> Option<&'static str> {
     UNIQUES.get(name).map(String::as_str)
 }
 
+/// Gem name → its icon (`data/gem-art.json`, from poe2db's gem list: `tools/gen_gem_art.py`).
+static GEMS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../data/gem-art.json")).unwrap_or_else(|e| {
+        log::warn!("gem pictures not read: {e}");
+        HashMap::new()
+    })
+});
+
+/// A gem's icon (skill, spirit, support or lineage gem, by PoB's name for it), as a path on poe2db's image server.
+pub fn gem_art(name: &str) -> Option<&'static str> {
+    GEMS.get(name).map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +225,9 @@ mod tests {
         assert!(base_art("Stone Charm").is_some_and(|a| a.starts_with("Art/2DItems/Charms/")));
         assert!(unique_art("The Wicked Quill").is_some_and(|a| a.contains("/Uniques/")));
         assert_eq!(unique_art("Iron Ring"), None);
+        assert!(gem_art("Ice Nova").is_some_and(|a| a.to_lowercase().contains("skillicons")));
+        assert!(gem_art("Brutality I").is_some_and(|a| a.to_lowercase().contains("/support/")));
+        assert_eq!(gem_art("Iron Ring"), None);
         assert_eq!(slot_class("Flask 2"), Some("Mana Flasks"));
         assert_eq!(slot_class("Weapon 1"), None);
         assert!(is_jewel("Gloves Jewel Socket 1") && is_jewel("Jewel 26725") && !is_jewel("Gloves"));

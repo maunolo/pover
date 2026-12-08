@@ -181,13 +181,13 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   crit chance and bonus), best first by what you look for, the price, and the whisper to copy. Click a card to see
   its changes in the stats. Set a top price in exalted or divine orbs; the search uses
   your price check's league, seller status and listing age.
-- **Skills**: the Skills tab shows a skill's gems: the skill gem's level and quality (− and + try another), and each
-  support with what it adds to the main skill's boss DPS (hover it for how much less without it, on bosses and
-  maps). Click a support and every support that could go in its place is ranked by the boss DPS PoB calculates with
-  it: the best tier your level allows, only higher tiers of the one there, none of a kind the skill already has,
-  and "also in" when another skill has one. Click one to try it in the stats, then Use to keep it; "+ Add a
-  support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by what they
-  add to the main skill.
+- **Skills**: the Skills tab shows a skill's gems, with their icons: the skill gem's level and quality (− and + try
+  another), and each support with what it adds to the main skill's boss DPS (hover it for how much less without it,
+  on bosses and maps). Click a support and every support that could go in its place is ranked by the boss DPS PoB
+  calculates with it: the best tier your level allows, only higher tiers of the one there, none of a kind the skill
+  already has, and "also in" when another skill has one. Click one to try it in the stats, then Use to keep it;
+  "+ Add a support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by
+  what they add to the main skill.
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). It follows the weapon set picked in the bar: that set's
   weapon set passives in blue, the other set's faded. Passives an item allocates (an amulet's anointment, a jewel
@@ -387,7 +387,8 @@ The price check's augments (runes, soul cores, idols and what they do on each ki
 The Build page's pictures of uniques live in `data/unique-art.json`; `python tools/gen_unique_art.py` rebuilds it
 from poe2db's unique item list (one request). The flasks' and charms' pictures (bases the crafting data doesn't
 have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it from poe2db's flask and charm lists
-(three requests).
+(three requests). The Skills tab's gem icons live in `data/gem-art.json`; `python tools/gen_gem_art.py` rebuilds it
+from poe2db's gem list (one request).
 
 ## Layout
 
@@ -417,7 +418,7 @@ have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it f
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
   `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json`;
-  `tools/gen_base_art.py`: `data/base-art.json` (see above);
+  `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json` (see above);
   `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.
