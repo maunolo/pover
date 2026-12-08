@@ -108,6 +108,10 @@ pub struct KindDef {
     /// Each base's picture on poe2db's image server ("Art/2DItems/Rings/Basetypes/IronRing.webp"), as `bases`.
     #[serde(default)]
     pub art: Vec<String>,
+    /// Each base's implicit modifier lines with their roll ranges, as `bases`: "(2-4) Life Regeneration per
+    /// second", "-1 Prefix Modifier allowed"...
+    #[serde(default)]
+    pub implicits: Vec<Vec<String>>,
     /// (modifier, spawn weight).
     pub mods: Vec<(usize, u32)>,
     #[serde(default)]
@@ -148,6 +152,29 @@ impl KindDef {
     pub fn art_of(&self, base: &str) -> Option<&str> {
         let i = self.bases.iter().position(|b| b == base)?;
         self.art.get(i).map(String::as_str).filter(|a| !a.is_empty())
+    }
+
+    /// A base's implicit modifier lines, with their roll ranges.
+    pub fn implicits_of(&self, base: &str) -> &[String] {
+        let i = self.bases.iter().position(|b| b == base);
+        i.and_then(|i| self.implicits.get(i)).map_or(&[], Vec::as_slice)
+    }
+
+    /// How many more prefixes and suffixes a base allows, from its implicits: [-1, -1] on an Absent Amulet ("-1
+    /// Prefix Modifier allowed", "-1 Suffix Modifier allowed"), [2, -2] on a Penumbra Ring.
+    pub fn allowed(&self, base: &str) -> [i32; 2] {
+        let mut out = [0, 0];
+        for line in self.implicits_of(base) {
+            let Some((n, rest)) = line.split_once(' ') else { continue };
+            let Ok(n) = n.parse::<i32>() else { continue };
+            let side = match rest.trim_end_matches(" allowed").trim_end_matches('s') {
+                "Prefix Modifier" => 0,
+                "Suffix Modifier" => 1,
+                _ => continue,
+            };
+            out[side] += n;
+        }
+        out
     }
 
     /// Tier of a modifier of the pool (1 is the best) and how many tiers its group has.
@@ -766,7 +793,7 @@ impl Action {
 /// What an omen changes, and which step uses it up. Only the crafting omens a player can get in the current
 /// leagues: Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the Homogenising ones
 /// are Standard-only since 0.4.0, and Omen of Corruption since 0.5.0. Omen of the Blessed (a Divine Orb that rerolls
-/// only implicit modifiers) is left out: the simulator has no implicit modifiers.
+/// only implicit modifiers) is left out: the simulator shows a base's implicits but doesn't roll them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Omen {
     SinistralExaltation,
@@ -1176,10 +1203,12 @@ impl CraftItem {
     }
 
     /// Most prefixes (or suffixes) the item can have at its rarity: on a rare one, more with Serle's Triumph or a
-    /// modifier that allows one more ("+1 Suffix Modifier allowed", from a Liquid Emotion).
+    /// modifier that allows one more ("+1 Suffix Modifier allowed", from a Liquid Emotion). The base's implicits
+    /// change it at every rarity: an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed")
+    /// has room for 2 and 2 when rare, and for none when magic, as the magic ones listed for sale show.
     pub fn max(&self, affix: u8) -> usize {
-        match self.rarity {
-            Rarity::Normal => 0,
+        let most = match self.rarity {
+            Rarity::Normal => return 0,
             Rarity::Magic => 1,
             Rarity::Rare => {
                 let base = usize::from(if affix == PREFIX { self.kind().prefixes } else { self.kind().suffixes });
@@ -1189,7 +1218,17 @@ impl CraftItem {
                     self.mods.iter().filter(|m| m.def().is_some_and(|d| d.text.iter().any(|t| t == line))).count();
                 base + usize::from(rune) + allowed
             }
-        }
+        };
+        let change = self.kind().allowed(&self.base)[affix_index(affix)];
+        most.saturating_add_signed(change as isize)
+    }
+
+    /// Whether the item's modifiers fit on another base of its kind: one whose implicits allow fewer prefixes or
+    /// suffixes may not have room for them.
+    pub fn fits_base(&self, base: &str) -> bool {
+        let mut other = self.clone();
+        other.base = base.to_string();
+        [PREFIX, SUFFIX].into_iter().all(|g| other.count(g) <= other.max(g))
     }
 
     /// Crafted modifiers (essences, alloys, Liquid Emotions) the item can have: one, two with Astrid's Creativity.
@@ -1406,6 +1445,8 @@ impl CraftItem {
     fn run(&self, plan: &Plan, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         let gone: Vec<usize> = plan.remove.get(rng.below(plan.remove.len())).copied().into_iter().collect();
         let mut it = self.without(plan, &gone);
+        // A base that leaves no room at the new rarity (a magic Absent Amulet) takes the orb but no modifier.
+        let roomless = it.max(PREFIX) == 0 && it.max(SUFFIX) == 0;
         let mut added = 0;
         for d in &plan.draws {
             if let Some(id) = pick_weighted(&it.candidates(*d), rng) {
@@ -1413,7 +1454,7 @@ impl CraftItem {
                 added += 1;
             }
         }
-        if !plan.draws.is_empty() && added == 0 {
+        if !plan.draws.is_empty() && added == 0 && !roomless {
             return Err(tr!("No modifier can roll on this item with these choices."));
         }
         Ok(it)
@@ -2708,6 +2749,55 @@ Twice Corrupted";
         assert_eq!((it.enchants[2].def, it.enchants[2].lines()), (None, vec!["Something else".to_string()]));
         assert!(it.check(&Action::Architect, &none()).is_err());
         assert!(it.check(&Action::Sacrifice, &none()).is_ok(), "the Mana one can still be upgraded");
+    }
+
+    /// Bases whose implicits change how many prefixes and suffixes they allow.
+    #[test]
+    fn base_implicits_change_the_room() {
+        let d = data();
+        let (amulets, rings) = (kind("amulets"), kind("rings"));
+        let on = |k: usize, base: &str| {
+            assert!(d.kinds[k].bases.iter().any(|b| b == base), "{base}");
+            CraftItem::new(k, base, 82)
+        };
+        assert_eq!(d.kinds[amulets].allowed("Absent Amulet"), [-1, -1]);
+        assert_eq!(d.kinds[amulets].implicits_of("Crimson Amulet"), ["(2-4) Life Regeneration per second"]);
+        assert_eq!(d.kinds[amulets].allowed("Crimson Amulet"), [0, 0]);
+        let room = |it: &CraftItem| (it.max(PREFIX), it.max(SUFFIX));
+        let mut rng = Rng::new(9);
+
+        // Absent Amulet: 2 and 2 when rare, none when magic.
+        let absent = on(amulets, "Absent Amulet");
+        let magic = absent.apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!((magic.rarity, magic.mods.len(), room(&magic)), (Rarity::Magic, 0, (0, 0)));
+        assert!(magic.check(&Action::Augmentation(Grade::Normal), &none()).is_err());
+        let regal = magic.apply(&Action::Regal(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!((regal.rarity, regal.mods.len(), room(&regal)), (Rarity::Rare, 1, (2, 2)));
+        for _ in 0..50 {
+            let it = absent.apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+            assert_eq!((it.count(PREFIX), it.count(SUFFIX)), (2, 2));
+            assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err(), "no room left");
+        }
+
+        // Penumbra Ring: 5 prefixes and 1 suffix when rare.
+        let mut it = on(rings, "Penumbra Ring").apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        assert_eq!(room(&it), (5, 1));
+        while it.check(&Action::Exalted(Grade::Normal), &none()).is_ok() {
+            it = it.apply(&Action::Exalted(Grade::Normal), &none(), &mut rng).unwrap().item;
+        }
+        assert_eq!((it.count(PREFIX), it.count(SUFFIX)), (5, 1));
+
+        // A rare amulet with 3 prefixes doesn't fit an Absent Amulet; one with 2 and 2 does.
+        let mut full = on(amulets, "Crimson Amulet").apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        while full.count(PREFIX) < 3 {
+            full = full
+                .apply(&Action::Exalted(Grade::Normal), &with(&[Omen::SinistralExaltation]), &mut rng)
+                .unwrap()
+                .item;
+        }
+        assert!(!full.fits_base("Absent Amulet") && full.fits_base("Gold Amulet"));
+        let fit = absent.apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        assert!(fit.fits_base("Crimson Amulet"));
     }
 
     #[test]

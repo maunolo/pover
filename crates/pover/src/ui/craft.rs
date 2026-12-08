@@ -49,6 +49,8 @@ const DESECRATED: u32 = 0xd88a6a;
 const FRACTURED: u32 = 0xc9a66b;
 const ESSENCE: u32 = 0xb48ad8;
 const ENCHANT: u32 = 0x9fb8e8;
+/// The game's colour for implicit modifiers, as the Build page's item cards draw them.
+const IMPLICIT: u32 = 0x8ea8ff;
 const CORRUPTED: u32 = 0xd25b5b;
 const QUALITY: u32 = 0x8fc7a0;
 
@@ -677,6 +679,11 @@ impl MainWindow {
         if let Some(s) = self.pages.craft.session.as_mut()
             && s.item.base != base
         {
+            // A base with room for fewer prefixes or suffixes than the item has (an Absent Amulet) starts over.
+            if !s.item.fits_base(base) {
+                self.craft_reset(Some(base.to_string()), cx);
+                return;
+            }
             s.item.base = base.to_string();
             s.version += 1;
         }
@@ -1206,6 +1213,14 @@ impl MainWindow {
         let shown = c.session.as_ref().map(|s| s.item.base.clone()).unwrap_or_default();
         let worked = c.session.as_ref().is_some_and(Session::can_undo);
         let rows = craft_base_rows(kind, filter, &query);
+        // The item's modifiers don't fit the row's base: another kind's pool, or room for fewer of them.
+        let restarts: Vec<bool> = rows
+            .iter()
+            .map(|r| {
+                (r.kind != kind && worked)
+                    || (r.kind == kind && c.session.as_ref().is_some_and(|s| !s.item.fits_base(r.base)))
+            })
+            .collect();
         let wanted: Vec<Picture> = rows
             .iter()
             .take(MENU_PICTURES)
@@ -1254,8 +1269,20 @@ impl MainWindow {
             }
             last = Some(r.kind);
             let on = r.kind == kind && r.base == shown;
-            let note = (r.kind != kind && worked).then(|| SharedString::from(tr!("new item")));
-            new_item |= note.is_some();
+            // A base whose implicits change the room: how many prefixes and suffixes it has room for when rare.
+            let k = &kinds[r.kind];
+            let [p, s] = k.allowed(r.base);
+            let room = (p != 0 || s != 0).then(|| {
+                let most = |n: u8, change: i32| (i32::from(n) + change).max(0);
+                tr!("Prefixes {} · Suffixes {}", most(k.prefixes, p), most(k.suffixes, s))
+            });
+            let restart = restarts[n].then(|| tr!("new item").to_string());
+            new_item |= restart.is_some();
+            let note = match (room, restart) {
+                (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+                (a, b) => a.or(b),
+            }
+            .map(SharedString::from);
             let art = kinds[r.kind].art_of(r.base).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
             let (k, base) = (r.kind, r.base);
             list = list.child(pick_row(
@@ -1275,7 +1302,7 @@ impl MainWindow {
             list = list.child(small(tr!("Nothing found."), theme::FAINT).px(px(8.)).py(px(4.)));
         }
         let foot = if new_item {
-            tr!("A base marked \"new item\" starts over: its modifiers differ.")
+            tr!("A base marked \"new item\" starts over: the item's modifiers don't fit it.")
         } else if attr_variants(kind).len() > 1 && query.is_empty() {
             tr!("Typing searches every attribute.")
         } else {
@@ -1662,6 +1689,24 @@ impl MainWindow {
         }
         if !extras.is_empty() {
             card = card.child(div().flex().flex_col().items_center().children(extras));
+        }
+        // The base's implicits, with their roll ranges: the simulator doesn't roll them.
+        let implicits = item.kind().implicits_of(&item.base);
+        if !implicits.is_empty() {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(small(tr!("Implicit"), theme::FAINT).w(px(48.)).flex_none())
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(IMPLICIT))
+                            .children(game_ranged(implicits, pt)),
+                    ),
+            );
         }
         if !item.enchants.is_empty() {
             let lines: Vec<String> = item.enchants.iter().flat_map(CraftMod::lines).collect();

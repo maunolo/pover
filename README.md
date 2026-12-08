@@ -115,6 +115,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   alloys replace a modifier like Perfect essences; fluxes leave fractured modifiers alone; a corrupted item takes
   only the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
+- **Base implicits**: the item card shows its base's implicit modifiers, and the ones that change the room count:
+  an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed") has room for 2 prefixes and 2
+  suffixes when rare and none when magic, a Penumbra Ring for 5 prefixes and 1 suffix. The base menu shows the room
+  of those bases, and picking one without room for the item's modifiers starts over.
 - **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
   from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
   less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate.
@@ -411,7 +415,7 @@ builder. After the league starts, run the script again: their modifiers are chec
 "(new)" mark goes away on its own.
 
 The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures,
-the Vaal Orb's enchantments with their Orb of Sacrifice upgrades and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
+the bases' implicit modifiers, the Vaal Orb's enchantments with their Orb of Sacrifice upgrades and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
 modifier calculator pages and its Blazing Flux page, one request every 1.5 s, and the trade site's item and static
 lists; item classes with no base on the trade site yet are left out):
 
