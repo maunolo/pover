@@ -203,7 +203,7 @@ impl MainWindow {
         let v = View::read(self.state.read(cx), self.pages.loot_list.as_deref(), &query);
         let wanted: Vec<Picture> =
             v.list.iter().flat_map(|l| l.tiers.iter().flat_map(|t| t.bases.iter().map(|b| picture(b)))).collect();
-        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
 
         let header = div()
             .flex_none()

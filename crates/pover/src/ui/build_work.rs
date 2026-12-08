@@ -363,7 +363,7 @@ impl MainWindow {
         let ranked: Vec<Upgrade> = u.ranked().into_iter().cloned().collect();
         let more = u.more_to_fetch() && !u.fetching;
         let none_better = u.none_better();
-        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let preview = self.pages.pob_preview.clone();
         let show_mods = self.pages.pob_up_mods;
 

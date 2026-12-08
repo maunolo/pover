@@ -1029,9 +1029,14 @@ impl MainWindow {
         names.extend(Omen::TOGGLES.iter().chain([&Omen::AbyssalEchoes]).map(|o| o.name().to_string()));
         names.extend(s.spent.keys().cloned());
         names.extend(c.selected.as_ref().map(|a| a.item_name(kind)));
-        let mut wanted: Vec<Picture> = names.into_iter().filter(|n| !n.is_empty()).map(Picture::Currency).collect();
-        wanted.extend(kind.art_of(&s.item.base).map(|a| Picture::Art(a.to_string())));
-        self.state.update(cx, |st, cx| st.pictures(&wanted, cx))
+        let currency: Vec<Picture> = names.into_iter().filter(|n| !n.is_empty()).map(Picture::Currency).collect();
+        // The currency is shown small; the item's art large, on its card.
+        let art: Vec<Picture> = kind.art_of(&s.item.base).map(|a| Picture::Art(a.to_string())).into_iter().collect();
+        self.state.update(cx, |st, cx| {
+            let mut pics = st.small_pictures(&currency, cx);
+            pics.extend(st.pictures(&art, cx));
+            pics
+        })
     }
 
     pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1206,7 +1211,7 @@ impl MainWindow {
             .take(MENU_PICTURES)
             .filter_map(|r| kinds[r.kind].art_of(r.base).map(|a| Picture::Art(a.to_string())))
             .collect();
-        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
 
         let mut menu = self.craft_menu_box(390., cx).child(input);
         let chips = attr_variants(kind);

@@ -302,8 +302,9 @@ The Loot filter page reads the filters in the game's filter folder and the filte
 file (`poe2_production_Config.ini`), and never writes either: it writes only its own `Pover - <name>.filter` there.
 Nothing is uploaded to your account.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
-The Crafting and Build pages download the pictures they show once, into the cache folder: currency from the
-official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
+The Crafting, Loot filter and Build pages download the pictures they show once, into the cache folder: currency
+from the official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw). Menus and lists show them
+from a small copy made once next to them (`images\small`), so the many pictures there take little memory.
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
 again first (at most once an hour).
