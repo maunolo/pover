@@ -211,7 +211,14 @@ impl MainWindow {
             .py(px(7.))
             .border_b_1()
             .border_color(rgb(theme::BORDER))
-            .child(tab("pob-tab-equipment", tr!("Equipment"), view == BuildView::Equipment).on_click(back));
+            .child(tab("pob-tab-equipment", tr!("Equipment"), view == BuildView::Equipment).on_click(back))
+            .child(tab("pob-tab-skills", tr!("Skills"), view == BuildView::Skills).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.pages.pob_view = BuildView::Skills;
+                    this.pages.pob_preview = None;
+                    cx.notify();
+                },
+            )));
         let body = match view {
             BuildView::Equipment => {
                 head = head
@@ -225,6 +232,11 @@ impl MainWindow {
             }
             BuildView::Upgrades => {
                 let (controls, body) = self.pob_upgrades_view(summary, width, cx);
+                head = head.children(controls);
+                body
+            }
+            BuildView::Skills => {
+                let (controls, body) = self.pob_skills_view(summary, width - 26., cx);
                 head = head.children(controls);
                 body
             }

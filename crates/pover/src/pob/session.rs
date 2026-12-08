@@ -41,6 +41,8 @@ pub struct PobState {
     pub popup: Option<(String, Option<Result<Compare, String>>)>,
     /// Upgrades of a slot searched on trade.
     pub upgrades: super::upgrades::Upgrades,
+    /// The Skills tab: the gems of a group, the supports ranked for a socket, the gem changes tried.
+    pub skills: super::skills::Skills,
     /// The character the build shown was imported from (PoB's hash of its name), and the account's characters.
     pub character_hash: Option<String>,
     pub characters: super::account::Characters,
@@ -222,6 +224,8 @@ impl Pover {
         self.pob.generation += 1;
         let generation = self.pob.generation;
         self.pob.build_name = Some(name.clone());
+        // The worker loads the build's own gems.
+        self.pob_skills_reset();
         if again {
             if let Some(text) = self.pob.compare.is_some().then(|| self.pob.compare_item.clone()).flatten() {
                 self.pob.pending_compare = Some((text, Target::Page));
@@ -256,6 +260,10 @@ impl Pover {
         }
         self.config.pob.selection.merge(&pick);
         self.config_changed(cx);
+        // Another skill set: the worker drops the gems changed.
+        if pick.loadout.is_some() || pick.skill_set.is_some() {
+            self.pob_skills_reset();
+        }
         self.pob.generation += 1;
         let generation = self.pob.generation;
         self.pob.busy = true;
@@ -274,7 +282,7 @@ impl Pover {
         cx.notify();
     }
 
-    fn pob_answer(&mut self, generation: u64, answer: Result<Summary, String>, cx: &mut Context<Self>) {
+    pub(crate) fn pob_answer(&mut self, generation: u64, answer: Result<Summary, String>, cx: &mut Context<Self>) {
         if generation != self.pob.generation {
             return;
         }
@@ -284,6 +292,7 @@ impl Pover {
                 self.pob.summary = Some(summary);
                 self.pob.error = None;
                 self.pob_upgrades_recompare(cx);
+                self.pob_skills_recalculated(cx);
                 if let Some((text, target)) = self.pob.pending_compare.take() {
                     self.pob_compare(text, target, cx);
                 }

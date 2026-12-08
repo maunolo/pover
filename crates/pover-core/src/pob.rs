@@ -198,6 +198,24 @@ pub fn code_bytes(code: &str) -> Option<Vec<u8>> {
     (out.len() > 2).then_some(out)
 }
 
+/// A PoB build code from the zlib-compressed build XML: base64, URL-safe, as PoB's "Generate" writes it.
+pub fn code_text(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n =
+            (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ABC[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 /// Item classes a character wears (as the English client names them): the ones worth comparing with a build.
 pub const EQUIPMENT: [&str; 29] = [
     "Helmets",
@@ -364,6 +382,160 @@ pub enum Request {
     Classes {
         names: Vec<String>,
     },
+    /// The build's own gems with these changes, in order (none: as the build has them), answering the new
+    /// [`Summary`]. Nothing is saved.
+    Gems {
+        edits: Vec<GemEdit>,
+    },
+    /// One skill group's gems and what each support adds ([`SkillGems`]); the main skill's group when none.
+    Skill {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        group: Option<u32>,
+    },
+    /// The supports that could go in a group in place of gem `gem` (from 1; one past the last adds one), ranked by
+    /// the main skill's boss DPS ([`SupportChoices`]).
+    Supports {
+        group: u32,
+        gem: u32,
+    },
+    /// A gem change tried without keeping it, as an item's comparison ([`SlotCompare`]).
+    TryGems {
+        edit: GemEdit,
+    },
+    /// The build as PoB would save it, gem changes in ([`Exported`]): for a build code.
+    Export,
+}
+
+/// A change to the build's gems, tried in Pover only. `group` is PoB's skill group, `gem` the gem's place in it
+/// (from 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GemEdit {
+    /// A support gem (PoB's gem id) in place of the gem there, or added after the last.
+    Support {
+        group: u32,
+        gem: u32,
+        id: String,
+    },
+    Remove {
+        group: u32,
+        gem: u32,
+    },
+    Level {
+        group: u32,
+        gem: u32,
+        value: u32,
+    },
+    Quality {
+        group: u32,
+        gem: u32,
+        value: u32,
+    },
+}
+
+impl GemEdit {
+    pub fn group(&self) -> u32 {
+        match self {
+            GemEdit::Support { group, .. }
+            | GemEdit::Remove { group, .. }
+            | GemEdit::Level { group, .. }
+            | GemEdit::Quality { group, .. } => *group,
+        }
+    }
+}
+
+/// The build as PoB saves it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Exported {
+    pub xml: String,
+}
+
+/// A gem in a skill group.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Gem {
+    /// Its place in the group, from 1.
+    pub index: u32,
+    /// PoB's gem id (none for a skill an item grants).
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub support: bool,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub level: Option<u32>,
+    #[serde(default)]
+    pub max_level: Option<u32>,
+    #[serde(default)]
+    pub quality: u32,
+    /// The attribute it is coloured by: "str", "dex" or "int".
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub lineage: bool,
+    /// A support's share of the main skill's boss DPS and map hit, in percent: how much less without it.
+    #[serde(default)]
+    pub adds_dps: Option<f64>,
+    #[serde(default)]
+    pub adds_hit: Option<f64>,
+}
+
+/// One skill group's gems.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SkillGems {
+    pub group: u32,
+    #[serde(default)]
+    pub label: String,
+    /// Its supports can be changed (not a skill an item grants).
+    #[serde(default)]
+    pub editable: bool,
+    #[serde(default)]
+    pub gems: Vec<Gem>,
+}
+
+impl SkillGems {
+    pub fn supports(&self) -> impl Iterator<Item = &Gem> {
+        self.gems.iter().filter(|g| g.support)
+    }
+
+    /// The skill gems (not supports).
+    pub fn skills(&self) -> impl Iterator<Item = &Gem> {
+        self.gems.iter().filter(|g| !g.support)
+    }
+}
+
+/// A support that could go in a socket.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SupportChoice {
+    pub id: String,
+    pub name: String,
+    /// The main skill's boss DPS with it, and the change in percent.
+    #[serde(default)]
+    pub dps: Option<f64>,
+    #[serde(default)]
+    pub change: Option<f64>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub lineage: bool,
+    /// Another skill group that has one of its kind.
+    #[serde(default)]
+    pub elsewhere: Option<String>,
+}
+
+/// The supports that could go in a socket, best first.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SupportChoices {
+    pub group: u32,
+    pub gem: u32,
+    /// The gem there now.
+    #[serde(default)]
+    pub current: Option<String>,
+    #[serde(default)]
+    pub dps: Option<f64>,
+    #[serde(default)]
+    pub choices: Vec<SupportChoice>,
 }
 
 /// A character imported into a build.
@@ -481,6 +653,16 @@ pub struct Summary {
     /// Against a normal monster at the character's level.
     pub map: Stats,
     /// Against the boss kind picked.
+    pub boss: Stats,
+    /// With gems changed in Pover: the build's own numbers.
+    pub original: Option<Original>,
+}
+
+/// The build's own numbers, before the gems changed in Pover.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Original {
+    pub map: Stats,
     pub boss: Stats,
 }
 
@@ -1051,6 +1233,32 @@ mod tests {
         assert_eq!(code_bytes("UG9CPz8/").as_deref(), Some(&b"PoB???"[..]));
         assert_eq!(code_bytes("https://pobb.in/abc"), None);
         assert_eq!(code_bytes("UG"), None);
+    }
+
+    #[test]
+    fn writes_build_codes() {
+        assert_eq!(code_text(b"PoB"), "UG9C");
+        assert_eq!(code_text(b"PoB???"), "UG9CPz8_");
+        assert_eq!(code_text(b"Po"), "UG8=");
+        assert_eq!(code_text(b"P"), "UA==");
+        let bytes: Vec<u8> = (0..=255).collect();
+        assert_eq!(code_bytes(&code_text(&bytes)), Some(bytes));
+    }
+
+    #[test]
+    fn gem_requests() {
+        let edit = GemEdit::Support { group: 2, gem: 3, id: "Metadata/Items/Gems/SkillGemBrutalitySupport".into() };
+        let line = request_line(
+            7,
+            &Request::Gems { edits: vec![edit.clone(), GemEdit::Level { group: 2, gem: 1, value: 20 }] },
+        );
+        assert_eq!(
+            line,
+            r#"{"id":7,"cmd":"gems","edits":[{"kind":"support","group":2,"gem":3,"id":"Metadata/Items/Gems/SkillGemBrutalitySupport"},{"kind":"level","group":2,"gem":1,"value":20}]}"#
+        );
+        assert_eq!(request_line(8, &Request::Skill { group: None }), r#"{"id":8,"cmd":"skill"}"#);
+        assert!(request_line(9, &Request::TryGems { edit }).contains(r#""edit":{"kind":"support""#));
+        assert_eq!(request_line(10, &Request::Export), r#"{"id":10,"cmd":"export"}"#);
     }
 
     #[test]

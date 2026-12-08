@@ -181,6 +181,15 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   crit chance and bonus), best first by what you look for, the price, and the whisper to copy. Click a card to see
   its changes in the stats. Set a top price in exalted or divine orbs; the search uses
   your price check's league, seller status and listing age.
+- **Skills**: the Skills tab shows a skill's gems: the skill gem's level and quality (− and + try another), and each
+  support with what it adds to the main skill's boss DPS (hover it for how much less without it, on bosses and
+  maps). Click a support and every support that could go in its place is ranked by the boss DPS PoB calculates with
+  it: the best tier your level allows, only higher tiers of the one there, none of a kind the skill already has,
+  and "also in" when another skill has one. Click one to try it in the stats, then Use to keep it; "+ Add a
+  support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by what they
+  add to the main skill. The gems kept show in a bar above the stats, which compare them with your build's own:
+  Undo, Reset, or Copy build code to import them in PoB (Import/Export Build). Pover never saves them to your
+  build; loading it again (or PoB saving it) starts from its own gems.
 - PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
   equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder or your builds, never updates PoB and never goes online
   (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
@@ -300,7 +309,8 @@ Debug builds only:
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
   upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
-  gloves' card open), `build-characters` (made-up characters to import), `build-update-character` (updates the build
+  gloves' card open), `build-skills` (the Skills tab; `build-skills-pick` with the main skill's first support
+  picked, `build-skills-try` its best replacement tried, `build-skills-edited` kept), `build-characters` (made-up characters to import), `build-update-character` (updates the build
   from its character for real, with PoB's sign-in, and saves it: point `POVER_DEMO_BUILD` at a copy), `help`,
   `settings`.
 - `price` runs a real price check on a sample bow; `POVER_DEMO_ITEM=<file>` prices the copied item text in that file
@@ -369,16 +379,19 @@ have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it f
 - `crates/pover`: the app (GPUI windows, Win32 integration, hotkeys, tray). `src/pob/` runs Path of Building:
   `host.rs` is the worker (`pover.exe --pob-worker <PoB folder>`, PoB's own LuaJIT `lua51.dll` loaded at run time,
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
-  `session.rs` is the Build page's state, `upgrades.rs` the upgrade search and `account.rs` the character import
+  `session.rs` is the Build page's state, `upgrades.rs` the upgrade search, `skills.rs` the gem changes and
+  `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/build.rs` draws the Build page's bar and
-  menus, `ui/build_stats.rs` its stats column and `ui/build_work.rs` its workspace (equipment, upgrades, the
-  compared item); `ui/inventory.rs` draws the build's inventory,
+  menus, `ui/build_stats.rs` its stats column, `ui/build_work.rs` its workspace (equipment, upgrades, the
+  compared item) and `ui/build_skills.rs` its Skills tab; `ui/inventory.rs` draws the build's inventory,
   with `pover-core`'s `inventory.rs` placing each slot and finding each base's and unique's art. `stash.rs` and `ui/stash.rs`
   are the stash prices; the slot layout itself is `pover-core`'s `stash_tabs.rs`, from `data/stash-tabs.json`.
   The Remnant reader is `win32/capture.rs` (the screen copy) and `win32/ocr.rs` (Windows' text recognition), with
   `pover-core`'s `remnant.rs` finding the rewards in the lines read (`data/runeshape-rewards.json`).
   `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
-  Windows reads in screenshots of that window.
+  Windows reads in screenshots of that window. `cargo test -p pover gem_commands -- --ignored --nocapture`, with
+  `POVER_WORKER_EXE` set to a built `pover.exe` and `POVER_TEST_BUILD` to a build's XML, runs the gem commands on
+  that build with your PoB and prints the gems and the supports ranked.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

@@ -3,6 +3,7 @@
 -- Two enemy contexts: "map" (enemy is not a boss, at the character's level: the hit damage that matters while
 -- mapping) and "boss" (the boss kind the player picked: the DPS that matters against bosses). The build's other
 -- config inputs are kept as the player set them in PoB. Nothing is ever saved: a build loaded from XML has no file.
+-- Gem changes tried in Pover are applied to the build's own gems (kept aside), and only ever exported as a code.
 
 local json = require("dkjson")
 
@@ -17,7 +18,11 @@ local DEFENCE = {
 }
 local BOSS_KINDS = { Boss = true, Pinnacle = true, Uber = true }
 
-local state = { boss = "Pinnacle", context = nil, loaded = false }
+-- `gems`: the build's own gems, kept the first time Pover changes one; `edited`: Pover's changes are in.
+local state = { boss = "Pinnacle", context = nil, loaded = false, gems = nil, edited = false, viewMode = nil }
+
+-- PoB's accelerated calculation for trying one gem after another (as its gem list sorted by DPS does it).
+local FAST = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
 
 local function obj(t)
 	return setmetatable(t or { }, { __jsontype = "object" })
@@ -33,6 +38,13 @@ local function num(v)
 end
 local function clean(text)
 	return text and StripEscapes(tostring(text)) or nil
+end
+-- How much bigger `after` is than `before`, in percent.
+local function pct(before, after)
+	if not before or not after or before <= 0 then
+		return nil
+	end
+	return num((after / before - 1) * 100)
 end
 
 -- The build tab draws its current view every frame; the notes view is the cheapest.
@@ -351,11 +363,80 @@ local function speedKind()
 	return (flags.attack and "attack") or (flags.spell and "spell") or nil
 end
 
+-- ---------------------------------------------------------------- gems changed in Pover
+
+-- Keeps the build's own gems (a copy of each, in each group of the skill set in use), once.
+local function keepGems()
+	local list = build.skillsTab.socketGroupList
+	if state.gems and state.gems.list == list then
+		return
+	end
+	local kept = { list = list, groups = { } }
+	for _, group in ipairs(list) do
+		-- Skills from items: PoB makes their groups again on every calculation.
+		if not group.source then
+			local gems = { }
+			for i, gem in ipairs(group.gemList) do
+				gems[i] = copyTable(gem, true)
+			end
+			kept.groups[#kept.groups + 1] = { group = group, gems = gems }
+		end
+	end
+	state.gems = kept
+end
+
+-- A fresh copy of a group's own gems.
+local function ownGems(kept)
+	local list = { }
+	for i, gem in ipairs(kept.gems) do
+		list[i] = copyTable(gem, true)
+	end
+	return list
+end
+
+-- Puts the build's own gems back.
+local function restoreGems()
+	if not state.gems then
+		return
+	end
+	for _, kept in ipairs(state.gems.groups) do
+		kept.group.gemList = ownGems(kept)
+		build.skillsTab:ProcessSocketGroup(kept.group)
+	end
+end
+
+-- `fn(calcFunc)` run with the build's own gems in place of Pover's changes, which are put back after.
+local function withOwnGems(fn)
+	local live = { }
+	for i, kept in ipairs(state.gems.groups) do
+		live[i] = kept.group.gemList
+		kept.group.gemList = ownGems(kept)
+		build.skillsTab:ProcessSocketGroup(kept.group)
+	end
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local ok, result = pcall(fn, calcFunc)
+	for i, kept in ipairs(state.gems.groups) do
+		kept.group.gemList = live[i]
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result
+end
+
 local function summary()
 	local stats = obj()
+	-- With gems changed in Pover: the build's own numbers too.
+	local original = state.edited and state.gems and obj() or nil
 	for _, context in ipairs(contexts()) do
 		setContext(context)
 		stats[context] = pick(build.calcsTab.mainOutput)
+		if original then
+			local ok, own = pcall(withOwnGems, function(calcFunc)
+				return pick(calcFunc(nil, true))
+			end)
+			original[context] = ok and own or nil
+		end
 	end
 	local spec = build.spec
 	return obj({
@@ -377,6 +458,7 @@ local function summary()
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,
+		original = original,
 	})
 end
 
@@ -430,6 +512,10 @@ function commands.load(p)
 	end
 	state.loaded = true
 	state.context = nil
+	state.gems = nil
+	state.edited = false
+	-- The tab PoB opens the build on, for a build code.
+	state.viewMode = p.xml:match('<Build%s[^>]-viewMode="([^"]*)"')
 	-- The boss the player picked in Pover, else the one the build is set up against in PoB.
 	local buildBoss = build.configTab.input.enemyIsBoss
 	if BOSS_KINDS[p.boss] then
@@ -454,6 +540,12 @@ end
 -- Picks what to calculate: { group, skill, item_set, spec, skill_set, loadout, boss }, any of them.
 -- The loadout, sets and main skill picked (the boss is Pover's own).
 local function applySelection(p)
+	-- Another skill set: the gems changed in Pover are dropped (Pover drops them too).
+	if (p.loadout or p.skill_set) and state.gems then
+		restoreGems()
+		state.gems = nil
+		state.edited = false
+	end
 	if p.loadout then
 		local loadout = build:GetLoadoutByName(p.loadout)
 		if not loadout then
@@ -808,6 +900,8 @@ function commands.import(p)
 	end
 	state.loaded = false
 	state.context = nil
+	state.gems = nil
+	state.edited = false
 	local xml = type(p.xml) == "string" and p.xml ~= "" and p.xml or nil
 	loadBuildFromXML(xml, p.name or char.name)
 	local tab = build.importTab
@@ -854,6 +948,332 @@ function commands.classes(p)
 		out[name] = known and known.ascendClass and known.ascendClass.name or name
 	end
 	return out
+end
+
+-- ---------------------------------------------------------------- gem commands
+
+-- A group whose gems Pover can change: not a skill an item grants (PoB makes those again on every calculation).
+local function editGroup(p)
+	local group = build.skillsTab.socketGroupList[tonumber(p.group) or 0]
+	if not group then
+		error("no skill group " .. tostring(p.group))
+	end
+	if group.source or group.noSupports then
+		error("this skill's gems can't be changed")
+	end
+	return group
+end
+
+local function newGem()
+	return {
+		nameSpec = "", level = 1, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1,
+		corrupted = false, corruptLevel = 0,
+	}
+end
+
+-- One change: { kind = "support", group, gem, id } puts a support gem (PoB's gem id) in place of gem `gem` (from 1)
+-- or after the last; "remove" takes gem `gem` out; "level" and "quality" set a gem's (`value`).
+local function applyEdit(e)
+	local group = editGroup(e)
+	local list = group.gemList
+	local index = tonumber(e.gem) or 0
+	local tab = build.skillsTab
+	if e.kind == "support" then
+		local gemData = build.data.gems[e.id]
+		if not gemData or not gemData.grantedEffect or not gemData.grantedEffect.support then
+			error("no support gem " .. tostring(e.id))
+		end
+		local gem = list[index]
+		if not gem then
+			gem = newGem()
+			list[#list + 1] = gem
+		end
+		gem.gemId = e.id
+		gem.skillId = nil
+		gem.nameSpec = gemData.name
+		gem.enabled = true
+		tab:ProcessSocketGroup(group)
+		gem.level = tab:ProcessGemLevel(gem.gemData)
+		gem.naturalMaxLevel = gem.level
+	elseif e.kind == "remove" then
+		if list[index] then
+			table.remove(list, index)
+		end
+	elseif e.kind == "level" or e.kind == "quality" then
+		local gem = list[index]
+		if not gem then
+			error("no gem " .. tostring(e.gem))
+		end
+		local floor = e.kind == "level" and 1 or 0
+		gem[e.kind] = math.max(floor, math.floor(tonumber(e.value) or floor))
+		tab:ProcessSocketGroup(group)
+	else
+		error("unknown gem change " .. tostring(e.kind))
+	end
+end
+
+-- The build's own gems with Pover's changes (p.edits, in order; none: the build's own), and the new numbers. A
+-- change that fails leaves the build's own gems.
+function commands.gems(p)
+	needBuild()
+	local edits = type(p.edits) == "table" and p.edits or { }
+	keepGems()
+	restoreGems()
+	local ok, err = pcall(function()
+		for _, e in ipairs(edits) do
+			applyEdit(e)
+		end
+	end)
+	if not ok then
+		restoreGems()
+	end
+	state.edited = ok and #edits > 0
+	state.context = nil
+	recalc()
+	if not ok then
+		error(err, 0)
+	end
+	return summary()
+end
+
+local function gemColor(gemData)
+	local color = gemData and gemData.grantedEffect and gemData.grantedEffect.color
+	return (color == 1 and "str") or (color == 2 and "dex") or (color == 3 and "int") or nil
+end
+
+-- One group's gems (p.group, else the main skill's), and what each support adds to the main skill: its boss DPS
+-- and map hit without it.
+function commands.skill(p)
+	needBuild()
+	local index = tonumber(p.group) or build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[index]
+	if not group then
+		error("no skill group " .. tostring(p.group))
+	end
+	local gems = arr()
+	local supports = { }
+	for i, gem in ipairs(group.gemList) do
+		local data = gem.gemData
+		local effect = (data and data.grantedEffect) or gem.grantedEffect
+		local support = effect and effect.support and true or false
+		gems[#gems + 1] = obj({
+			index = i,
+			id = gem.gemId,
+			name = clean((data and data.name) or gem.nameSpec) or "?",
+			support = support,
+			enabled = gem.enabled ~= false,
+			level = num(gem.level),
+			max_level = num(data and data.naturalMaxLevel),
+			quality = num(gem.quality) or 0,
+			color = gemColor(data),
+			lineage = effect and effect.isLineage and true or false,
+		})
+		if support and gem.enabled ~= false then
+			supports[#supports + 1] = { gem = gem, out = gems[#gems] }
+		end
+	end
+	for _, context in ipairs(contexts()) do
+		setContext(context)
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local key = context == "map" and "Hit" or "Dps"
+		local before = pick(base)[key]
+		for _, s in ipairs(supports) do
+			s.gem.enabled = false
+			local ok, out = pcall(calcFunc, nil, false, FAST)
+			s.gem.enabled = true
+			if ok then
+				s.out[context == "map" and "adds_hit" or "adds_dps"] = pct(pick(out)[key], before)
+			end
+		end
+	end
+	return obj({
+		group = index,
+		label = clean(group.displayLabel or group.label) or "",
+		editable = not group.source and not group.noSupports,
+		gems = gems,
+	})
+end
+
+-- "Brutality" for "Brutality III".
+local function gemBase(name)
+	return (name:gsub("%s+[IVX]+$", ""))
+end
+
+-- The supports that could go in a group in place of gem p.gem (or after the last), ranked by the main skill's DPS
+-- against the boss: each the best tier the character's level allows, none of a kind the group already has.
+function commands.supports(p)
+	needBuild()
+	local tab = build.skillsTab
+	local group = editGroup(p)
+	local list = group.gemList
+	local index = math.min(math.max(tonumber(p.gem) or (#list + 1), 1), #list + 1)
+	local current = list[index]
+	local skills = group.displaySkillList or { }
+	if not skills[1] then
+		error("this group has no skill to support")
+	end
+	local kind = function(data)
+		return data.gemFamily or data.name
+	end
+	local taken = { }
+	for i, gem in ipairs(list) do
+		if i ~= index and gem.gemData then
+			taken[kind(gem.gemData)] = true
+		end
+	end
+	-- The other groups a kind of support is in.
+	local elsewhere = { }
+	for _, other in ipairs(tab.socketGroupList) do
+		if other ~= group then
+			for _, gem in ipairs(other.gemList) do
+				local data = gem.gemData
+				if data and data.grantedEffect and data.grantedEffect.support and not elsewhere[kind(data)] then
+					elsewhere[kind(data)] = clean(other.displayLabel or other.label)
+				end
+			end
+		end
+	end
+	local level = build.characterLevel or 100
+	-- The gem there now, and its lower tiers, change nothing for the better: only higher tiers are listed.
+	local now = current and current.gemData
+	local nowKey = now and (kind(now) .. "|" .. gemBase(now.name))
+	local best = { }
+	for id, data in pairs(build.data.gems) do
+		local effect = data.grantedEffect
+		if effect and effect.support and not effect.legacy and not taken[kind(data)] then
+			local first = effect.levels and effect.levels[1]
+			if not first or (first.levelRequirement or 1) <= level then
+				local fits = false
+				for _, skill in ipairs(skills) do
+					if calcLib.canGrantedEffectSupportActiveSkill(effect, skill) then
+						fits = true
+						break
+					end
+				end
+				local key = kind(data) .. "|" .. gemBase(data.name)
+				fits = fits and not (key == nowKey and (data.Tier or 0) <= (now.Tier or 0))
+				if fits and (not best[key] or (data.Tier or 0) > (best[key].data.Tier or 0)) then
+					best[key] = { id = id, data = data }
+				end
+			end
+		end
+	end
+	setContext("boss")
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local before = pick(base).Dps
+	local saved = current and copyTable(current, true)
+	local trial = current or newGem()
+	list[index] = trial
+	local found = { }
+	local ok, err = pcall(function()
+		for _, c in pairs(best) do
+			trial.gemId = c.id
+			trial.gemData = c.data
+			trial.level = tab:ProcessGemLevel(c.data)
+			trial.enabled = true
+			trial.displayEffect = nil
+			local dps = pick(calcFunc(nil, false, FAST)).Dps
+			found[#found + 1] = {
+				id = c.id,
+				name = clean(c.data.name),
+				dps = dps,
+				change = pct(before, dps),
+				color = gemColor(c.data),
+				lineage = c.data.grantedEffect.isLineage and true or false,
+				elsewhere = elsewhere[kind(c.data)],
+			}
+		end
+	end)
+	-- The gem as it was.
+	if current then
+		for k in pairs(current) do
+			current[k] = nil
+		end
+		for k, v in pairs(saved) do
+			current[k] = v
+		end
+	else
+		list[index] = nil
+	end
+	if not ok then
+		error(err, 0)
+	end
+	table.sort(found, function(a, b)
+		local x, y = a.change or 0, b.change or 0
+		if x ~= y then
+			return x > y
+		end
+		return a.name < b.name
+	end)
+	local choices = arr()
+	for i, c in ipairs(found) do
+		choices[i] = obj(c)
+	end
+	return obj({
+		group = tonumber(p.group),
+		gem = index,
+		current = current and clean(current.gemData and current.gemData.name or current.nameSpec) or nil,
+		dps = before,
+		choices = choices,
+	})
+end
+
+-- A gem change (p.edit) tried without keeping it: the numbers before and after, as an item's comparison.
+function commands.try_gems(p)
+	needBuild()
+	local e = p.edit
+	if type(e) ~= "table" then
+		error("no gem change")
+	end
+	local group = editGroup(e)
+	local saved = { }
+	for i, gem in ipairs(group.gemList) do
+		saved[i] = { gem = gem, fields = copyTable(gem, true) }
+	end
+	local function putBack()
+		local list = { }
+		for i, s in ipairs(saved) do
+			for k in pairs(s.gem) do
+				s.gem[k] = nil
+			end
+			for k, v in pairs(s.fields) do
+				s.gem[k] = v
+			end
+			list[i] = s.gem
+		end
+		group.gemList = list
+		build.skillsTab:ProcessSocketGroup(group)
+	end
+	local result = obj({ slot = "", label = clean(group.displayLabel or group.label) or "" })
+	for _, context in ipairs(contexts()) do
+		setContext(context)
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		local ok, output = pcall(function()
+			applyEdit(e)
+			return calcFunc(nil, true)
+		end)
+		putBack()
+		if not ok then
+			error(output, 0)
+		end
+		result[context] = obj({ before = pick(calcBase), after = pick(output) })
+		result[context .. "_changes"] = changes(calcBase, output)
+	end
+	return result
+end
+
+-- The build as PoB would save it (with the gems changed in Pover and the boss picked), for a build code.
+function commands.export()
+	needBuild()
+	setContext("boss")
+	local view = build.viewMode
+	build.viewMode = state.viewMode or "TREE"
+	local ok, xml = pcall(build.SaveDB, build, "code")
+	build.viewMode = view
+	if not ok or type(xml) ~= "string" or xml == "" then
+		error("Path of Building could not write the build")
+	end
+	return obj({ xml = xml })
 end
 
 function pover_handle(line)

@@ -7,6 +7,7 @@
 pub mod account;
 pub mod host;
 pub mod session;
+pub mod skills;
 pub mod upgrades;
 
 use std::io::{BufRead, BufReader, Write};
@@ -18,7 +19,7 @@ use std::thread;
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use pover_core::pob::{Reply, Request, Selection, request_line};
+use pover_core::pob::{GemEdit, Reply, Request, Selection, request_line};
 use pover_core::tr;
 use serde::de::DeserializeOwned;
 
@@ -97,6 +98,10 @@ struct Worker {
 
 impl Worker {
     fn start(dir: &Path, documents: Option<&Path>) -> Result<Worker, String> {
+        // Tests run the app's exe as the worker (a test binary isn't one).
+        #[cfg(test)]
+        let exe = std::env::var_os("POVER_WORKER_EXE").map(PathBuf::from).ok_or("POVER_WORKER_EXE isn't set")?;
+        #[cfg(not(test))]
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut command = Command::new(exe);
         command.arg(WORKER_ARG).arg(dir);
@@ -211,11 +216,12 @@ impl Drop for Worker {
     }
 }
 
-/// The build loaded and what was picked since, to load again in a new worker.
+/// The build loaded, what was picked since and the gems changed, to load again in a new worker.
 #[derive(Default)]
 struct Loaded {
     load: Option<Request>,
     selection: Selection,
+    gems: Vec<GemEdit>,
 }
 
 impl Loaded {
@@ -224,8 +230,16 @@ impl Loaded {
             Request::Load { .. } => {
                 self.load = Some(request.clone());
                 self.selection = Selection::default();
+                self.gems.clear();
             }
-            Request::Set(s) => self.selection.merge(s),
+            Request::Set(s) => {
+                // Another skill set: the worker drops the gems changed.
+                if s.loadout.is_some() || s.skill_set.is_some() {
+                    self.gems.clear();
+                }
+                self.selection.merge(s);
+            }
+            Request::Gems { edits } => self.gems = edits.clone(),
             _ => {}
         }
     }
@@ -235,6 +249,9 @@ impl Loaded {
         let mut out: Vec<Request> = self.load.iter().cloned().collect();
         if !out.is_empty() && self.selection != Selection::default() {
             out.push(Request::Set(self.selection.clone()));
+        }
+        if !out.is_empty() && !self.gems.is_empty() {
+            out.push(Request::Gems { edits: self.gems.clone() });
         }
         out
     }

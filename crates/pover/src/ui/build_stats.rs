@@ -17,6 +17,7 @@ pub const WIDTH: f32 = 236.;
 /// Something tried, shown in the stats as a change: what it is ("Trying in your gloves"), its name, and the
 /// build's numbers before and after.
 pub(crate) struct Preview {
+    /// What is tried ("Trying in Ring 1"); empty: no strip (the gem changes, which their bar explains).
     pub kind: String,
     pub title: String,
     pub title_color: u32,
@@ -232,7 +233,7 @@ pub(crate) fn stats_column(
     let boss = Numbers { now: preview.map_or(&summary.boss, |p| &p.boss.after), was: preview.map(|p| &p.boss.before) };
     let map = Numbers { now: preview.map_or(&summary.map, |p| &p.map.after), was: preview.map(|p| &p.map.before) };
     let mut col = div().w(px(WIDTH)).flex_none().flex().flex_col().gap(px(8.));
-    if let Some(p) = preview {
+    if let Some(p) = preview.filter(|p| !p.kind.is_empty()) {
         col = col.child(
             div()
                 .px(px(10.))

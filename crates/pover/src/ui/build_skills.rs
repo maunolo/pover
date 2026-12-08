@@ -1,0 +1,567 @@
+//! The Build page's Skills tab: a skill group's gems and what each support adds to the main skill, and the
+//! supports that could go in a socket, best first by boss DPS. A click on one tries it in the stats, Use keeps it;
+//! the gems kept can be undone, and the build copied as a code. Path of Building's own file stays as it is.
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+};
+use pover_core::pob::{Gem, GemEdit, SkillGems, Summary, SupportChoice};
+use pover_core::tr;
+
+use crate::pob::skills::Edit;
+use crate::theme;
+use crate::ui::build::{BuildMenu, dropdown, small, text};
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, select_box, tip};
+
+/// The most supports a skill gem takes.
+const MAX_SUPPORTS: usize = 5;
+/// The supports listed before "Show all".
+const FIRST_CHOICES: usize = 25;
+
+/// A gem's attribute colour.
+fn gem_color(color: Option<&str>) -> u32 {
+    match color {
+        Some("str") => 0xe8775d,
+        Some("dex") => 0x7bc96f,
+        Some("int") => 0x6fa8ef,
+        _ => theme::MUTED,
+    }
+}
+
+fn dot(color: Option<&str>) -> Div {
+    div().size(px(8.)).flex_none().rounded_full().bg(rgb(gem_color(color)))
+}
+
+/// "+12.3%" in green, "-4.0%" in red, a dash when it doesn't change.
+fn percent(v: Option<f64>) -> (String, u32) {
+    match v {
+        Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER }),
+        _ => ("—".into(), theme::FAINT),
+    }
+}
+
+/// "1 gem change", "3 gem changes".
+pub(crate) fn changes_label(n: usize) -> String {
+    if n == 1 { tr!("1 gem change").to_string() } else { tr!("{} gem changes", n) }
+}
+
+/// A small square button, faint and inert when it can't be used.
+fn step(id: impl Into<gpui::ElementId>, glyph: &'static str, on: Option<OnClick>) -> AnyElement {
+    let b = div()
+        .id(id.into())
+        .size(px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .text_size(px(12.))
+        .child(glyph);
+    match on {
+        Some(f) => b
+            .bg(rgb(theme::PANEL_HI))
+            .text_color(rgb(theme::TEXT))
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(theme::RAISED)))
+            .on_click(move |e, w, cx| f(e, w, cx))
+            .into_any_element(),
+        None => b.text_color(rgb(theme::FAINT)).into_any_element(),
+    }
+}
+
+/// "Level [−] 20 [+]".
+fn stepper(
+    label: &str,
+    value: String,
+    minus: Option<OnClick>,
+    plus: Option<OnClick>,
+    id: (&'static str, usize),
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .child(small(label.to_string(), theme::FAINT))
+        .child(step((id.0, id.1 * 2), "−", minus))
+        .child(
+            div().min_w(px(30.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value),
+        )
+        .child(step((id.0, id.1 * 2 + 1), "+", plus))
+}
+
+impl MainWindow {
+    /// The Skills tab: the header's controls (whose gems) and its body.
+    pub(crate) fn pob_skills_view(
+        &mut self,
+        summary: &Summary,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, Div) {
+        let menu = (self.pages.pob_menu == Some(BuildMenu::Gems)).then(|| self.pob_gems_menu(summary, cx));
+        let filter_input = self.search_input("pob-supports", tr!("Filter supports…"), cx);
+        let filter = self.query("pob-supports", cx).to_lowercase();
+        let k = &self.state.read(cx).pob.skills;
+        let shown = k.group.or(summary.main_group);
+        let title = summary.groups.iter().find(|g| Some(g.index) == shown).map(|g| g.label.clone()).unwrap_or_default();
+        let busy = k.loading;
+        let gems = k.gems.clone();
+        let socket = k.socket;
+        let choices = k.choices.clone();
+        let ranking = k.ranking;
+        let trying = k.trying.clone();
+        let tried = k.tried.as_ref().map(|t| t.as_ref().map(|_| ()).map_err(Clone::clone));
+
+        let gem_box = select_box(
+            "pob-gems-box",
+            title,
+            None,
+            menu.is_some(),
+            cx.listener(|this, _, _, cx| this.pob_toggle_menu(BuildMenu::Gems, cx)),
+        );
+        let controls = vec![
+            div().flex_1().into_any_element(),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
+                .child(small(tr!("Gems of"), theme::FAINT))
+                .child(div().w(px(220.)).child(dropdown(gem_box, menu)))
+                .into_any_element(),
+        ];
+
+        let gems = match gems {
+            None => return (controls, div().child(text(tr!("Calculating…"), theme::WARN))),
+            Some(Err(e)) => return (controls, div().child(text(e, theme::DANGER))),
+            Some(Ok(g)) => g,
+        };
+        let left = self.pob_gem_list(&gems, socket, cx);
+        let right = match socket {
+            None => div().p(px(4.)).child(text(
+                tr!("Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it."),
+                theme::FAINT,
+            )),
+            Some((group, gem)) => {
+                let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
+                let skill = gems.skills().next().map(|g| g.name.clone()).unwrap_or_default();
+                self.pob_choice_list(ChoiceView {
+                    group,
+                    gem,
+                    current,
+                    skill,
+                    choices,
+                    ranking,
+                    trying,
+                    tried,
+                    filter,
+                    filter_input: filter_input.into_any_element(),
+                }, cx)
+            }
+        };
+        let body = if width >= 760. {
+            div()
+                .flex()
+                .items_start()
+                .gap(px(12.))
+                .child(div().w(px(310.)).flex_none().child(left))
+                .child(div().flex_1().min_w(px(0.)).child(right))
+        } else {
+            div().flex().flex_col().gap(px(12.)).child(left).child(right)
+        };
+        (controls, body)
+    }
+
+    /// The group's skill gems (level and quality), then its supports with what each adds, and room for one more.
+    fn pob_gem_list(&mut self, gems: &SkillGems, socket: Option<(u32, u32)>, cx: &mut Context<Self>) -> Div {
+        let group = gems.group;
+        let edit = |this: &mut Self, e: GemEdit, label: String, cx: &mut Context<Self>| {
+            this.state.update(cx, |s, cx| s.pob_skill_edit(Edit { edit: e, label }, cx));
+        };
+        let mut out = div().flex().flex_col().gap(px(6.));
+        for g in gems.skills() {
+            let (index, name, level, quality) = (g.index, g.name.clone(), g.level.unwrap_or(1), g.quality);
+            let top_level = g.max_level.unwrap_or(20) + 1;
+            let top_quality = quality.max(20);
+            let set = |kind: fn(u32, u32, u32) -> GemEdit, value: u32, label: String| -> OnClick {
+                let make = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    edit(this, kind(group, index, value), label.clone(), cx)
+                });
+                Box::new(make)
+            };
+            let level_edit = |group, gem, value| GemEdit::Level { group, gem, value };
+            let quality_edit = |group, gem, value| GemEdit::Quality { group, gem, value };
+            let can = gems.editable;
+            let lv = |v: u32| tr!("{} at level {}", name, v);
+            let qu = |v: u32| tr!("{} at {}% quality", name, v);
+            out = out.child(
+                div()
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(6.))
+                    .bg(rgb(theme::PANEL_HI))
+                    .border_1()
+                    .border_color(rgb(theme::BORDER))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .child(dot(g.color.as_deref()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(gem_color(g.color.as_deref())))
+                                    .child(name.clone()),
+                            )
+                            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT))),
+                    )
+                    .when(can, |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap(px(12.))
+                                .child(stepper(
+                                    tr!("Level"),
+                                    level.to_string(),
+                                    (level > 1).then(|| set(level_edit, level - 1, lv(level - 1))),
+                                    (level < top_level).then(|| set(level_edit, level + 1, lv(level + 1))),
+                                    ("pob-gem-level", index as usize),
+                                ))
+                                .child(stepper(
+                                    tr!("Quality"),
+                                    format!("{quality}%"),
+                                    (quality > 0).then(|| set(quality_edit, quality - 1, qu(quality - 1))),
+                                    (quality < top_quality).then(|| set(quality_edit, quality + 1, qu(quality + 1))),
+                                    ("pob-gem-quality", index as usize),
+                                )),
+                        )
+                    }),
+            );
+        }
+
+        out = out.child(
+            div()
+                .pt(px(4.))
+                .flex()
+                .items_center()
+                .child(div().flex_1().child(small(tr!("Supports"), theme::FAINT)))
+                .child(small(tr!("adds to boss DPS"), theme::FAINT)),
+        );
+        let count = gems.supports().count();
+        for g in gems.supports() {
+            out = out.child(self.pob_support_row(group, g, socket == Some((group, g.index)), gems.editable, cx));
+        }
+        if !gems.editable {
+            out = out.child(text(
+                tr!("Path of Building makes this skill from an item: its gems can't be changed."),
+                theme::FAINT,
+            ));
+        } else if count < MAX_SUPPORTS {
+            let next = gems.gems.len() as u32 + 1;
+            let on = socket == Some((group, next));
+            out = out.child(
+                div()
+                    .id("pob-add-support")
+                    .h(px(30.))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER_HI }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
+                    .text_size(px(12.))
+                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .child(tr!("+ Add a support"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.pob_skill_all = false;
+                        this.state.update(cx, |s, cx| s.pob_skill_socket(group, next, cx));
+                    })),
+            );
+        }
+        out
+    }
+
+    /// A support: its colour and name, what it adds, and a button to take it out. A click looks for what could go
+    /// in its place.
+    fn pob_support_row(&mut self, group: u32, g: &Gem, on: bool, editable: bool, cx: &mut Context<Self>) -> AnyElement {
+        let index = g.index;
+        let name = g.name.clone();
+        let (adds, color) = percent(g.adds_dps);
+        let remove = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            let label = tr!("{} taken out", name);
+            this.state
+                .update(cx, |s, cx| s.pob_skill_edit(Edit { edit: GemEdit::Remove { group, gem: index }, label }, cx));
+        });
+        div()
+            .id(("pob-support", index as usize))
+            .h(px(30.))
+            .pl(px(10.))
+            .pr(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
+            .bg(if on { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .when(!g.enabled, |d| d.opacity(0.5))
+            .when(editable, |d| {
+                d.cursor_pointer()
+                    .hover(|d| d.border_color(rgb(if on { theme::ACCENT } else { theme::MUTED })))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.pob_skill_all = false;
+                        this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
+                    }))
+            })
+            .tooltip(tip(vec![SharedString::from(tr!(
+                "Without it: boss DPS {}, map hit {}",
+                invert(g.adds_dps),
+                invert(g.adds_hit)
+            ))]))
+            .child(dot(g.color.as_deref()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::TEXT))
+                    .child(g.name.clone()),
+            )
+            .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
+            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT)))
+            .child(
+                div()
+                    .w(px(56.))
+                    .flex()
+                    .justify_end()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(rgb(color))
+                    .child(adds),
+            )
+            .when(editable, |d| {
+                d.child(
+                    div()
+                        .id(("pob-support-out", index as usize))
+                        .size(px(22.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::FAINT))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(theme::RAISED)).text_color(rgb(theme::TEXT)))
+                        .child("✕")
+                        .tooltip(tip(vec![tr!("Take it out").into()]))
+                        .on_click(remove),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// The supports that could go in a socket, best first, with the one tried lit and a button to keep it.
+    fn pob_choice_list(&mut self, v: ChoiceView, cx: &mut Context<Self>) -> Div {
+        let ChoiceView { group, gem, current, skill, choices, ranking, trying, tried, filter, filter_input } = v;
+        let title = match &current {
+            Some(c) => tr!("In place of {}", c),
+            None => tr!("A new support for {}", skill),
+        };
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+            .child(div().w(px(170.)).child(filter_input));
+        let mut out = div().flex().flex_col().gap(px(6.)).child(head);
+        let list = match choices {
+            None if ranking => return out.child(text(tr!("Path of Building is trying every support…"), theme::WARN)),
+            None => return out,
+            Some(Err(e)) => return out.child(text(e, theme::DANGER)),
+            Some(Ok(c)) => c,
+        };
+        out = out.child(small(
+            tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
+            theme::FAINT,
+        ));
+        let shown: Vec<&SupportChoice> =
+            list.choices.iter().filter(|c| filter.is_empty() || c.name.to_lowercase().contains(&filter)).collect();
+        let all = self.pages.pob_skill_all || !filter.is_empty();
+        let total = shown.len();
+        let mut rows = div().flex().flex_col().gap(px(2.));
+        for c in shown.iter().take(if all { usize::MAX } else { FIRST_CHOICES }) {
+            let edit = Edit {
+                edit: GemEdit::Support { group, gem, id: c.id.clone() },
+                label: match &current {
+                    Some(old) => tr!("{} in place of {}", c.name, old),
+                    None => tr!("{} added to {}", c.name, skill),
+                },
+            };
+            let lit = trying.as_ref() == Some(&edit);
+            rows = rows.child(self.pob_choice_row(c, edit, lit, tried.clone().filter(|_| lit), cx));
+        }
+        if shown.is_empty() {
+            rows = rows.child(text(tr!("No support fits this skill."), theme::MUTED));
+        }
+        out = out.child(rows);
+        if !all && total > FIRST_CHOICES {
+            out = out.child(link(
+                "pob-supports-all",
+                tr!("Show all {}", total),
+                cx.listener(|this, _, _, cx| {
+                    this.pages.pob_skill_all = true;
+                    cx.notify();
+                }),
+            ));
+        }
+        out
+    }
+
+    fn pob_choice_row(
+        &mut self,
+        c: &SupportChoice,
+        edit: Edit,
+        lit: bool,
+        tried: Option<Result<(), String>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (change, color) = percent(c.change);
+        let key = c.id.clone();
+        let try_it = {
+            let edit = edit.clone();
+            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let edit = edit.clone();
+                this.state.update(cx, |s, cx| s.pob_skill_try(edit, cx));
+            })
+        };
+        let keep = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            let edit = edit.clone();
+            this.state.update(cx, |s, cx| s.pob_skill_edit(edit, cx));
+        });
+        div()
+            .id(SharedString::from(format!("pob-choice-{key}")))
+            .min_h(px(30.))
+            .px(px(10.))
+            .py(px(3.))
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(rgb(if lit { theme::ACCENT } else { theme::BORDER }))
+            .bg(if lit { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
+            .on_click(try_it)
+            .child(dot(c.color.as_deref()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().truncate().text_size(px(12.)).text_color(rgb(theme::TEXT)).child(c.name.clone()))
+                    .when(c.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
+                    .children(
+                        c.elsewhere
+                            .clone()
+                            .map(|other| div().truncate().child(small(tr!("also in {}", other), theme::FAINT))),
+                    ),
+            )
+            .when(lit, |d| match &tried {
+                None => d.child(small(tr!("Calculating…"), theme::WARN)),
+                Some(Err(e)) => d.child(small(e.clone(), theme::DANGER)),
+                Some(Ok(())) => d.child(primary_button(("pob-choice-keep", 0usize), tr!("Use"), keep)),
+            })
+            .child(
+                div()
+                    .w(px(56.))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(rgb(color))
+                    .child(change),
+            )
+            .into_any_element()
+    }
+
+    /// The groups whose gems the Skills tab can show.
+    fn pob_gems_menu(&mut self, summary: &Summary, cx: &mut Context<Self>) -> Div {
+        let shown = self.state.read(cx).pob.skills.group.or(summary.main_group);
+        let main = summary.main_group;
+        let mut list = div().flex().flex_col().gap(px(1.));
+        for g in summary.groups.iter().filter(|g| g.enabled) {
+            let index = g.index;
+            let note = (Some(index) == main).then(|| SharedString::from(tr!("main skill")));
+            list = list.child(
+                menu_row(
+                    ("pob-gems-group", index as usize),
+                    g.label.clone(),
+                    note,
+                    shown == Some(index),
+                    cx.listener(move |this, _, _, cx| {
+                        this.pob_close_menu(cx);
+                        let pick = (Some(index) != main).then_some(index);
+                        this.state.update(cx, |s, cx| s.pob_skill_group(pick, cx));
+                    }),
+                )
+                .when(g.buff && shown != Some(index), |d| d.opacity(0.55)),
+            );
+        }
+        self.pob_menu_box(300., cx).child(div().id("pob-gems-menu").max_h(px(440.)).overflow_y_scroll().child(list))
+    }
+}
+
+/// What the list of supports for a socket shows.
+struct ChoiceView {
+    group: u32,
+    gem: u32,
+    /// The gem in the socket; none for a new one.
+    current: Option<String>,
+    /// The group's skill.
+    skill: String,
+    choices: Option<Result<pover_core::pob::SupportChoices, String>>,
+    ranking: bool,
+    trying: Option<Edit>,
+    tried: Option<Result<(), String>>,
+    filter: String,
+    filter_input: AnyElement,
+}
+
+/// What the main skill loses without a support that adds `adds` percent: "-23.1%".
+fn invert(adds: Option<f64>) -> String {
+    match adds {
+        Some(a) if a.abs() >= 0.05 => format!("{:+.1}%", (1. / (1. + a / 100.) - 1.) * 100.),
+        _ => "—".into(),
+    }
+}

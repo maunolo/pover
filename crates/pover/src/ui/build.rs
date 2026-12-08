@@ -1,7 +1,8 @@
 //! Build page: the player's Path of Building build, calculated by their own PoB. A toolbar picks the build, the
 //! main skill, the weapon set and the boss; the stats stay on the left; the workspace beside them shows the
-//! equipment, the upgrades found on trade for a slot, or the item copied in game. What is tried there shows in
-//! the stats as a change. Nothing is saved to PoB.
+//! equipment, the upgrades found on trade for a slot, the item copied in game, or the skills' gems. What is tried
+//! there shows in the stats as a change; gem changes kept have a bar to undo them or copy the build as a code.
+//! Nothing is saved to PoB.
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -10,7 +11,7 @@ use gpui::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, anchored, deferred, div, px, rgb,
 };
-use pover_core::pob::{self, BossKind, BuildSet, Selection, Summary, UpgradeFocus};
+use pover_core::pob::{self, BeforeAfter, BossKind, BuildSet, Selection, Summary, UpgradeFocus};
 use pover_core::pob_account;
 use pover_core::tr;
 
@@ -37,6 +38,8 @@ pub(crate) enum BuildMenu {
     Skill,
     /// What an upgrade should improve.
     Focus,
+    /// The group whose gems the Skills tab shows.
+    Gems,
 }
 
 /// What the workspace beside the stats shows.
@@ -48,6 +51,8 @@ pub(crate) enum BuildView {
     Upgrades,
     /// The item copied in game, in each slot it fits.
     Compare,
+    /// A skill group's gems, and the supports that could go in a socket.
+    Skills,
 }
 
 pub(crate) fn small(text: impl Into<SharedString>, color: u32) -> Div {
@@ -196,7 +201,13 @@ impl MainWindow {
             let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Build"));
             return page.child(title).child(self.pob_setup(cx)).into_any_element();
         }
+        // The Skills tab's gems are asked for while it shows.
+        let skills = self.pages.pob_view == BuildView::Skills;
+        if s.pob.skills.open != skills {
+            self.state.update(cx, |s, cx| s.pob_skills_open(skills, cx));
+        }
         let toolbar = self.pob_toolbar(cx);
+        let changes = self.pob_changes_bar(cx);
         let s = self.state.read(cx);
         let page = page
             .child(toolbar)
@@ -238,19 +249,46 @@ impl MainWindow {
                 this.pages.pob_view = BuildView::Equipment;
             }
             this.pages.pob_preview = Some(String::new());
+            this.state.update(cx, |s, _| s.pob_skill_untry());
             cx.notify();
         });
         let stats = stats_column(&summary, preview.as_ref(), clear);
-        page.child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace)).into_any_element()
+        page.children(changes)
+            .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace))
+            .into_any_element()
     }
 
-    /// What the stats show as a change: the upgrade picked, or the slot picked of the item compared (its best
-    /// slot until another is picked).
+    /// What the stats show as a change: the upgrade picked, the slot picked of the item compared (its best slot
+    /// until another is picked), or the gem change tried; else the gem changes kept, against the build's own gems.
     fn pob_preview(&self, summary: &Summary, cx: &Context<Self>) -> Option<Preview> {
+        self.pob_tried(summary, cx).or_else(|| {
+            let own = summary.original.as_ref()?;
+            Some(Preview {
+                kind: String::new(),
+                title: String::new(),
+                title_color: theme::TEXT,
+                map: BeforeAfter { before: own.map.clone(), after: summary.map.clone() },
+                boss: BeforeAfter { before: own.boss.clone(), after: summary.boss.clone() },
+            })
+        })
+    }
+
+    fn pob_tried(&self, summary: &Summary, cx: &Context<Self>) -> Option<Preview> {
         let s = self.state.read(cx);
         let picked = self.pages.pob_preview.as_deref();
         match self.pages.pob_view {
             BuildView::Equipment => None,
+            BuildView::Skills => {
+                let edit = s.pob.skills.trying.as_ref()?;
+                let tried = s.pob.skills.tried.as_ref()?.as_ref().ok()?;
+                Some(Preview {
+                    kind: tr!("Trying in {}", tried.label),
+                    title: edit.label.clone(),
+                    title_color: theme::TEXT,
+                    map: tried.map.clone(),
+                    boss: tried.boss.clone(),
+                })
+            }
             BuildView::Upgrades => {
                 let id = picked?;
                 let up = s.pob.upgrades.listings.iter().find(|u| u.listing.id == id)?;
@@ -280,6 +318,69 @@ impl MainWindow {
                 })
             }
         }
+    }
+
+    /// The gem changes kept: how many and the last, with buttons to undo them and to copy the build as a code.
+    fn pob_changes_bar(&mut self, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
+        let s = self.state.read(cx);
+        let edits = &s.pob.skills.edits;
+        let last = edits.last()?.label.clone();
+        let count = edits.len();
+        let busy = s.pob.busy;
+        let copy = cx.listener(|this, _, _, cx| {
+            let Some(client) = this.state.read(cx).pob_client() else { return };
+            let state = this.state.clone();
+            cx.spawn(async move |this, cx| {
+                let code = crate::pob::skills::export_code(client).await;
+                let _ = this.update(cx, |this, cx| match code {
+                    Ok(code) => {
+                        state.update(cx, |s, _| s.copy_text(code));
+                        this.toast(tr!("Build code copied: import it in Path of Building"), theme::GOOD, cx);
+                    }
+                    Err(e) => this.toast(e, theme::DANGER, cx),
+                });
+            })
+            .detach();
+        });
+        Some(
+            div()
+                .id("pob-changes")
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(theme::ACCENT_DIM))
+                .bg(gpui::rgba(theme::with_alpha(theme::ACCENT, 0.07)))
+                .tooltip(tip(vec![
+                    tr!("Tried in Pover only: your build in Path of Building stays as it is.").into(),
+                    tr!("To keep them, copy the build code and import it in Path of Building (Import/Export Build).")
+                        .into(),
+                ]))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::ACCENT_HI))
+                        .child(crate::ui::build_skills::changes_label(count)),
+                )
+                .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::MUTED)))
+                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
+                .child(button(
+                    "pob-changes-undo",
+                    tr!("Undo"),
+                    cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_skill_undo(cx))),
+                ))
+                .child(button(
+                    "pob-changes-reset",
+                    tr!("Reset"),
+                    cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_skill_reset(cx))),
+                ))
+                .child(primary_button("pob-changes-code", tr!("Copy build code"), copy)),
+        )
     }
 
     /// Opens a menu, or closes it (a click on its box right after a click outside closed it stays closed).
@@ -379,8 +480,9 @@ impl MainWindow {
             }),
         )
         .w_full();
-        // The two select boxes share what room the toolbar has before the rest wraps.
-        let grow = |d: Div| d.flex_basis(px(160.)).flex_grow().min_w(px(160.)).max_w(px(250.));
+        // The two select boxes share what room the toolbar has before the rest wraps: a fifth of the room left
+        // each, the spacer before the buttons the rest (a max width on growing boxes loses the gaps between them).
+        let grow = |d: Div| d.flex_basis(px(160.)).flex_grow().min_w(px(160.));
         let mut bar = div().flex().flex_wrap().items_center().gap(px(8.)).child(grow(dropdown(build_box, build_menu)));
 
         if let Some(x) = summary {
@@ -478,7 +580,9 @@ impl MainWindow {
                     ])),
                 )
             });
-        bar.child(right)
+        let mut spacer = div().flex_basis(px(0.));
+        spacer.style().flex_grow = Some(3.);
+        bar.child(spacer).child(right)
     }
 
     /// The build menu: the player's builds and a build code, their characters, then this build's sets and how it
@@ -846,7 +950,9 @@ impl MainWindow {
     /// "build-missing" points Pover at a folder without PoB, "build-upgrades" opens the upgrades of the first ring
     /// ("build-upgrades-weapon" of the first weapon) and "build-upgrades-search" also searches them on trade (one
     /// real search); "build-upgrades-open" shows a made-up listing tried in the stats. "build-menu" opens the build
-    /// menu, "build-skill" the main skill's, "build-item" the gloves' card. "build-characters" shows made-up
+    /// menu, "build-skill" the main skill's, "build-item" the gloves' card. "build-skills" shows the Skills tab
+    /// ("-pick" with the main skill's first support picked, "-try" its best replacement tried, "-edited" kept).
+    /// "build-characters" shows made-up
     /// characters; "build-update-character" updates the build from its character (pathofexile.com, with PoB's
     /// sign-in, and saves the build: point POVER_DEMO_BUILD at a copy).
     #[cfg(debug_assertions)]
@@ -900,9 +1006,18 @@ impl MainWindow {
                 }
             }
         });
+        // The Skills tab: the main skill's first support picked, its best replacement tried, or kept.
+        let demo = match page {
+            "build-skills-pick" => Some("pick"),
+            "build-skills-try" => Some("try"),
+            "build-skills-edited" => Some("use"),
+            _ => None,
+        };
+        self.state.update(cx, |s, _| s.pob.skills.demo = demo);
         let p = &mut self.pages;
         p.pob_view = match page {
             p if p.starts_with("build-upgrades") => BuildView::Upgrades,
+            p if p.starts_with("build-skills") => BuildView::Skills,
             "build-compare" => BuildView::Compare,
             _ => BuildView::Equipment,
         };

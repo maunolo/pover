@@ -201,6 +201,8 @@ pub(crate) struct Pages {
     pub pob_up_mods: bool,
     /// The slot whose every change is listed.
     pub pob_changes: Option<String>,
+    /// Every support that could go in the socket picked is listed, not only the best.
+    pub pob_skill_all: bool,
 }
 
 impl Default for Pages {
@@ -243,6 +245,7 @@ impl Default for Pages {
             pob_preview: None,
             pob_up_mods: false,
             pob_changes: None,
+            pob_skill_all: false,
         }
     }
 }
@@ -450,6 +453,10 @@ impl MainWindow {
             | "build-menu"
             | "build-skill"
             | "build-item"
+            | "build-skills"
+            | "build-skills-pick"
+            | "build-skills-try"
+            | "build-skills-edited"
             | "build-update-character" => Tab::Build,
             _ => Tab::Campaign,
         };
