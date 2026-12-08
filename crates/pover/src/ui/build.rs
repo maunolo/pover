@@ -355,6 +355,10 @@ impl MainWindow {
         let file = s.pob_save_target().is_some();
         let confirm = self.pages.pob_save_confirm;
         let copy = cx.listener(|this, _, _, cx| {
+            // As saving: only once PoB has every change.
+            if this.state.read(cx).pob.busy {
+                return;
+            }
             let Some(client) = this.state.read(cx).pob_client() else { return };
             let state = this.state.clone();
             cx.spawn(async move |this, cx| {
@@ -656,7 +660,8 @@ impl MainWindow {
             bar = bar.child(small(tr!("Boss"), theme::FAINT)).child(segmented("pob-boss", bosses));
         }
 
-        let busy = p.busy || p.comparing;
+        // With changes kept, their bar says it (once is enough: here it would wrap the bar on narrow windows).
+        let busy = (p.busy && s.pob_changes().0 == 0) || p.comparing;
         let linked = p.character_hash.is_some() && summary.is_some();
         let updating = p.characters.importing.is_some();
         let right = div().ml_auto().flex().items_center().gap(px(8.));

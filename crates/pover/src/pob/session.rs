@@ -311,6 +311,10 @@ impl Pover {
                 self.pob.upgrades.waiting = false;
             }
         }
+        // Passive changes made while PoB calculated go now.
+        if self.pob.tree.waiting {
+            self.pob_tree_push(cx);
+        }
         cx.notify();
     }
 

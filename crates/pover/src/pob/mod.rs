@@ -247,7 +247,7 @@ impl Loaded {
                 self.selection.merge(s);
             }
             Request::Gems { edits } => self.gems = edits.clone(),
-            Request::Passives { edits } => self.passives = edits.clone(),
+            Request::Passives { edits } | Request::PlanPassives { edits } => self.passives = edits.clone(),
             _ => {}
         }
     }

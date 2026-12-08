@@ -192,7 +192,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). It follows the weapon set picked in the bar: that set's
   weapon set passives in blue, the other set's faded. Hover a passive for what it gives and what planning it (with
   the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective
-  HP. Click to plan or refund it; right-click an attribute passive you have to switch its attribute. "Tree points"
+  HP. Click to plan or refund it: the tree changes at once and the stats follow when PoB has calculated them (clicks
+  made meanwhile are kept too); right-click an attribute passive you have to switch its attribute. "Tree points"
   or "Weapon set" picks which points the passives you plan take, and Str / Dex / Int what the attribute passives you
   plan give. The points used show under the tree (red when over), and "Find a passive…" rings the ones that match.
 - **Changes kept**: the gems and passives you keep show in a bar above the stats, which compare them with your

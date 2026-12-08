@@ -413,6 +413,11 @@ pub enum Request {
     Passives {
         edits: Vec<PassiveEdit>,
     },
+    /// The same changes as [`Request::Passives`], answering the tree with them at once ([`TreeState`]): the build
+    /// isn't calculated again until [`Request::Summary`], so the tree shows a change before the numbers.
+    PlanPassives {
+        edits: Vec<PassiveEdit>,
+    },
     /// A passive tried without keeping it ([`PassiveTry`]): allocated with the way to it (`mode`, `attribute` as
     /// [`PassiveEdit::Alloc`]'s), or, allocated, refunded with the passives only it connects.
     TryPassive {
@@ -1433,6 +1438,10 @@ mod tests {
             r#"{"id":3,"cmd":"passives","edits":[{"kind":"alloc","node":4242,"mode":1,"attribute":"dex"},{"kind":"refund","node":7}]}"#
         );
         assert_eq!(request_line(4, &Request::TreeState), r#"{"id":4,"cmd":"tree_state"}"#);
+        assert_eq!(
+            request_line(6, &Request::PlanPassives { edits: vec![PassiveEdit::Refund { node: 7 }] }),
+            r#"{"id":6,"cmd":"plan_passives","edits":[{"kind":"refund","node":7}]}"#
+        );
         assert_eq!(
             request_line(5, &Request::TryPassive { node: 9, mode: 0, attribute: Attribute::Int }),
             r#"{"id":5,"cmd":"try_passive","node":9,"mode":0,"attribute":"int"}"#

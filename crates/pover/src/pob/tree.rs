@@ -1,13 +1,14 @@
 //! The Build page's Passive tree tab: PoB's passive tree, drawn by Pover, with passives planned or refunded and what
 //! the one under the mouse would change. Like the gem changes, the passive changes are a list sent whole to the
-//! worker every time, and they are kept only as a build code or as a new tree in the build's file.
+//! worker every time, and they are kept only as a build code or as a new tree in the build's file. A change shows on
+//! the tree at once (as Pover guesses it, then as PoB makes it); only the numbers wait for PoB's calculation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::Context;
-use pover_core::pob::{Attribute, NodeKind, PassiveEdit, PassiveTry, Request, TreeData, TreeNode, TreeState};
+use pover_core::pob::{Attribute, NodeKind, PassiveEdit, PassiveTry, Request, Summary, TreeData, TreeNode, TreeState};
 use pover_core::tr;
 
 use crate::state::Pover;
@@ -127,11 +128,77 @@ impl Now {
         }
         let mut out = Vec::new();
         let mut at = id;
-        while at != 0 && self.next.contains_key(&at) && !out.contains(&at) {
+        // Up to the tree (a guess can have allocated passives on a way PoB found before).
+        while at != 0 && self.next.contains_key(&at) && !self.alloc.contains_key(&at) && !out.contains(&at) {
             out.push(at);
             at = self.next[&at];
         }
         out
+    }
+
+    /// The tree once `edit` is in, as Pover guesses it while PoB makes it (PoB's own comes right after): the
+    /// passives taken or given back, the points, and the ways to them. None when nothing drawn changes.
+    pub fn guess(&self, edit: &PassiveEdit, drawing: &Drawing) -> Option<Now> {
+        let (ids, add, mode) = match *edit {
+            PassiveEdit::Alloc { node, mode, .. } if !self.alloc.contains_key(&node) => (self.path(node), true, mode),
+            PassiveEdit::Refund { node } if self.alloc.contains_key(&node) => (self.path(node), false, 0),
+            _ => return None,
+        };
+        if ids.is_empty() {
+            return None;
+        }
+        let mut now = Now {
+            state: self.state.clone(),
+            alloc: self.alloc.clone(),
+            own: Some(self.own.clone().unwrap_or_else(|| self.alloc.clone())),
+            next: self.next.clone(),
+            depends: self.depends.clone(),
+            attributes: self.attributes.clone(),
+            sockets: self.sockets.clone(),
+        };
+        // PoB's count: every passive but the class and ascendancy starts, weapon set ones too, less the smaller
+        // set's (ascendancy passives apart).
+        let p = &mut now.state.points;
+        let mut used = p.used + p.set1.min(p.set2);
+        for &id in &ids {
+            let Some(n) = drawing.node(id) else { continue };
+            let m = match add {
+                // Keystones, jewel sockets and ascendancy passives only take the tree's points.
+                true if n.ascendancy.is_some() || matches!(n.kind, NodeKind::Keystone | NodeKind::Socket) => 0,
+                true => mode,
+                false => now.alloc.get(&id).copied().unwrap_or(0),
+            };
+            let changed = if add { now.alloc.insert(id, m).is_none() } else { now.alloc.remove(&id).is_some() };
+            if !changed || matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) {
+                continue;
+            }
+            let d = if add { 1 } else { -1 };
+            if n.ascendancy.is_some() {
+                p.ascendancy += d;
+                continue;
+            }
+            used += d;
+            match m {
+                1 => p.set1 += d,
+                2 => p.set2 += d,
+                _ => {}
+            }
+        }
+        p.used = used - p.set1.min(p.set2);
+        if add {
+            // The way runs from the passive to the tree: each one taken holds those past it.
+            for (k, id) in ids.iter().enumerate() {
+                now.next.remove(id);
+                now.depends.insert(*id, ids[..k].to_vec());
+            }
+        } else {
+            for id in &ids {
+                now.depends.remove(id);
+            }
+            now.next.extend(way_back(&ids, &now.alloc, drawing));
+        }
+        now.state.alloc = now.alloc.iter().map(|(&id, &m)| (id, m)).collect();
+        Some(now)
     }
 
     /// The build's own points of a passive: none when it isn't allocated in the build.
@@ -151,6 +218,36 @@ impl Now {
     }
 }
 
+/// The ways back to the tree of passives just given back, so they can be planned again before PoB's tree comes: they
+/// connected to it through those next to it, so outwards from there along the drawing's lines.
+fn way_back(ids: &[u32], alloc: &HashMap<u32, u8>, drawing: &Drawing) -> Vec<(u32, u32)> {
+    let given: HashSet<u32> = ids.iter().copied().collect();
+    let mut near: HashMap<u32, Vec<u32>> = HashMap::new();
+    for l in drawing.lines.iter().filter(|l| given.contains(&l.a) || given.contains(&l.b)) {
+        near.entry(l.a).or_default().push(l.b);
+        near.entry(l.b).or_default().push(l.a);
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let mut queue = VecDeque::new();
+    for &id in ids {
+        if near.get(&id).is_some_and(|n| n.iter().any(|x| alloc.contains_key(x))) {
+            out.push((id, 0));
+            seen.insert(id);
+            queue.push_back(id);
+        }
+    }
+    while let Some(at) = queue.pop_front() {
+        for &n in near.get(&at).into_iter().flatten() {
+            if given.contains(&n) && seen.insert(n) {
+                out.push((n, at));
+                queue.push_back(n);
+            }
+        }
+    }
+    out
+}
+
 #[derive(Default)]
 pub struct Tree {
     /// The Passive tree tab is shown: the tree is asked for again after every calculation.
@@ -160,8 +257,12 @@ pub struct Tree {
     pub now: Option<Arc<Now>>,
     pub error: Option<String>,
     loading: bool,
-    /// The passive changes in, in order.
+    /// The passive changes in, in order: shown at once, even before PoB has them.
     pub edits: Vec<Edit>,
+    /// The changes PoB has: what it keeps when the next ones fail.
+    pub(super) sent: Vec<Edit>,
+    /// Changes made while PoB was calculating: sent once it's done (only the last list).
+    pub waiting: bool,
     /// Passives planned take the weapon set's points (the toolbar's weapon set), not the tree's.
     pub weapon_set: bool,
     /// What attribute passives planned give.
@@ -339,21 +440,43 @@ impl Pover {
     }
 
     fn pob_tree_edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
-        let mut edits = self.pob.tree.edits.clone();
+        // On the tree at once, as Pover guesses it.
+        let t = &mut self.pob.tree;
+        if let (Some(now), Some(drawing)) = (&t.now, &t.drawing)
+            && let Some(guess) = now.guess(&edit.edit, drawing)
+        {
+            t.now = Some(Arc::new(guess));
+        }
+        let mut edits = t.edits.clone();
         edits.push(edit);
         self.pob.changes.push(super::changes::Change::Passive);
         self.pob_tree_send(edits, cx);
     }
 
-    /// The build calculated with these passive changes. When PoB can't make one, the changes before stay.
+    /// These passive changes in: in the changes bar at once, and sent to PoB now, or once the calculation under way
+    /// is done.
     pub(crate) fn pob_tree_send(&mut self, edits: Vec<Edit>, cx: &mut Context<Self>) {
-        let Some(client) = self.pob.client.clone() else { return };
-        if self.pob.summary.is_none() || self.pob.busy {
+        if self.pob.client.is_none() || self.pob.summary.is_none() {
             self.pob_fix_changes();
             return;
         }
-        let before = std::mem::replace(&mut self.pob.tree.edits, edits.clone());
+        self.pob.tree.edits = edits;
         self.pob.tree.tried = None;
+        if self.pob.busy {
+            self.pob.tree.waiting = true;
+            cx.notify();
+            return;
+        }
+        self.pob_tree_push(cx);
+    }
+
+    /// Sends PoB the passive changes in: it answers the tree with them at once, then calculates the build. When it
+    /// can't make them, the changes it had stay (those made meanwhile go too).
+    pub(crate) fn pob_tree_push(&mut self, cx: &mut Context<Self>) {
+        let Some(client) = self.pob.client.clone() else { return };
+        let t = &mut self.pob.tree;
+        t.waiting = false;
+        let (edits, before) = (t.edits.clone(), t.sent.clone());
         self.pob.generation += 1;
         let generation = self.pob.generation;
         self.pob.busy = true;
@@ -362,16 +485,33 @@ impl Pover {
         let list = |e: &[Edit]| e.iter().map(|x| x.edit.clone()).collect::<Vec<_>>();
         let (now, then) = (list(&edits), list(&before));
         cx.spawn(async move |this, cx| {
-            let (answer, failed) = match client.get(Request::Passives { edits: now }).await {
-                Ok(summary) => (Ok(summary), None),
+            let (tree, failed) = match client.get::<TreeState>(Request::PlanPassives { edits: now }).await {
+                Ok(tree) => (Ok(tree), None),
                 // PoB is back to the tree's own passives: the changes before go in again.
-                Err(e) => (client.get(Request::Passives { edits: then }).await, Some(e)),
+                Err(e) => (client.get::<TreeState>(Request::PlanPassives { edits: then }).await, Some(e)),
             };
             let _ = this.update(cx, |s, cx| {
-                if failed.is_some() && generation == s.pob.generation {
-                    s.pob.tree.edits = before;
+                if s.pob.generation != generation {
+                    return;
+                }
+                let t = &mut s.pob.tree;
+                if failed.is_some() {
+                    t.edits = before;
+                    t.waiting = false;
+                } else {
+                    t.sent = edits;
+                }
+                // PoB's tree, unless changes made meanwhile show on Pover's guess (they go next).
+                if let Ok(tree) = tree
+                    && !t.waiting
+                {
+                    t.now = Some(Arc::new(Now::new(tree)));
                 }
                 s.pob_fix_changes();
+                cx.notify();
+            });
+            let answer = client.get::<Summary>(Request::Summary).await;
+            let _ = this.update(cx, |s, cx| {
                 s.pob_answer(generation, answer, cx);
                 if let Some(e) = failed {
                     s.pob.error = Some(e);
@@ -386,8 +526,12 @@ impl Pover {
     }
 
     /// A new calculation: the tree is asked for again (when shown), and what the passive under the mouse changes.
+    /// Changes made meanwhile go to PoB first.
     pub(crate) fn pob_tree_recalculated(&mut self, cx: &mut Context<Self>) {
         self.pob.tree.tried = None;
+        if self.pob.tree.waiting {
+            return;
+        }
         if self.pob.tree.open {
             self.pob_tree_refresh(cx);
             if let Some(id) = self.pob.tree.hover.take() {
@@ -454,6 +598,8 @@ impl Pover {
 
 #[cfg(test)]
 mod tests {
+    use pover_core::pob::TreePoints;
+
     use super::*;
 
     #[test]
@@ -474,6 +620,55 @@ mod tests {
         let other = line_points((-8., 0.), (8., 0.), Some(10.), -1.);
         let mid = other[other.len() / 2];
         assert!(mid.0.abs() < 0.01 && (mid.1 + 4.).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_change_shows_before_pob_answers() {
+        // A row: the class start 1, then 2 (allocated), 3, the notable 4 and the keystone 5.
+        let node = |id: u32, kind: NodeKind| TreeNode {
+            id,
+            x: id as f32 * 100.,
+            y: 0.,
+            kind,
+            name: String::new(),
+            stats: Vec::new(),
+            ascendancy: None,
+            attribute: false,
+            classes: Vec::new(),
+        };
+        let drawing = Drawing::new(TreeData {
+            nodes: vec![
+                node(1, NodeKind::Class),
+                node(2, NodeKind::Normal),
+                node(3, NodeKind::Normal),
+                node(4, NodeKind::Notable),
+                node(5, NodeKind::Keystone),
+            ],
+            edges: vec![(1, 2, 0), (2, 3, 0), (3, 4, 0), (4, 5, 0)],
+            ..Default::default()
+        });
+        let now = Now::new(TreeState {
+            alloc: vec![(1, 0), (2, 0)],
+            paths: vec![(3, 0), (4, 3), (5, 4)],
+            points: TreePoints { used: 1, ..Default::default() },
+            ..Default::default()
+        });
+        // Planned with weapon set I's points: the way to it takes them too, the keystone the tree's.
+        let plan = now.guess(&PassiveEdit::Alloc { node: 5, mode: 1, attribute: Attribute::Str }, &drawing).unwrap();
+        assert_eq!((plan.alloc.get(&3), plan.alloc.get(&4), plan.alloc.get(&5)), (Some(&1), Some(&1), Some(&0)));
+        assert_eq!((plan.state.points.used, plan.state.points.set1), (4, 2));
+        let (mut added, removed) = plan.planned();
+        added.sort();
+        assert_eq!((added, removed), (vec![3, 4, 5], vec![]));
+        // Refunding the notable gives back the keystone past it, which can be planned again at once.
+        assert_eq!(plan.path(4), vec![4, 5]);
+        let refund = plan.guess(&PassiveEdit::Refund { node: 4 }, &drawing).unwrap();
+        assert!(refund.alloc.contains_key(&3) && !refund.alloc.contains_key(&4) && !refund.alloc.contains_key(&5));
+        assert_eq!((refund.state.points.used, refund.state.points.set1), (2, 1));
+        assert_eq!(refund.path(5), vec![5, 4]);
+        // Nothing drawn changes: no guess.
+        assert!(now.guess(&PassiveEdit::Refund { node: 4 }, &drawing).is_none());
+        assert!(now.guess(&PassiveEdit::Attribute { node: 2, attribute: Attribute::Dex }, &drawing).is_none());
     }
 
     #[test]

@@ -57,23 +57,22 @@ impl Pover {
         self.pob.changes = order;
     }
 
-    /// Takes the last change back.
+    /// Takes the last change back (a passive one even while PoB calculates: it goes once PoB is done).
     pub fn pob_undo(&mut self, cx: &mut Context<Self>) {
-        if self.pob.busy {
-            return;
-        }
-        match self.pob.changes.pop() {
-            Some(Change::Gem) => {
+        match self.pob.changes.last() {
+            Some(Change::Gem) if !self.pob.busy => {
+                self.pob.changes.pop();
                 let mut edits = self.pob.skills.edits.clone();
                 edits.pop();
                 self.pob_skill_send(edits, cx);
             }
             Some(Change::Passive) => {
+                self.pob.changes.pop();
                 let mut edits = self.pob.tree.edits.clone();
                 edits.pop();
                 self.pob_tree_send(edits, cx);
             }
-            None => {}
+            _ => {}
         }
     }
 
@@ -86,6 +85,7 @@ impl Pover {
             return;
         }
         let (old_gems, old_passives) = (self.pob.skills.edits.clone(), self.pob.tree.edits.clone());
+        let old_sent = std::mem::take(&mut self.pob.tree.sent);
         self.pob.skills.edits.clear();
         self.pob.tree.edits.clear();
         self.pob.tree.tried = None;
@@ -108,6 +108,7 @@ impl Pover {
                 if answer.is_err() && generation == s.pob.generation {
                     s.pob.skills.edits = old_gems;
                     s.pob.tree.edits = old_passives;
+                    s.pob.tree.sent = old_sent;
                     s.pob_fix_changes();
                 }
                 s.pob_answer(generation, answer, cx);

@@ -474,6 +474,10 @@ local function withOwn(fn)
 end
 
 local function summary()
+	-- Changed without calculating yet (plan_passives): calculated now.
+	if build.buildFlag then
+		recalc()
+	end
 	local stats = obj()
 	-- With gems or passives changed in Pover: the build's own numbers too.
 	local original = ((state.edited and state.gems) or (state.treeEdited and state.tree)) and obj() or nil
@@ -1535,9 +1539,9 @@ local function applyPassive(e)
 	end
 end
 
--- The tree's own passives with Pover's changes (p.edits, in order; none: the tree's own), and the new numbers. A
--- change that fails leaves the tree's own passives.
-function commands.passives(p)
+-- The tree's own passives with Pover's changes (p.edits, in order; none: the tree's own), the build not calculated
+-- yet. A change that fails leaves the tree's own passives, and its error goes up.
+local function planPassives(p)
 	needBuild()
 	local edits = type(p.edits) == "table" and p.edits or { }
 	keepTree()
@@ -1551,11 +1555,29 @@ function commands.passives(p)
 		restoreTree()
 	end
 	state.treeEdited = ok and #edits > 0
+	state.base = nil
+	build.buildFlag = true
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- Pover's passive changes in, and the new numbers.
+function commands.passives(p)
+	needBuild()
+	local ok, err = pcall(planPassives, p)
 	recalc()
 	if not ok then
 		error(err, 0)
 	end
 	return summary()
+end
+
+-- Pover's passive changes in, answering the tree at once: "summary" calculates the build after, so the tree shows
+-- a change without waiting for the numbers.
+function commands.plan_passives(p)
+	planPassives(p)
+	return commands.tree_state()
 end
 
 -- Sets the enemy of a context in PoB's config without calculating the build again (for PoB's calculator).
