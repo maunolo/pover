@@ -70,6 +70,9 @@ pub fn rich_text(v: &Value) -> String {
             return;
         }
         let kind = node.get("type").and_then(Value::as_str).unwrap_or_default();
+        if kind == "heading" {
+            out.push_str("# ");
+        }
         if kind == "linebreak" {
             out.push('\n');
         } else if let Some(t) = node.get("text").and_then(Value::as_str) {
@@ -252,7 +255,7 @@ pub fn read(json: &str, lookup: &PobLookup, data: &GameData) -> Result<Planner, 
     let mut plans = Vec::new();
     for profile in profiles {
         let (s, plan) = steps_of(profile, items, lookup, data);
-        plans.push((steps.len()..steps.len() + s.len(), plan));
+        plans.push((steps.len()..steps.len() + s.len(), plan, text(&profile["ascendancy"])));
         steps.extend(s);
     }
     // One profile: no group to tell steps apart by.
@@ -263,14 +266,20 @@ pub fn read(json: &str, lookup: &PobLookup, data: &GameData) -> Result<Planner, 
     }
     fill_levels(&mut steps, data);
     // Trees from the plans, by the points at each step's last level (the last step takes the whole plan).
-    for (range, plan) in plans {
-        let Some(plan) = plan else { continue };
-        for i in range.clone() {
-            let nodes = match step_end(&steps, i) {
-                Some(end) => tree_at(&plan, passive_points(end, data)),
-                None => plan.last().cloned().unwrap_or_default(),
-            };
-            steps[i].tree = Some(StepTree { nodes, ..Default::default() });
+    for (range, plan, ascendancy) in plans {
+        if let Some(plan) = plan {
+            for i in range.clone() {
+                let nodes = match step_end(&steps, i) {
+                    Some(end) => tree_at(&plan, passive_points(end, data)),
+                    None => plan.last().cloned().unwrap_or_default(),
+                };
+                steps[i].tree = Some(StepTree { nodes, ..Default::default() });
+            }
+        }
+        for step in &mut steps[range] {
+            if let Some(t) = &mut step.tree {
+                t.ascendancy = ascendancy.clone();
+            }
         }
     }
     let class = text(&profiles[0]["ascendancy"]).trim_end_matches(|c: char| c.is_ascii_digit()).to_string();

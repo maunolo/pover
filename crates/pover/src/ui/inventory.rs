@@ -103,7 +103,7 @@ pub fn item_card(item: &WornItem) -> Div {
 }
 
 /// An item's tooltip.
-struct ItemTip(WornItem);
+pub(crate) struct ItemTip(pub(crate) WornItem);
 
 impl Render for ItemTip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -121,7 +121,7 @@ impl Render for ItemTip {
 }
 
 /// A slot of `w` × `h` pixels: its item's picture or its class's icon (faint when empty), lit when picked.
-fn slot_box(
+pub(crate) fn slot_box(
     id: (&'static str, usize),
     slot: &str,
     w: f32,

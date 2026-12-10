@@ -57,6 +57,8 @@ pub struct PobState {
     pub build_modified: Option<SystemTime>,
     watched_at: Option<Instant>,
     build_saved: Option<SystemTime>,
+    /// The sets to pick once the next build loaded is calculated (a guide's step opened on the Build page).
+    pub next_pick: Option<Selection>,
 }
 
 /// How often Pover looks whether PoB saved the build again.
@@ -203,6 +205,11 @@ impl Pover {
 
     /// Loads a build from a code exported by PoB.
     pub fn pob_load_code(&mut self, code: &str, cx: &mut Context<Self>) {
+        self.pob_load_code_as(code, tr!("Imported build").to_string(), cx);
+    }
+
+    /// Loads a build code under a name of its own (a guide's).
+    pub fn pob_load_code_as(&mut self, code: &str, name: String, cx: &mut Context<Self>) {
         match code_xml(code) {
             Ok(xml) => {
                 let boss = self.config.pob.selection.boss;
@@ -212,7 +219,7 @@ impl Pover {
                 self.config_changed(cx);
                 self.pob.character_hash = pob_account::build_character(&xml);
                 self.pob.build_modified = None;
-                self.pob_load(xml, tr!("Imported build").to_string(), false, cx);
+                self.pob_load(xml, name, false, cx);
             }
             Err(e) => {
                 self.pob.error = Some(e);
@@ -243,6 +250,10 @@ impl Pover {
         }
         self.pob.error = None;
         self.pob.busy = true;
+        if let Some(pick) = self.pob.next_pick.take() {
+            self.config.pob.selection.merge(&pick);
+            self.config_changed(cx);
+        }
         let selection = self.config.pob.selection.clone();
         cx.spawn(async move |this, cx| {
             let mut answer = client.get::<Summary>(Request::Load { xml, name, boss: selection.boss }).await;

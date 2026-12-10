@@ -2,16 +2,15 @@
 //! code, or one of the player's own builds); then the guide's steps on the left, the character's step marked, and the
 //! step picked on the right. The build's name opens a menu with the other guides, the import box and Update.
 
-use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::build_guide::link::{self, Target};
-use pover_core::build_guide::{self as bg, Guide, Rarity, Site, Step};
+use pover_core::build_guide::{self as bg, Guide, Site, Step};
 use pover_core::tr;
 
 use crate::build_guide::GuideMessage;
@@ -40,6 +39,15 @@ pub(crate) struct GuidePage {
     pub hint: Option<(String, Target)>,
     /// An import was started from the box: its text goes once the guide is kept.
     pub sent: bool,
+    /// The step's passive tree.
+    pub tree: crate::ui::build_tree::StillView,
+    /// The item picked in the step's gear: its step and slot.
+    pub item: Option<(usize, String)>,
+    /// The All notes drawer is open, and where it is scrolled.
+    pub notes: bool,
+    pub notes_scroll: gpui::ScrollHandle,
+    /// The step the drawer was scrolled to (its part of the notes); another step scrolls it again.
+    pub notes_for: Option<usize>,
 }
 
 fn site_color(site: Site) -> u32 {
@@ -102,7 +110,7 @@ fn level_range(steps: &[Step], i: usize) -> String {
     }
 }
 
-fn count(n: usize, one: &'static str, many: String) -> String {
+pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
     if n == 1 { one.to_string() } else { many }
 }
 
@@ -273,137 +281,25 @@ fn you_badge(level: u32) -> Div {
     chip(tr!("YOU · {}", level), theme::ACCENT).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
 }
 
-fn rarity_color(r: Rarity) -> u32 {
-    crate::ui::item::rarity_color(match r {
-        Rarity::Normal => "Normal",
-        Rarity::Magic => "Magic",
-        Rarity::Rare => "Rare",
-        Rarity::Unique => "Unique",
-    })
-}
-
-fn new_tag() -> Div {
+pub(crate) fn new_tag() -> Div {
     chip(tr!("NEW"), theme::GOOD).flex_none().font_family(theme::FONT_MONO).text_size(px(9.5))
 }
 
-/// The step's gems, passives and gear, listed (what the step has, its new ones marked).
-fn step_body(steps: &[Step], i: usize) -> Div {
-    let step = &steps[i];
-    let before = i.checked_sub(1).and_then(|p| steps.get(p));
-    let ch = bg::changes(before, step);
-    let new: HashSet<&str> =
-        if before.is_some() { ch.new_gems.iter().map(String::as_str).collect() } else { HashSet::new() };
-    let mut gems = div().flex().flex_col().gap(px(6.));
-    for g in step.skills.iter() {
-        let shown: Vec<_> = g.gems.iter().filter(|x| x.enabled).collect();
-        if shown.is_empty() {
-            continue;
-        }
-        let mut block = div()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .px(px(10.))
-            .py(px(6.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL_HI))
-            .when(!g.enabled, |d| d.opacity(0.55));
-        for gem in shown {
-            let line = div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .when(gem.support, |d| d.pl(px(14.)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
-                        .text_size(px(if gem.support { 12. } else { 13. }))
-                        .when(!gem.support, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .text_color(rgb(if gem.support { theme::MUTED } else { theme::TEXT }))
-                        .child(if gem.support { format!("· {}", gem.name) } else { gem.name.clone() }),
-                )
-                .when(new.contains(gem.name.as_str()), |d| d.child(new_tag()))
-                .when(gem.level > 0 && !gem.support, |d| {
-                    d.child(small(tr!("lv {}", gem.level), theme::FAINT).font_family(theme::FONT_MONO))
-                });
-            block = block.child(line);
-        }
-        gems = gems.child(block);
-    }
-    if !ch.gone_gems.is_empty() && before.is_some() {
-        gems = gems.child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(6.))
-                .items_center()
-                .child(small(tr!("Leaving at this step:"), theme::FAINT))
-                .children(ch.gone_gems.iter().map(|n| small(n.clone(), theme::MUTED).line_through())),
-        );
-    }
-    let passives = step.tree.as_ref().map(|t| {
-        let mut line = count(t.nodes.len(), tr!("1 passive"), tr!("{} passives", t.nodes.len()));
-        if before.is_some() && !ch.new_nodes.is_empty() {
-            line.push_str(" · ");
-            line.push_str(&count(
-                ch.new_nodes.len(),
-                tr!("+1 at this step"),
-                tr!("+{} at this step", ch.new_nodes.len()),
-            ));
-        }
-        line
-    });
-    let mut gear = div().flex().flex_col().gap(px(3.));
-    for item in &step.items {
-        let name = if item.name.is_empty() { item.base.clone() } else { item.name.clone() };
-        let name = if name.is_empty() { tr!("An item").to_string() } else { name };
-        let base =
-            (!item.name.is_empty() && !item.base.is_empty() && item.base != item.name).then(|| item.base.clone());
-        gear = gear.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(div().w(px(96.)).flex_none().child(small(item.slot.clone(), theme::FAINT)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
-                        .text_size(px(12.))
-                        .text_color(rgb(rarity_color(item.rarity)))
-                        .child(name),
-                )
-                .children(base.map(|b| small(b, theme::FAINT).flex_none()))
-                .when(before.is_some() && ch.items.contains(&item.slot), |d| d.child(new_tag())),
-        );
-    }
-    let column = |title: String, body: Div| {
-        div().flex_1().min_w(px(220.)).flex().flex_col().gap(px(6.)).child(section_title(title)).child(body)
-    };
-    div()
-        .flex()
-        .flex_wrap()
-        .items_start()
-        .gap(px(14.))
-        .when(!step.skills.is_empty(), |d| d.child(column(tr!("Skill gems").to_string(), gems)))
-        .children(passives.map(|p| column(tr!("Passive tree").to_string(), text(p, theme::MUTED))))
-        .when(!step.items.is_empty(), |d| d.child(column(tr!("Gear").to_string(), gear)))
-}
-
 impl MainWindow {
-    pub(crate) fn guide_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn guide_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.guide_after_import(cx);
         let page = div().id("guide-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
         if self.state.read(cx).guides.list.is_empty() {
             return page.child(self.guide_first(cx)).into_any_element();
         }
+        // The step's room: the window less the sidebar (wider in Portuguese), the page's padding, the steps and the
+        // step's own padding; the tree takes the height left under the step's header, over its note and the next step.
+        let size = window.viewport_size();
+        let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
+        let width = (f32::from(size.width) - side - 20. - 270. - 10. - 2.).max(500.);
+        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 130. - 120.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
-        let step = self.guide_step_view(cx);
+        let step = self.guide_step_view(width, tree_h, cx);
         page.child(div().flex().items_start().gap(px(10.)).child(steps).child(step)).into_any_element()
     }
 
@@ -908,9 +804,10 @@ impl MainWindow {
     }
 
     /// The step picked: its levels (set by the player when the guide has none), then what it has.
-    fn guide_step_view(&mut self, cx: &mut Context<Self>) -> Div {
+    fn guide_step_view(&mut self, width: f32, tree_h: f32, cx: &mut Context<Self>) -> Div {
         let s = self.state.read(cx);
-        let Some(g) = s.guide_followed() else { return div() };
+        let Some(g) = s.guide_followed().cloned() else { return div() };
+        let g = &g;
         let level = s.game.char_level;
         let now = s.guide_step_now();
         let n = g.steps.len();
@@ -927,8 +824,6 @@ impl MainWindow {
         let end = bg::step_end(&g.steps, i);
         let (own, theirs) = (step.level_set, step.level);
         let you = now == Some(i);
-        let body = step_body(&g.steps, i);
-        let notes = step.notes.trim().to_string();
 
         // The level it starts at: the guide's (faint in the box), or the player's.
         let key = format!("guide-lv:{id}:{i}");
@@ -1006,24 +901,33 @@ impl MainWindow {
             .child(div().w(px(56.)).child(input))
             .child(from)
             .children(reset);
+        let body = self.guide_step_body(g, i, width, tree_h, cx);
+        let drawer = self.guide_notes_drawer(g, i, cx);
         div()
+            .relative()
             .flex_1()
             .min_w(px(0.))
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .p(px(14.))
             .rounded(px(6.))
             .border_1()
             .border_color(rgb(theme::BORDER))
             .bg(rgb(theme::PANEL))
-            .child(header)
-            .child(level_line)
-            .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .px(px(14.))
+                    .pt(px(12.))
+                    .pb(px(10.))
+                    .border_b_1()
+                    .border_color(rgb(theme::BORDER))
+                    .child(header)
+                    .child(level_line),
+            )
             .child(body)
-            .when(!notes.is_empty(), |d| {
-                d.child(div().h(px(1.)).bg(rgb(theme::BORDER))).child(text(notes, theme::MUTED))
-            })
+            .children(drawer)
     }
 
     /// Debug demo: "guide" shows a made-up build imported, at level 31; "guide-menu" with its menu open and a link
@@ -1046,51 +950,84 @@ impl MainWindow {
             self.set_query(LINK_KEY, p, cx);
         }
         self.pages.guide.menu = page == "guide-menu";
+        self.pages.guide.notes = page == "guide-notes";
+        // Act 3 (the game's own level may say another).
+        self.pages.guide.step = (page != "guide-empty").then_some(2);
+        if page == "guide-unique" {
+            self.pages.guide.item = Some((2, "Boots".into()));
+        }
+        // Act 3 opened on the Build page, its tree shown.
+        if page == "guide-open" {
+            let opened = self.state.update(cx, |s, cx| {
+                let id = s.guides.list.first().map(|g| g.id.clone()).unwrap_or_default();
+                s.guide_open_in_build(&id, 2, cx)
+            });
+            if opened {
+                self.tab = crate::ui::main_window::Tab::Build;
+                self.pages.pob_view = crate::ui::build::BuildView::Tree;
+            }
+        }
     }
 }
 
 /// A made-up build for the debug demo (the game's gem and item names).
 #[cfg(debug_assertions)]
-const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
-  <Build level="70" className="Huntress" ascendClassName="Amazon" mainSocketGroup="1"/>
+  <Build level="70" targetVersion="0_1" className="Huntress" ascendClassName="Amazon" mainSocketGroup="1"/>
   <Skills activeSkillSet="3">
     <SkillSet id="1" title="Act 1">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="3" enabled="true"/><Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Twister" gemId="Metadata/Items/Gems/SkillGemTwister" level="2" enabled="true"/><Gem nameSpec="Pierce I" gemId="Metadata/Items/Gems/SupportGemPierce" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Whirling Slash" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="2" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="3" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Twister" skillId="TwisterPlayer" gemId="Metadata/Items/Gems/SkillGemTwister" level="2" quality="0" enabled="true"/><Gem nameSpec="Pierce I" skillId="SupportPiercePlayer" gemId="Metadata/Items/Gems/SkillGemPierceSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="2" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="2" title="Act 2">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" enabled="true"/><Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" enabled="true"/><Gem nameSpec="Lightning Penetration" gemId="Metadata/Items/Gems/SupportGemLightningPenetration" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Twister" gemId="Metadata/Items/Gems/SkillGemTwister" level="6" enabled="true"/><Gem nameSpec="Pierce I" gemId="Metadata/Items/Gems/SupportGemPierce" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Whirling Slash" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="6" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="5" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Twister" skillId="TwisterPlayer" gemId="Metadata/Items/Gems/SkillGemTwister" level="6" quality="0" enabled="true"/><Gem nameSpec="Pierce I" skillId="SupportPiercePlayer" gemId="Metadata/Items/Gems/SkillGemPierceSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="6" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="5" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="3" title="Act 3">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" enabled="true"/><Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" enabled="true"/><Gem nameSpec="Lightning Penetration" gemId="Metadata/Items/Gems/SupportGemLightningPenetration" level="1" enabled="true"/><Gem nameSpec="Chain I" gemId="Metadata/Items/Gems/SupportGemChain" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Fangs of Frost" gemId="Metadata/Items/Gems/SkillGemFangsOfFrost" level="9" enabled="true"/><Gem nameSpec="Momentum" gemId="Metadata/Items/Gems/SupportGemMomentum" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="8" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Rake" gemId="Metadata/Items/Gems/SkillGemRake" level="6" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Fangs of Frost" skillId="FangsOfFrostPlayer" gemId="Metadata/Items/Gems/SkillGemFangsOfFrost" level="9" quality="0" enabled="true"/><Gem nameSpec="Momentum" skillId="SupportMomentumPlayer" gemId="Metadata/Items/Gems/SkillGemMomentumSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="8" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Rake" skillId="RakePlayer" gemId="Metadata/Items/Gems/SkillGemRake" level="6" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="4" title="Act 4 (lvl 36-47)">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" enabled="true"/><Gem nameSpec="Rapid Attacks I" gemId="Metadata/Items/Gems/SupportGemMartialTempo" level="1" enabled="true"/><Gem nameSpec="Lightning Penetration" gemId="Metadata/Items/Gems/SupportGemLightningPenetration" level="1" enabled="true"/><Gem nameSpec="Chain I" gemId="Metadata/Items/Gems/SupportGemChain" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="12" enabled="true"/><Gem nameSpec="Lightning Exposure" gemId="Metadata/Items/Gems/SupportGemLightningExposure" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="11" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="12" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="11" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="5" title="Early maps">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" enabled="true"/><Gem nameSpec="Lightning Penetration" gemId="Metadata/Items/Gems/SupportGemLightningPenetration" level="1" enabled="true"/><Gem nameSpec="Chain I" gemId="Metadata/Items/Gems/SupportGemChain" level="1" enabled="true"/></Skill>
-      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="16" enabled="true"/><Gem nameSpec="Lightning Exposure" gemId="Metadata/Items/Gems/SupportGemLightningExposure" level="1" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="16" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="6" title="Bossing">
-      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="18" enabled="true"/><Gem nameSpec="Lightning Exposure" gemId="Metadata/Items/Gems/SupportGemLightningExposure" level="1" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="18" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
     </SkillSet>
   </Skills>
   <Tree activeSpec="3">
-    <Spec title="Act 1" treeVersion="0_4" classId="2" ascendClassId="0" nodes="1,2,3,4,5,6,7,8,9,10"><URL>x</URL></Spec>
-    <Spec title="Act 2" treeVersion="0_4" classId="2" ascendClassId="0" nodes="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21"><URL>x</URL></Spec>
-    <Spec title="Act 3" treeVersion="0_4" classId="2" ascendClassId="1" nodes="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32"><URL>x</URL></Spec>
+    <Spec title="Act 1" treeVersion="0_5" classId="8" ascendClassId="0" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992"/>
+    <Spec title="Act 2" treeVersion="0_5" classId="8" ascendClassId="0" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104"/>
+    <Spec title="Act 3" treeVersion="0_5" classId="8" ascendClassId="1" ascendancyInternalId="Huntress1" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104,29843,20831,55397,44527,13783,30695,41736,2702,3065"/>
   </Tree>
-  <Notes>Made-up build for the demo.</Notes>
+  <Notes>
+^xE8B04ALeveling^7
+Start with Twister and Whirling Slash: your spear does the work until ^x7CC4FFLightning Spear^7 at level 8. Pick up every ^x4ADE80movement speed^7 boots you see.
+
+^xE8B04AAct 3^7
+Pick up ^x7CC4FFFangs of Frost^7 after the first Act 3 town and use it for the Jungle bosses; Lightning Spear stays your clear skill.
+- Link ^x7CC4FFChain I^7 to Lightning Spear as soon as you have it.
+- Your first ascendancy points go in ^xB79CFFMystic Harvest^7.
+- Cap your ^xF87171lightning resistance^7 before the Act 3 boss.
+
+^xE8B04AGem links^7
+Lightning Spear: Rapid Attacks, Lightning Penetration, Chain, then Lightning Exposure from Act 4.
+
+^xE8B04AGear priorities^7
+- Spear: added lightning damage, attack speed.
+- Evasion armour with life; resistances on jewellery.
+  </Notes>
   <Items activeItemSet="1">
     <Item id="1">
 Rarity: RARE
@@ -1100,23 +1037,65 @@ Implicits: 0
 31% increased Evasion Rating
 +64 to maximum Life
 +22% to Lightning Resistance
++18% to Cold Resistance
     </Item>
     <Item id="2">
 Rarity: MAGIC
 Shining Iron Ring of the Fox
+Implicits: 1
++15 to maximum Mana
 +12 to Dexterity
     </Item>
     <Item id="3">
 Rarity: NORMAL
 Hardwood Spear
     </Item>
+    <Item id="4">
+Rarity: UNIQUE
+Wanderlust
+Rawhide Boots
+Implicits: 0
++5 to Dexterity
++20 to maximum Mana
+10% increased Movement Speed
+    </Item>
+    <Item id="5">
+Rarity: MAGIC
+Rawhide Belt of the Whelping
+Implicits: 1
+Flasks gain 0.17 charges per Second
++18 to maximum Life
+    </Item>
+    <Item id="6">
+Rarity: NORMAL
+Suede Bracers
+    </Item>
+    <Item id="7">
+Rarity: NORMAL
+Shabby Hood
+    </Item>
+    <Item id="8">
+Rarity: MAGIC
+Crimson Amulet of the Brute
+Implicits: 1
+2 Life Regeneration per second
++9 to Strength
+    </Item>
     <ItemSet id="1" title="Act 1">
       <Slot name="Weapon 1" itemId="3"/>
+      <Slot name="Gloves" itemId="6"/>
+      <Slot name="Helmet" itemId="7"/>
+      <Slot name="Belt" itemId="5"/>
     </ItemSet>
     <ItemSet id="2" title="Act 3">
       <Slot name="Weapon 1" itemId="3"/>
+      <Slot name="Gloves" itemId="6"/>
+      <Slot name="Helmet" itemId="7"/>
+      <Slot name="Belt" itemId="5"/>
       <Slot name="Body Armour" itemId="1"/>
       <Slot name="Ring 1" itemId="2"/>
+      <Slot name="Boots" itemId="4"/>
+      <Slot name="Amulet" itemId="8"/>
     </ItemSet>
   </Items>
 </PathOfBuilding2>"#;

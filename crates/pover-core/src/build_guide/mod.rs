@@ -7,6 +7,7 @@
 
 pub mod link;
 pub mod maxroll;
+pub mod notes;
 pub mod pob_data;
 pub mod pob_xml;
 
@@ -63,6 +64,9 @@ pub struct Source {
     /// The build file it was read from (a build of the player's own).
     #[serde(default)]
     pub file: Option<String>,
+    /// The Path of Building code it was read from, for Open in Build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,6 +110,22 @@ pub struct Step {
     /// The step's own notes (a planner's notes for it).
     #[serde(default)]
     pub notes: String,
+    /// The step's sets in the Path of Building build it came from (Open in Build picks them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pob_sets: Option<PobSets>,
+}
+
+/// A step's sets in a Path of Building build: its passive tree (from 1, in the build's order), skill set and item set
+/// (their ids), as Path of Building picks them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PobSets {
+    #[serde(default)]
+    pub spec: Option<u32>,
+    #[serde(default)]
+    pub skill_set: Option<u32>,
+    #[serde(default)]
+    pub item_set: Option<u32>,
 }
 
 impl Step {
@@ -175,6 +195,9 @@ pub struct StepTree {
     pub class_id: u32,
     #[serde(default)]
     pub ascendancy_id: u32,
+    /// The ascendancy by the game's id for it ("Ranger1"), when the source names it that way (a planner).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ascendancy: String,
     pub nodes: Vec<u32>,
 }
 
@@ -229,6 +252,47 @@ impl StepItem {
             && self.implicits == other.implicits
             && self.mods == other.mods
     }
+
+    /// The item as text to paste (in Path of Building, or anywhere): Path of Building's own when it came from a
+    /// build, else written the same way.
+    pub fn to_text(&self) -> String {
+        if !self.text.trim().is_empty() {
+            return self.text.trim().to_string();
+        }
+        let rarity = match self.rarity {
+            Rarity::Normal => "NORMAL",
+            Rarity::Magic => "MAGIC",
+            Rarity::Rare => "RARE",
+            Rarity::Unique => "UNIQUE",
+        };
+        let mut lines = vec![format!("Rarity: {rarity}")];
+        lines.extend([&self.name, &self.base].into_iter().filter(|t| !t.is_empty()).cloned());
+        lines.push(format!("Implicits: {}", self.implicits.len()));
+        lines.extend(self.implicits.iter().cloned());
+        lines.extend(self.mods.iter().cloned());
+        lines.join("\n")
+    }
+}
+
+/// The game's stash search (Ctrl+F) for gems by name, as many as fit in its 250 characters, and how many did.
+pub fn gem_search(names: &[String]) -> (String, usize) {
+    const LIMIT: usize = 250;
+    let mut parts: Vec<String> = Vec::new();
+    for name in names {
+        // Letters, digits, spaces and apostrophes as they are; anything else matches any character.
+        let part: String = name
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == ' ' || c == '\'' { c } else { '.' })
+            .collect();
+        let len = parts.iter().map(|p| p.chars().count() + 1).sum::<usize>() + part.chars().count() + 1;
+        if part.trim().is_empty() || len > LIMIT {
+            continue;
+        }
+        parts.push(part);
+    }
+    let n = parts.len();
+    if n == 0 { (String::new(), 0) } else { (format!("\"{}\"", parts.join("|")), n) }
 }
 
 /// What a step changes from the one before it.
@@ -493,6 +557,33 @@ mod tests {
 
     fn data() -> &'static GameData {
         GameData::get(crate::i18n::Lang::En)
+    }
+
+    #[test]
+    fn gem_searches_fit_the_game() {
+        let names = vec!["Chain I".to_string(), "Wind Serpent's Fury".into(), "Herald of Ice (Old)".into()];
+        assert_eq!(gem_search(&names), ("\"chain i|wind serpent's fury|herald of ice .old.\"".into(), 3));
+        assert_eq!(gem_search(&[]), (String::new(), 0));
+        // Only what fits in 250 characters.
+        let many: Vec<String> = (0..40).map(|i| format!("Some long gem name {i}")).collect();
+        let (text, n) = gem_search(&many);
+        assert!(text.chars().count() <= 250 && n < 40 && n > 5, "{n} {}", text.len());
+    }
+
+    #[test]
+    fn items_written_as_text() {
+        let item = StepItem {
+            slot: "Body Armour".into(),
+            rarity: Rarity::Rare,
+            name: "Dread Shroud".into(),
+            base: "Quilted Vest".into(),
+            implicits: vec![],
+            mods: vec!["+64 to maximum Life".into()],
+            text: String::new(),
+        };
+        assert_eq!(item.to_text(), "Rarity: RARE\nDread Shroud\nQuilted Vest\nImplicits: 0\n+64 to maximum Life");
+        let own = StepItem { text: "  Rarity: MAGIC\nRing  ".into(), ..item };
+        assert_eq!(own.to_text(), "Rarity: MAGIC\nRing");
     }
 
     fn step(title: &str) -> Step {

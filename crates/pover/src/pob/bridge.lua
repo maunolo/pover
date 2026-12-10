@@ -1389,19 +1389,32 @@ local function lines(list)
 	return out
 end
 
--- The tree's drawing (the build's tree version): each passive's place, kind, name, stats and pictures, and the lines
--- between them; `orbit` (not 0) draws a line as an arc of that orbit's radius, its sign the side it bends to. The
--- pictures are in PoB's TreeData folder: `sheets` says where each one is.
-function commands.tree()
-	needBuild()
-	local spec = build.spec
-	local tree = spec.tree
+-- The tree's ascendancies: class and place in it (PoB's ids), the name its passives go by, the game's id.
+local function ascendancyList(tree)
+	local list = arr()
+	for classId, class in pairs(tree.classes or { }) do
+		for ascendId, a in pairs(class.classes or { }) do
+			if ascendId ~= 0 and type(a) == "table" then
+				list[#list + 1] = obj({
+					class_id = classId, id = ascendId, key = a.id or a.name, name = a.name, internal = a.internalId,
+					class = class.name,
+				})
+			end
+		end
+	end
+	return list
+end
+
+-- A tree's drawing (`list`: the passives drawn, by id): each passive's place, kind, name, stats and pictures, and the
+-- lines between them; `orbit` (not 0) draws a line as an arc of that orbit's radius, its sign the side it bends to.
+-- The pictures are in PoB's TreeData folder: `sheets` says where each one is.
+local function treeDrawing(tree, list, version)
 	local nodes, edges, seen = arr(), arr(), { }
 	local more, moreSeen = arr(), { }
 	local function drawn(node)
 		return node and NODE_KINDS[node.type] and num(node.x) and num(node.y)
 	end
-	for id in pairs(spec.nodes) do
+	for id in pairs(list) do
 		local node = tree.nodes[id]
 		if drawn(node) then
 			local classes
@@ -1428,7 +1441,7 @@ function commands.tree()
 				end
 			end
 			for _, connection in ipairs(node.connections or { }) do
-				local other = spec.nodes[connection.id] and tree.nodes[connection.id]
+				local other = list[connection.id] and tree.nodes[connection.id]
 				local key = math.min(id, connection.id) .. ":" .. math.max(id, connection.id)
 				-- Lines PoB draws: not to a class start, not between the tree and an ascendancy.
 				if drawn(other) and other.id ~= id and not seen[key] and node.ascendancyName == other.ascendancyName
@@ -1444,9 +1457,30 @@ function commands.tree()
 		radii[i] = radius * tree.scaleImage
 	end
 	return obj({
-		version = spec.treeVersion, nodes = nodes, edges = edges, radii = radii,
+		version = version, nodes = nodes, edges = edges, radii = radii,
 		folder = "TreeData/" .. tostring(tree.treeVersion), sheets = artSheets(tree), more_icons = more,
+		ascendancies = ascendancyList(tree),
 	})
+end
+
+-- The build's tree drawn.
+function commands.tree()
+	needBuild()
+	local spec = build.spec
+	return treeDrawing(spec.tree, spec.nodes, spec.treeVersion)
+end
+
+-- A tree version's drawing, no build needed (a build guide's): PoB's latest for a version it doesn't have.
+function commands.tree_of(p)
+	local version = p.version
+	if type(version) ~= "string" or not isValueInTable(treeVersionList, version) then
+		version = latestTreeVersion
+	end
+	local tree = main:LoadTree(version)
+	if not tree then
+		error("no passive tree " .. tostring(version))
+	end
+	return treeDrawing(tree, tree.nodes, version)
 end
 
 -- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's). Not those an item allocates.

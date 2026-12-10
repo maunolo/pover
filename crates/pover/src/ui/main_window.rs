@@ -512,7 +512,7 @@ impl MainWindow {
             | "build-tree-hover"
             | "build-tree-plan"
             | "build-update-character" => Tab::Build,
-            "guide" | "guide-empty" | "guide-menu" => Tab::Guide,
+            "guide" | "guide-empty" | "guide-menu" | "guide-notes" | "guide-unique" | "guide-open" => Tab::Guide,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {
@@ -688,7 +688,7 @@ impl Render for MainWindow {
             Tab::Loot => self.loot_page(cx).into_any_element(),
             Tab::Craft => self.craft_page(cx).into_any_element(),
             Tab::Build => self.build_page(window, cx).into_any_element(),
-            Tab::Guide => self.guide_page(cx).into_any_element(),
+            Tab::Guide => self.guide_page(window, cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::History => self.history_page(cx).into_any_element(),

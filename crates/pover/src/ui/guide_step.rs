@@ -1,0 +1,1001 @@
+//! The Guide page's step, under its header: the skill gems (each skill with its supports, the new ones marked, the
+//! gems leaving), the passive tree (Path of Building's drawing: the step's passives over the earlier steps'), the gear
+//! in the game's inventory (the pieces that change marked, one open in its card), then the author's note for the step,
+//! the build's whole notes in a drawer, and the next step.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    AnyElement, AppContext, Context, Div, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement,
+    ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, div, img, px,
+    rgb, rgba,
+};
+use pover_core::build_guide::notes::{self, NoteLine};
+use pover_core::build_guide::{self as bg, Guide, Rarity, Site, Step, StepGem, StepItem, StepTree};
+use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
+use pover_core::pob::{ItemLine, NodeKind, TreeState, WornItem};
+use pover_core::tr;
+
+use crate::build_guide::GuideTree;
+use crate::images::Picture;
+use crate::pob::tree::{Drawing, Now};
+use crate::theme;
+use crate::ui::build::{BuildView, small, text};
+use crate::ui::build_tree::{OWN, PLANNED, REFUNDED, dot_label};
+use crate::ui::guide::{count, new_tag};
+use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
+use crate::ui::main_window::{MainWindow, Tab};
+use crate::ui::widgets::{button, chip, icon_button, section_title};
+use crate::win32::window::open_external;
+
+type Pics = HashMap<Picture, PathBuf>;
+
+/// The gems' column and the gear's; the tree takes what is left, at least `TREE_MIN`.
+pub(crate) const GEMS_W: f32 = 250.;
+pub(crate) const GEAR_W: f32 = 300.;
+pub(crate) const TREE_MIN: f32 = 240.;
+/// An ascendancy's passives (their chips).
+const ASCENDANCY: u32 = 0xb79cff;
+/// The most lines of a step's note under its columns (the rest is in All notes).
+const NOTE_LINES: usize = 10;
+
+/// A gem's picture in a small frame (the frame alone until the picture is in).
+fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
+    let file = inventory::gem_art(name).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+    let frame = div()
+        .size(px(size))
+        .flex_none()
+        .rounded(px(size * 0.22))
+        .border_1()
+        .border_color(rgb(theme::BORDER_HI))
+        .bg(rgb(theme::BG));
+    match file {
+        Some(f) => frame.child(img(f).size_full().rounded(px(size * 0.22)).object_fit(ObjectFit::Cover)),
+        None => frame,
+    }
+}
+
+fn level_chip(level: u32) -> Div {
+    small(tr!("lv {}", level), theme::FAINT).flex_none().font_family(theme::FONT_MONO)
+}
+
+/// A column of the step: its title (and a note on the right), its body, and a bar of actions under it.
+fn column(title: String, right: Option<String>, body: impl IntoElement, footer: Option<Div>, width: f32) -> Div {
+    div()
+        .w(px(width))
+        .flex_none()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_x(px(8.))
+                .gap_y(px(2.))
+                .px(px(12.))
+                .pt(px(10.))
+                .pb(px(8.))
+                .child(section_title(title))
+                .children(right.map(|r| small(r, theme::FAINT).font_family(theme::FONT_MONO))),
+        )
+        .child(div().flex_1().px(px(12.)).pb(px(10.)).child(body))
+        .children(footer.map(|f| {
+            div()
+                .min_h(px(42.))
+                .flex()
+                .items_center()
+                .px(px(12.))
+                .py(px(7.))
+                .border_t_1()
+                .border_color(rgb(theme::BORDER))
+                .child(f.flex_1().min_w(px(0.)))
+        }))
+}
+
+/// The pictures of the gems a step shows: its own, those leaving, the next step's new ones.
+fn gem_pictures(steps: &[Step], i: usize) -> Vec<Picture> {
+    let mut names: HashSet<&str> = steps[i].skills.iter().flat_map(|g| &g.gems).map(|g| g.name.as_str()).collect();
+    if let Some(before) = i.checked_sub(1).map(|p| &steps[p]) {
+        names.extend(before.skills.iter().flat_map(|g| &g.gems).map(|g| g.name.as_str()));
+    }
+    if let Some(next) = steps.get(i + 1) {
+        names.extend(next.skills.iter().flat_map(|g| &g.gems).map(|g| g.name.as_str()));
+    }
+    names.into_iter().filter_map(inventory::gem_art).map(|a| Picture::Art(a.to_string())).collect()
+}
+
+/// The step's tree on the drawing: its passives allocated, the step before's as the build's own (so the passives it
+/// adds are planned, those it gives back refunded). The ascendancy is the one the guide names, else its passives'.
+fn step_now(drawing: &Drawing, g: &Guide, i: usize, t: &StepTree) -> Now {
+    let data = &drawing.data;
+    let named = if !t.ascendancy.is_empty() {
+        data.ascendancies.iter().find(|a| a.internal == t.ascendancy || a.key == t.ascendancy || a.name == t.ascendancy)
+    } else if t.ascendancy_id > 0 {
+        data.ascendancies.iter().find(|a| a.class_id == t.class_id && a.id == t.ascendancy_id)
+    } else {
+        None
+    };
+    let key =
+        named.map(|a| a.key.clone()).or_else(|| t.nodes.iter().find_map(|id| drawing.node(*id)?.ascendancy.clone()));
+    let class = key
+        .as_ref()
+        .and_then(|k| data.ascendancies.iter().find(|a| &a.key == k))
+        .map(|a| a.class.clone())
+        .or_else(|| {
+            (t.class_id > 0)
+                .then(|| data.ascendancies.iter().find(|a| a.class_id == t.class_id).map(|a| a.class.clone()))
+                .flatten()
+        })
+        .or_else(|| g.class.clone());
+    let before = i
+        .checked_sub(1)
+        .and_then(|p| g.steps[p].tree.as_ref())
+        .map(|b| b.nodes.iter().map(|&n| (n, 0u8)).collect())
+        .unwrap_or_default();
+    Now::new(TreeState {
+        version: data.version.clone(),
+        title: g.steps[i].title.clone(),
+        class,
+        ascendancy: key,
+        alloc: t.nodes.iter().map(|&n| (n, 0)).collect(),
+        own: Some(before),
+        ..Default::default()
+    })
+}
+
+/// A guide's item as the inventory draws it.
+fn worn(item: &StepItem) -> WornItem {
+    let name = [&item.name, &item.base].into_iter().find(|t| !t.is_empty()).cloned();
+    let rarity = match item.rarity {
+        Rarity::Normal => "NORMAL",
+        Rarity::Magic => "MAGIC",
+        Rarity::Rare => "RARE",
+        Rarity::Unique => "UNIQUE",
+    };
+    WornItem {
+        slot: item.slot.clone(),
+        name,
+        base: (!item.base.is_empty()).then(|| item.base.clone()),
+        rarity: Some(rarity.to_string()),
+        lines: item
+            .implicits
+            .iter()
+            .map(|t| ItemLine { text: t.clone(), kind: "implicit".into() })
+            .chain(item.mods.iter().map(|t| ItemLine { text: t.clone(), kind: "explicit".into() }))
+            .collect(),
+        active: true,
+    }
+}
+
+/// The links in a line of notes: where each is, and where it goes.
+fn links(text: &str) -> Vec<(Range<usize>, String)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = text[from..].find("http").map(|a| a + from) {
+        let rest = &text[at..];
+        if !(rest.starts_with("https://") || rest.starts_with("http://")) {
+            from = at + 4;
+            continue;
+        }
+        let len = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let link = rest[..len].trim_end_matches(['.', ',', ';', ':', ')', ']', '!', '?']);
+        out.push((at..at + link.len(), link.to_string()));
+        from = at + len.max(1);
+    }
+    out
+}
+
+/// A line of the author's notes in their colours (a heading bolder), its links opening in the browser.
+fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
+    let text = line.text();
+    if text.trim().is_empty() {
+        return div().h(px(8.)).into_any_element();
+    }
+    let mut highlights: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
+    let mut at = 0;
+    for r in &line.runs {
+        let end = at + r.text.len();
+        if let Some(c) = r.color {
+            highlights.push((at..end, HighlightStyle { color: Some(rgb(c).into()), ..Default::default() }));
+        }
+        at = end;
+    }
+    let found = links(&text);
+    for (range, _) in &found {
+        // Over the author's colour: a link looks like one.
+        highlights.retain(|(r, _)| r.end <= range.start || r.start >= range.end);
+        highlights.push((
+            range.clone(),
+            HighlightStyle {
+                color: Some(rgb(theme::ACCENT).into()),
+                underline: Some(gpui::UnderlineStyle { thickness: px(1.), ..Default::default() }),
+                ..Default::default()
+            },
+        ));
+    }
+    highlights.sort_by_key(|(r, _)| r.start);
+    let styled = StyledText::new(SharedString::from(text)).with_highlights(highlights);
+    let body: AnyElement = if found.is_empty() {
+        styled.into_any_element()
+    } else {
+        let (ranges, urls): (Vec<Range<usize>>, Vec<String>) = found.into_iter().unzip();
+        InteractiveText::new(id, styled)
+            .on_click(ranges, move |ix, _, _| {
+                if let Some(url) = urls.get(ix) {
+                    open_external(url);
+                }
+            })
+            .into_any_element()
+    };
+    // A whole number of pixels to a line: the step's part, tinted line by line, shows no seams.
+    div()
+        .text_size(px(12.5))
+        .line_height(px(19.))
+        .text_color(rgb(theme::TEXT))
+        .when(line.heading, |d| d.pt(px(4.)).font_weight(FontWeight::BOLD).text_color(rgb(0xe8cf8a)))
+        .child(body)
+        .into_any_element()
+}
+
+/// The step's own notes (a planner's), else the part of the build's notes under the heading naming the step.
+fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
+    let step = &g.steps[i];
+    if !step.notes.trim().is_empty() {
+        return notes::parse(&step.notes);
+    }
+    let lines = notes::parse(&g.notes);
+    let Some((start, end)) = notes::step_part(&lines, &step.title) else { return Vec::new() };
+    let mut part: Vec<NoteLine> = lines[start + 1..end].to_vec();
+    while part.last().is_some_and(NoteLine::is_blank) {
+        part.pop();
+    }
+    while part.first().is_some_and(NoteLine::is_blank) {
+        part.remove(0);
+    }
+    part
+}
+
+impl MainWindow {
+    /// The step's columns, its note and the next step. `width` is the room inside the step's panel, `tree_h` the
+    /// tree's height. A narrow page puts the gear under the gems and the tree.
+    pub(crate) fn guide_step_body(
+        &mut self,
+        g: &Guide,
+        i: usize,
+        width: f32,
+        tree_h: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let steps = &g.steps;
+        let has_gems = steps.iter().any(|s| !s.skills.is_empty());
+        let has_tree = steps.iter().any(|s| s.tree.is_some());
+        let has_gear = steps.iter().any(|s| !s.items.is_empty());
+        let wide = width >= GEMS_W + TREE_MIN + GEAR_W;
+        let mut tree_w = width;
+        if has_gems {
+            tree_w -= GEMS_W;
+        }
+        if has_gear && wide {
+            tree_w -= GEAR_W;
+        }
+        let wanted = gem_pictures(steps, i);
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
+        let gems = has_gems.then(|| self.guide_gems(steps, i, &pics, cx));
+        let tree = has_tree.then(|| self.guide_tree(g, i, tree_w.max(TREE_MIN), tree_h, cx));
+        let mut gear = has_gear.then(|| self.guide_gear(g, i, if wide { None } else { Some(width) }, cx));
+        let below = if wide { None } else { gear.take() };
+        let note = self.guide_note(g, i, cx);
+        let level = self.state.read(cx).game.char_level;
+        let next = self.guide_next(g, i, level, &pics, cx);
+        let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::BORDER));
+        let mut row = div().flex().w_full();
+        let mut first = true;
+        for col in [gems, tree, gear].into_iter().flatten() {
+            if !first {
+                row = row.child(sep());
+            }
+            row = row.child(col);
+            first = false;
+        }
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .children(below.map(|b| div().border_t_1().border_color(rgb(theme::BORDER)).child(b)))
+            .children(note.map(|n| div().border_t_1().border_color(rgb(theme::BORDER)).child(n)))
+            .child(div().border_t_1().border_color(rgb(theme::BORDER)).child(next))
+    }
+
+    /// The gems: each skill with its supports, the new ones marked; those the step leaves; a stash search for the new
+    /// ones.
+    fn guide_gems(&mut self, steps: &[Step], i: usize, pics: &Pics, cx: &mut Context<Self>) -> Div {
+        let step = &steps[i];
+        let before = i.checked_sub(1).map(|p| &steps[p]);
+        let ch = bg::changes(before, step);
+        let new: HashSet<&str> =
+            if before.is_some() { ch.new_gems.iter().map(String::as_str).collect() } else { HashSet::new() };
+        let mut list = div().flex().flex_col().gap(px(8.));
+        for group in &step.skills {
+            let gems: Vec<&StepGem> = group.gems.iter().filter(|x| x.enabled).collect();
+            if gems.is_empty() {
+                continue;
+            }
+            let fresh = gems.iter().any(|x| !x.support && new.contains(x.name.as_str()));
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgba(if fresh {
+                    theme::with_alpha(theme::GOOD, 0.45)
+                } else {
+                    theme::with_alpha(theme::BORDER_HI, 1.)
+                }))
+                .bg(rgb(theme::PANEL_HI))
+                .when(!group.enabled, |d| d.opacity(0.55));
+            for gem in gems.iter().filter(|x| !x.support) {
+                card = card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(8.))
+                        .py(px(6.))
+                        .child(gem_icon(&gem.name, 24., pics))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(gem.name.clone()),
+                                )
+                                .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                        )
+                        .when(gem.level > 0, |d| d.child(level_chip(gem.level))),
+                );
+            }
+            let supports: Vec<&&StepGem> = gems.iter().filter(|x| x.support).collect();
+            if !supports.is_empty() {
+                let only = gems.iter().all(|x| x.support);
+                let mut list = div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .pl(px(if only { 8. } else { 22. }))
+                    .pr(px(8.))
+                    .py(px(6.))
+                    .when(!only, |d| d.border_t_1().border_color(rgb(theme::BORDER)));
+                for gem in supports {
+                    list = list.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .child(gem_icon(&gem.name, 16., pics))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(gem.name.clone()),
+                            )
+                            .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                    );
+                }
+                card = card.child(list);
+            }
+            list = list.child(card);
+        }
+        if before.is_some() && !ch.gone_gems.is_empty() {
+            let mut gone = div().flex().flex_wrap().gap(px(5.));
+            for name in &ch.gone_gems {
+                gone = gone.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(theme::BORDER))
+                        .child(gem_icon(name, 14., pics).opacity(0.5))
+                        .child(
+                            div().text_size(px(11.)).text_color(rgb(theme::FAINT)).line_through().child(name.clone()),
+                        ),
+                );
+            }
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(5.))
+                    .pt(px(4.))
+                    .child(section_title(tr!("Leaving at this step")))
+                    .child(gone),
+            );
+        }
+        if step.skills.iter().all(|g| g.gems.iter().all(|x| !x.enabled)) {
+            list = list.child(text(tr!("This step has no gems."), theme::MUTED));
+        }
+        // The gems to pick up: the new ones (the first step's all).
+        let names: Vec<String> = if before.is_some() {
+            ch.new_gems.clone()
+        } else {
+            let mut seen = HashSet::new();
+            step.gem_names().into_iter().filter(|n| seen.insert(*n)).map(String::from).collect()
+        };
+        let (search, n) = bg::gem_search(&names);
+        let footer = (n > 0).then(|| {
+            let label = if before.is_some() {
+                count(n, tr!("for the new gem"), tr!("for the {} new gems", n))
+            } else {
+                count(n, tr!("for the step's gem"), tr!("for the step's {} gems", n))
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(button(
+                    "guide-gem-search",
+                    tr!("Copy a stash search"),
+                    cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
+                ))
+                .child(small(label, theme::FAINT).flex_1().min_w(px(0.)))
+        });
+        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
+    }
+
+    /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
+    /// over the earlier steps'; the notables it takes; Open in Build.
+    fn guide_tree(&mut self, g: &Guide, i: usize, w: f32, h: f32, cx: &mut Context<Self>) -> Div {
+        let step = &g.steps[i];
+        let Some(t) = step.tree.as_ref() else {
+            return column(
+                tr!("Passive tree").into(),
+                None,
+                text(tr!("This step has no passive tree."), theme::MUTED),
+                None,
+                w,
+            );
+        };
+        let version = t.version.clone();
+        if !self.state.read(cx).guides.trees.contains_key(&version) {
+            self.state.update(cx, |s, cx| s.guide_tree_want(&version, cx));
+        }
+        let entry = match self.state.read(cx).guides.trees.get(&version) {
+            Some(GuideTree::Ready { drawing, art }) => Ok((drawing.clone(), art.clone())),
+            Some(GuideTree::Failed(e)) => Err(Some(e.clone())),
+            _ => Err(None),
+        };
+        let inner = w - 24.;
+        let mut right = None;
+        let mut refunded = false;
+        let body = match entry {
+            Err(None) => div()
+                .h(px(h))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(text(tr!("Path of Building is drawing the passive tree…"), theme::MUTED)),
+            Err(Some(e)) => {
+                let v = version.clone();
+                div()
+                    .h(px(h))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .child(text(e, theme::WARN).text_center())
+                    .child(button(
+                        "guide-tree-retry",
+                        tr!("Try again"),
+                        cx.listener(move |this, _, _, cx| {
+                            let v = v.clone();
+                            this.state.update(cx, |s, cx| s.guide_tree_retry(&v, cx));
+                        }),
+                    ))
+            }
+            Ok((drawing, art)) => {
+                let now = step_now(&drawing, g, i, t);
+                let (added, removed) = now.planned();
+                refunded = !removed.is_empty();
+                let mut points = 0;
+                let mut ascendancy = 0;
+                let mut picks: Vec<(u32, String, bool)> = Vec::new();
+                for id in &added {
+                    let Some(n) = drawing.node(*id) else { continue };
+                    match (&n.ascendancy, n.kind) {
+                        (_, NodeKind::Class | NodeKind::AscendancyStart) => {}
+                        (None, kind) => {
+                            points += 1;
+                            if matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
+                                picks.push((n.id, n.name.clone(), false));
+                            }
+                        }
+                        (Some(_), kind) => {
+                            ascendancy += 1;
+                            if matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
+                                picks.push((n.id, n.name.clone(), true));
+                            }
+                        }
+                    }
+                }
+                // The tree's own first, by name; the ascendancy's after.
+                picks.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
+                let mut r = count(points, tr!("+1 point"), tr!("+{} points", points));
+                if ascendancy > 0 {
+                    r.push_str(" · ");
+                    r.push_str(&count(ascendancy, tr!("+1 ascendancy"), tr!("+{} ascendancy", ascendancy)));
+                }
+                right = Some(r);
+                let key = format!("{}:{i}:{}", g.id, drawing.data.version);
+                let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
+                let mut chips = div().flex().flex_wrap().gap(px(5.));
+                for (id, name, asc) in picks {
+                    let (label, color) =
+                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, PLANNED) };
+                    chips = chips.child(
+                        div()
+                            .id(("guide-tree-pick", id as usize))
+                            .px(px(7.))
+                            .py(px(2.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgba(theme::with_alpha(color, 0.4)))
+                            .bg(rgba(theme::with_alpha(color, 0.08)))
+                            .text_size(px(11.5))
+                            .text_color(rgb(color))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(rgba(theme::with_alpha(color, 0.16))))
+                            .child(label)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.pages.guide.tree.pick(id);
+                                cx.notify();
+                            })),
+                    );
+                }
+                div().flex().flex_col().gap(px(8.)).child(canvas).child(chips)
+            }
+        };
+        let open = g.source.code.is_some() || g.source.file.as_ref().is_some_and(|f| std::path::Path::new(f).is_file());
+        let id = g.id.clone();
+        let footer = div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::FAINT))
+                    .child(dot_label(OWN, tr!("earlier steps").into()))
+                    .child(dot_label(PLANNED, tr!("this step").into()))
+                    .when(refunded, |d| d.child(dot_label(REFUNDED, tr!("refunded").into()))),
+            )
+            .when(open, |d| {
+                d.child(
+                    button(
+                        "guide-open-build",
+                        tr!("Open in Build"),
+                        cx.listener(move |this, _, _, cx| {
+                            let opened = this.state.update(cx, |s, cx| s.guide_open_in_build(&id, i, cx));
+                            if opened {
+                                this.tab = Tab::Build;
+                                this.pages.pob_view = BuildView::Tree;
+                                cx.notify();
+                            }
+                        }),
+                    )
+                    .flex_none()
+                    .tooltip(crate::ui::widgets::tip(vec![
+                        tr!("Loads this build on the Build page, with this step's tree, skills and items picked.")
+                            .into(),
+                    ])),
+                )
+            });
+        column(tr!("Passive tree").into(), right, body, Some(footer), w)
+    }
+
+    /// The gear: the step's item set in the game's inventory, the pieces it changes marked, the one picked in its card.
+    /// `below` is the width the gear has under the other columns (a narrow page), the inventory and the card side by
+    /// side; `None` for its own column.
+    fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
+        let step = &g.steps[i];
+        let before = i.checked_sub(1).map(|p| &g.steps[p]);
+        let changed: HashSet<String> =
+            if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
+        let items: Vec<WornItem> = step.items.iter().map(worn).collect();
+        let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
+        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let two_charm_rows = items.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
+        let layout = Layout { second_set: false, two_charm_rows };
+        // The item picked: the player's, else the first new one.
+        let picked = match &self.pages.guide.item {
+            Some((s, slot)) if *s == i => Some(slot.clone()),
+            _ => step.items.iter().find(|it| changed.contains(&it.slot)).map(|it| it.slot.clone()),
+        };
+        let cell = match below {
+            None => (GEAR_W - 24.) / WIDTH,
+            Some(w) => ((w * 0.5 - 24.) / WIDTH).clamp(22., 34.),
+        };
+        let by_slot: HashMap<&str, &WornItem> = items.iter().map(|w| (w.slot.as_str(), w)).collect();
+        let mut boxes: Vec<(String, Place)> = inventory::always(layout).map(|(s, p)| (s.to_string(), p)).collect();
+        for w in &items {
+            if let Some(p) = inventory::place(&w.slot, layout)
+                && !boxes.iter().any(|(s, _)| *s == w.slot)
+            {
+                boxes.push((w.slot.clone(), p));
+            }
+        }
+        let slot_view = |k: usize, id: &'static str, slot: &str, w: f32, h: f32, cx: &mut Context<Self>| {
+            let found = by_slot.get(slot).copied();
+            let on = picked.as_deref() == Some(slot);
+            let fresh = changed.contains(slot);
+            let b = slot_box((id, k), slot, w, h, found, &pics, on)
+                .relative()
+                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::GOOD, 0.8))))
+                .when(fresh, |d| {
+                    d.child(div().absolute().bottom(px(1.)).right(px(1.)).child(
+                        chip("NEW", theme::GOOD).font_family(theme::FONT_MONO).text_size(px(7.5)).px(px(2.)).py(px(0.)),
+                    ))
+                });
+            match found {
+                Some(item) => {
+                    let tip_item = item.clone();
+                    let slot = slot.to_string();
+                    b.when(!on, |b| b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip_item.clone())).into())).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.guide.item = Some((i, slot.clone()));
+                            cx.notify();
+                        }),
+                    )
+                }
+                None => b,
+            }
+        };
+        let mut doll = div().relative().flex_none().w(px(WIDTH * cell)).h(px(HEIGHT * cell));
+        for (k, (slot, p)) in boxes.iter().enumerate() {
+            let b = slot_view(k, "guide-inv", slot, p.w * cell, p.h * cell, cx);
+            doll = doll.child(b.absolute().left(px(p.x * cell)).top(px(p.y * cell)));
+        }
+        // Jewels, and what the game's panel has no place for, in a row under it.
+        let rest: Vec<&WornItem> = items.iter().filter(|w| inventory::place(&w.slot, layout).is_none()).collect();
+        let mut extra = div().flex().flex_wrap().justify_center().gap(px(5.));
+        for (k, w) in rest.iter().enumerate() {
+            extra = extra.child(slot_view(k, "guide-inv-more", &w.slot, cell * 1.2, cell * 1.2, cx));
+        }
+        let legend = div()
+            .flex()
+            .gap(px(12.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::FAINT))
+            .child(dot_label(theme::GOOD, tr!("new at this step").into()))
+            .child(dot_label(theme::ACCENT_DIM, tr!("kept").into()));
+        let inventory = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.))
+            .child(doll)
+            .when(!rest.is_empty(), |d| d.child(extra))
+            .when(before.is_some(), |d| d.child(legend));
+        let open = picked.as_deref().and_then(|s| step.items.iter().find(|it| it.slot == s));
+        let card = open.map(|it| item_box(it, changed.contains(&it.slot)));
+        let body = match below {
+            None => div().flex().flex_col().gap(px(10.)).child(inventory).children(card),
+            Some(_) => div()
+                .flex()
+                .items_start()
+                .gap(px(14.))
+                .child(inventory)
+                .child(div().flex_1().min_w(px(0.)).max_w(px(380.)).children(card)),
+        };
+        let right = if before.is_some() {
+            tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
+        } else {
+            count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
+        };
+        let footer = open.map(|it| {
+            let text = it.to_text();
+            let unique =
+                (it.rarity == Rarity::Unique && !it.name.is_empty()).then(|| (it.name.clone(), it.base.clone()));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .when_some(unique, |d, (name, base)| {
+                    d.child(button(
+                        "guide-item-trade",
+                        tr!("Search on trade"),
+                        cx.listener(move |this, _, _, cx| {
+                            let league = this.state.read(cx).league();
+                            let mut query = serde_json::json!({ "status": { "option": "online" }, "name": name });
+                            if !base.is_empty() {
+                                query["type"] = serde_json::Value::String(base.clone());
+                            }
+                            let body = serde_json::json!({ "query": query, "sort": { "price": "asc" } });
+                            open_external(&pover_core::trade::search_link(&league, &body));
+                        }),
+                    ))
+                })
+                .child(button(
+                    "guide-item-copy",
+                    tr!("Copy item"),
+                    cx.listener(move |this, _, _, cx| {
+                        this.state.update(cx, |s, _| s.copy_text(text.clone()));
+                        this.toast(tr!("Item copied."), theme::GOOD, cx);
+                    }),
+                ))
+        });
+        match below {
+            None => column(tr!("Gear").into(), Some(right), body, footer, GEAR_W),
+            Some(w) => column(tr!("Gear").into(), Some(right), body, footer, w),
+        }
+    }
+}
+
+/// The card of a guide's item: its name, base and mods as the game shows them.
+fn item_box(item: &StepItem, fresh: bool) -> Div {
+    div()
+        .p(px(10.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(theme::BORDER_HI))
+        .bg(rgb(theme::RAISED))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(6.))
+                .child(div().flex_1().min_w(px(0.)).child(item_card(&worn(item))))
+                .when(fresh, |d| d.child(new_tag())),
+        )
+        .child(small(item.slot.clone(), theme::FAINT))
+}
+
+impl MainWindow {
+    /// The author's note for the step, under the columns, and All notes (the build's whole notes).
+    fn guide_note(&mut self, g: &Guide, i: usize, cx: &mut Context<Self>) -> Option<Div> {
+        let lines = step_note(g, i);
+        let all = !g.notes.trim().is_empty();
+        if lines.is_empty() && !all {
+            return None;
+        }
+        let more = lines.len() > NOTE_LINES;
+        let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
+        if lines.is_empty() {
+            body = body.child(small(tr!("No note for this step."), theme::FAINT));
+        }
+        for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
+            body = body.child(note_line(("guide-note", k), line));
+        }
+        if more {
+            body = body.child(small(tr!("More in All notes."), theme::FAINT));
+        }
+        Some(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(14.))
+                .px(px(14.))
+                .py(px(10.))
+                .bg(rgba(theme::with_alpha(theme::ACCENT, 0.04)))
+                .child(div().w(px(96.)).flex_none().pt(px(2.)).child(section_title(tr!("Author's note"))))
+                .child(body)
+                .when(all, |d| {
+                    d.child(
+                        button(
+                            "guide-all-notes",
+                            tr!("All notes"),
+                            cx.listener(|this, _, _, cx| this.guide_open_notes(cx)),
+                        )
+                        .flex_none(),
+                    )
+                }),
+        )
+    }
+
+    /// Opens the build's notes (at the step's part).
+    fn guide_open_notes(&mut self, cx: &mut Context<Self>) {
+        self.pages.guide.notes = true;
+        self.pages.guide.notes_for = None;
+        cx.notify();
+    }
+
+    /// The build's whole notes, over the step's right side: the author's colours and headings, the headings as chips
+    /// to go to, the step's part marked.
+    pub(crate) fn guide_notes_drawer(
+        &mut self,
+        g: &Guide,
+        i: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Stateful<Div>> {
+        if !self.pages.guide.notes {
+            return None;
+        }
+        let lines = notes::parse(&g.notes);
+        let part = g.steps.get(i).and_then(|st| notes::step_part(&lines, &st.title));
+        // Opened, or another step picked: at the step's part.
+        if self.pages.guide.notes_for != Some(i) {
+            self.pages.guide.notes_for = Some(i);
+            self.pages.guide.notes_scroll.scroll_to_top_of_item(part.map_or(0, |(a, _)| a));
+        }
+        let from = match g.source.site {
+            Site::Maxroll => tr!("from the Maxroll guide"),
+            _ => tr!("from the Path of Building build"),
+        };
+        let mut chips = div().flex().flex_wrap().gap(px(5.));
+        for (at, title) in notes::headings(&lines) {
+            let on = part.is_some_and(|(a, _)| a == at);
+            chips = chips.child(
+                div()
+                    .id(("guide-notes-head", at))
+                    .px(px(7.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(if on { theme::ACCENT_DIM } else { theme::BORDER_HI }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+                    .text_size(px(11.5))
+                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .child(title)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.guide.notes_scroll.scroll_to_top_of_item(at);
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut body = div()
+            .id("guide-notes-body")
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .track_scroll(&self.pages.guide.notes_scroll)
+            .px(px(14.))
+            .py(px(10.))
+            .flex()
+            .flex_col();
+        for (k, line) in lines.iter().enumerate() {
+            let inside = part.is_some_and(|(a, b)| (a..b).contains(&k));
+            body = body.child(
+                div()
+                    .py(px(1.))
+                    .when(inside, |d| {
+                        d.px(px(10.))
+                            .border_l_2()
+                            .border_color(rgb(theme::ACCENT_DIM))
+                            .bg(rgba(theme::with_alpha(theme::ACCENT, 0.05)))
+                    })
+                    .child(note_line(("guide-notes-line", k), line)),
+            );
+        }
+        Some(
+            div()
+                .id("guide-notes")
+                .absolute()
+                .top(px(0.))
+                .right(px(0.))
+                .bottom(px(0.))
+                .w(px(440.))
+                .flex()
+                .flex_col()
+                .rounded_r(px(6.))
+                .border_l_1()
+                .border_color(rgb(theme::BORDER_HI))
+                .bg(rgb(theme::PANEL))
+                .shadow_lg()
+                .occlude()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(14.))
+                        .py(px(10.))
+                        .border_b_1()
+                        .border_color(rgb(theme::BORDER))
+                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
+                        .child(div().flex_1().child(small(from, theme::FAINT)))
+                        .child(icon_button(
+                            "guide-notes-close",
+                            "✕",
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.guide.notes = false;
+                                cx.notify();
+                            }),
+                        )),
+                )
+                .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::BORDER)).child(chips))
+                .child(body),
+        )
+    }
+
+    /// The next step in a line: where it starts, its new gems, passives and items, how many levels away it is.
+    fn guide_next(&mut self, g: &Guide, i: usize, level: Option<u32>, pics: &Pics, cx: &mut Context<Self>) -> Div {
+        let bar = div().flex().items_center().gap(px(6.)).px(px(14.)).py(px(9.)).text_size(px(12.));
+        let Some(next) = g.steps.get(i + 1) else {
+            return bar.child(small(tr!("This is the guide's last step."), theme::FAINT));
+        };
+        let ch = bg::changes(g.steps.get(i), next);
+        let dot = || small("·", theme::FAINT);
+        let mut row = div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(small(tr!("Next:"), theme::MUTED))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(next.title.clone()))
+            .children(next.start().map(|l| small(tr!("at level {}", l), theme::MUTED)));
+        let shown = 3;
+        for (k, name) in ch.new_gems.iter().take(shown).enumerate() {
+            row = row.when(k == 0, |d| d.child(dot())).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(gem_icon(name, 16., pics))
+                    .child(div().text_color(rgb(theme::TEXT)).child(name.clone())),
+            );
+        }
+        if ch.new_gems.len() > shown {
+            row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::FAINT));
+        }
+        if !ch.new_nodes.is_empty() {
+            row = row.child(dot()).child(small(
+                count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())),
+                theme::MUTED,
+            ));
+        }
+        if !ch.items.is_empty() {
+            row = row
+                .child(dot())
+                .child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::MUTED));
+        }
+        let to_go = match (level, next.start()) {
+            (Some(l), Some(s)) if s > l => {
+                Some(count((s - l) as usize, tr!("1 level to go"), tr!("{} levels to go", s - l)))
+            }
+            _ => None,
+        };
+        bar.id("guide-next")
+            .cursor_pointer()
+            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.pages.guide.step = Some(i + 1);
+                cx.notify();
+            }))
+            .child(row)
+            .children(to_go.map(|t| small(t, theme::FAINT).flex_none()))
+            .map(|d| div().child(d))
+    }
+}

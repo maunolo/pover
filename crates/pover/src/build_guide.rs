@@ -4,6 +4,7 @@
 //! A site is only asked when the player clicks Import or Update: one download for a build code, two for a Maxroll
 //! guide (its page names its planner).
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,9 +13,12 @@ use pover_core::build_guide::link::{self, MAXROLL_PLANNER_API, Target};
 use pover_core::build_guide::pob_data::PobLookup;
 use pover_core::build_guide::{self as bg, Guide, Site, Source, Step, keep_levels, maxroll, pob_xml};
 use pover_core::data::GameData;
+use pover_core::pob::{Request, Selection, TreeData};
 use pover_core::{pob, tr};
 
 use crate::net::{Api, NetError};
+use crate::pob::art::{self, Art};
+use crate::pob::tree::Drawing;
 use crate::state::{Pover, now_ms};
 
 /// What the last import did, shown on the page.
@@ -39,6 +43,19 @@ pub struct Guides {
     pub message: Option<GuideMessage>,
     /// Path of Building's data, read the first time a planner needs it.
     lookup: Option<Arc<PobLookup>>,
+    /// The passive trees drawn for steps, by tree version ("" for Path of Building's latest).
+    pub trees: HashMap<String, GuideTree>,
+}
+
+/// A tree version's drawing, asked of Path of Building for the steps' trees.
+pub enum GuideTree {
+    Loading,
+    /// Drawn; its pictures come in after.
+    Ready {
+        drawing: Arc<Drawing>,
+        art: Arc<Art>,
+    },
+    Failed(String),
 }
 
 /// A guide read, before it is kept.
@@ -48,6 +65,8 @@ struct Read {
     ascendancy: Option<String>,
     notes: String,
     steps: Vec<Step>,
+    /// The Path of Building code it was read from.
+    code: Option<String>,
 }
 
 impl Guides {
@@ -82,12 +101,13 @@ fn read_build(text: &str, data: &GameData) -> Result<Read, String> {
         ascendancy: b.ascendancy,
         notes: b.notes,
         steps: b.steps,
+        code: (!text.starts_with('<')).then(|| text.to_string()),
     })
 }
 
 fn read_planner(json: &str, lookup: &PobLookup, data: &GameData) -> Result<Read, String> {
     let p = maxroll::read(json, lookup, data).map_err(|_| tr!("That Maxroll planner couldn't be read.").to_string())?;
-    Ok(Read { name: p.name, class: p.class, ascendancy: None, notes: p.notes, steps: p.steps })
+    Ok(Read { name: p.name, class: p.class, ascendancy: None, notes: p.notes, steps: p.steps, code: None })
 }
 
 fn net_error(e: NetError) -> String {
@@ -182,7 +202,8 @@ impl Pover {
             }
             r
         });
-        let source = Source { site: Site::PobFile, link: None, file: Some(path.to_string_lossy().into_owned()) };
+        let source =
+            Source { site: Site::PobFile, link: None, file: Some(path.to_string_lossy().into_owned()), code: None };
         self.guide_done(source, update, read, cx);
     }
 
@@ -206,8 +227,12 @@ impl Pover {
         let data = self.data;
         let pob_dir = self.guide_pob_dir();
         let lookup = self.guides.lookup.clone();
-        let source =
-            Source { site: target.site().unwrap_or(Site::Code), link: target.link().map(String::from), file: None };
+        let source = Source {
+            site: target.site().unwrap_or(Site::Code),
+            link: target.link().map(String::from),
+            file: None,
+            code: None,
+        };
         cx.spawn(async move |this, cx| {
             // A download on the build sites' queue.
             let fetch = async |cx: &mut gpui::AsyncApp, url: String| -> Result<String, String> {
@@ -276,6 +301,10 @@ impl Pover {
         });
         match read {
             Ok(mut r) => {
+                let mut source = source;
+                if source.file.is_none() {
+                    source.code = r.code.take();
+                }
                 let old = update.as_ref().and_then(|id| self.guides.list.iter().position(|g| &g.id == id));
                 if let Some(i) = old {
                     keep_levels(&mut r.steps, &self.guides.list[i].steps);
@@ -346,10 +375,111 @@ impl Pover {
     /// Debug demo: a build read as if imported from a link.
     #[cfg(debug_assertions)]
     pub fn guide_demo(&mut self, xml: &str, cx: &mut Context<Self>) {
-        let source = Source { site: Site::Pobbin, link: Some("https://pobb.in/demo".into()), file: None };
-        let read = read_build(xml, self.data);
+        let source = Source { site: Site::Pobbin, link: Some("https://pobb.in/demo".into()), file: None, code: None };
+        let mut read = read_build(xml, self.data);
+        // As a build code (Open in Build loads it).
+        if let Ok(r) = &mut read {
+            use std::io::Write;
+            let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            r.code = z.write_all(xml.as_bytes()).ok().and_then(|_| z.finish().ok()).map(|b| pob::code_text(&b));
+        }
         self.guide_done(source, None, read, cx);
         self.guides.message = None;
+    }
+
+    /// Asks Path of Building for a tree version's drawing (once): a step's tree is drawn on it. Path of Building is
+    /// looked for first when the Build page hasn't been opened yet.
+    pub fn guide_tree_want(&mut self, version: &str, cx: &mut Context<Self>) {
+        if self.guides.trees.contains_key(version) {
+            return;
+        }
+        if self.pob.install.is_none() && self.pob.client.is_none() {
+            self.pob_find(cx);
+        }
+        let (Some(client), Some(dir)) = (self.pob.client.clone(), self.pob.install.as_ref().map(|i| i.dir.clone()))
+        else {
+            self.guides.trees.insert(
+                version.to_string(),
+                GuideTree::Failed(
+                    tr!("The passive tree is drawn by Path of Building (PoE2): install it to see it.").to_string(),
+                ),
+            );
+            return;
+        };
+        self.guides.trees.insert(version.to_string(), GuideTree::Loading);
+        let version = version.to_string();
+        cx.spawn(async move |this, cx| {
+            let answer = client.get::<TreeData>(Request::TreeOf { version: version.clone() }).await;
+            let drawing = match answer {
+                Ok(data) => Arc::new(Drawing::new(data)),
+                Err(e) => {
+                    let _ = this.update(cx, |s, cx| {
+                        s.guides.trees.insert(version, GuideTree::Failed(e));
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            let _ = this.update(cx, |s, cx| {
+                s.guides
+                    .trees
+                    .insert(version.clone(), GuideTree::Ready { drawing: drawing.clone(), art: Arc::default() });
+                cx.notify();
+            });
+            // Its pictures, from Path of Building's folder: every passive's icon and frames, and the icons a choice
+            // gives.
+            let mut names: HashSet<String> = HashSet::new();
+            for n in &drawing.data.nodes {
+                names.extend(n.icon.iter().cloned());
+                names.extend(n.frames.iter().flatten().cloned());
+            }
+            names.extend(drawing.data.more_icons.iter().cloned());
+            let folder = dir.join(&drawing.data.folder);
+            let sheets = drawing.data.sheets.clone();
+            let art = cx.background_executor().spawn(async move { art::load(&folder, &sheets, &names) }).await;
+            let _ = this.update(cx, |s, cx| {
+                if let Some(GuideTree::Ready { art: a, .. }) = s.guides.trees.get_mut(&version) {
+                    *a = Arc::new(art);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A tree that couldn't be drawn is asked for again.
+    pub fn guide_tree_retry(&mut self, version: &str, cx: &mut Context<Self>) {
+        if matches!(self.guides.trees.get(version), Some(GuideTree::Failed(_))) {
+            self.guides.trees.remove(version);
+            self.guide_tree_want(version, cx);
+        }
+    }
+
+    /// Opens a guide's build on the Build page (its file, or its code) with a step's tree and sets picked. False when
+    /// the guide has neither (a planner).
+    pub fn guide_open_in_build(&mut self, id: &str, step: usize, cx: &mut Context<Self>) -> bool {
+        let Some(g) = self.guides.list.iter().find(|g| g.id == id) else { return false };
+        let sets = g.steps.get(step).and_then(|s| s.pob_sets).unwrap_or_default();
+        let (file, code, name) = (g.source.file.clone().map(PathBuf::from), g.source.code.clone(), g.name.clone());
+        if file.as_ref().is_none_or(|f| !f.is_file()) && code.is_none() {
+            return false;
+        }
+        if !self.pob.checked {
+            self.pob.checked = true;
+            self.pob_find(cx);
+        }
+        self.pob.next_pick = Some(Selection {
+            spec: sets.spec,
+            skill_set: sets.skill_set,
+            item_set: sets.item_set,
+            ..Default::default()
+        });
+        match (file.filter(|f| f.is_file()), code) {
+            (Some(path), _) => self.pob_load_file(path, cx),
+            (None, Some(code)) => self.pob_load_code_as(&code, name, cx),
+            (None, None) => {}
+        }
+        true
     }
 
     /// Forgets the last message (the import box was edited).
@@ -364,6 +494,39 @@ impl Pover {
 mod tests {
     use super::*;
     use pover_core::i18n::Lang;
+
+    /// The Guide page's worker commands, with the Path of Building installed: a tree drawn without a build, and the
+    /// demo build opened at a step (prints counts and the game's names only):
+    /// `POVER_WORKER_EXE=target/debug/pover.exe cargo test -p pover guide_worker -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn guide_worker() {
+        use pover_core::pob::{Request, Selection, Summary, TreeState};
+        let install = pob::find_install(None).expect("Path of Building installed");
+        let client = crate::pob::Pob::new(install.dir.clone(), crate::win32::shell::documents());
+        futures::executor::block_on(async {
+            let data: TreeData = client.get(Request::TreeOf { version: "0_5".into() }).await.unwrap();
+            println!("tree {}: {} passives, {} ascendancies", data.version, data.nodes.len(), data.ascendancies.len());
+            assert!(data.ascendancies.iter().any(|a| a.internal == "Huntress1" && a.class == "Huntress"));
+            // An unknown version: Path of Building's latest.
+            let latest: TreeData = client.get(Request::TreeOf { version: "9_9".into() }).await.unwrap();
+            println!("unknown version drawn as {}", latest.version);
+            assert!(!latest.nodes.is_empty());
+
+            let xml = crate::ui::guide::DEMO_BUILD.to_string();
+            let _: Summary = client.get(Request::Load { xml, name: "demo".into(), boss: None }).await.unwrap();
+            let t: TreeState = client.get(Request::TreeState).await.unwrap();
+            // A build Path of Building can read: no conversion popup, every section loaded.
+            assert_eq!(t.class.as_deref(), Some("Huntress"));
+            let pick = Selection { spec: Some(3), skill_set: Some(3), item_set: Some(2), ..Default::default() };
+            let _: Summary = client.get(Request::Set(pick)).await.unwrap();
+            let t: TreeState = client.get(Request::TreeState).await.unwrap();
+            // The step's 23, and the class start.
+            assert!(t.alloc.len() >= 23, "{}", t.alloc.len());
+            assert_eq!(t.class.as_deref(), Some("Huntress"));
+            assert_eq!(t.ascendancy.as_deref(), Some("Amazon"));
+        });
+    }
 
     /// A made-up build.
     const XML: &str = r#"<PathOfBuilding2><Build level="10" className="Ranger" ascendClassName="Deadeye" mainSocketGroup="1"/><Skills activeSkillSet="1"><SkillSet id="1" title="Act 1"><Skill enabled="true"><Gem nameSpec="Lightning Arrow" gemId="Metadata/Items/Gems/SkillGemLightningArrow" level="3" enabled="true"/></Skill></SkillSet></Skills></PathOfBuilding2>"#;
@@ -387,7 +550,7 @@ mod tests {
                 name: id.into(),
                 class: None,
                 ascendancy: None,
-                source: Source { site: Site::Code, link: None, file: None },
+                source: Source { site: Site::Code, link: None, file: None, code: None },
                 imported_ms: ms,
                 notes: String::new(),
                 steps: vec![Step::default()],

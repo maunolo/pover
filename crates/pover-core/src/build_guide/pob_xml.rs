@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use roxmltree::{Document, Node};
 
-use super::{SkillGroup, Step, StepGem, StepItem, StepTree, fill_levels, pair};
+use super::{PobSets, SkillGroup, Step, StepGem, StepItem, StepTree, fill_levels, pair};
 use crate::data::GameData;
 
 /// A build read for its steps.
@@ -89,7 +89,8 @@ fn group_of(skill: Node) -> Option<SkillGroup> {
                 .or_else(|| (!id.is_empty()).then(|| humanize_gem_id(id)))?;
             Some(StepGem {
                 name,
-                support: id.contains("SupportGem") || skill_id.starts_with("Support"),
+                // PoE2's support gems are "SkillGem…Support" (an older id "SupportGem…"), their skill "Support…".
+                support: id.contains("SupportGem") || id.ends_with("Support") || skill_id.starts_with("Support"),
                 level: num(g, "level").unwrap_or(0),
                 quality: num(g, "quality").unwrap_or(0),
                 enabled: yes(g, "enabled"),
@@ -126,6 +127,7 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
 
     // Skill sets (an older build has its skills right under <Skills>).
     let mut skill_sets: Vec<(String, Vec<SkillGroup>)> = Vec::new();
+    let mut skill_ids: Vec<Option<u32>> = Vec::new();
     let mut active_skills = 0;
     if let Some(skills) = section("Skills") {
         let sets: Vec<Node> = children(skills, "SkillSet").collect();
@@ -133,6 +135,7 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
             let groups: Vec<SkillGroup> = children(skills, "Skill").filter_map(group_of).collect();
             if !groups.is_empty() {
                 skill_sets.push((String::new(), groups));
+                skill_ids.push(None);
             }
         } else {
             let active = skills.attribute("activeSkillSet");
@@ -142,6 +145,7 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
                 }
                 let groups = children(*set, "Skill").filter_map(group_of).collect();
                 skill_sets.push((set.attribute("title").unwrap_or_default().trim().to_string(), groups));
+                skill_ids.push(num(*set, "id"));
             }
         }
     }
@@ -169,6 +173,9 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
                     version: spec.attribute("treeVersion").unwrap_or_default().to_string(),
                     class_id: num(spec, "classId").unwrap_or(0),
                     ascendancy_id: num(spec, "ascendClassId").unwrap_or(0),
+                    // Path of Building's newer builds also name it by the game's id ("Ranger1"): the class and
+                    // ascendancy numbers changed between tree versions.
+                    ascendancy: spec.attribute("ascendancyInternalId").unwrap_or_default().trim().to_string(),
                     nodes,
                 },
             ));
@@ -177,6 +184,7 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
 
     // Item sets (an older build has its slots right under <Items>).
     let mut item_sets: Vec<(String, Vec<StepItem>)> = Vec::new();
+    let mut item_ids: Vec<Option<u32>> = Vec::new();
     if let Some(items) = section("Items") {
         let texts: HashMap<&str, String> = children(items, "Item")
             .filter_map(|i| {
@@ -198,10 +206,12 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
             let slots = slots_of(items);
             if !slots.is_empty() {
                 item_sets.push((String::new(), slots));
+                item_ids.push(None);
             }
         } else {
             for set in sets {
                 item_sets.push((set.attribute("title").unwrap_or_default().trim().to_string(), slots_of(set)));
+                item_ids.push(num(set, "id"));
             }
         }
     }
@@ -221,6 +231,11 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
             skills: picks[0].map(|i| skill_sets[i].1.clone()).unwrap_or_default(),
             tree: picks[1].map(|i| trees[i].1.clone()),
             items: picks[2].map(|i| item_sets[i].1.clone()).unwrap_or_default(),
+            pob_sets: Some(PobSets {
+                spec: picks[1].map(|i| i as u32 + 1),
+                skill_set: picks[0].and_then(|i| skill_ids[i]),
+                item_set: picks[2].and_then(|i| item_ids[i]),
+            }),
             ..Default::default()
         });
     }
@@ -431,7 +446,7 @@ mod tests {
   </Skills>
   <Tree activeSpec="2">
     <Spec title="Act 1" treeVersion="0_3" classId="2" ascendClassId="0" nodes="10,11,12"><URL>x</URL></Spec>
-    <Spec title="Act 3 (lvl 24-35)" treeVersion="0_3" classId="2" ascendClassId="1" nodes="10,11,12,13,14"><URL>x</URL></Spec>
+    <Spec title="Act 3 (lvl 24-35)" treeVersion="0_3" classId="2" ascendClassId="1" ascendancyInternalId="Ranger1" nodes="10,11,12,13,14"><URL>x</URL></Spec>
   </Tree>
   <Notes>
 ^xE05030Leveling^7
@@ -498,9 +513,13 @@ Implicits: 0
         assert_eq!(c.skills[1].gems[0].name, "Herald Of Thunder");
         assert_eq!(a.tree.as_ref().unwrap().nodes, [10, 11, 12]);
         assert_eq!(c.tree.as_ref().unwrap().ascendancy_id, 1);
+        assert_eq!(c.tree.as_ref().unwrap().ascendancy, "Ranger1");
+        assert_eq!(a.tree.as_ref().unwrap().ascendancy, "");
         // The one item set goes to both steps.
         assert_eq!(a.items.len(), 2);
         assert_eq!(c.items, a.items);
+        // Their sets, for Open in Build: the tree's place, the sets' ids.
+        assert_eq!(c.pob_sets, Some(PobSets { spec: Some(2), skill_set: Some(2), item_set: Some(1) }));
     }
 
     #[test]

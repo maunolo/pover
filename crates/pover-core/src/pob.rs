@@ -409,6 +409,11 @@ pub enum Request {
     Export,
     /// The passive tree's drawing, for the build's tree version ([`TreeData`]).
     Tree,
+    /// The passive tree's drawing for a tree version, no build needed (a build guide's): PoB's latest for a version
+    /// it doesn't have ([`TreeData`]).
+    TreeOf {
+        version: String,
+    },
     /// The tree as it is now, Pover's changes in ([`TreeState`]).
     TreeState,
     /// The tree's own passives with these changes, in order (none: as the build has them), answering the new
@@ -569,6 +574,21 @@ pub struct TreeData {
     pub sheets: HashMap<String, HashMap<String, u32>>,
     /// The icons passives take with a choice (an attribute picked).
     pub more_icons: Vec<String>,
+    /// The tree's ascendancies.
+    pub ascendancies: Vec<TreeAscendancy>,
+}
+
+/// An ascendancy of the tree: its class and place in it (PoB's ids, as a build's tree has them), the name its passives
+/// go by ([`TreeNode::ascendancy`]), and the game's id for it ("Ranger1").
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TreeAscendancy {
+    pub class_id: u32,
+    pub id: u32,
+    pub key: String,
+    pub name: String,
+    pub internal: String,
+    pub class: String,
 }
 
 /// The points a tree uses, as PoB counts them.
@@ -1466,6 +1486,10 @@ mod tests {
             r#"{"id":3,"cmd":"passives","edits":[{"kind":"alloc","node":4242,"mode":1,"attribute":"dex"},{"kind":"refund","node":7}]}"#
         );
         assert_eq!(request_line(4, &Request::TreeState), r#"{"id":4,"cmd":"tree_state"}"#);
+        assert_eq!(
+            request_line(9, &Request::TreeOf { version: "0_4".into() }),
+            r#"{"id":9,"cmd":"tree_of","version":"0_4"}"#
+        );
         assert_eq!(
             request_line(6, &Request::PlanPassives { edits: vec![PassiveEdit::Refund { node: 7 }] }),
             r#"{"id":6,"cmd":"plan_passives","edits":[{"kind":"refund","node":7}]}"#
