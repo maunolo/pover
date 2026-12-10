@@ -297,7 +297,7 @@ impl MainWindow {
         let size = window.viewport_size();
         let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
         let width = (f32::from(size.width) - side - 20. - 270. - 10. - 2.).max(500.);
-        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 130. - 120.).clamp(300., 620.);
+        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 130.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
         let step = self.guide_step_view(width, tree_h, cx);
         page.child(div().flex().items_start().gap(px(10.)).child(steps).child(step)).into_any_element()
