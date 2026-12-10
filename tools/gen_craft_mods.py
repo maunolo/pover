@@ -7,13 +7,14 @@ Run it before each league launch (and after big patches), then check the result 
     cargo test -p pover-core craft
 
 What it keeps, for every item kind with a modifier calculator on poe2db (Boots_str, Bows, Ruby...):
-- its item class, attribute variant and base names;
+- its item class, attribute variant and base names, with each base's implicit modifiers ("-1 Prefix Modifier
+  allowed" on an Absent Amulet; not the skill a few bases grant, one of a list at random);
 - the prefixes and suffixes that can roll on it, each with its modifier level, family, spawn weight and text with
   its roll ranges ("+(5-8) to Strength");
 - the desecrated modifiers only the Abyssal Lords give, and the essences, alloys and (on jewels) Liquid Emotions that
   work on it with the modifier each one adds (Perfect and corrupted essences, alloys and Liquid Emotions remove a
   modifier first);
-- the enchantments a Vaal Orb can add to it;
+- the enchantments a Vaal Orb can add to it, and what an Orb of Sacrifice upgrades each one into;
 - for each resistance modifier, its equivalents in the other elements (what fluxes turn it into);
 - its bases' pictures on poe2db's image server.
 
@@ -93,8 +94,8 @@ LEFT_OUT = {"Claws", "Flails"}
 LORDS = ("amanamu", "kurgal", "ulaman")
 
 # The omens the Crafting page offers (`Omen` in crates/pover-core/src/craft.rs): the crafting omens a player can get
-# in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, and the
-# Homogenising ones are Standard-only since 0.4.0.
+# in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the
+# Homogenising ones are Standard-only since 0.4.0, and Omen of Corruption since 0.5.0.
 OMENS = {
     "Omen of Sinistral Exaltation", "Omen of Dextral Exaltation", "Omen of Greater Exaltation",
     "Omen of Sinistral Erasure", "Omen of Dextral Erasure", "Omen of Whittling",
@@ -105,10 +106,11 @@ OMENS = {
     "Omen of Catalysing Exaltation", "Omen of Sanctification", "Omen of Putrefaction",
 }
 # Trade site groups whose pictures the page shows (orbs, essences, bones), and the items it shows of other groups:
-# alloys, fluxes, catalysts and Liquid Emotions.
+# alloys, fluxes, catalysts, Liquid Emotions, and the Vaal currency that works on corrupted items.
 PICTURE_GROUPS = ("Currency", "Essences", "Abyss")
 PICTURE_ITEMS = {"Verisium": r" Alloy$", "Expedition": r"^(Blazing|Chilling|Crackling|Void) Flux$", "Breach": r" Catalyst$",
-                 "Delirium": r"\bLiquid ", "Runes": r"^(Serle's Triumph|Astrid's Creativity)$"}
+                 "Delirium": r"\bLiquid ", "Runes": r"^(Serle's Triumph|Astrid's Creativity)$",
+                 "Vaal": r"^(Architect's Orb|\w+'s Orb of Sacrifice)$"}
 # The fluxes' table of equivalent resistance modifiers: Fire, Cold, Lightning and Chaos columns.
 FLUX_PAGE = "Blazing_Flux"
 TRADE = "https://www.pathofexile.com/api/trade2/data/"
@@ -143,6 +145,15 @@ def lines_of(entry):
         line = re.sub(r"\(\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*\)", r"(\1-\2)", line)
         if line:
             out.append(line)
+    return out
+
+
+def implicits_of(body):
+    """A base's implicit modifier lines ("-1 Prefix Modifier allowed"), without the skills it can grant (one of a
+    list, at random) and the hidden ones the game doesn't show ("... [100]")."""
+    out = []
+    for inner in re.findall(r'<div class="implicitMod">(.*?)</div>', body, re.S):
+        out += [l for l in lines_of({"str": inner}) if not l.startswith("Grants Skill:") and "[" not in l]
     return out
 
 
@@ -250,9 +261,12 @@ def main():
 
         panes = re.split(r'(?=<div id="[^"]*" class="tab-pane)', page)
         bases_html = "".join(p for p in panes if re.match(r'<div id="\w*(?:Base)?Item"', p))
-        # Each base is listed twice, by its picture and by its name, both linking to its page.
-        bases, picture, page_of = [], {}, {}
-        for attrs, inner in re.findall(r'<a class="whiteitem[^"]*"([^>]*)>(.*?)</a>', bases_html, re.S):
+        # Each base is listed twice, by its picture and by its name, both linking to its page. Its implicit
+        # modifiers follow its name, up to the next base.
+        bases, picture, page_of, implicit = [], {}, {}, {}
+        anchor = r'<a class="whiteitem[^"]*"([^>]*)>(.*?)</a>'
+        for m in re.finditer(anchor, bases_html, re.S):
+            attrs, inner = m.groups()
             href = re.search(r'href="([^"]+)"', attrs)
             href = href.group(1) if href else ""
             src = re.search(r'<img[^>]*src="([^"]+)"', inner)
@@ -260,14 +274,22 @@ def main():
                 picture.setdefault(href, src.group(1))
                 continue
             b = html.unescape(inner).strip()
-            if b and "<" not in b and b not in bases:
+            if not b or "<" in b:
+                continue
+            ends = [i for i in (bases_html.find('<div class="col">', m.end()), bases_html.find('<a class="whiteitem', m.end())) if i >= 0]
+            lines = implicits_of(bases_html[m.end():min(ends, default=len(bases_html))])
+            if b not in bases:
                 bases.append(b)
                 page_of[b] = href
+            if not implicit.get(b):
+                implicit[b] = lines
         art = [art_path(picture.get(page_of.get(b, ""), "")) for b in bases]
+        implicits = [implicit.get(b, []) for b in bases]
         if jewel:
             bases = [link]
             og = re.search(r'<meta property="og:image" content="([^"]+)"', page)
             art = [art_path(og.group(1) if og else "")]
+            implicits = [[]]
 
         pool = []
         for e in obj.get("normal") or []:
@@ -318,6 +340,14 @@ def main():
                    "lvl": int(e.get("Level") or 0), "text": lines_of(e)}
             if rec["text"] and not any("[" in t for t in rec["text"]):
                 enchants.append(add_mod(rec))
+        # What an Orb of Sacrifice upgrades each of them into: the upgrade of the same family (None: no upgrade).
+        upgrade_of = {}
+        for e in obj.get("corruption_upgrade") or []:
+            rec = {"name": "", "gen": int(e.get("ModGenerationTypeID") or 0), "fam": e.get("ModFamilyList") or [],
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e)}
+            if rec["text"] and not any("[" in t for t in rec["text"]):
+                upgrade_of.setdefault(tuple(rec["fam"]), add_mod(rec))
+        upgrades = [upgrade_of.get(tuple(mods[i]["fam"])) for i in enchants]
 
         # Each resistance modifier with its equivalents: [fire, cold, lightning, chaos], -1 where the kind has none.
         by_text = {}
@@ -337,14 +367,15 @@ def main():
             report.append(f"{name}: no base on the trade site (not released?), skipped")
             continue
         kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
-                      "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "mods": pool,
-                      "desecrated": desecrated, "essences": essences, "enchants": enchants, "flux": flux})
+                      "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "implicits": implicits, "mods": pool,
+                      "desecrated": desecrated, "essences": essences, "enchants": enchants, "upgrades": upgrades, "flux": flux})
 
     out = {
         "source": "Generated by tools/gen_craft_mods.py from poe2db.tw modifier calculator pages: the prefixes and "
-                  "suffixes of each item kind with their spawn weights and tags, the Abyssal Lords' desecrated "
-                  "modifiers, the essences, alloys and Liquid Emotions, the Vaal Orb's enchantments and the fluxes' "
-                  "equivalent resistances.",
+                  "suffixes of each item kind with their spawn weights and tags, its bases' implicit modifiers, the "
+                  "Abyssal Lords' desecrated "
+                  "modifiers, the essences, alloys and Liquid Emotions, the Vaal Orb's enchantments with their Orb of "
+                  "Sacrifice upgrades, and the fluxes' equivalent resistances.",
         "mods": mods,
         "kinds": kinds,
         "pictures": dict(sorted(pictures.items())),
@@ -366,7 +397,8 @@ def main():
         print(r)
     for k in kinds:
         print(f"{k['id']:<26} {len(k['bases']):>3} bases {len(k['mods']):>4} mods {len(k['desecrated']):>3} "
-              f"desecrated {len(k['essences']):>3} essences {len(k['enchants']):>3} enchants {len(k['flux']):>3} flux")
+              f"desecrated {len(k['essences']):>3} essences {len(k['enchants']):>3} enchants "
+              f"{sum(u is not None for u in k['upgrades']):>3} upgrades {len(k['flux']):>3} flux")
     print(f"{len(mods)} distinct modifiers, {len(pictures)} currency pictures")
 
 

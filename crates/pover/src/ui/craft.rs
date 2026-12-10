@@ -5,13 +5,15 @@
 //! picks it (the pool shows its odds); a double click, or a drag onto the item, uses it.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window,
-    div, img, px, rgb, rgba,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, Focusable, FontWeight,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, StyledImage, StyledText, Window, div, img, px, rgb, rgba,
 };
 use pover_core::craft::{
     self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Element, Grade, KindDef, MetaRune, Odds, Omen, OmenFor,
@@ -27,12 +29,18 @@ use pover_core::trade::format_number;
 
 use crate::images::Picture;
 use crate::theme;
+use crate::ui::build::dropdown;
 use crate::ui::builder::group_name;
+use crate::ui::icons;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::{MainWindow, Tab};
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title, tip};
+use crate::ui::text_input::TextInput;
+use crate::ui::widgets::{
+    button, chip, choice, highlighted, link, menu_panel, panel, picture_select_box, section_title, tip, type_icon,
+};
 
 const ILVL_KEY: &str = "craft-ilvl";
+const TYPE_KEY: &str = "craft-type";
 const BASE_KEY: &str = "craft-base";
 const MOD_KEY: &str = "craft-mods";
 const DEFAULT_ILVL: u32 = 82;
@@ -41,6 +49,8 @@ const DESECRATED: u32 = 0xd88a6a;
 const FRACTURED: u32 = 0xc9a66b;
 const ESSENCE: u32 = 0xb48ad8;
 const ENCHANT: u32 = 0x9fb8e8;
+/// The game's colour for implicit modifiers, as the Build page's item cards draw them.
+const IMPLICIT: u32 = 0x8ea8ff;
 const CORRUPTED: u32 = 0xd25b5b;
 const QUALITY: u32 = 0x8fc7a0;
 
@@ -50,6 +60,29 @@ const REPEAT_MAX: u32 = 1000;
 /// Side of a currency slot, and of its picture.
 const SLOT: f32 = 44.;
 const SLOT_ICON: f32 = 36.;
+
+/// Most base pictures the base menu asks for at once (Body Armours have over 300 bases).
+const MENU_PICTURES: usize = 80;
+
+/// The attributes in the order the base menu's chips show them.
+const ATTR_ORDER: [&str; 7] = ["str", "dex", "int", "str_dex", "str_int", "dex_int", "str_dex_int"];
+
+/// The item picker's menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CraftMenu {
+    Type,
+    Base,
+}
+
+impl CraftMenu {
+    /// Its search field's key and placeholder.
+    fn search(self) -> (&'static str, &'static str) {
+        match self {
+            CraftMenu::Type => (TYPE_KEY, tr!("Search item types…")),
+            CraftMenu::Base => (BASE_KEY, tr!("Search bases…")),
+        }
+    }
+}
 
 /// What the pool can show the odds of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +173,9 @@ fn orbs(grade: Grade) -> [Action; 11] {
     ]
 }
 
+/// Vaal currency from Atziri's Temple, for corrupted items.
+const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
+
 /// What a currency does, for those whose name doesn't say it.
 fn action_note(action: &Action) -> Option<&'static str> {
     Some(match action {
@@ -151,6 +187,12 @@ fn action_note(action: &Action) -> Option<&'static str> {
             "Corrupts the item: nothing more, 1 to 3 modifiers replaced, an enchantment, or an outcome of the item type. 25% each, a community estimate."
         ),
         Action::Lock => tr!("The item foresees the result of the next currency used on it: pick one to see it."),
+        Action::Architect => tr!(
+            "Corrupts a corrupted item again: one more enchantment, or the item is destroyed. 50% each, a community estimate."
+        ),
+        Action::Sacrifice => tr!(
+            "On a corrupted rare item: one of its corruption enchantments gets larger values, and a random modifier (not fractured) is removed."
+        ),
         _ => return None,
     })
 }
@@ -198,8 +240,14 @@ pub(crate) struct CraftState {
     pub targets: BTreeSet<usize>,
     /// Pool groups showing their tiers.
     pub open: HashSet<usize>,
-    /// The item picker is open (it folds once crafting starts).
-    pub setup_open: bool,
+    /// The item picker's menu open.
+    pub menu: Option<CraftMenu>,
+    /// The menu a click outside just closed, so a click on its box doesn't open it again.
+    menu_closed: Option<(CraftMenu, Instant)>,
+    /// The kind whose bases the base menu lists; `None` lists every attribute's.
+    base_filter: Option<usize>,
+    /// Enter picked in a menu's search field: the page takes the keyboard back when it draws next.
+    pub refocus: bool,
     rng: Rng,
     odds: Option<(OddsKey, Option<Odds>)>,
 }
@@ -218,7 +266,10 @@ impl Default for CraftState {
             odds_for: None,
             targets: BTreeSet::new(),
             open: HashSet::new(),
-            setup_open: true,
+            menu: None,
+            menu_closed: None,
+            base_filter: None,
+            refocus: false,
             rng: Rng::from_time(),
             odds: None,
         }
@@ -391,12 +442,209 @@ impl Render for DragIcon {
     }
 }
 
+// ---------------------------------------------------------------- the item picker's menus
+
+/// Where `query` (lower case) is in `text`, to light it up; `None` when lower case changes the text's length.
+fn find_ci(text: &str, query: &str) -> Option<Range<usize>> {
+    if query.is_empty() {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    if lower.len() != text.len() {
+        return None;
+    }
+    lower.find(query).map(|at| at..at + query.len())
+}
+
+/// A row of the item type menu.
+struct TypeRow {
+    cls: &'static str,
+    group: &'static str,
+    label: String,
+    hit: Option<Range<usize>>,
+    bases: usize,
+}
+
+/// The item types matching `query` (lower case), by group, with their base counts.
+fn craft_type_rows(query: &str) -> Vec<TypeRow> {
+    let kinds = &craft::data().kinds;
+    let mut groups: Vec<&str> = Vec::new();
+    let mut rows: Vec<TypeRow> = Vec::new();
+    for k in kinds {
+        if !groups.contains(&k.group.as_str()) {
+            groups.push(&k.group);
+        }
+        match rows.iter_mut().find(|r| r.cls == k.cls) {
+            Some(r) => r.bases += k.bases.len(),
+            None => {
+                let label = class_name(&k.cls);
+                rows.push(TypeRow {
+                    cls: &k.cls,
+                    group: &k.group,
+                    hit: find_ci(&label, query),
+                    label,
+                    bases: k.bases.len(),
+                });
+            }
+        }
+    }
+    rows.retain(|r| query.is_empty() || r.label.to_lowercase().contains(query) || r.cls.to_lowercase().contains(query));
+    rows.sort_by_key(|r| groups.iter().position(|g| *g == r.group));
+    rows
+}
+
+/// A row of the base menu.
+struct BaseRow {
+    kind: usize,
+    base: &'static str,
+    label: String,
+    hit: Option<Range<usize>>,
+}
+
+/// The kinds of the item's class told apart by attribute, in the chips' order; none for jewels (each is its own
+/// kind) and classes without attributes.
+fn attr_variants(kind: usize) -> Vec<usize> {
+    let kinds = &craft::data().kinds;
+    let cls = &kinds[kind].cls;
+    let mut out: Vec<usize> = (0..kinds.len()).filter(|&i| kinds[i].cls == *cls && !kinds[i].attr.is_empty()).collect();
+    out.sort_by_key(|&i| ATTR_ORDER.iter().position(|a| *a == kinds[i].attr));
+    out
+}
+
+/// The bases the base menu lists for `query` (lower case): those of the kind `filter` names, or (with `None`, or
+/// while typing) those of every kind of the item's class, the item's own first. Jewels list every jewel.
+fn craft_base_rows(kind: usize, filter: Option<usize>, query: &str) -> Vec<BaseRow> {
+    let kinds = &craft::data().kinds;
+    let cls = &kinds[kind].cls;
+    let variants = attr_variants(kind);
+    let listed: Vec<usize> = match filter {
+        _ if variants.is_empty() => (0..kinds.len()).filter(|&i| kinds[i].cls == *cls).collect(),
+        Some(f) if query.is_empty() && variants.contains(&f) => vec![f],
+        _ => std::iter::once(kind).chain(variants.into_iter().filter(|&i| i != kind)).collect(),
+    };
+    let mut rows = Vec::new();
+    for k in listed {
+        for b in &kinds[k].bases {
+            let label = game_name(b);
+            if query.is_empty() || label.to_lowercase().contains(query) || b.to_lowercase().contains(query) {
+                rows.push(BaseRow { kind: k, base: b, hit: find_ci(&label, query), label });
+            }
+        }
+    }
+    rows
+}
+
+/// An attribute in short, for the base menu's chips and titles: "Str", "Str/Dex".
+fn attr_short(k: &KindDef) -> String {
+    match k.attr.as_str() {
+        "str" => tr!("Str").to_string(),
+        "dex" => tr!("Dex").to_string(),
+        "int" => tr!("Int").to_string(),
+        _ => kind_label(k),
+    }
+}
+
+/// What the base box says under the base: its attribute, for the types that have one.
+fn base_note(k: &KindDef) -> Option<SharedString> {
+    (!k.attr.is_empty()).then(|| kind_label(k).into())
+}
+
+/// A base's picture, or its class's icon until the picture is there.
+fn base_picture(file: Option<PathBuf>, cls: &str, size: f32) -> AnyElement {
+    let frame = div()
+        .size(px(size))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::BG));
+    let icon = icons::icon(cls);
+    let glyph = size * 0.6;
+    match file {
+        Some(f) => frame
+            .child(
+                img(f)
+                    .size(px(size - 2.))
+                    .object_fit(ObjectFit::Contain)
+                    .with_fallback(move || type_icon(icon, glyph, theme::FAINT)),
+            )
+            .into_any_element(),
+        None => frame.child(type_icon(icon, glyph, theme::FAINT)).into_any_element(),
+    }
+}
+
+/// A group's title in a menu: "ARMOUR", "STR/DEX".
+fn menu_head(text: SharedString) -> Div {
+    div()
+        .px(px(8.))
+        .pt(px(6.))
+        .pb(px(2.))
+        .text_size(px(10.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::FAINT))
+        .child(SharedString::from(text.to_uppercase()))
+}
+
+/// The faint line at the bottom of a menu.
+fn menu_foot(text: &str) -> Div {
+    div()
+        .pt(px(6.))
+        .px(px(4.))
+        .border_t_1()
+        .border_color(rgb(theme::BORDER))
+        .text_size(px(11.))
+        .text_color(rgb(theme::FAINT))
+        .child(text.to_string())
+}
+
+/// A row of the item picker's menus: an icon or picture, the name with the part typed lit, a faint note. `on` is
+/// the one the item has; `top` is the one Enter picks.
+fn pick_row(
+    id: ElementId,
+    lead: AnyElement,
+    label: StyledText,
+    note: Option<SharedString>,
+    on: bool,
+    top: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .min_h(px(26.))
+        .px(px(8.))
+        .py(px(3.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(4.))
+        .cursor_pointer()
+        .when(top && !on, |d| d.bg(rgb(theme::PANEL_HI)))
+        .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+        .child(lead)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .truncate()
+                .text_size(px(12.))
+                .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                .child(label),
+        )
+        .children(note.map(|n| div().flex_none().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(n)))
+        .on_click(on_click)
+}
+
 impl MainWindow {
     fn craft_ilvl(&self, cx: &App) -> u32 {
         self.query(ILVL_KEY, cx).trim().parse::<u32>().ok().filter(|n| (1..=100).contains(n)).unwrap_or(DEFAULT_ILVL)
     }
 
-    fn craft_set_kind(&mut self, kind: usize, cx: &mut Context<Self>) {
+    /// A new item of another kind, on `base` or the kind's first.
+    fn craft_set_kind(&mut self, kind: usize, base: Option<String>, cx: &mut Context<Self>) {
         let c = &mut self.pages.craft;
         if c.kind == kind && c.session.is_some() {
             return;
@@ -404,8 +652,103 @@ impl MainWindow {
         c.kind = kind;
         c.targets.clear();
         c.open.clear();
-        self.set_query(BASE_KEY, "", cx);
-        self.craft_reset(None, cx);
+        self.craft_reset(base, cx);
+    }
+
+    /// An item type picked: the kind of that class with the item's attribute when it has one (Helmets Str/Dex →
+    /// Gloves Str/Dex), else its first. The same class again changes nothing.
+    fn craft_pick_type(&mut self, cls: &str, cx: &mut Context<Self>) {
+        let kinds = &craft::data().kinds;
+        let current = &kinds[self.pages.craft.kind];
+        if current.cls == cls {
+            return;
+        }
+        let same_attr = kinds.iter().position(|k| k.cls == cls && !k.attr.is_empty() && k.attr == current.attr);
+        if let Some(kind) = same_attr.or_else(|| kinds.iter().position(|k| k.cls == cls)) {
+            self.craft_set_kind(kind, None, cx);
+        }
+    }
+
+    /// A base picked. One of the item's kind keeps its modifiers; one of another kind (attribute, jewel) starts a
+    /// new item, since its modifier pool differs.
+    fn craft_pick_base(&mut self, kind: usize, base: &str, cx: &mut Context<Self>) {
+        if kind != self.pages.craft.kind {
+            self.craft_set_kind(kind, Some(base.to_string()), cx);
+            return;
+        }
+        if let Some(s) = self.pages.craft.session.as_mut()
+            && s.item.base != base
+        {
+            // A base with room for fewer prefixes or suffixes than the item has (an Absent Amulet) starts over.
+            if !s.item.fits_base(base) {
+                self.craft_reset(Some(base.to_string()), cx);
+                return;
+            }
+            s.item.base = base.to_string();
+            s.version += 1;
+        }
+        cx.notify();
+    }
+
+    /// The search field of a menu of the item picker.
+    fn craft_search(&mut self, menu: CraftMenu, cx: &mut Context<Self>) -> Entity<TextInput> {
+        let (key, hint) = menu.search();
+        self.search_input(key, hint, cx)
+    }
+
+    /// Opens a menu of the item picker with the cursor in its search field, or closes it. A click on its box right
+    /// after a click outside closed it leaves it closed.
+    fn craft_toggle_menu(&mut self, menu: CraftMenu, window: &mut Window, cx: &mut Context<Self>) {
+        let c = &mut self.pages.craft;
+        let just_closed = c.menu_closed.is_some_and(|(m, t)| m == menu && t.elapsed() < Duration::from_millis(300));
+        c.menu_closed = None;
+        if c.menu == Some(menu) {
+            self.craft_close_menu(window, cx);
+            return;
+        }
+        if just_closed {
+            return;
+        }
+        c.menu = Some(menu);
+        c.base_filter = Some(c.kind);
+        let input = self.craft_search(menu, cx);
+        self.set_query(menu.search().0, "", cx);
+        window.focus(&input.focus_handle(cx));
+        cx.notify();
+    }
+
+    /// Closes the menu open; the page takes the keyboard back from its search field (Ctrl+Z works again).
+    pub(crate) fn craft_close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(m) = self.pages.craft.menu.take() else { return };
+        self.pages.craft.menu_closed = Some((m, Instant::now()));
+        if self.craft_search(m, cx).focus_handle(cx).is_focused(window) {
+            window.focus(&self.focus);
+        }
+        cx.notify();
+    }
+
+    /// Enter in a menu's search field picks its top row.
+    pub(crate) fn craft_search_submitted(&mut self, key: &str, cx: &mut Context<Self>) {
+        let c = &self.pages.craft;
+        let picked = match (c.menu, key) {
+            (Some(CraftMenu::Type), TYPE_KEY) => {
+                let query = self.query(TYPE_KEY, cx).trim().to_lowercase();
+                let first = craft_type_rows(&query).into_iter().next();
+                first.map(|r| self.craft_pick_type(r.cls, cx)).is_some()
+            }
+            (Some(CraftMenu::Base), BASE_KEY) => {
+                let query = self.query(BASE_KEY, cx).trim().to_lowercase();
+                let first = craft_base_rows(c.kind, c.base_filter, &query).into_iter().next();
+                first.map(|r| self.craft_pick_base(r.kind, r.base, cx)).is_some()
+            }
+            _ => false,
+        };
+        if picked {
+            let c = &mut self.pages.craft;
+            c.menu_closed = c.menu.take().map(|m| (m, Instant::now()));
+            c.refocus = true;
+            cx.notify();
+        }
     }
 
     /// A new normal item of the picked kind (on `base`, or the one shown, or the kind's first).
@@ -425,7 +768,6 @@ impl MainWindow {
         let used = craft::omens_used(&action, &c.omens, &session.item);
         match session.apply(&action, &c.omens, &mut c.rng) {
             Ok(_) => {
-                c.setup_open = false;
                 // Omens are used up, as in game.
                 for o in used {
                     c.omens.remove(&o);
@@ -444,7 +786,6 @@ impl MainWindow {
         let done = if until { c.targets.clone() } else { BTreeSet::new() };
         match session.repeat(&action, &c.omens, max, &done, &mut c.rng) {
             Ok(n) => {
-                c.setup_open = false;
                 for o in used {
                     c.omens.remove(&o);
                 }
@@ -508,7 +849,7 @@ impl MainWindow {
                 c.session = Some(Session::new(it));
                 c.odds_for = None;
                 c.selected = None;
-                c.setup_open = false;
+                c.menu = None;
                 self.search_input(ILVL_KEY, &DEFAULT_ILVL.to_string(), cx);
                 self.set_query(ILVL_KEY, &ilvl.to_string(), cx);
                 cx.notify();
@@ -553,7 +894,8 @@ impl MainWindow {
 
     /// Debug demo: a rare item a few steps in, with targets; "craft-reveal" with a desecrated modifier to reveal;
     /// "craft-bone" with the odds of an abyssal bone; "craft-lock" with catalyst quality and Hinekora's Lock
-    /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment.
+    /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment; "craft-temple" twice corrupted by
+    /// an Architect's Orb, with an Orb of Sacrifice picked.
     #[cfg(debug_assertions)]
     pub(crate) fn craft_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         let kinds = &craft::data().kinds;
@@ -562,6 +904,7 @@ impl MainWindow {
             "craft-bone" => ("rings", "Ruby Ring"),
             "craft-lock" => ("rings", "Sapphire Ring"),
             "craft-vaal" => ("body_armours_str", ""),
+            "craft-temple" => ("rings", "Ruby Ring"),
             _ => ("boots_dex", "Lizardscale Boots"),
         };
         let Some(kind) = kinds.iter().position(|k| k.id == id) else { return };
@@ -576,6 +919,7 @@ impl MainWindow {
             "craft-bone" => &[Action::Alchemy],
             "craft-lock" => &[Action::Alchemy, Action::Catalyst(Catalyst::Flesh), Action::Lock],
             "craft-vaal" => &[Action::Alchemy, Action::Rune(MetaRune::SerlesTriumph)],
+            "craft-temple" => &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)],
             _ => &[
                 Action::Transmutation(Grade::Greater),
                 Action::Augmentation(Grade::Normal),
@@ -587,11 +931,20 @@ impl MainWindow {
                 if matches!(a, Action::Desecrate(_)) { [Omen::Liege].into_iter().collect() } else { none.clone() };
             let _ = s.apply(a, &omens, &mut c.rng);
         }
-        // A Vaal Orb that added an enchantment.
-        if page == "craft-vaal" {
+        // A Vaal Orb that added an enchantment; then an Architect's Orb that didn't destroy the item.
+        if page == "craft-vaal" || page == "craft-temple" {
             for _ in 0..50 {
                 let _ = s.apply(&Action::Vaal, &none, &mut c.rng);
                 if s.item.vaal == Some(Vaal::Enchanted) {
+                    break;
+                }
+                s.undo();
+            }
+        }
+        if page == "craft-temple" {
+            for _ in 0..50 {
+                let _ = s.apply(&Action::Architect, &none, &mut c.rng);
+                if s.item.twice {
                     break;
                 }
                 s.undo();
@@ -626,20 +979,34 @@ impl MainWindow {
                     c.open.insert(g);
                 }
             }
-            c.omens = [Omen::SinistralExaltation].into_iter().collect();
+            c.omens = if page == "craft-temple" { none } else { [Omen::SinistralExaltation].into_iter().collect() };
             c.selected = match page {
                 "craft" => Some(Action::Exalted(Grade::Normal)),
                 "craft-lock" => Some(Action::Chaos(Grade::Normal)),
+                "craft-temple" => Some(Action::Sacrifice),
                 _ => None,
             };
             c.odds_for = None;
         }
         c.session = Some(s);
-        c.setup_open = false;
+        c.menu = None;
         if page == "craft-bone" {
             // The pool filtered, so the desecrated modifiers show without scrolling.
             self.search_input(MOD_KEY, tr!("Filter modifiers…"), cx);
             self.set_query(MOD_KEY, "chaos res", cx);
+        }
+        // "craft-type": the item type menu, typed in; "craft-base": the base menu; "craft-base-search": typed in.
+        let open = match page {
+            "craft-type" => Some((CraftMenu::Type, "sw")),
+            "craft-base" => Some((CraftMenu::Base, "")),
+            "craft-base-search" => Some((CraftMenu::Base, "steel")),
+            _ => None,
+        };
+        if let Some((menu, typed)) = open {
+            self.pages.craft.menu = Some(menu);
+            self.pages.craft.base_filter = Some(kind);
+            self.craft_search(menu, cx);
+            self.set_query(menu.search().0, typed, cx);
         }
         cx.notify();
     }
@@ -665,12 +1032,18 @@ impl MainWindow {
         if kind.bone().is_some() {
             names.extend(Bone::ALL.map(|b| Action::Desecrate(b).item_name(kind)));
         }
+        names.extend(TEMPLE.iter().map(|a| a.item_name(kind)));
         names.extend(Omen::TOGGLES.iter().chain([&Omen::AbyssalEchoes]).map(|o| o.name().to_string()));
         names.extend(s.spent.keys().cloned());
         names.extend(c.selected.as_ref().map(|a| a.item_name(kind)));
-        let mut wanted: Vec<Picture> = names.into_iter().filter(|n| !n.is_empty()).map(Picture::Currency).collect();
-        wanted.extend(kind.art_of(&s.item.base).map(|a| Picture::Art(a.to_string())));
-        self.state.update(cx, |st, cx| st.pictures(&wanted, cx))
+        let currency: Vec<Picture> = names.into_iter().filter(|n| !n.is_empty()).map(Picture::Currency).collect();
+        // The currency is shown small; the item's art large, on its card.
+        let art: Vec<Picture> = kind.art_of(&s.item.base).map(|a| Picture::Art(a.to_string())).into_iter().collect();
+        self.state.update(cx, |st, cx| {
+            let mut pics = st.small_pictures(&currency, cx);
+            pics.extend(st.pictures(&art, cx));
+            pics
+        })
     }
 
     pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -711,7 +1084,7 @@ impl MainWindow {
         let pt = if pt_game() { self.state.read(cx).market.pt.clone() } else { None };
         let pt = pt.as_deref();
         let pics = self.craft_pictures(cx);
-        let setup = self.craft_setup(cx);
+        let setup = self.craft_setup(&pics, cx);
         let currency = self.craft_currency(&pics, cx);
         let item = self.craft_item(&pics, pt, cx);
         let spent = self.craft_spent(&pics, cx);
@@ -728,156 +1101,214 @@ impl MainWindow {
         )
     }
 
-    /// Item class, attribute or jewel, base and item level; folded to one line while crafting.
-    fn craft_setup(&mut self, cx: &mut Context<Self>) -> Div {
+    /// The item picker: its type and base, each a select box with a searchable menu, and the item level.
+    fn craft_setup(&mut self, pics: &Pics, cx: &mut Context<Self>) -> Div {
         let kinds = &craft::data().kinds;
-        let current = &kinds[self.pages.craft.kind];
-        let toggle = |open: bool, cx: &mut Context<Self>| {
-            link(
-                "cr-setup",
-                if open { tr!("Hide ⌃") } else { tr!("Change item ⌄") },
-                cx.listener(|this, _, _, cx| {
-                    this.pages.craft.setup_open = !this.pages.craft.setup_open;
-                    cx.notify();
-                }),
-            )
-        };
-        if !self.pages.craft.setup_open {
-            let item = self.pages.craft.session.as_ref().map(|s| (s.item.base.clone(), s.item.ilvl));
-            let (base, ilvl) = item.unwrap_or_default();
-            let kind = if current.attr.is_empty() || current.cls == "Jewels" {
-                class_name(&current.cls)
-            } else {
-                format!("{} · {}", class_name(&current.cls), kind_label(current))
-            };
-            return panel().child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(section_title(tr!("Item")))
-                    .child(div().text_size(px(12.)).child(format!(
-                        "{kind} · {} · {} {ilvl}",
-                        game_name(&base),
-                        i18n::game_word("item_level")
-                    )))
-                    .child(div().flex_1())
-                    .child(toggle(false, cx)),
-            );
-        }
-        let mut groups: Vec<&str> = Vec::new();
-        for k in kinds {
-            if !groups.contains(&k.group.as_str()) {
-                groups.push(&k.group);
-            }
-        }
-        let rows: Vec<Div> = groups
-            .into_iter()
-            .map(|g| {
-                let mut classes: Vec<&str> = Vec::new();
-                for k in kinds.iter().filter(|k| k.group == g) {
-                    if !classes.contains(&k.cls.as_str()) {
-                        classes.push(&k.cls);
-                    }
-                }
-                let chips = classes.into_iter().map(|cls| {
-                    let first = kinds.iter().position(|k| k.cls == cls).unwrap_or(0);
-                    let label = class_name(cls);
-                    let same = current.cls == cls;
-                    choice(
-                        ElementId::Name(format!("crc:{cls}").into()),
-                        label,
-                        same,
-                        cx.listener(move |this, _, _, cx| {
-                            // The class shown keeps its attribute or jewel.
-                            if !same {
-                                this.craft_set_kind(first, cx);
-                            }
-                        }),
-                    )
-                });
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .child(small(group_name(g), theme::FAINT).w(px(100.)).flex_none().pt(px(4.)))
-                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
-            })
-            .collect();
+        let c = &self.pages.craft;
+        let current = &kinds[c.kind];
+        let open = c.menu;
+        let base = c.session.as_ref().map(|s| s.item.base.clone()).unwrap_or_default();
 
-        let variants: Vec<usize> = (0..kinds.len()).filter(|&i| kinds[i].cls == current.cls).collect();
-        let variant_row = (variants.len() > 1).then(|| {
-            let title = if current.cls == "Jewels" { tr!("Jewel") } else { tr!("Attribute") };
-            div().flex().items_center().gap(px(8.)).child(small(title, theme::FAINT).w(px(100.)).flex_none()).child(
-                div().flex_1().flex().flex_wrap().gap(px(4.)).children(variants.into_iter().map(|i| {
-                    choice(
-                        ElementId::Name(format!("crv:{}", kinds[i].id).into()),
-                        kind_label(&kinds[i]),
-                        i == self.pages.craft.kind,
-                        cx.listener(move |this, _, _, cx| this.craft_set_kind(i, cx)),
-                    )
-                })),
-            )
-        });
-
-        let shown = self.pages.craft.session.as_ref().map(|s| s.item.base.clone()).unwrap_or_default();
-        let filter = self.search_input(BASE_KEY, tr!("Search bases…"), cx);
-        let query = self.query(BASE_KEY, cx).trim().to_lowercase();
-        let bases = current.bases.iter().filter(|b| query.is_empty() || game_name(b).to_lowercase().contains(&query));
-        let base_chips: Vec<_> = bases
-            .map(|b| {
-                let base = b.clone();
-                choice(
-                    ElementId::Name(format!("crb:{b}").into()),
-                    game_name(b),
-                    *b == shown,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Some(s) = this.pages.craft.session.as_mut() {
-                            s.item.base = base.clone();
-                            s.version += 1;
-                        }
-                        cx.notify();
-                    }),
-                )
-            })
-            .collect();
+        let type_box = picture_select_box(
+            "cr-type",
+            Some(type_icon(icons::icon(&current.cls), 20., theme::MUTED)),
+            class_name(&current.cls),
+            Some(group_name(&current.group)),
+            open == Some(CraftMenu::Type),
+            cx.listener(|this, _, window, cx| this.craft_toggle_menu(CraftMenu::Type, window, cx)),
+        );
+        let art = current.art_of(&base).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+        let base_box = picture_select_box(
+            "cr-base",
+            Some(base_picture(art, &current.cls, 30.)),
+            game_name(&base),
+            base_note(current),
+            open == Some(CraftMenu::Base),
+            cx.listener(|this, _, window, cx| this.craft_toggle_menu(CraftMenu::Base, window, cx)),
+        )
+        // As tall as the type box, with or without the attribute line.
+        .h(px(40.));
+        let type_menu = (open == Some(CraftMenu::Type)).then(|| self.craft_type_menu(cx));
+        let base_menu = (open == Some(CraftMenu::Base)).then(|| self.craft_base_menu(cx));
         let ilvl = self.search_input(ILVL_KEY, &DEFAULT_ILVL.to_string(), cx);
-        panel()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .child(section_title(tr!("Item")))
-                    .child(div().flex_1())
-                    .child(toggle(true, cx)),
-            )
-            .children(rows)
-            .children(variant_row)
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .child(small(tr!("Base"), theme::FAINT).w(px(100.)).flex_none().pt(px(4.)))
-                    .child(
-                        div().flex_1().flex().flex_col().gap(px(4.)).child(div().w(px(220.)).child(filter)).child(
-                            div()
-                                .id("cr-bases")
-                                .max_h(px(96.))
-                                .overflow_y_scroll()
-                                .child(div().flex().flex_wrap().gap(px(4.)).children(base_chips)),
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(small(i18n::game_word("item_level"), theme::FAINT).w(px(100.)).flex_none())
-                    .child(div().w(px(48.)).flex_none().child(ilvl))
-                    .child(small(tr!("Modifiers above the item level can't roll."), theme::FAINT)),
-            )
+        let field = |title: SharedString, body: Div| {
+            div().flex().flex_col().gap(px(4.)).child(section_title(title)).child(body)
+        };
+        panel().child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_end()
+                .gap(px(12.))
+                .child(field(tr!("Item type").into(), div().w(px(220.)).child(dropdown(type_box, type_menu))))
+                .child(field(tr!("Base").into(), div().w(px(280.)).child(dropdown(base_box, base_menu))))
+                .child(field(
+                    i18n::game_word("item_level").into(),
+                    div()
+                        .h(px(40.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().w(px(60.)).flex_none().child(ilvl))
+                        .child(small(tr!("Modifiers above the item level can't roll."), theme::FAINT)),
+                )),
+        )
+    }
+
+    /// A menu's box, closed by a click outside it.
+    fn craft_menu_box(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        menu_panel()
+            .w(px(width))
+            .gap(px(6.))
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.craft_close_menu(window, cx)))
+    }
+
+    /// The item types, by group, with their base counts. Typing filters them; Enter picks the top one.
+    fn craft_type_menu(&mut self, cx: &mut Context<Self>) -> Div {
+        let input = self.craft_search(CraftMenu::Type, cx);
+        let query = self.query(TYPE_KEY, cx).trim().to_lowercase();
+        let kind = self.pages.craft.kind;
+        let current = craft::data().kinds[kind].cls.as_str();
+        let rows = craft_type_rows(&query);
+        let mut list = div().flex().flex_col().gap(px(1.));
+        let mut group = "";
+        for (n, r) in rows.iter().enumerate() {
+            if r.group != group {
+                group = r.group;
+                list = list.child(menu_head(group_name(group)));
+            }
+            let on = r.cls == current;
+            let cls = r.cls;
+            list = list.child(pick_row(
+                ElementId::Name(format!("cr-type:{cls}").into()),
+                type_icon(icons::icon(cls), 16., if on { theme::ACCENT_HI } else { theme::MUTED }),
+                highlighted(&r.label, r.hit.clone()),
+                Some(r.bases.to_string().into()),
+                on,
+                n == 0 && !query.is_empty(),
+                cx.listener(move |this, _, window, cx| {
+                    this.craft_pick_type(cls, cx);
+                    this.craft_close_menu(window, cx);
+                }),
+            ));
+        }
+        if rows.is_empty() {
+            list = list.child(small(tr!("Nothing found."), theme::FAINT).px(px(8.)).py(px(4.)));
+        }
+        self.craft_menu_box(290., cx)
+            .child(input)
+            .child(div().id("cr-type-list").max_h(px(380.)).overflow_y_scroll().child(list))
+            .child(menu_foot(tr!("Enter picks the top row · Esc closes")))
+    }
+
+    /// The bases of the item's type with their pictures: one attribute at a time (chips), or every attribute while
+    /// typing. A base that would start a new item says so once the item has been worked on.
+    fn craft_base_menu(&mut self, cx: &mut Context<Self>) -> Div {
+        let input = self.craft_search(CraftMenu::Base, cx);
+        let query = self.query(BASE_KEY, cx).trim().to_lowercase();
+        let kinds = &craft::data().kinds;
+        let c = &self.pages.craft;
+        let (kind, filter) = (c.kind, c.base_filter);
+        let shown = c.session.as_ref().map(|s| s.item.base.clone()).unwrap_or_default();
+        let worked = c.session.as_ref().is_some_and(Session::can_undo);
+        let rows = craft_base_rows(kind, filter, &query);
+        // The item's modifiers don't fit the row's base: another kind's pool, or room for fewer of them.
+        let restarts: Vec<bool> = rows
+            .iter()
+            .map(|r| {
+                (r.kind != kind && worked)
+                    || (r.kind == kind && c.session.as_ref().is_some_and(|s| !s.item.fits_base(r.base)))
+            })
+            .collect();
+        let wanted: Vec<Picture> = rows
+            .iter()
+            .take(MENU_PICTURES)
+            .filter_map(|r| kinds[r.kind].art_of(r.base).map(|a| Picture::Art(a.to_string())))
+            .collect();
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
+
+        let mut menu = self.craft_menu_box(390., cx).child(input);
+        let chips = attr_variants(kind);
+        if chips.len() > 1 {
+            let typing = !query.is_empty();
+            let pick = |filter: Option<usize>| {
+                cx.listener(move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
+                    this.pages.craft.base_filter = filter;
+                    this.set_query(BASE_KEY, "", cx);
+                    cx.notify();
+                })
+            };
+            // Tighter than other chips, so a type's attributes fit on one line.
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .gap(px(3.))
+                .child(choice("cr-attr:all", tr!("All"), !typing && filter.is_none(), pick(None)).px(px(6.)));
+            for k in chips {
+                row = row.child(
+                    choice(
+                        ElementId::Name(format!("cr-attr:{}", kinds[k].id).into()),
+                        attr_short(&kinds[k]),
+                        !typing && filter == Some(k),
+                        pick(Some(k)),
+                    )
+                    .px(px(6.)),
+                );
+            }
+            menu = menu.child(row);
+        }
+
+        let headers = rows.iter().any(|r| r.kind != rows[0].kind) && kinds[kind].cls != "Jewels";
+        let mut list = div().flex().flex_col().gap(px(1.));
+        let mut last = None;
+        let mut new_item = false;
+        for (n, r) in rows.iter().enumerate() {
+            if headers && last != Some(r.kind) {
+                list = list.child(menu_head(attr_short(&kinds[r.kind]).into()));
+            }
+            last = Some(r.kind);
+            let on = r.kind == kind && r.base == shown;
+            // A base whose implicits change the room: how many prefixes and suffixes it has room for when rare.
+            let k = &kinds[r.kind];
+            let [p, s] = k.allowed(r.base);
+            let room = (p != 0 || s != 0).then(|| {
+                let most = |n: u8, change: i32| (i32::from(n) + change).max(0);
+                tr!("Prefixes {} · Suffixes {}", most(k.prefixes, p), most(k.suffixes, s))
+            });
+            let restart = restarts[n].then(|| tr!("new item").to_string());
+            new_item |= restart.is_some();
+            let note = match (room, restart) {
+                (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+                (a, b) => a.or(b),
+            }
+            .map(SharedString::from);
+            let art = kinds[r.kind].art_of(r.base).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
+            let (k, base) = (r.kind, r.base);
+            list = list.child(pick_row(
+                ElementId::Name(format!("cr-base:{}:{base}", kinds[k].id).into()),
+                base_picture(art, &kinds[k].cls, 24.),
+                highlighted(&r.label, r.hit.clone()),
+                note,
+                on,
+                n == 0 && !query.is_empty(),
+                cx.listener(move |this, _, window, cx| {
+                    this.craft_pick_base(k, base, cx);
+                    this.craft_close_menu(window, cx);
+                }),
+            ));
+        }
+        if rows.is_empty() {
+            list = list.child(small(tr!("Nothing found."), theme::FAINT).px(px(8.)).py(px(4.)));
+        }
+        let foot = if new_item {
+            tr!("A base marked \"new item\" starts over: the item's modifiers don't fit it.")
+        } else if attr_variants(kind).len() > 1 && query.is_empty() {
+            tr!("Typing searches every attribute.")
+        } else {
+            tr!("Enter picks the top row · Esc closes")
+        };
+        menu.child(div().id("cr-base-list").max_h(px(340.)).overflow_y_scroll().child(list)).child(menu_foot(foot))
     }
 
     /// A currency: a click picks it (its odds show), a double click or a drag onto the item uses it. One that can't
@@ -1087,6 +1518,18 @@ impl MainWindow {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
             p = p.child(section_title(i18n::game_word_plural("abyssal_bone"))).child(bones);
         }
+        let temple = slots(TEMPLE.to_vec(), self, cx);
+        p = p
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(8.))
+                    .child(section_title(tr!("Atziri's Temple")))
+                    .child(small(tr!("Vaal currency for corrupted items"), theme::FAINT)),
+            )
+            .child(temple);
         if kind.takes_catalysts() {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             p = p
@@ -1172,7 +1615,9 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(chip(rarity, color))
-            .when(item.corrupted, |d| d.child(chip(i18n::game_word("corrupted"), CORRUPTED)))
+            .when(item.corrupted && !item.twice, |d| d.child(chip(i18n::game_word("corrupted"), CORRUPTED)))
+            .when(item.twice, |d| d.child(chip(i18n::game_word("twice_corrupted"), CORRUPTED)))
+            .when(item.destroyed, |d| d.child(chip(tr!("Destroyed"), theme::DANGER)))
             .when(item.sanctified, |d| d.child(chip(tr!("Sanctified"), theme::GOLD)))
             .when(item.locked.is_some(), |d| d.child(chip(game_name("Hinekora's Lock"), theme::ACCENT)))
             .child(div().flex_1())
@@ -1245,16 +1690,33 @@ impl MainWindow {
         if !extras.is_empty() {
             card = card.child(div().flex().flex_col().items_center().children(extras));
         }
-        if let Some(m) = &item.enchant {
+        // The base's implicits, with their roll ranges: the simulator doesn't roll them.
+        let implicits = item.kind().implicits_of(&item.base);
+        if !implicits.is_empty() {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(small(tr!("Implicit"), theme::FAINT).w(px(48.)).flex_none())
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(IMPLICIT))
+                            .children(game_ranged(implicits, pt)),
+                    ),
+            );
+        }
+        if !item.enchants.is_empty() {
+            let lines: Vec<String> = item.enchants.iter().flat_map(CraftMod::lines).collect();
             card = card.child(
                 div()
                     .flex()
                     .items_start()
                     .gap(px(6.))
                     .child(small(tr!("Enchant"), theme::FAINT).w(px(48.)).flex_none())
-                    .child(
-                        div().flex_1().text_size(px(12.)).text_color(rgb(ENCHANT)).children(game_lines(&m.lines(), pt)),
-                    ),
+                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(ENCHANT)).children(game_lines(&lines, pt))),
             );
         }
         if item.mods.is_empty() {
@@ -1826,4 +2288,63 @@ fn craft_foreseen(
         frame = frame.child(small(tr!("No modifiers."), theme::MUTED));
     }
     frame
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(id: &str) -> usize {
+        craft::data().kinds.iter().position(|k| k.id == id).unwrap()
+    }
+
+    #[test]
+    fn item_types_group_and_filter() {
+        let all = craft_type_rows("");
+        assert_eq!(all[0].group, "Jewellery");
+        let body = all.iter().find(|r| r.cls == "Body Armours").unwrap();
+        let bases: usize = craft::data().kinds.iter().filter(|k| k.cls == "Body Armours").map(|k| k.bases.len()).sum();
+        assert_eq!(body.bases, bases);
+        // One row per class: attributes and jewels are picked in the base menu.
+        assert_eq!(all.iter().filter(|r| r.cls == "Jewels").count(), 1);
+        let sw: Vec<&str> = craft_type_rows("sw").iter().map(|r| r.cls).collect();
+        assert_eq!(sw, ["One Hand Swords", "Two Hand Swords"]);
+        assert_eq!(craft_type_rows("sw")[0].hit, Some(9..11));
+    }
+
+    #[test]
+    fn bases_by_attribute_or_all_while_typing() {
+        let dex = kind("boots_dex");
+        let one = craft_base_rows(dex, Some(dex), "");
+        assert!(!one.is_empty() && one.iter().all(|r| r.kind == dex));
+        // Every attribute, the item's own first.
+        let all = craft_base_rows(dex, None, "");
+        assert_eq!(all[0].kind, dex);
+        assert!(all.iter().any(|r| r.kind == kind("boots_str")));
+        // Typing searches every attribute, whatever the chip.
+        let steel = craft_base_rows(dex, Some(dex), "steel");
+        assert_eq!(steel[0].kind, dex);
+        assert!(steel.iter().any(|r| r.kind != dex));
+        assert!(steel.iter().all(|r| r.label.to_lowercase().contains("steel")));
+        // The chips, in attribute order.
+        let chips: Vec<&str> = attr_variants(dex).iter().map(|&k| craft::data().kinds[k].attr.as_str()).collect();
+        assert_eq!(chips[..3], ["str", "dex", "int"]);
+    }
+
+    #[test]
+    fn jewels_list_every_jewel() {
+        let ruby = kind("ruby");
+        assert!(attr_variants(ruby).is_empty());
+        let rows = craft_base_rows(ruby, Some(ruby), "");
+        let jewels = craft::data().kinds.iter().filter(|k| k.cls == "Jewels").count();
+        assert_eq!(rows.len(), jewels);
+        assert_eq!(craft_base_rows(ruby, Some(ruby), "time-lost").len(), 4);
+    }
+
+    #[test]
+    fn typed_text_lights_up() {
+        assert_eq!(find_ci("Steeltoe Boots", "toe"), Some(5..8));
+        assert_eq!(find_ci("Steeltoe Boots", ""), None);
+        assert_eq!(find_ci("Steeltoe Boots", "x"), None);
+    }
 }

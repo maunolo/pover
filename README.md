@@ -102,24 +102,38 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   are kept.
 
 **Crafting**
-- **Crafting simulator** (Crafting page): pick an item class, base and item level, or load the item you copied in
-  game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
+- **Crafting simulator** (Crafting page): pick an item type and base from menus you can type in (the base menu
+  shows the bases' pictures, one attribute at a time, or every attribute while you type) and the item level, or
+  load the item you copied in game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine, Fracturing and Vaal orbs, Hinekora's Lock, essences (Perfect and corrupted ones too), alloys, Liquid
   Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
-  Creativity runes, and the omens that change them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure,
-  Whittling, Annulment, Light, Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and
-  Abyssal Echoes). Only what can be had in the current leagues is offered: omens that no longer drop (Greater
-  Annulment, the Coronation, Alchemy and Homogenising omens) and item classes not released yet are left out. The
-  Orb of Chance isn't simulated.
+  Creativity runes, the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
+  them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure, Whittling, Annulment, Light,
+  Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and Abyssal Echoes). Only what can
+  be had in the current leagues is offered: omens that no longer drop (Greater Annulment, the Coronation, Alchemy
+  and Homogenising omens, and Omen of Corruption) and item classes not released yet are left out. The Orb of Chance
+  isn't simulated.
 - The 1.0 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
   alloys replace a modifier like Perfect essences; a flux turns one random resistance modifier (never a fractured
   one) and never makes a second of its element; the Fracturing Orb needs 4 modifiers that aren't desecrated and
-  never fractures a desecrated one; the Essence of the Breach's modifier comes fractured; a corrupted or sanctified
-  item can't be changed (only its unrevealed modifiers revealed).
+  never fractures a desecrated one; the Essence of the Breach's modifier comes fractured; a corrupted item takes
+  only the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
+  revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
+- **Base implicits**: the item card shows its base's implicit modifiers, and the ones that change the room count:
+  an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed") has room for 2 prefixes and 2
+  suffixes when rare and none when magic, a Penumbra Ring for 5 prefixes and 1 suffix. The base menu shows the room
+  of those bases, and picking one without room for the item's modifiers starts over.
 - **Vaal Orb**: corrupts the item with one of four outcomes: nothing more, 1 to 3 modifiers replaced, an enchantment
   from the item class's list, or the item type's own (a socket, quality on wands and staves, or a modifier more or
   less on jewels). The game doesn't publish the odds; the page uses 25% each, the community's estimate.
+- **Architect's Orb** (corrupted items): destroys the item or corrupts it twice, with one more corruption
+  enchantment of another kind; 50% each, also a community estimate. A twice corrupted item takes only an Orb of
+  Sacrifice. **Orbs of Sacrifice** (corrupted rare items; the one for the item type: Yaomac's for weapons and
+  quivers, Kopec's for armour and off-hands, Kamasa's for jewellery, Yugul's for jewels): one of the corruption
+  enchantments gets its larger version, and a random modifier (not fractured) is removed. Vaal infusers, the Vaal
+  Siphoner, Vaal Cultivation Orbs, Crystallised Corruption, Core Destabilisers and Ancient Infusers aren't
+  simulated (uniques, gems, soul cores and tablets aren't crafted here, and the infusers' odds aren't known).
 - **Hinekora's Lock**: once used, pick a currency and the item card shows its result before you use it; that result
   stays the same until you use it.
 - **Catalysts** fill the item's quality to 20% (not counted in what you used) and show the enhanced values; with
@@ -194,8 +208,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   "+ Add a support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by
   what they add to the main skill.
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
-  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Close up, passives show the game's icons and frames
-  (and sockets their jewel), read from your PoB's own files; further away, plain dots. It follows the weapon set
+  zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Passives show the game's icons and frames (and sockets
+  their jewel) at any zoom, read from your PoB's own files. It follows the weapon set
   picked in the bar: that set's weapon set passives in blue, the other set's faded. Passives an item allocates (an
   amulet's anointment, a jewel socket from a helmet) show allocated too; hovering one shows what the build would lose
   without it. Hover a passive for what it gives and what planning it (with
@@ -216,6 +230,24 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
   downloaded by Pover and the build PoB makes of it saved by Pover).
   It needs PoB for PoE2 (found where its installer puts it, or in a folder you give).
+
+**Loot filter**
+- **Your filter, edited**: the Loot filter page imports a filter you already use, NeverSink's made on FilterBlade or
+  any other: one the game downloaded from your account (FilterBlade's "Save & Sync") or a `.filter` file in the
+  game's filter folder (`Documents\My Games\Path of Exile 2`). Pover keeps its own copy; the one you imported stays
+  as it is.
+- **Tiers**: NeverSink's filters come in tier lists (currency, essences, uniques, socketables...). Pick a list to see
+  its tiers, each with its label as the game draws it, its sound, minimap icon and beam, and its bases with their
+  pictures. Click a base, then **Move here** on another tier; show or hide a tier; give a tier the look of another
+  one, or take away its sound, icon or beam. Search finds a base in every list.
+- **Your edits stay**: each edit is listed (take any one back, or all). When the game downloads a newer copy of the
+  filter, **Update** imports it and does your edits again; one that no longer fits (a tier gone) is skipped and said.
+- **Check an item**: copy an item in game and the page shows what the filter does with it: shown or hidden, its
+  label, the tier that picks it (move its base to another tier from there), and the rules before it that hang on
+  what a copy doesn't tell (an item's size, its drop level...).
+- **Save for the game** writes `Pover - <name>.filter` into the game's filter folder, then pick it in Options → Game →
+  Item Filter (pick it again after saving, for the game to read the changes). Pover writes only files it made, and
+  keeps a copy of the one it writes over.
 
 **Maps (endgame)**
 - **Risk and farm profiles**: rate each waystone modifier from neutral to 3 skulls (how much you fear it) and from
@@ -275,9 +307,13 @@ account or login is used, and requests stay within the trade site's rate limits 
 5 minutes, more in short bursts). When the limit is near, Pover tells you how long to wait instead of retrying.
 The only use of an account is importing your characters on the Build page, when you ask for it: with Path of
 Building's own sign-in to pathofexile.com (from PoB's settings), sent to pathofexile.com only.
+The Loot filter page reads the filters in the game's filter folder and the filter picked in the game's settings
+file (`poe2_production_Config.ini`), and never writes either: it writes only its own `Pover - <name>.filter` there.
+Nothing is uploaded to your account.
 The update check is one request to GitHub's public API (no account either), with the same generic User-Agent.
-The Crafting and Build pages download the pictures they show once, into the cache folder: currency from the
-official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw).
+The Crafting, Loot filter and Build pages download the pictures they show once, into the cache folder: currency
+from the official image server (web.poecdn.com), item art from poe2db's (cdn.poe2db.tw). Menus and lists show them
+from a small copy made once next to them (`images\small`), so the many pictures there take little memory.
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
 again first (at most once an hour).
@@ -296,6 +332,8 @@ Everything lives in `%APPDATA%\pover`:
   day; delete the folder to force it.
 - `pover.log`: what Pover did, for bug reports. It never holds item text or chat lines you did not send with a macro.
 - `build-backups\`: a copy of a build's file from before each Save in build (the last 5 of each build).
+- `filters\`: the Loot filter page's copy of the filter you imported (`source.filter`), and in `backups\` the last 5
+  copies of the filter it saved for the game, from before each save.
 
 `Client.txt` is found on its own (standalone, Steam and Epic installs). If not, set the path in Settings → Game log.
 Pover reads items copied on the English or the Portuguese game client.
@@ -328,7 +366,9 @@ Debug builds only:
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an
-  enchantment), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
+  enchantment), `craft-temple` (a ring twice corrupted by an Architect's Orb, with an Orb of Sacrifice picked),
+  `craft-type` (the item type menu, typed in), `craft-base` (the base menu), `craft-base-search` (the base
+  menu searching every attribute), `build` (your most recent PoB build, calculated by your PoB; `POVER_DEMO_BUILD=<file>` loads that one), `build-compare` (and a sample ring
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
   upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
@@ -380,7 +420,7 @@ builder. After the league starts, run the script again: their modifiers are chec
 "(new)" mark goes away on its own.
 
 The Crafting page's modifier pools live in `data/craft-mods.json`, with the paths of the base and currency pictures,
-the Vaal Orb's enchantments and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
+the bases' implicit modifiers, the Vaal Orb's enchantments with their Orb of Sacrifice upgrades and the fluxes' table of equivalent resistances; rebuild them the same way (poe2db's
 modifier calculator pages and its Blazing Flux page, one request every 1.5 s, and the trade site's item and static
 lists; item classes with no base on the trade site yet are left out):
 

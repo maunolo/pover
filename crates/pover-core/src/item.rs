@@ -71,7 +71,10 @@ pub struct ParsedItem {
     pub sockets: u32,
     pub properties: Vec<(String, String)>,
     pub mods: Vec<ItemMod>,
+    /// Corrupted once or twice.
     pub corrupted: bool,
+    /// Corrupted again by an Architect's Orb ("Twice Corrupted").
+    pub twice_corrupted: bool,
     pub unidentified: bool,
     pub mirrored: bool,
     pub sanctified: bool,
@@ -207,7 +210,11 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         let first = sec[0];
         if sec.len() == 1 {
             let flag = match first {
-                "Corrupted" | "Twice Corrupted" => Some(&mut item.corrupted),
+                "Corrupted" => Some(&mut item.corrupted),
+                "Twice Corrupted" => {
+                    item.twice_corrupted = true;
+                    Some(&mut item.corrupted)
+                }
                 "Unidentified" => Some(&mut item.unidentified),
                 "Mirrored" => Some(&mut item.mirrored),
                 "Sanctified" => Some(&mut item.sanctified),

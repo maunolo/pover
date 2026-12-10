@@ -208,11 +208,24 @@ pub fn select_box(
     open: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    picture_select_box(id, None, title, sub, open, on_click)
+}
+
+/// A [`select_box`] with a picture or icon before what is picked.
+pub fn picture_select_box(
+    id: impl Into<ElementId>,
+    lead: Option<AnyElement>,
+    title: impl Into<SharedString>,
+    sub: Option<SharedString>,
+    open: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     let tall = sub.is_some();
     div()
         .id(id.into())
         .h(px(if tall { 40. } else { 28. }))
-        .px(px(10.))
+        .pl(px(if lead.is_some() { 8. } else { 10. }))
+        .pr(px(10.))
         .flex()
         .flex_none()
         .items_center()
@@ -223,6 +236,7 @@ pub fn select_box(
         .bg(rgb(theme::PANEL_HI))
         .cursor_pointer()
         .hover(|d| d.border_color(rgb(if open { theme::ACCENT } else { theme::MUTED })))
+        .children(lead)
         .child(
             div()
                 .flex_1()
@@ -581,6 +595,8 @@ pub struct Tip(Vec<SharedString>);
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // Block layout, not a flex column: a column measures a line's height before its width is known, so a line
+        // that wraps would run into the next one.
         div()
             .max_w(px(280.))
             .px(px(8.))
@@ -590,11 +606,9 @@ impl Render for Tip {
             .border_color(rgb(theme::BORDER_HI))
             .bg(rgb(theme::RAISED))
             .font_family(theme::FONT_UI)
-            .flex()
-            .flex_col()
-            .gap(px(2.))
             .children(self.0.iter().enumerate().map(|(i, line)| {
                 div()
+                    .when(i > 0, |d| d.mt(px(2.)))
                     .text_size(px(if i == 0 { 12. } else { 11. }))
                     .text_color(rgb(if i == 0 { theme::TEXT } else { theme::MUTED }))
                     .child(line.clone())

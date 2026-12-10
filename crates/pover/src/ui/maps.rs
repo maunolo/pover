@@ -511,7 +511,7 @@ impl MainWindow {
                     .hover(|d| d.bg(rgb(theme::PANEL_HI)))
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
                     .when_some(min_input, |d, input| {
-                        d.child(div().w(px(44.)).font_family(theme::FONT_MONO).child(input))
+                        d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
                             .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("min %")))
                     })
                     .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })

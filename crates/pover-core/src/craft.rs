@@ -108,6 +108,10 @@ pub struct KindDef {
     /// Each base's picture on poe2db's image server ("Art/2DItems/Rings/Basetypes/IronRing.webp"), as `bases`.
     #[serde(default)]
     pub art: Vec<String>,
+    /// Each base's implicit modifier lines with their roll ranges, as `bases`: "(2-4) Life Regeneration per
+    /// second", "-1 Prefix Modifier allowed"...
+    #[serde(default)]
+    pub implicits: Vec<Vec<String>>,
     /// (modifier, spawn weight).
     pub mods: Vec<(usize, u32)>,
     #[serde(default)]
@@ -117,6 +121,9 @@ pub struct KindDef {
     /// The enchantments a Vaal Orb can add, each as likely.
     #[serde(default)]
     pub enchants: Vec<usize>,
+    /// What an Orb of Sacrifice upgrades each of `enchants` into (the same family, larger values), as `enchants`.
+    #[serde(default)]
+    pub upgrades: Vec<Option<usize>>,
     /// Equivalent resistance modifiers, as fluxes turn them: [fire, cold, lightning, chaos], -1 where none.
     #[serde(default)]
     pub flux: Vec<[i64; 4]>,
@@ -145,6 +152,29 @@ impl KindDef {
     pub fn art_of(&self, base: &str) -> Option<&str> {
         let i = self.bases.iter().position(|b| b == base)?;
         self.art.get(i).map(String::as_str).filter(|a| !a.is_empty())
+    }
+
+    /// A base's implicit modifier lines, with their roll ranges.
+    pub fn implicits_of(&self, base: &str) -> &[String] {
+        let i = self.bases.iter().position(|b| b == base);
+        i.and_then(|i| self.implicits.get(i)).map_or(&[], Vec::as_slice)
+    }
+
+    /// How many more prefixes and suffixes a base allows, from its implicits: [-1, -1] on an Absent Amulet ("-1
+    /// Prefix Modifier allowed", "-1 Suffix Modifier allowed"), [2, -2] on a Penumbra Ring.
+    pub fn allowed(&self, base: &str) -> [i32; 2] {
+        let mut out = [0, 0];
+        for line in self.implicits_of(base) {
+            let Some((n, rest)) = line.split_once(' ') else { continue };
+            let Ok(n) = n.parse::<i32>() else { continue };
+            let side = match rest.trim_end_matches(" allowed").trim_end_matches('s') {
+                "Prefix Modifier" => 0,
+                "Suffix Modifier" => 1,
+                _ => continue,
+            };
+            out[side] += n;
+        }
+        out
     }
 
     /// Tier of a modifier of the pool (1 is the best) and how many tiers its group has.
@@ -201,6 +231,24 @@ impl KindDef {
     }
 
     /// Abyssal bone part for this kind: weapons and quivers take jawbones, armour ribs, jewellery collarbones.
+    /// The upgrade of a corruption enchantment, if it has one (an upgraded one has none).
+    pub fn upgrade_of(&self, enchant: usize) -> Option<usize> {
+        let i = self.enchants.iter().position(|&e| e == enchant)?;
+        self.upgrades.get(i).copied().flatten()
+    }
+
+    /// The Orb of Sacrifice for items of this kind.
+    pub fn sacrifice_name(&self) -> &'static str {
+        if self.is_jewel() {
+            return "Yugul's Orb of Sacrifice";
+        }
+        match self.bone() {
+            Some("Jawbone") => "Yaomac's Orb of Sacrifice",
+            Some("Collarbone") => "Kamasa's Orb of Sacrifice",
+            _ => "Kopec's Orb of Sacrifice",
+        }
+    }
+
     pub fn bone(&self) -> Option<&'static str> {
         match self.group.as_str() {
             "Weapons" => Some("Jawbone"),
@@ -688,6 +736,10 @@ pub enum Action {
     Reroll(usize),
     /// Corrupts the item, with one of four outcomes.
     Vaal,
+    /// Corrupts a corrupted item again: an enchantment more, or the item is destroyed.
+    Architect,
+    /// An Orb of Sacrifice (the one of the item's type): a corruption enchantment upgraded, a modifier removed.
+    Sacrifice,
     /// Hinekora's Lock: the item foresees the result of the next currency used on it.
     Lock,
     /// Fills the item's quality with this catalyst's type.
@@ -721,6 +773,8 @@ impl Action {
             Action::Reveal { .. } => String::new(),
             Action::Reroll(_) => Omen::AbyssalEchoes.name().into(),
             Action::Vaal => "Vaal Orb".into(),
+            Action::Architect => "Architect's Orb".into(),
+            Action::Sacrifice => kind.sacrifice_name().into(),
             Action::Lock => "Hinekora's Lock".into(),
             Action::Catalyst(c) => c.name(kind.is_jewel()),
             Action::Flux(e) => e.flux_name().into(),
@@ -732,12 +786,17 @@ impl Action {
     fn is_reveal(&self) -> bool {
         matches!(self, Action::Reveal { .. } | Action::Reroll(_))
     }
+
+    /// Vaal currency from Atziri's Temple, which only works on corrupted items.
+    pub fn for_corrupted(&self) -> bool {
+        matches!(self, Action::Architect | Action::Sacrifice)
+    }
 }
 
 /// What an omen changes, and which step uses it up. Only the crafting omens a player can get in the current
 /// leagues: Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the Homogenising ones
 /// are Standard-only since 0.4.0, and Omen of Corruption since 0.5.0. Omen of the Blessed (a Divine Orb that rerolls
-/// only implicit modifiers) is left out: the simulator has no implicit modifiers.
+/// only implicit modifiers) is left out: the simulator shows a base's implicits but doesn't roll them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Omen {
     SinistralExaltation,
@@ -970,12 +1029,17 @@ pub struct CraftItem {
     pub ilvl: u32,
     pub rarity: Rarity,
     pub mods: Vec<CraftMod>,
-    /// Corrupted (a Vaal Orb, Omen of Putrefaction): only unrevealed modifiers can still be revealed.
+    /// Corrupted (a Vaal Orb, Omen of Putrefaction): unrevealed modifiers can still be revealed, and Vaal currency
+    /// from Atziri's Temple still works (Architect's Orb, Orbs of Sacrifice).
     pub corrupted: bool,
+    /// Corrupted again by an Architect's Orb: only an Orb of Sacrifice still changes it.
+    pub twice: bool,
+    /// An Architect's Orb destroyed it.
+    pub destroyed: bool,
     /// Sanctified (Omen of Sanctification): it can't be changed any more.
     pub sanctified: bool,
-    /// The enchantment a Vaal Orb added.
-    pub enchant: Option<CraftMod>,
+    /// Corruption enchantments: from a Vaal Orb, one more from an Architect's Orb.
+    pub enchants: Vec<CraftMod>,
     /// Catalyst quality: its type and how much.
     pub quality: Option<(Catalyst, u32)>,
     /// Runes in its augment sockets that change the crafting rules.
@@ -1100,6 +1164,13 @@ fn min_level(action: &Action) -> u32 {
     }
 }
 
+/// A corruption enchantment with rolled values.
+fn enchantment(id: usize, rng: &mut Rng) -> CraftMod {
+    let mut m = CraftMod::new(id, roll(&data().mods[id].text, rng));
+    m.affix = 0;
+    m
+}
+
 impl CraftItem {
     pub fn new(kind: usize, base: &str, ilvl: u32) -> Self {
         Self {
@@ -1110,7 +1181,9 @@ impl CraftItem {
             mods: Vec::new(),
             corrupted: false,
             sanctified: false,
-            enchant: None,
+            twice: false,
+            destroyed: false,
+            enchants: Vec::new(),
             quality: None,
             runes: BTreeSet::new(),
             vaal: None,
@@ -1133,10 +1206,12 @@ impl CraftItem {
     }
 
     /// Most prefixes (or suffixes) the item can have at its rarity: on a rare one, more with Serle's Triumph or a
-    /// modifier that allows one more ("+1 Suffix Modifier allowed", from a Liquid Emotion).
+    /// modifier that allows one more ("+1 Suffix Modifier allowed", from a Liquid Emotion). The base's implicits
+    /// change it at every rarity: an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed")
+    /// has room for 2 and 2 when rare, and for none when magic, as the magic ones listed for sale show.
     pub fn max(&self, affix: u8) -> usize {
-        match self.rarity {
-            Rarity::Normal => 0,
+        let most = match self.rarity {
+            Rarity::Normal => return 0,
             Rarity::Magic => 1,
             Rarity::Rare => {
                 let base = usize::from(if affix == PREFIX { self.kind().prefixes } else { self.kind().suffixes });
@@ -1146,7 +1221,17 @@ impl CraftItem {
                     self.mods.iter().filter(|m| m.def().is_some_and(|d| d.text.iter().any(|t| t == line))).count();
                 base + usize::from(rune) + allowed
             }
-        }
+        };
+        let change = self.kind().allowed(&self.base)[affix_index(affix)];
+        most.saturating_add_signed(change as isize)
+    }
+
+    /// Whether the item's modifiers fit on another base of its kind: one whose implicits allow fewer prefixes or
+    /// suffixes may not have room for them.
+    pub fn fits_base(&self, base: &str) -> bool {
+        let mut other = self.clone();
+        other.base = base.to_string();
+        [PREFIX, SUFFIX].into_iter().all(|g| other.count(g) <= other.max(g))
     }
 
     /// Crafted modifiers (essences, alloys, Liquid Emotions) the item can have: one, two with Astrid's Creativity.
@@ -1363,6 +1448,8 @@ impl CraftItem {
     fn run(&self, plan: &Plan, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         let gone: Vec<usize> = plan.remove.get(rng.below(plan.remove.len())).copied().into_iter().collect();
         let mut it = self.without(plan, &gone);
+        // A base that leaves no room at the new rarity (a magic Absent Amulet) takes the orb but no modifier.
+        let roomless = it.max(PREFIX) == 0 && it.max(SUFFIX) == 0;
         let mut added = 0;
         for d in &plan.draws {
             if let Some(id) = pick_weighted(&it.candidates(*d), rng) {
@@ -1370,7 +1457,7 @@ impl CraftItem {
                 added += 1;
             }
         }
-        if !plan.draws.is_empty() && added == 0 {
+        if !plan.draws.is_empty() && added == 0 && !roomless {
             return Err(tr!("No modifier can roll on this item with these choices."));
         }
         Ok(it)
@@ -1384,8 +1471,17 @@ impl CraftItem {
         let kind = self.kind();
         let used_omens = omens_used(action, omens, self);
         let on: BTreeSet<Omen> = used_omens.iter().copied().collect();
-        if self.corrupted && !action.is_reveal() {
-            return Err(tr!("A corrupted item can't be changed."));
+        if self.destroyed {
+            return Err(tr!("The item was destroyed."));
+        }
+        if self.twice && !action.is_reveal() && *action != Action::Sacrifice {
+            return Err(tr!("A twice corrupted item can't be changed but by an Orb of Sacrifice."));
+        }
+        if self.corrupted && !action.is_reveal() && !action.for_corrupted() {
+            return Err(tr!("A corrupted item can't be changed but by Vaal currency from Atziri's Temple."));
+        }
+        if !self.corrupted && action.for_corrupted() {
+            return Err(tr!("Needs a corrupted item."));
         }
         if self.sanctified && !action.is_reveal() {
             return Err(tr!("A sanctified item can't be changed."));
@@ -1414,6 +1510,8 @@ impl CraftItem {
             Action::Reveal { at, pick } => self.reveal(*at, *pick, rng)?,
             Action::Reroll(at) => self.reroll(*at, rng)?,
             Action::Vaal => self.vaal(rng),
+            Action::Architect => self.architect(rng),
+            Action::Sacrifice => self.sacrifice(rng)?,
             Action::Lock => {
                 if self.locked.is_some() {
                     return Err(tr!("The item already foresees its next result."));
@@ -1489,9 +1587,7 @@ impl CraftItem {
             1 => it.vaal_reroll(rng),
             2 if !kind.enchants.is_empty() => {
                 let id = kind.enchants[rng.below(kind.enchants.len())];
-                let mut m = CraftMod::new(id, roll(&data().mods[id].text, rng));
-                m.affix = 0;
-                it.enchant = Some(m);
+                it.enchants.push(enchantment(id, rng));
                 Vaal::Enchanted
             }
             2 => Vaal::Nothing,
@@ -1548,6 +1644,51 @@ impl CraftItem {
             }
         }
         Vaal::Rerolled(n as u8)
+    }
+
+    /// An Architect's Orb on a corrupted item: destroyed, or twice corrupted with a corruption enchantment more (of
+    /// another kind than the one it has). Half and half, as players count it: the game doesn't publish the odds.
+    fn architect(&self, rng: &mut Rng) -> CraftItem {
+        let mut it = self.clone();
+        if rng.below(2) == 0 {
+            it.destroyed = true;
+            return it;
+        }
+        it.twice = true;
+        let fams: HashSet<&str> =
+            self.enchants.iter().filter_map(CraftMod::def).flat_map(|d| d.fam.iter().map(String::as_str)).collect();
+        let pool: Vec<usize> = self
+            .kind()
+            .enchants
+            .iter()
+            .copied()
+            .filter(|&id| !data().mods[id].fam.iter().any(|f| fams.contains(f.as_str())))
+            .collect();
+        if !pool.is_empty() {
+            it.enchants.push(enchantment(pool[rng.below(pool.len())], rng));
+        }
+        it
+    }
+
+    /// An Orb of Sacrifice on a rare corrupted item: one of its corruption enchantments upgraded (the same kind,
+    /// larger values; once each) and a random modifier removed (not a fractured one).
+    fn sacrifice(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
+        self.need(&[Rarity::Rare])?;
+        let kind = self.kind();
+        let can: Vec<(usize, usize)> = (0..self.enchants.len())
+            .filter_map(|i| self.enchants[i].def.and_then(|d| kind.upgrade_of(d)).map(|up| (i, up)))
+            .collect();
+        if can.is_empty() {
+            return Err(tr!("The item has no corruption enchantment left to upgrade."));
+        }
+        let mut it = self.clone();
+        let (at, up) = can[rng.below(can.len())];
+        it.enchants[at] = enchantment(up, rng);
+        let remove = it.removable([true, true]);
+        if !remove.is_empty() {
+            it.mods.remove(remove[rng.below(remove.len())]);
+        }
+        Ok(it)
     }
 
     /// A catalyst: the item's quality becomes this type, filled to the most it can have (how many catalysts that takes
@@ -2054,9 +2195,6 @@ impl CraftItem {
         if item.unidentified {
             return Err(tr!("Identify the item first."));
         }
-        if item.corrupted {
-            return Err(tr!("A corrupted item can't be changed."));
-        }
         let rarity = match item.rarity.as_str() {
             "Normal" => Rarity::Normal,
             "Magic" => Rarity::Magic,
@@ -2077,6 +2215,38 @@ impl CraftItem {
             .collect();
         let mut out = CraftItem::new(kind, &item.base, item.item_level.unwrap_or(1));
         out.rarity = rarity;
+        out.corrupted = item.corrupted;
+        out.twice = item.twice_corrupted;
+        out.sanctified = item.sanctified;
+        // Its corruption enchantments: a Vaal Orb's, or their Orb of Sacrifice upgrades.
+        let enchant_pool: Vec<usize> = k.enchants.iter().copied().chain(k.upgrades.iter().flatten().copied()).collect();
+        for m in item.mods.iter().filter(|m| m.kind == ModKind::Enchant) {
+            // An enchantment and its upgrade read the same: the values tell them apart.
+            let read: Vec<(usize, Vec<f64>)> = enchant_pool
+                .iter()
+                .filter_map(|&id| read_values(&d.mods[id].text, &m.lines).map(|v| (id, v)))
+                .collect();
+            let fits = |(id, v): &&(usize, Vec<f64>)| {
+                ranges(&d.mods[*id].text).iter().zip(v).all(|(&(lo, hi, _), &x)| (lo..=hi).contains(&x))
+            };
+            let found = read.iter().find(fits).or(read.first()).cloned();
+            out.enchants.push(match found {
+                Some((id, values)) => {
+                    let mut cm = CraftMod::new(id, values);
+                    cm.affix = 0;
+                    cm
+                }
+                None => CraftMod {
+                    def: None,
+                    affix: 0,
+                    values: Vec::new(),
+                    copied: m.lines.clone(),
+                    fractured: false,
+                    desecrated: false,
+                    unrevealed: None,
+                },
+            });
+        }
         for m in item.mods.iter().filter(|m| explicit(m.kind)) {
             let affix = if m.kind == ModKind::Prefix { PREFIX } else { SUFFIX };
             let found = |by_name: bool| {
@@ -2569,9 +2739,161 @@ Something no pool has";
         assert_eq!(it.mods[1].def().unwrap().name, "of Skill");
         assert!(it.mods[2].fractured && it.mods[2].def.is_some());
         assert_eq!((it.mods[3].def, it.mods[3].lines()), (None, vec!["Something no pool has".to_string()]));
+        // A corrupted item loads, for the currency that works on corrupted items.
         let mut corrupted = parsed.clone();
         corrupted.corrupted = true;
-        assert!(CraftItem::from_parsed(&corrupted).is_err());
+        let it = CraftItem::from_parsed(&corrupted).unwrap();
+        assert!(it.corrupted && !it.twice);
+        assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err());
+        // Twice corrupted, with a Vaal Orb's enchantment, an upgraded one and one no pool has.
+        let text = "Item Class: Rings
+Rarity: Rare
+Grim Loop
+Ruby Ring
+--------
+Item Level: 80
+--------
+{ Corruption Enhancement }
++22(20-25) to maximum Mana
+{ Corruption Enhancement }
++40(31-47)% to Chaos Resistance
+{ Corruption Enhancement }
+Something else
+--------
+{ Prefix Modifier \"Hale\" (Tier: 9) — Life }
++12(10-14) to maximum Life
+--------
+Twice Corrupted";
+        let it = CraftItem::from_parsed(&parse_item(text).unwrap()).unwrap();
+        assert!(it.corrupted && it.twice);
+        assert_eq!(it.enchants.len(), 3);
+        let k = it.kind();
+        assert_eq!(it.enchants[0].def, Some(k.enchants[0]));
+        assert_eq!(it.enchants[0].values, [22.]);
+        assert_eq!(it.enchants[1].def, k.upgrade_of(k.enchants[1]));
+        assert_eq!((it.enchants[2].def, it.enchants[2].lines()), (None, vec!["Something else".to_string()]));
+        assert!(it.check(&Action::Architect, &none()).is_err());
+        assert!(it.check(&Action::Sacrifice, &none()).is_ok(), "the Mana one can still be upgraded");
+    }
+
+    /// Bases whose implicits change how many prefixes and suffixes they allow.
+    #[test]
+    fn base_implicits_change_the_room() {
+        let d = data();
+        let (amulets, rings) = (kind("amulets"), kind("rings"));
+        let on = |k: usize, base: &str| {
+            assert!(d.kinds[k].bases.iter().any(|b| b == base), "{base}");
+            CraftItem::new(k, base, 82)
+        };
+        assert_eq!(d.kinds[amulets].allowed("Absent Amulet"), [-1, -1]);
+        assert_eq!(d.kinds[amulets].implicits_of("Crimson Amulet"), ["(2-4) Life Regeneration per second"]);
+        assert_eq!(d.kinds[amulets].allowed("Crimson Amulet"), [0, 0]);
+        let room = |it: &CraftItem| (it.max(PREFIX), it.max(SUFFIX));
+        let mut rng = Rng::new(9);
+
+        // Absent Amulet: 2 and 2 when rare, none when magic.
+        let absent = on(amulets, "Absent Amulet");
+        let magic = absent.apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!((magic.rarity, magic.mods.len(), room(&magic)), (Rarity::Magic, 0, (0, 0)));
+        assert!(magic.check(&Action::Augmentation(Grade::Normal), &none()).is_err());
+        let regal = magic.apply(&Action::Regal(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert_eq!((regal.rarity, regal.mods.len(), room(&regal)), (Rarity::Rare, 1, (2, 2)));
+        for _ in 0..50 {
+            let it = absent.apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+            assert_eq!((it.count(PREFIX), it.count(SUFFIX)), (2, 2));
+            assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err(), "no room left");
+        }
+
+        // Penumbra Ring: 5 prefixes and 1 suffix when rare.
+        let mut it = on(rings, "Penumbra Ring").apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        assert_eq!(room(&it), (5, 1));
+        while it.check(&Action::Exalted(Grade::Normal), &none()).is_ok() {
+            it = it.apply(&Action::Exalted(Grade::Normal), &none(), &mut rng).unwrap().item;
+        }
+        assert_eq!((it.count(PREFIX), it.count(SUFFIX)), (5, 1));
+
+        // A rare amulet with 3 prefixes doesn't fit an Absent Amulet; one with 2 and 2 does.
+        let mut full = on(amulets, "Crimson Amulet").apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        while full.count(PREFIX) < 3 {
+            full = full
+                .apply(&Action::Exalted(Grade::Normal), &with(&[Omen::SinistralExaltation]), &mut rng)
+                .unwrap()
+                .item;
+        }
+        assert!(!full.fits_base("Absent Amulet") && full.fits_base("Gold Amulet"));
+        let fit = absent.apply(&Action::Alchemy, &none(), &mut rng).unwrap().item;
+        assert!(fit.fits_base("Crimson Amulet"));
+    }
+
+    #[test]
+    fn architects_orb_corrupts_twice_or_destroys() {
+        let mut rng = Rng::new(5);
+        let fresh = rare("rings", 4, &mut rng);
+        assert!(fresh.check(&Action::Architect, &none()).is_err(), "needs a corrupted item");
+        let mut once = fresh.clone();
+        once.corrupted = true;
+        let (mut destroyed, mut twice) = (0, 0);
+        for _ in 0..2000 {
+            let out = once.apply(&Action::Architect, &none(), &mut rng).unwrap();
+            assert_eq!(out.used, ["Architect's Orb"]);
+            let it = out.item;
+            if it.destroyed {
+                destroyed += 1;
+                assert!(it.check(&Action::Sacrifice, &none()).is_err());
+                continue;
+            }
+            twice += 1;
+            assert!(it.twice && it.enchants.len() == 1 && it.mods == once.mods);
+            assert!(it.check(&Action::Architect, &none()).is_err(), "only once");
+        }
+        assert!((f64::from(destroyed) / 2000. - 0.5).abs() < 0.04, "{destroyed} of 2000");
+        assert!(twice > 0);
+        // A second enchantment of another kind than the first.
+        let mut enchanted = once.clone();
+        let first = enchanted.kind().enchants[0];
+        enchanted.enchants.push(enchantment(first, &mut rng));
+        for _ in 0..200 {
+            let it = enchanted.apply(&Action::Architect, &none(), &mut rng).unwrap().item;
+            if it.twice {
+                assert_eq!(it.enchants.len(), 2);
+                assert_ne!(data().mods[it.enchants[1].def.unwrap()].fam, data().mods[first].fam);
+            }
+        }
+    }
+
+    #[test]
+    fn orb_of_sacrifice_upgrades_an_enchantment() {
+        let mut rng = Rng::new(8);
+        let mut it = rare("rings", 5, &mut rng);
+        assert_eq!(it.kind().sacrifice_name(), "Kamasa's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("bows")].sacrifice_name(), "Yaomac's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("quivers")].sacrifice_name(), "Yaomac's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("foci")].sacrifice_name(), "Kopec's Orb of Sacrifice");
+        assert_eq!(data().kinds[kind("ruby")].sacrifice_name(), "Yugul's Orb of Sacrifice");
+        it.corrupted = true;
+        assert!(it.check(&Action::Sacrifice, &none()).is_err(), "no enchantment to upgrade");
+        let base = it.kind().enchants[0];
+        let up = it.kind().upgrade_of(base).unwrap();
+        assert_eq!(data().mods[base].fam, data().mods[up].fam);
+        it.enchants.push(enchantment(base, &mut rng));
+        let out = it.apply(&Action::Sacrifice, &none(), &mut rng).unwrap();
+        assert_eq!(out.used, ["Kamasa's Orb of Sacrifice"]);
+        let done = out.item;
+        assert_eq!(done.enchants[0].def, Some(up));
+        assert_eq!(done.mods.len(), 4, "a modifier removed");
+        assert!(done.check(&Action::Sacrifice, &none()).is_err(), "upgraded once");
+        // Twice corrupted: still takes one, for its other enchantment.
+        let mut twice = done.clone();
+        twice.twice = true;
+        twice.enchants.push(enchantment(it.kind().enchants[1], &mut rng));
+        assert!(twice.check(&Action::Sacrifice, &none()).is_ok());
+        assert!(twice.check(&Action::Architect, &none()).is_err());
+        // Rare items only.
+        let mut magic = item("rings", 82);
+        magic.rarity = Rarity::Magic;
+        magic.corrupted = true;
+        magic.enchants.push(enchantment(base, &mut rng));
+        assert!(magic.check(&Action::Sacrifice, &none()).is_err());
     }
 
     /// With the trade site's lists (`POVER_TRADE_DIR`, as in `item_lang`), most pool lines read in Portuguese.
@@ -2626,7 +2948,7 @@ Something no pool has";
                     "rerolled"
                 }
                 Vaal::Enchanted => {
-                    assert!(v.enchant.as_ref().is_some_and(|m| it.kind().enchants.contains(&m.def.unwrap())));
+                    assert!(v.enchants.len() == 1 && it.kind().enchants.contains(&v.enchants[0].def.unwrap()));
                     "enchanted"
                 }
                 Vaal::Socket => "socket",

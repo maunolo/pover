@@ -9,6 +9,7 @@ mod hotkeys;
 mod images;
 mod instance;
 mod logger;
+mod loot;
 mod market;
 mod net;
 mod overlay;

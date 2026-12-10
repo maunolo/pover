@@ -1,6 +1,10 @@
 //! Pictures of currency and item bases: downloaded once into the cache folder (`cache/images`), then shown from
 //! there. Currency pictures come from the official image server, at the addresses the trade site lists; item art
 //! from poe2db's (`pover_core::craft::KindDef::art`).
+//!
+//! GPUI keeps every picture it has drawn decoded, at its full size, for as long as Pover runs. Menus and lists show
+//! pictures small (18 to 48 pixels) but many of them, so they get a copy made once at most [`SMALL_SIDE`] pixels on
+//! a side (`cache/images/small`): a base's art is then about 20 KB in memory instead of 300.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,6 +17,8 @@ use pover_core::trade_data::TradeData;
 use crate::state::Pover;
 
 const OFFICIAL: &str = "https://web.poecdn.com";
+/// The longest side of a small picture's copy: enough for 48 pixels at 200% scale.
+const SMALL_SIDE: u32 = 96;
 const POE2DB: &str = "https://cdn.poe2db.tw/image/";
 
 /// The address of a picture the trade site lists ("/gen/image/…png").
@@ -39,6 +45,10 @@ pub struct Images {
     failed: HashSet<String>,
     /// Currency name → address, from the trade site's list it was read from.
     currency: Option<(Arc<TradeData>, HashMap<String, String>)>,
+    /// Picture file → the file to show it small from (itself when it is small already).
+    small: HashMap<PathBuf, PathBuf>,
+    /// Pictures whose small copy is being made.
+    shrinking: HashSet<PathBuf>,
 }
 
 impl Images {
@@ -49,6 +59,8 @@ impl Images {
             loading: HashSet::new(),
             failed: HashSet::new(),
             currency: None,
+            small: HashMap::new(),
+            shrinking: HashSet::new(),
         }
     }
 
@@ -82,6 +94,31 @@ impl Images {
         let ext = if ext.len() <= 4 && ext.chars().all(|c| c.is_ascii_alphanumeric()) { ext } else { "img" };
         self.dir.join(format!("{hash:016x}.{ext}"))
     }
+}
+
+/// The file the small copy of `file` is kept in.
+fn small_file(file: &Path) -> PathBuf {
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    file.with_file_name("small").join(format!("{stem}.png"))
+}
+
+/// Makes the small copy of a picture, if it is larger than [`SMALL_SIDE`]: the file to show it small from.
+fn shrink(file: &Path) -> anyhow::Result<PathBuf> {
+    let reader = || image::ImageReader::open(file)?.with_guessed_format();
+    let (w, h) = reader()?.into_dimensions()?;
+    if w.max(h) <= SMALL_SIDE {
+        return Ok(file.to_path_buf());
+    }
+    let small = reader()?.decode()?.thumbnail(SMALL_SIDE, SMALL_SIDE);
+    let out = small_file(file);
+    if let Some(dir) = out.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // Written aside, then renamed: a copy cut short is never shown.
+    let part = out.with_extension("part");
+    small.save_with_format(&part, image::ImageFormat::Png)?;
+    std::fs::rename(&part, &out)?;
+    Ok(out)
 }
 
 impl Pover {
@@ -131,5 +168,68 @@ impl Pover {
             .detach();
         }
         out
+    }
+
+    /// Like [`Self::pictures`], for pictures shown small (menus, lists, slots): their small copies. A copy not made
+    /// yet is made in the background, and the windows redraw when it's there.
+    pub fn small_pictures(&mut self, wanted: &[Picture], cx: &mut Context<Self>) -> HashMap<Picture, PathBuf> {
+        let full = self.pictures(wanted, cx);
+        let mut out = HashMap::new();
+        for (picture, file) in full {
+            let images = &mut self.market.images;
+            if let Some(small) = images.small.get(&file) {
+                out.insert(picture, small.clone());
+                continue;
+            }
+            if images.shrinking.contains(&file) {
+                continue;
+            }
+            let made = small_file(&file);
+            if made.is_file() {
+                images.small.insert(file, made.clone());
+                out.insert(picture, made);
+                continue;
+            }
+            images.shrinking.insert(file.clone());
+            cx.spawn(async move |this, cx| {
+                let source = file.clone();
+                let result = cx.background_executor().spawn(async move { shrink(&source) }).await;
+                let _ = this.update(cx, |s, cx| {
+                    let images = &mut s.market.images;
+                    images.shrinking.remove(&file);
+                    let show = result.unwrap_or_else(|err| {
+                        // Shown from the picture itself, as before.
+                        log::warn!("small copy of {}: {err}", file.display());
+                        file.clone()
+                    });
+                    images.small.insert(file, show);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_pictures_get_a_small_copy() {
+        let dir = std::env::temp_dir().join(format!("pover-small-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tall = dir.join("0011223344556677.png");
+        image::RgbaImage::new(212, 420).save(&tall).unwrap();
+        let small = shrink(&tall).unwrap();
+        assert_eq!(small, dir.join("small").join("0011223344556677.png"));
+        let (w, h) = image::ImageReader::open(&small).unwrap().into_dimensions().unwrap();
+        assert_eq!((w.max(h), h > w), (SMALL_SIDE, true));
+        // A picture small already is shown as it is.
+        let icon = dir.join("8899aabbccddeeff.png");
+        image::RgbaImage::new(64, 64).save(&icon).unwrap();
+        assert_eq!(shrink(&icon).unwrap(), icon);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

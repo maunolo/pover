@@ -182,7 +182,7 @@ impl MainWindow {
         let names = gems.gems.iter().map(|g| g.name.as_str());
         let listed = choices.iter().flatten().flat_map(|l| matching(l, &filter).take(rows_shown(all)));
         let wanted = wanted(names.chain(listed.map(|c| c.name.as_str())));
-        let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
             None => div().p(px(4.)).child(text(

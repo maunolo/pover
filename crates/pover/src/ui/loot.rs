@@ -1,0 +1,860 @@
+//! Loot filter page: a filter the player already uses (NeverSink's, made on FilterBlade) imported from the game's
+//! folder, its tiers edited (a base moved to another tier, a tier shown or hidden, a tier's look), and saved where
+//! the game reads filters. The item copied last shows what the filter does with it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, div, img, px, rgb, rgba,
+};
+use pover_core::filter::{self, Change, FilterFile, Style, Tier, TierList, Visibility};
+use pover_core::inventory;
+use pover_core::tr;
+
+use crate::images::Picture;
+use crate::state::Pover;
+use crate::theme;
+use crate::ui::main_window::MainWindow;
+use crate::ui::widgets::{button, chip, icon_button, link, menu_row, panel, primary_button, section_title, toggle};
+use crate::win32::shell::date_time;
+use crate::win32::window::open_external;
+
+fn small(text: impl Into<SharedString>, color: u32) -> Div {
+    div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
+}
+
+fn note(text: impl Into<SharedString>, color: u32) -> Div {
+    div().text_size(px(12.)).text_color(rgb(color)).child(text.into())
+}
+
+/// A filter colour on screen.
+fn colour(c: [u8; 4]) -> Rgba {
+    rgba(u32::from_be_bytes(c))
+}
+
+/// An item's label as the game draws it with this look, small.
+fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
+    let size = style.font_size.unwrap_or(32) as f32;
+    div()
+        .flex_none()
+        .px(px(6.))
+        .py(px(2.))
+        .border_1()
+        .border_color(style.border.map(colour).unwrap_or(rgba(0)))
+        .bg(style.background.map(colour).unwrap_or(rgba(0x000000b4)))
+        .text_color(style.text.map(colour).unwrap_or(rgba(0xc8c8c8ff)))
+        .text_size(px((size * 0.42).clamp(10., 19.)))
+        .font_weight(FontWeight::SEMIBOLD)
+        .when(hidden, |d| d.opacity(0.4))
+        .child(text.into())
+}
+
+/// The sound, minimap icon and beam of a look.
+fn extras(style: &Style) -> Vec<Div> {
+    let mut out = Vec::new();
+    if let Some((id, _)) = style.sound.as_ref().filter(|_| style.plays()) {
+        out.push(chip(format!("♪ {id}"), theme::INFO));
+    }
+    if let Some((_, c, shape)) = style.shown_icon() {
+        out.push(chip(format!("◆ {c} {shape}"), theme::MUTED));
+    }
+    if let Some((c, _)) = style.shown_effect() {
+        out.push(chip(tr!("beam {}", c), theme::MUTED));
+    }
+    out
+}
+
+/// A base's picture: its art, or the currency picture of that name.
+fn picture(base: &str) -> Picture {
+    match inventory::base_art(base) {
+        Some(a) => Picture::Art(a.to_string()),
+        None => Picture::Currency(base.to_string()),
+    }
+}
+
+/// What an edit did, in words.
+fn describe(c: &Change, tiers: &[TierList]) -> String {
+    let tier = |list: &str, name: &str| {
+        tiers
+            .iter()
+            .find(|l| l.list == list)
+            .and_then(|l| l.tiers.iter().find(|t| t.names.iter().any(|n| n == name)))
+            .map(filter::tier_label)
+            .unwrap_or_else(|| name.to_uppercase())
+    };
+    match c {
+        Change::Move { list, base, from, to } => {
+            tr!("{} moved from {} to {} · {}", base, tier(list, from), tier(list, to), filter::list_label(list))
+        }
+        Change::Show { list, tier: t, show: true } => tr!("{} shown · {}", tier(list, t), filter::list_label(list)),
+        Change::Show { list, tier: t, show: false } => tr!("{} hidden · {}", tier(list, t), filter::list_label(list)),
+        Change::Style { list, tier: t, .. } => tr!("{} looks different · {}", tier(list, t), filter::list_label(list)),
+    }
+}
+
+/// What the page shows, read from the state at once (the listeners need the window's context free).
+struct View {
+    name: String,
+    version: String,
+    imported: u64,
+    changes: Vec<Change>,
+    folder: Option<PathBuf>,
+    files: Vec<FilterFile>,
+    active: Option<String>,
+    failed: Vec<(Change, &'static str)>,
+    error: Option<String>,
+    newer: Option<FilterFile>,
+    has_filter: bool,
+    /// The edits are not all in the file saved for the game.
+    unsaved: bool,
+    /// The tier lists: (its `$type`, its name to show, matches the search).
+    lists: Vec<(String, String, bool)>,
+    /// The list shown.
+    list: Option<TierList>,
+    check: Option<Check>,
+}
+
+/// What the filter does with the item copied last.
+struct Check {
+    name: String,
+    base: String,
+    visibility: Visibility,
+    style: Style,
+    /// The deciding block's list and tier, when it is one of a tier list.
+    tier: Option<(String, Tier)>,
+    /// No block matches: the game shows the item as it is.
+    none: bool,
+    /// Conditions Pover can't tell from a copy, of blocks before the deciding one.
+    unsure: Vec<String>,
+    area_level: Option<u32>,
+}
+
+impl View {
+    fn read(s: &Pover, picked: Option<&str>, query: &str) -> View {
+        let w = s.loot.as_ref();
+        let loot = &s.config.loot;
+        let edited = w.and_then(|w| w.edited.as_ref());
+        let all_lists: &[TierList] = w.map(|w| w.lists.as_slice()).unwrap_or_default();
+        let matches = |l: &TierList| {
+            query.is_empty()
+                || filter::list_label(&l.list).to_lowercase().contains(query)
+                || l.tiers.iter().any(|t| t.bases.iter().any(|b| b.to_lowercase().contains(query)))
+        };
+        let lists: Vec<(String, String, bool)> =
+            all_lists.iter().map(|l| (l.list.clone(), filter::list_label(&l.list), matches(l))).collect();
+        // The list picked, unless the search hides it: then the first it shows.
+        let list = all_lists
+            .iter()
+            .find(|l| Some(l.list.as_str()) == picked && matches(l))
+            .or_else(|| all_lists.iter().find(|l| matches(l)))
+            .cloned();
+        let check = edited.zip(s.last_copied.as_ref()).map(|(f, item)| {
+            let out = f.check(item, s.game.area_level);
+            let tags = out.block.and_then(|b| f.block(b)).map(|b| b.tags.clone()).unwrap_or_default();
+            let tier = tags.list.zip(tags.tier).and_then(|(list, name)| {
+                let l = all_lists.iter().find(|l| l.list == list)?;
+                let t = l.tiers.iter().find(|t| t.names.contains(&name))?;
+                Some((list, t.clone()))
+            });
+            let mut unsure: Vec<String> = out.unsure.iter().flat_map(|(_, k)| k.clone()).collect();
+            unsure.sort();
+            unsure.dedup();
+            Check {
+                name: item.name.clone(),
+                base: filter::base_type(item).to_string(),
+                visibility: out.visibility,
+                style: out.style,
+                tier,
+                none: out.block.is_none(),
+                unsure,
+                area_level: s.game.area_level,
+            }
+        });
+        View {
+            name: loot.name.clone(),
+            version: edited.and_then(|f| f.online.as_ref()).map(|h| h.filter_version.clone()).unwrap_or_default(),
+            imported: loot.imported,
+            changes: loot.changes.clone(),
+            folder: w.and_then(|w| w.folder.clone()),
+            files: w.map(|w| w.files.clone()).unwrap_or_default(),
+            active: w.and_then(|w| w.active.clone()),
+            failed: w.map(|w| w.failed.clone()).unwrap_or_default(),
+            error: w.and_then(|w| w.error.clone()),
+            newer: s.loot_newer(),
+            has_filter: edited.is_some(),
+            unsaved: w.is_none_or(|w| w.unsaved),
+            lists,
+            list,
+            check,
+        }
+    }
+}
+
+impl MainWindow {
+    pub(crate) fn loot_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.state.read(cx).loot.is_none() {
+            self.state.update(cx, |s, cx| s.loot_open(cx));
+        }
+        let search = self.search_input("loot", tr!("Find a base or a tier list…"), cx);
+        let query = self.query("loot", cx).trim().to_lowercase();
+        let v = View::read(self.state.read(cx), self.pages.loot_list.as_deref(), &query);
+        let wanted: Vec<Picture> =
+            v.list.iter().flat_map(|l| l.tiers.iter().flat_map(|t| t.bases.iter().map(|b| picture(b)))).collect();
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
+
+        let header = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Loot filter")))
+            .child(div().flex_1())
+            .child(icon_button(
+                "loot-refresh",
+                "↻",
+                cx.listener(|this, _, _, cx| {
+                    this.state.update(cx, |s, cx| s.loot_open(cx));
+                }),
+            ));
+        let mut page = div()
+            .id("loot-page")
+            .size_full()
+            .overflow_y_scroll()
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(header);
+        if let Some(err) = &v.error {
+            page = page.child(note(err.clone(), theme::DANGER));
+        }
+        if !v.has_filter {
+            return page.child(self.loot_files(&v, true, cx));
+        }
+        page = page.child(self.loot_card(&v, cx));
+        if self.pages.loot_import {
+            page = page.child(self.loot_files(&v, false, cx));
+        }
+        page.child(self.loot_check(&v, cx)).child(self.loot_tiers(&v, search, &query, &pics, cx))
+    }
+
+    /// The filter imported: where it saves, whether the game uses it, the edits made.
+    fn loot_card(&mut self, v: &View, cx: &mut Context<Self>) -> Div {
+        let file = filter::saved_name(&v.name);
+        let stem = file.trim_end_matches(".filter").to_string();
+        let saved = v.files.iter().any(|f| !f.online && f.name == stem);
+        let in_use = v.active.as_deref() == Some(stem.as_str());
+        let (hint, hint_color) = if in_use {
+            (tr!("The game uses it. After saving, pick it again in Options → Game → Item Filter so the game reads the changes.").to_string(), theme::GOOD)
+        } else if saved {
+            (tr!("In game, pick \"{}\" in Options → Game → Item Filter.", stem), theme::WARN)
+        } else {
+            (
+                tr!(
+                    "Save puts \"{}\" in the game's filter folder; then pick it in Options → Game → Item Filter.",
+                    file
+                ),
+                theme::MUTED,
+            )
+        };
+        let mut about = vec![tr!("Imported {}", date_time(v.imported))];
+        if !v.version.is_empty() {
+            about.push(tr!("version {}", v.version));
+        }
+        let edits = v.changes.len();
+        let folder = v.folder.clone();
+        let reset_armed = self.armed("loot-reset");
+        let mut card = panel()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(v.name.clone()),
+                            )
+                            .child(small(about.join(" · "), theme::FAINT)),
+                    )
+                    .child(
+                        div()
+                            .id("loot-edits")
+                            .cursor_pointer()
+                            .child(chip(
+                                if edits == 1 { tr!("1 edit").to_string() } else { tr!("{} edits", edits) },
+                                if edits == 0 { theme::MUTED } else { theme::ACCENT },
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.pages.loot_edits = !this.pages.loot_edits;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(primary_button(
+                        "loot-save",
+                        tr!("Save for the game"),
+                        cx.listener(|this, _, _, cx| {
+                            if let Some(file) = this.state.update(cx, |s, cx| s.loot_save(cx)) {
+                                this.toast(tr!("Saved {}", file), theme::GOOD, cx);
+                            }
+                        }),
+                    ))
+                    .when(saved, |d| {
+                        d.child(if v.unsaved {
+                            chip(tr!("edits not saved yet"), theme::WARN)
+                        } else {
+                            chip(tr!("saved"), theme::GOOD)
+                        })
+                    })
+                    .child(button(
+                        "loot-import",
+                        tr!("Import another"),
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.loot_import = !this.pages.loot_import;
+                            cx.notify();
+                        }),
+                    ))
+                    .when_some(folder, |d, folder| {
+                        d.child(button("loot-folder", tr!("Open the folder"), move |_, _, _| {
+                            open_external(&folder.to_string_lossy());
+                        }))
+                    }),
+            )
+            .child(note(hint, hint_color));
+        if let Some(newer) = v.newer.clone() {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(note(tr!("A newer copy of this filter is in the game's folder."), theme::INFO).flex_1())
+                    .child(button(
+                        "loot-update",
+                        tr!("Update, keeping my edits"),
+                        cx.listener(move |this, _, _, cx| {
+                            this.state.update(cx, |s, cx| s.loot_import(&newer, cx));
+                        }),
+                    )),
+            );
+        }
+        if !v.failed.is_empty() {
+            card = card.child(note(
+                tr!(
+                    "{} edits no longer fit this copy of the filter (a tier is gone): they are skipped.",
+                    v.failed.len()
+                ),
+                theme::WARN,
+            ));
+        }
+        if self.pages.loot_edits && edits > 0 {
+            let lists = self.state.read(cx).loot.as_ref().map(|w| w.lists.clone()).unwrap_or_default();
+            let mut rows = div().flex().flex_col().gap(px(2.));
+            for (i, c) in v.changes.iter().enumerate().rev() {
+                let skipped = v.failed.iter().any(|(f, _)| f == c);
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(note(describe(c, &lists), if skipped { theme::FAINT } else { theme::TEXT }).flex_1())
+                        .when(skipped, |d| d.child(chip(tr!("skipped"), theme::WARN)))
+                        .child(icon_button(
+                            ("loot-undo", i),
+                            "✕",
+                            cx.listener(move |this, _, _, cx| {
+                                this.state.update(cx, |s, cx| s.loot_undo(i, cx));
+                            }),
+                        )),
+                );
+            }
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .pt(px(4.))
+                    .border_t_1()
+                    .border_color(rgb(theme::BORDER))
+                    .child(rows)
+                    .child(div().flex().child(button(
+                        "loot-reset",
+                        if reset_armed { tr!("Undo every edit? Click again") } else { tr!("Undo every edit") },
+                        cx.listener(|this, _, _, cx| {
+                            if this.confirmed("loot-reset", cx) {
+                                this.state.update(cx, |s, cx| s.loot_reset(cx));
+                            }
+                        }),
+                    ))),
+            );
+        }
+        card
+    }
+
+    /// The filters in the game's folder, to import one.
+    fn loot_files(&mut self, v: &View, first: bool, cx: &mut Context<Self>) -> Div {
+        let mut box_ = panel().child(section_title(tr!("Import a filter")));
+        if first {
+            box_ = box_.child(note(
+                tr!("Pover edits a copy of a filter you already use: NeverSink's, made on FilterBlade, or any other. Import it, change its tiers here, then save it for the game. The filter you imported stays as it is."),
+                theme::MUTED,
+            ));
+        }
+        box_ = box_.child(note(
+            tr!("FilterBlade: \"Save & Sync\" puts the filter in your account, and the game downloads it once it starts; \"Download\" saves a file, to put in the game's filter folder."),
+            theme::FAINT,
+        ));
+        let files: Vec<FilterFile> = v.files.iter().filter(|f| !f.name.starts_with("Pover - ")).cloned().collect();
+        if v.folder.is_none() {
+            return box_.child(note(tr!("Windows didn't say where your Documents folder is."), theme::DANGER));
+        }
+        if files.is_empty() {
+            return box_.child(note(tr!("No filter in the game's folder yet."), theme::WARN));
+        }
+        let mut rows = div().flex().flex_col().gap(px(2.));
+        for (i, f) in files.into_iter().enumerate() {
+            let in_use = v.active.as_deref().is_some_and(|a| filter::is_active(&f, a));
+            let when = f
+                .modified
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| date_time(d.as_millis() as u64))
+                .unwrap_or_default();
+            let file = f.clone();
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(6.))
+                    .py(px(4.))
+                    .rounded(px(4.))
+                    .bg(rgb(theme::PANEL_HI))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(div().truncate().text_size(px(13.)).child(f.name.clone()))
+                            .child(small(
+                                format!(
+                                    "{} · {when}",
+                                    if f.online { tr!("downloaded from your account") } else { tr!("file") }
+                                ),
+                                theme::FAINT,
+                            )),
+                    )
+                    .when(in_use, |d| d.child(chip(tr!("in use"), theme::GOOD)))
+                    .child(button(
+                        ("loot-import-file", i),
+                        tr!("Import"),
+                        cx.listener(move |this, _, _, cx| {
+                            this.pages.loot_import = false;
+                            this.pages.loot_pick = None;
+                            this.pages.loot_look = None;
+                            this.state.update(cx, |s, cx| s.loot_import(&file, cx));
+                        }),
+                    )),
+            );
+        }
+        box_.child(rows)
+    }
+
+    /// What the filter does with the item copied last.
+    fn loot_check(&mut self, v: &View, cx: &mut Context<Self>) -> Div {
+        let mut box_ = panel().child(section_title(tr!("Check an item")));
+        let Some(c) = &v.check else {
+            return box_.child(note(
+                tr!("Copy an item in game (Ctrl+C over it, or a price check) and this shows what the filter does with it."),
+                theme::MUTED,
+            ));
+        };
+        let hidden = c.visibility == Visibility::Hide;
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(label(c.name.clone(), &c.style, hidden))
+            .child(chip(
+                if hidden { tr!("hidden") } else { tr!("shown") },
+                if hidden { theme::WARN } else { theme::GOOD },
+            ))
+            .children(extras(&c.style));
+        let mut lines = Vec::new();
+        if c.none {
+            lines.push(note(tr!("No rule of the filter picks it: the game shows it as it is."), theme::MUTED));
+        } else if let Some((list, tier)) = &c.tier {
+            let l = list.clone();
+            row = row.child(link(
+                "loot-check-tier",
+                format!("{} › {}", filter::list_label(list), filter::tier_label(tier)),
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.loot_list = Some(l.clone());
+                    this.set_query("loot", "", cx);
+                    cx.notify();
+                }),
+            ));
+        } else {
+            lines.push(note(tr!("A rule outside the tier lists picks it."), theme::MUTED));
+        }
+        if !c.unsure.is_empty() {
+            lines.push(note(
+                tr!(
+                    "Rules before it also hang on what a copy doesn't tell ({}): in game it may look different.",
+                    c.unsure.join(", ")
+                ),
+                theme::FAINT,
+            ));
+        }
+        if c.area_level.is_none() {
+            lines.push(note(tr!("Outside an area: rules about the area's level are left out."), theme::FAINT));
+        }
+        box_ = box_.child(row).children(lines);
+        // The base straight to another tier of its list.
+        if let Some((list, tier)) = &c.tier
+            && tier.bases.contains(&c.base)
+        {
+            let lists = self.state.read(cx).loot.as_ref().map(|w| w.lists.clone()).unwrap_or_default();
+            if let Some(l) = lists.iter().find(|l| l.list == *list) {
+                let mut moves = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(note(tr!("Move {} to:", c.base), theme::MUTED));
+                for (i, t) in l.tiers.iter().enumerate().filter(|(_, t)| t.name != tier.name && !t.bases.is_empty()) {
+                    let change = Change::Move {
+                        list: list.clone(),
+                        base: c.base.clone(),
+                        from: tier.name.clone(),
+                        to: t.name.clone(),
+                    };
+                    moves = moves.child(
+                        div()
+                            .id(("loot-check-move", i))
+                            .cursor_pointer()
+                            .child(label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
+                            })),
+                    );
+                }
+                box_ = box_.child(moves);
+            }
+        }
+        box_
+    }
+
+    /// The tier lists, and the tiers of the one picked.
+    fn loot_tiers(
+        &mut self,
+        v: &View,
+        search: gpui::Entity<crate::ui::text_input::TextInput>,
+        query: &str,
+        pics: &HashMap<Picture, PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let box_ = panel().child(section_title(tr!("Tiers"))).child(div().flex_none().child(search));
+        let shown = v.list.as_ref().map(|l| l.list.clone());
+        let mut lists = div()
+            .id("loot-lists")
+            .w(px(210.))
+            .flex_none()
+            .max_h(px(560.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(1.));
+        let mut any = false;
+        for (i, (list, name, matches)) in v.lists.iter().enumerate() {
+            if !matches {
+                continue;
+            }
+            any = true;
+            let list = list.clone();
+            lists = lists.child(menu_row(
+                ("loot-list", i),
+                name.clone(),
+                None,
+                shown.as_deref() == Some(list.as_str()),
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.loot_list = Some(list.clone());
+                    this.pages.loot_look = None;
+                    cx.notify();
+                }),
+            ));
+        }
+        if v.lists.is_empty() {
+            return box_.child(note(
+                tr!("This filter has no tier lists Pover knows: they come with NeverSink's filters (FilterBlade)."),
+                theme::MUTED,
+            ));
+        }
+        if !any {
+            return box_.child(note(tr!("No base or tier list matches."), theme::MUTED));
+        }
+        let Some(list) = &v.list else { return box_ };
+        let mut tiers = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.));
+        if let Some((l, base, _)) = &self.pages.loot_pick
+            && *l == list.list
+        {
+            tiers = tiers.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .rounded(px(4.))
+                    .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                    .child(note(tr!("Moving {}: pick its new tier.", base), theme::ACCENT_HI).flex_1())
+                    .child(link(
+                        "loot-pick-cancel",
+                        tr!("Cancel"),
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.loot_pick = None;
+                            cx.notify();
+                        }),
+                    )),
+            );
+        }
+        for (i, t) in list.tiers.iter().enumerate() {
+            tiers = tiers.child(self.loot_tier(list, i, t, query, pics, cx));
+        }
+        box_.child(div().flex().items_start().gap(px(10.)).child(lists).child(tiers))
+    }
+
+    fn loot_tier(
+        &mut self,
+        list: &TierList,
+        i: usize,
+        t: &Tier,
+        query: &str,
+        pics: &HashMap<Picture, PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let hidden = t.visibility == Visibility::Hide;
+        let name = filter::tier_label(t);
+        let sample = t.bases.first().cloned().unwrap_or_else(|| name.clone());
+        let pick = self.pages.loot_pick.clone().filter(|(l, _, _)| *l == list.list);
+        let look_open = self.pages.loot_look.as_deref() == Some(t.name.as_str());
+        let id = |what: &str| ElementId::Name(format!("loot-{what}-{i}").into());
+        let mut head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(label(sample, &t.style, hidden))
+            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(small(
+                if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
+                theme::FAINT,
+            ))
+            .children(extras(&t.style))
+            .child(div().flex_1());
+        // The base picked goes here.
+        if let Some((l, base, from)) = pick.clone()
+            && !t.names.contains(&from)
+            && !t.bases.is_empty()
+        {
+            let change = Change::Move { list: l, base, from, to: t.name.clone() };
+            head = head.child(primary_button(
+                id("move"),
+                tr!("Move here"),
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.loot_pick = None;
+                    this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
+                }),
+            ));
+        }
+        if t.visibility == Visibility::Minimal {
+            head = head.child(chip(tr!("minimal"), theme::MUTED));
+        } else {
+            let change = Change::Show { list: list.list.clone(), tier: t.name.clone(), show: hidden };
+            head = head.child(toggle(
+                id("show"),
+                tr!("Shown"),
+                !hidden,
+                cx.listener(move |this, _, _, cx| {
+                    this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
+                }),
+            ));
+        }
+        let tier_name = t.name.clone();
+        head = head.child(button(
+            id("look"),
+            if look_open { tr!("Look ▲") } else { tr!("Look ▼") },
+            cx.listener(move |this, _, _, cx| {
+                this.pages.loot_look = if this.pages.loot_look.as_deref() == Some(tier_name.as_str()) {
+                    None
+                } else {
+                    Some(tier_name.clone())
+                };
+                cx.notify();
+            }),
+        ));
+
+        let mut row = div()
+            .p(px(8.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(rgb(if look_open { theme::BORDER_HI } else { theme::BORDER }))
+            .bg(rgb(theme::BG))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(head);
+        if look_open {
+            row = row.child(self.loot_look(list, i, t, cx));
+        }
+        if !t.bases.is_empty() {
+            let mut bases = div().flex().flex_wrap().gap(px(4.));
+            for (j, base) in t.bases.iter().enumerate() {
+                let picked = pick.as_ref().is_some_and(|(_, b, from)| b == base && t.names.contains(from));
+                let found = !query.is_empty() && base.to_lowercase().contains(query);
+                let file = pics.get(&picture(base)).cloned();
+                let what = (list.list.clone(), base.clone(), t.name.clone());
+                bases = bases.child(
+                    div()
+                        .id(ElementId::Name(format!("loot-base-{i}-{j}").into()))
+                        .h(px(24.))
+                        .pl(px(3.))
+                        .pr(px(7.))
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(if picked || found { theme::ACCENT } else { theme::BORDER }))
+                        .bg(if picked { rgba(theme::with_alpha(theme::ACCENT, 0.18)) } else { rgb(theme::PANEL_HI) })
+                        .text_size(px(12.))
+                        .text_color(rgb(if hidden { theme::FAINT } else { theme::TEXT }))
+                        .cursor_pointer()
+                        .hover(|d| d.border_color(rgb(theme::BORDER_HI)))
+                        .child(match file {
+                            Some(f) => {
+                                img(f).size(px(18.)).flex_none().object_fit(ObjectFit::Contain).into_any_element()
+                            }
+                            None => div().size(px(18.)).flex_none().into_any_element(),
+                        })
+                        .child(base.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.pages.loot_pick =
+                                if this.pages.loot_pick.as_ref() == Some(&what) { None } else { Some(what.clone()) };
+                            cx.notify();
+                        })),
+                );
+            }
+            row = row.child(bases);
+        }
+        row
+    }
+
+    /// A tier's look: another tier's, or its sound, icon or beam taken away.
+    fn loot_look(&mut self, list: &TierList, i: usize, t: &Tier, cx: &mut Context<Self>) -> Div {
+        let change = |style: Style| Change::Style { list: list.list.clone(), tier: t.name.clone(), style };
+        let mut like = div().flex().flex_wrap().items_center().gap(px(4.)).child(note(tr!("Look like:"), theme::MUTED));
+        for (j, other) in list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name) {
+            let c = change(Style::whole(&other.style));
+            like = like.child(
+                div()
+                    .id(ElementId::Name(format!("loot-like-{i}-{j}").into()))
+                    .cursor_pointer()
+                    .child(label(filter::tier_label(other), &other.style, false))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
+                    })),
+            );
+        }
+        let mut off: Vec<(&str, &'static str, Style)> = Vec::new();
+        if t.style.plays() {
+            off.push(("mute", tr!("No sound"), Style { sound: Some(("None".into(), 0)), ..Style::default() }));
+        }
+        if t.style.shown_icon().is_some() {
+            let icon = Some((-1, String::new(), String::new()));
+            off.push(("noicon", tr!("No minimap icon"), Style { icon, ..Style::default() }));
+        }
+        if t.style.shown_effect().is_some() {
+            off.push(("nobeam", tr!("No beam"), Style { effect: Some(("None".into(), false)), ..Style::default() }));
+        }
+        let off = off.into_iter().map(|(key, text, style)| {
+            let c = change(style);
+            button(
+                ElementId::Name(format!("loot-{key}-{i}").into()),
+                text,
+                cx.listener(move |this, _, _, cx| {
+                    this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
+                }),
+            )
+        });
+        div().flex().flex_col().gap(px(6.)).child(like).child(div().flex().flex_wrap().gap(px(6.)).children(off))
+    }
+
+    /// Debug demo: "loot" opens the page; the others import the first filter in the game's folder
+    /// (`POVER_GAME_FOLDER`), check an Exalted Orb, then pick a base to move ("loot-pick"), open a tier's look
+    /// ("loot-look") or make a few edits ("loot-edits").
+    #[cfg(debug_assertions)]
+    pub fn loot_demo(&mut self, page: &str, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, cx| s.loot_open(cx));
+        if page == "loot" {
+            return;
+        }
+        let file = self.state.read(cx).loot.as_ref().and_then(|w| w.files.first().cloned());
+        let Some(file) = file else { return };
+        self.state.update(cx, |s, cx| {
+            s.loot_import(&file, cx);
+            s.last_copied = pover_core::item::parse_item(
+                "Item Class: Stackable Currency
+Rarity: Currency
+Exalted Orb
+--------
+Stack Size: 1/20
+",
+            );
+        });
+        let lists = self.state.read(cx).loot.as_ref().map(|w| w.lists.clone()).unwrap_or_default();
+        let Some(list) = lists.iter().find(|l| l.list == "currency").or(lists.first()) else { return };
+        self.pages.loot_list = Some(list.list.clone());
+        let tier = list.tiers.iter().find(|t| t.bases.len() > 1);
+        match (page, tier) {
+            ("loot-pick", Some(t)) => {
+                self.pages.loot_pick = Some((list.list.clone(), t.bases[0].clone(), t.name.clone()));
+            }
+            ("loot-look", Some(t)) => self.pages.loot_look = Some(t.name.clone()),
+            ("loot-edits", Some(t)) => {
+                let to = list.tiers.iter().find(|o| o.name != t.name && !o.bases.is_empty()).map(|o| o.name.clone());
+                let mut changes = vec![Change::Show { list: list.list.clone(), tier: t.name.clone(), show: false }];
+                if let Some(to) = to {
+                    changes.push(Change::Move {
+                        list: list.list.clone(),
+                        base: t.bases[0].clone(),
+                        from: t.name.clone(),
+                        to,
+                    });
+                }
+                self.state.update(cx, |s, cx| {
+                    for c in changes {
+                        s.loot_change(c, cx);
+                    }
+                });
+                self.pages.loot_edits = true;
+            }
+            _ => {}
+        }
+    }
+}

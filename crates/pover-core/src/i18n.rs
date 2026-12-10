@@ -45,6 +45,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("core", include_str!("../../../data/i18n/pt-BR/core.json")),
     ("craft", include_str!("../../../data/i18n/pt-BR/craft.json")),
     ("build", include_str!("../../../data/i18n/pt-BR/build.json")),
+    ("filter", include_str!("../../../data/i18n/pt-BR/filter.json")),
 ];
 
 /// Game words inside the Portuguese text, written `{g:waystone}`: they follow the game client, so a player on the
@@ -72,6 +73,7 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("magic", "Magic", "Magic", "Mágico", "Mágicos"),
     ("normal", "Normal", "Normal", "Normal", "Normais"),
     ("corrupted", "Corrupted", "Corrupted", "Corrompido", "Corrompidos"),
+    ("twice_corrupted", "Twice Corrupted", "Twice Corrupted", "Corrompido Duas Vezes", "Corrompidos Duas Vezes"),
     ("desecrated", "Desecrated", "Desecrated", "Profanado", "Profanados"),
     ("fractured", "Fractured", "Fractured", "Fraturado", "Fraturados"),
     ("unidentified", "Unidentified", "Unidentified", "Não identificado", "Não identificados"),
@@ -84,6 +86,8 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("breach", "Breach", "Breaches", "Fenda", "Fendas"),
     ("ritual", "Ritual", "Rituals", "Ritual", "Rituais"),
     ("abyss", "Abyss", "Abysses", "Abismo", "Abismos"),
+    // Where the game picks its loot filter.
+    ("filter_option", "Options → Game → Item Filter", "", "Opções → Jogo → Filtro de Itens", ""),
 ];
 
 static LANG: AtomicU8 = AtomicU8::new(0);
