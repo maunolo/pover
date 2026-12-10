@@ -556,8 +556,10 @@ pub enum Catalyst {
 /// Most catalyst quality an item can have.
 pub const MAX_QUALITY: u32 = 20;
 
-/// Essences whose modifier comes fractured (1.0).
-const FRACTURED_ESSENCES: [&str; 1] = ["Essence of the Breach"];
+/// Essences whose modifier comes fractured (1.0): the Essence of the Breach's "+20% to Maximum Quality", and the
+/// "+1 Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels.
+const FRACTURED_ESSENCES: [&str; 3] =
+    ["Essence of the Breach", "Ancient Potent Liquid Contempt", "Ancient Liquid Contempt"];
 
 impl Catalyst {
     pub const ALL: [Catalyst; 13] = [
@@ -1835,7 +1837,7 @@ impl CraftItem {
         Ok(it)
     }
 
-    /// Since 1.0 the Essence of the Breach's modifier (the one just added) comes fractured.
+    /// Since 1.0 the modifier of some essences (the one just added) comes fractured: see `FRACTURED_ESSENCES`.
     fn fracture_essence(&mut self, name: &str) {
         if FRACTURED_ESSENCES.contains(&name)
             && let Some(m) = self.mods.last_mut()
@@ -3102,6 +3104,12 @@ Twice Corrupted";
         let body = item("body_armours_str", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng);
         let body = body.unwrap().item.apply(&Action::Essence("Essence of the Body".into()), &none(), &mut rng);
         assert!(body.unwrap().item.mods.iter().all(|m| !m.fractured));
+        // The Ancient Contempt emotions' "+1 ... Modifier allowed" on time-lost jewels does.
+        let jewel = rare("time-lost_emerald", 4, &mut rng);
+        let contempt = Action::Essence("Ancient Potent Liquid Contempt".into());
+        let out = jewel.apply(&contempt, &none(), &mut rng).unwrap().item;
+        let m = out.mods.iter().find(|m| m.fractured).expect("a fractured modifier");
+        assert!(m.def().is_some_and(|d| d.text[0].ends_with("Modifier allowed")), "{:?}", m.def().map(|d| &d.text));
     }
 
     #[test]

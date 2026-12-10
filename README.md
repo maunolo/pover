@@ -117,8 +117,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - The 1.0 rules apply: one crafted modifier per item (two with Astrid's Creativity) and one desecrated modifier;
   alloys replace a modifier like Perfect essences; a flux turns one random resistance modifier (never a fractured
   one) and never makes a second of its element; the Fracturing Orb needs 4 modifiers that aren't desecrated and
-  never fractures a desecrated one; the Essence of the Breach's modifier comes fractured; a corrupted item takes
-  only the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
+  never fractures a desecrated one; the Essence of the Breach's modifier comes fractured, and so does the "+1
+  Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels; a corrupted item takes only
+  the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
 - **Base implicits**: the item card shows its base's implicit modifiers, and the ones that change the room count:
   an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed") has room for 2 prefixes and 2
