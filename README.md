@@ -293,15 +293,18 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 
 ## Game rules
 
-Like Exile-UI, Exiled Exchange 2 and Guia do Exilado, Pover follows GGG's overlay rules:
-one action per key press, no game memory access, no injected code.
+Like Exile-UI, Exiled Exchange 2 and Guia do Exilado, Pover follows the macro and overlay rules of
+[GGG's third-party policy](https://www.pathofexile.com/developer/docs) (its "Third-Party Policy" section): one
+action per key press, the screen or clipboard read at most once per key press and only for what you know it is
+used for, no game memory access, no injected code.
 It reads only `Client.txt`, the clipboard right after you copy something while the game is in front,
 and which window is in front.
 
 One feature reads the screen, and only if you turn it on: the **Remnant prices** reader. It copies the part of the
-screen where the Runeshape Combinations window sits when you press its key, reads the reward names with Windows'
-text recognition, and only draws prices: it never clicks or presses anything. GGG has not said whether tools may
-read the screen, so it is off by default and is your choice. Everything else works without reading the screen.
+screen where the Runeshape Combinations window sits, once, when you press its key, reads the reward names with
+Windows' text recognition, and only draws prices: it never clicks or presses anything. GGG's overlay rules allow
+reading the screen this way, but GGG doesn't promise that any tool stays allowed, so it is off by default and is
+your choice. Everything else works without reading the screen.
 
 Prices come from public data only: trade searches and listings from pathofexile.com and prices from poe.ninja. No
 account or login is used, and requests stay within the trade site's rate limits (about 6 searches a minute over
