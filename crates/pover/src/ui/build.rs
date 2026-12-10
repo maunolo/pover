@@ -126,7 +126,7 @@ fn supports(n: u32) -> String {
 }
 
 /// When a file was saved: its time today, else its day.
-fn saved_at(t: SystemTime) -> String {
+pub(crate) fn saved_at(t: SystemTime) -> String {
     let ms = |t: SystemTime| t.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis() as u64).ok();
     let (Some(then), Some(now)) = (ms(t), ms(SystemTime::now())) else { return String::new() };
     match (crate::win32::shell::local_time(then), crate::win32::shell::local_time(now)) {

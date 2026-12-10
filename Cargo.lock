@@ -4326,9 +4326,11 @@ dependencies = [
 name = "pover-core"
 version = "0.6.0"
 dependencies = [
+ "flate2",
  "log",
  "memchr",
  "regex",
+ "roxmltree",
  "rusqlite",
  "serde",
  "serde_json",

@@ -48,6 +48,8 @@ pub enum Tab {
     Craft,
     /// The player's Path of Building build.
     Build,
+    /// A build guide followed while levelling.
+    Guide,
     Macros,
     Economy,
     /// Price checks done.
@@ -223,6 +225,7 @@ pub(crate) struct Pages {
     pub loot_look: Option<String>,
     pub loot_import: bool,
     pub loot_edits: bool,
+    pub guide: crate::ui::guide::GuidePage,
 }
 
 impl Default for Pages {
@@ -276,6 +279,7 @@ impl Default for Pages {
             loot_look: None,
             loot_import: false,
             loot_edits: false,
+            guide: Default::default(),
         }
     }
 }
@@ -343,7 +347,10 @@ impl MainWindow {
         let name = key.trim_start_matches("q:").to_string();
         cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
             InputEvent::Changed => cx.notify(),
-            InputEvent::Submit => this.craft_search_submitted(&name, cx),
+            InputEvent::Submit => {
+                this.craft_search_submitted(&name, cx);
+                this.guide_search_submitted(&name, cx);
+            }
         })
         .detach();
         self.inputs.insert(key, input.clone());
@@ -505,6 +512,7 @@ impl MainWindow {
             | "build-tree-hover"
             | "build-tree-plan"
             | "build-update-character" => Tab::Build,
+            "guide" | "guide-empty" | "guide-menu" => Tab::Guide,
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {
@@ -515,6 +523,9 @@ impl MainWindow {
         }
         if self.tab == Tab::Loot {
             self.loot_demo(page, cx);
+        }
+        if self.tab == Tab::Guide {
+            self.guide_demo(page, cx);
         }
         if matches!(
             page,
@@ -677,6 +688,7 @@ impl Render for MainWindow {
             Tab::Loot => self.loot_page(cx).into_any_element(),
             Tab::Craft => self.craft_page(cx).into_any_element(),
             Tab::Build => self.build_page(window, cx).into_any_element(),
+            Tab::Guide => self.guide_page(cx).into_any_element(),
             Tab::Macros => self.macros_page(cx).into_any_element(),
             Tab::Economy => self.economy_page(cx).into_any_element(),
             Tab::History => self.history_page(cx).into_any_element(),
@@ -872,6 +884,7 @@ impl Render for MainWindow {
             .child(nav(Tab::Loot, "▽", tr!("Loot filter"), cx))
             .child(nav(Tab::Craft, "⚒", tr!("Crafting"), cx))
             .child(nav(Tab::Build, "⚔", tr!("Build"), cx))
+            .child(nav(Tab::Guide, "⚑", tr!("Guide"), cx))
             .child(nav(Tab::Macros, "⌨", "Macros", cx))
             .when(trade_on, |d| {
                 d.child(nav(Tab::Economy, "¤", tr!("Economy"), cx)).child(nav(

@@ -8,6 +8,7 @@ pub mod build_work;
 pub mod builder;
 pub mod craft;
 pub mod economy;
+pub mod guide;
 pub mod help;
 pub mod history;
 pub mod hud;

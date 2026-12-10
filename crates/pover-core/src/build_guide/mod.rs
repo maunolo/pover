@@ -1,0 +1,615 @@
+//! Build guides: a build split into steps (the author's trees, skill sets and item sets in a Path of Building build,
+//! or the steps of a Maxroll planner), each with the level it starts at, its skill gems, its passive tree and its
+//! gear, and the author's notes. A guide is imported from a link or a code ([`link`]) and followed by the
+//! character's level: the step shown is the last one whose level has been reached.
+//!
+//! Not to be confused with [`crate::guide`], the campaign guide.
+
+pub mod link;
+pub mod maxroll;
+pub mod pob_data;
+pub mod pob_xml;
+
+use std::collections::HashSet;
+use std::io::Read;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use crate::data::{BonusCategory, GameData};
+
+/// Where a guide came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Site {
+    /// A Path of Building code pasted.
+    Code,
+    /// A build in Path of Building's builds folder.
+    PobFile,
+    Pobbin,
+    Ninja,
+    Maxroll,
+    Poe2db,
+    Pastebin,
+    Rentry,
+    Mobalytics,
+}
+
+impl Site {
+    /// The site's name as it writes it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Site::Code => "Path of Building",
+            Site::PobFile => "Path of Building",
+            Site::Pobbin => "pobb.in",
+            Site::Ninja => "poe.ninja",
+            Site::Maxroll => "Maxroll",
+            Site::Poe2db => "poe2db",
+            Site::Pastebin => "Pastebin",
+            Site::Rentry => "Rentry",
+            Site::Mobalytics => "Mobalytics",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub site: Site,
+    /// The link it was imported from (Update fetches it again); `None` for a pasted code.
+    #[serde(default)]
+    pub link: Option<String>,
+    /// The build file it was read from (a build of the player's own).
+    #[serde(default)]
+    pub file: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guide {
+    /// Its file's name in Pover's guides folder.
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub ascendancy: Option<String>,
+    pub source: Source,
+    /// When it was imported or last updated (ms since 1970).
+    pub imported_ms: u64,
+    /// The build's notes as the author wrote them (Path of Building's colour codes kept).
+    #[serde(default)]
+    pub notes: String,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub title: String,
+    /// The part of the guide it belongs to ("Leveling", "Endgame": a planner's profiles); empty when there is one.
+    #[serde(default)]
+    pub group: String,
+    /// The level it starts at, from the guide or its title.
+    #[serde(default)]
+    pub level: Option<u32>,
+    /// The level the player set for it (kept when the guide is updated).
+    #[serde(default)]
+    pub level_set: Option<u32>,
+    #[serde(default)]
+    pub skills: Vec<SkillGroup>,
+    #[serde(default)]
+    pub tree: Option<StepTree>,
+    #[serde(default)]
+    pub items: Vec<StepItem>,
+    /// The step's own notes (a planner's notes for it).
+    #[serde(default)]
+    pub notes: String,
+}
+
+impl Step {
+    /// The level it starts at: the player's, else the guide's.
+    pub fn start(&self) -> Option<u32> {
+        self.level_set.or(self.level)
+    }
+
+    /// Every gem name in the step (enabled groups and gems).
+    pub fn gem_names(&self) -> HashSet<&str> {
+        self.skills
+            .iter()
+            .filter(|g| g.enabled)
+            .flat_map(|g| g.gems.iter().filter(|x| x.enabled))
+            .map(|g| g.name.as_str())
+            .collect()
+    }
+}
+
+/// A skill and its supports (a Path of Building socket group).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillGroup {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    pub gems: Vec<StepGem>,
+}
+
+impl SkillGroup {
+    pub fn skills(&self) -> impl Iterator<Item = &StepGem> {
+        self.gems.iter().filter(|g| !g.support)
+    }
+
+    pub fn supports(&self) -> impl Iterator<Item = &StepGem> {
+        self.gems.iter().filter(|g| g.support)
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepGem {
+    pub name: String,
+    #[serde(default)]
+    pub support: bool,
+    #[serde(default)]
+    pub level: u32,
+    #[serde(default)]
+    pub quality: u32,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+/// The step's passive tree: the passives taken (Path of Building's node ids).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepTree {
+    /// Path of Building's tree version ("0_3"); empty when the source doesn't say.
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub class_id: u32,
+    #[serde(default)]
+    pub ascendancy_id: u32,
+    pub nodes: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Rarity {
+    #[default]
+    Normal,
+    Magic,
+    Rare,
+    Unique,
+}
+
+impl Rarity {
+    pub fn parse(text: &str) -> Self {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "magic" => Rarity::Magic,
+            "rare" => Rarity::Rare,
+            "unique" | "relic" => Rarity::Unique,
+            _ => Rarity::Normal,
+        }
+    }
+}
+
+/// An item of the step, in a Path of Building slot ("Weapon 1", "Body Armour", "Ring 2", "Flask 1", "Charm 1").
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepItem {
+    pub slot: String,
+    pub rarity: Rarity,
+    /// Empty for an item without a name of its own (a normal or magic item, an unnamed rare of a planner).
+    #[serde(default)]
+    pub name: String,
+    /// Empty when the source doesn't say (a planner's rares).
+    #[serde(default)]
+    pub base: String,
+    #[serde(default)]
+    pub implicits: Vec<String>,
+    #[serde(default)]
+    pub mods: Vec<String>,
+    /// The item as Path of Building writes it, when it came from a build.
+    #[serde(default)]
+    pub text: String,
+}
+
+impl StepItem {
+    /// Same item as `other` (the step keeps it).
+    pub fn same(&self, other: &StepItem) -> bool {
+        self.rarity == other.rarity
+            && self.name == other.name
+            && self.base == other.base
+            && self.implicits == other.implicits
+            && self.mods == other.mods
+    }
+}
+
+/// What a step changes from the one before it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Changes {
+    /// Gems it adds, and the ones it no longer has (by name, in the step's order).
+    pub new_gems: Vec<String>,
+    pub gone_gems: Vec<String>,
+    /// Passives it takes, and the ones it refunds.
+    pub new_nodes: Vec<u32>,
+    pub gone_nodes: Vec<u32>,
+    /// The slots whose item changes (or that get one).
+    pub items: Vec<String>,
+}
+
+/// What `step` changes from `before` (the step before it; `None` for the first one, where everything is new).
+pub fn changes(before: Option<&Step>, step: &Step) -> Changes {
+    let empty = Step::default();
+    let before = before.unwrap_or(&empty);
+    let had = before.gem_names();
+    let has = step.gem_names();
+    let mut out = Changes::default();
+    let mut seen = HashSet::new();
+    for g in step.skills.iter().filter(|g| g.enabled).flat_map(|g| &g.gems).filter(|g| g.enabled) {
+        if !had.contains(g.name.as_str()) && seen.insert(g.name.as_str()) {
+            out.new_gems.push(g.name.clone());
+        }
+    }
+    let mut seen = HashSet::new();
+    for g in before.skills.iter().filter(|g| g.enabled).flat_map(|g| &g.gems).filter(|g| g.enabled) {
+        if !has.contains(g.name.as_str()) && seen.insert(g.name.as_str()) {
+            out.gone_gems.push(g.name.clone());
+        }
+    }
+    let old: HashSet<u32> = before.tree.iter().flat_map(|t| t.nodes.iter().copied()).collect();
+    let new: HashSet<u32> = step.tree.iter().flat_map(|t| t.nodes.iter().copied()).collect();
+    out.new_nodes = step.tree.iter().flat_map(|t| t.nodes.iter().copied()).filter(|n| !old.contains(n)).collect();
+    out.gone_nodes = before.tree.iter().flat_map(|t| t.nodes.iter().copied()).filter(|n| !new.contains(n)).collect();
+    for item in &step.items {
+        let kept = before.items.iter().any(|b| b.slot == item.slot && b.same(item));
+        if !kept {
+            out.items.push(item.slot.clone());
+        }
+    }
+    out
+}
+
+/// The step to follow at `level`: the one with the highest start reached (the first of those that start together).
+/// Steps without a level are skipped. `None` when no step has started yet.
+pub fn current_step(steps: &[Step], level: u32) -> Option<usize> {
+    let mut best: Option<(usize, u32)> = None;
+    for (i, s) in steps.iter().enumerate() {
+        let Some(start) = s.start() else { continue };
+        if start <= level && best.is_none_or(|(_, b)| start > b) {
+            best = Some((i, start));
+        }
+    }
+    best.map(|(i, _)| i)
+}
+
+/// The step after `index` that starts later (the next one to come at a higher level).
+pub fn next_step(steps: &[Step], index: usize) -> Option<usize> {
+    let from = steps.get(index)?.start()?;
+    steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.start().is_some_and(|l| l > from))
+        .min_by_key(|(i, s)| (s.start(), *i))
+        .map(|(i, _)| i)
+}
+
+/// The last level of step `index`: one below the next step's start.
+pub fn step_end(steps: &[Step], index: usize) -> Option<u32> {
+    next_step(steps, index).and_then(|n| steps[n].start()).map(|l| l.saturating_sub(1))
+}
+
+// -------------------------------------------------------------------- levels from titles
+
+static RE_RANGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:^|[^\d.])(\d{1,3})\s*(?:-|–|—|to|a|até)\s*(\d{1,3})(?:$|[^\d%])").unwrap());
+static RE_LABELED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:level|lvl|lv|nível|nivel)\.?\s*(\d{1,3})\b").unwrap());
+static RE_PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^\d])(\d{1,3})\s*\+").unwrap());
+static RE_UP_TO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:up\s*to|until|till|before|até|<)\s*(?:level|lvl|lv|nível)?\.?\s*(\d{1,3})\b").unwrap()
+});
+static RE_ACT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:acts?|ato|atos)\s*(\d)\b").unwrap());
+static RE_MAPS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:maps|mapping|map|endgame|end\s*game|atlas|mapas)\b").unwrap());
+
+/// The first level of maps, for steps named after them ("Early maps", "Endgame").
+pub const MAPS_LEVEL: u32 = 65;
+
+/// What a step's title says of its levels: where it starts, or only where it ends ("up to 30").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TitleLevel {
+    pub start: Option<u32>,
+    pub end: Option<u32>,
+}
+
+/// The levels a step's title gives: "24-35", "Level 24", "lv24", "65+", "up to 30", "Act 3" (the act's first area
+/// level), "Early maps" ([`MAPS_LEVEL`]).
+pub fn title_level(title: &str, data: &GameData) -> TitleLevel {
+    let ok = |n: u32| (1..=100).contains(&n);
+    let num = |c: &regex::Captures, i: usize| c.get(i).and_then(|m| m.as_str().parse::<u32>().ok());
+    if let Some(c) = RE_RANGE.captures(title)
+        && let (Some(a), Some(b)) = (num(&c, 1), num(&c, 2))
+        && ok(a)
+        && ok(b)
+        && a < b
+        // "Act 2-3" names acts.
+        && !RE_ACT.find_iter(title).any(|m| m.end() == c.get(1).map_or(0, |g| g.end()))
+    {
+        return TitleLevel { start: Some(a), end: Some(b) };
+    }
+    if let Some(c) = RE_LABELED.captures(title)
+        && let Some(a) = num(&c, 1).filter(|&a| ok(a))
+    {
+        return TitleLevel { start: Some(a), end: None };
+    }
+    if let Some(c) = RE_UP_TO.captures(title)
+        && let Some(b) = num(&c, 1).filter(|&b| ok(b))
+    {
+        return TitleLevel { start: None, end: Some(b) };
+    }
+    if let Some(c) = RE_PLUS.captures(title)
+        && let Some(a) = num(&c, 1).filter(|&a| ok(a))
+    {
+        return TitleLevel { start: Some(a), end: None };
+    }
+    if let Some(c) = RE_ACT.captures(title)
+        && let Some(act) = num(&c, 1)
+        && let Some(level) = act_level(act, data)
+    {
+        return TitleLevel { start: Some(level), end: None };
+    }
+    if RE_MAPS.is_match(title) {
+        return TitleLevel { start: Some(MAPS_LEVEL), end: None };
+    }
+    TitleLevel::default()
+}
+
+/// The level an act starts at: its lowest area level (1 for Act 1). `None` for an act the game data doesn't have.
+pub fn act_level(act: u32, data: &GameData) -> Option<u32> {
+    if act == 1 {
+        return Some(1);
+    }
+    data.areas.iter().filter(|a| a.act == act && !a.town).filter_map(|a| a.level_min).map(|l| l.round() as u32).min()
+}
+
+/// Gives every step without a level from its source one from its title, else the level after the step before
+/// ended ("up to 30" ends at 30). The first step starts at 1 when nothing says otherwise.
+pub fn fill_levels(steps: &mut [Step], data: &GameData) {
+    let mut prev_end: Option<u32> = None;
+    for (i, step) in steps.iter_mut().enumerate() {
+        let t = title_level(&step.title, data);
+        if step.level.is_none() {
+            step.level = t.start.or(prev_end.map(|e| e + 1)).or((i == 0).then_some(1));
+        }
+        prev_end = t.end;
+    }
+}
+
+/// Keeps the levels the player set in `old` on the steps of `new` with the same title (and group).
+pub fn keep_levels(new: &mut [Step], old: &[Step]) {
+    for step in new.iter_mut() {
+        if let Some(o) = old.iter().find(|o| o.title == step.title && o.group == step.group) {
+            step.level_set = o.level_set;
+        }
+    }
+}
+
+// -------------------------------------------------------------------- pairing the author's sets
+
+/// The text a title is matched on: lowercase letters and digits.
+fn key(title: &str) -> String {
+    title.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Pairs lists of titled sets into steps: the longest list drives (the first of the longest), and each step takes
+/// from the other lists the set with the same title, else the last one whose title level has been reached, else
+/// the one at its place (or the last). A list of one set gives it to every step. Returns, for each step, its title
+/// and the index taken from each list (`None` for an empty list).
+pub fn pair(lists: &[Vec<String>], data: &GameData) -> Vec<(String, Vec<Option<usize>>)> {
+    let Some(driver) = (0..lists.len()).max_by_key(|&i| (lists[i].len(), std::cmp::Reverse(i))) else {
+        return Vec::new();
+    };
+    let count = lists[driver].len().max(1);
+    let level = |t: &str| title_level(t, data).start;
+    (0..count)
+        .map(|i| {
+            let title = lists[driver].get(i).cloned().unwrap_or_default();
+            let picks = lists
+                .iter()
+                .enumerate()
+                .map(|(l, list)| {
+                    if list.is_empty() {
+                        return None;
+                    }
+                    if l == driver {
+                        return Some(i);
+                    }
+                    if list.len() == 1 {
+                        return Some(0);
+                    }
+                    let k = key(&title);
+                    if !k.is_empty()
+                        && let Some(j) = list.iter().position(|t| key(t) == k)
+                    {
+                        return Some(j);
+                    }
+                    if let Some(at) = level(&title) {
+                        let reached = list
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(j, t)| level(t).map(|l| (j, l)))
+                            .filter(|&(_, l)| l <= at)
+                            .max_by_key(|&(j, l)| (l, std::cmp::Reverse(j)));
+                        if let Some((j, _)) = reached {
+                            return Some(j);
+                        }
+                    }
+                    Some(i.min(list.len() - 1))
+                })
+                .collect();
+            (title, picks)
+        })
+        .collect()
+}
+
+// -------------------------------------------------------------------- passive points by level
+
+/// Passive points a character has at `level`: one per level after the first, and the campaign's quest points
+/// whose area is at or below that level.
+pub fn passive_points(level: u32, data: &GameData) -> u32 {
+    let quests: u32 = data
+        .bonuses
+        .iter()
+        .filter(|b| b.cat == BonusCategory::Passive)
+        .filter(|b| {
+            let area_level = b.area.as_deref().and_then(|a| data.area(a)).and_then(|a| a.level_min);
+            area_level.is_some_and(|l| l.round() as u32 <= level)
+        })
+        .filter_map(|b| b.value)
+        .sum();
+    level.saturating_sub(1) + quests
+}
+
+// -------------------------------------------------------------------- build codes
+
+/// The build XML in a Path of Building code (base64 of zlib). `None` when it isn't one.
+pub fn code_xml(code: &str) -> Option<String> {
+    let bytes = crate::pob::code_bytes(code)?;
+    let mut xml = String::new();
+    flate2::read::ZlibDecoder::new(&bytes[..]).read_to_string(&mut xml).ok()?;
+    xml.contains("<PathOfBuilding").then_some(xml)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data() -> &'static GameData {
+        GameData::get(crate::i18n::Lang::En)
+    }
+
+    fn step(title: &str) -> Step {
+        Step { title: title.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn levels_from_titles() {
+        let d = data();
+        let lv = |t: &str| title_level(t, d);
+        assert_eq!(lv("Level 24-35"), TitleLevel { start: Some(24), end: Some(35) });
+        assert_eq!(lv("24 to 35"), TitleLevel { start: Some(24), end: Some(35) });
+        assert_eq!(lv("lv24 Act 3").start, Some(24));
+        assert_eq!(lv("Lvl. 12").start, Some(12));
+        assert_eq!(lv("65+").start, Some(65));
+        assert_eq!(lv("Up to 30"), TitleLevel { start: None, end: Some(30) });
+        assert_eq!(lv("Act 1").start, Some(1));
+        assert!(lv("Act 2").start.is_some_and(|l| l > 1 && l < 30));
+        assert_eq!(lv("Early maps").start, Some(MAPS_LEVEL));
+        assert_eq!(lv("Bossing"), TitleLevel::default());
+        // "Act 2-3" is acts, not levels 2 to 3.
+        assert_eq!(lv("Act 2-3").start, act_level(2, d));
+        // A percentage is not a level range.
+        assert_eq!(lv("20-30% more damage"), TitleLevel::default());
+    }
+
+    #[test]
+    fn levels_filled_in_order() {
+        let mut steps = vec![step("Campaign start"), step("Up to 30"), step("Next"), step("Bossing"), step("Level 50")];
+        steps[3].level = Some(70);
+        fill_levels(&mut steps, data());
+        let got: Vec<_> = steps.iter().map(|s| s.level).collect();
+        assert_eq!(got, [Some(1), None, Some(31), Some(70), Some(50)]);
+    }
+
+    #[test]
+    fn the_step_of_a_level() {
+        let mut steps: Vec<Step> = ["a", "b", "c", "d"].map(step).to_vec();
+        steps[0].level = Some(1);
+        steps[1].level = Some(12);
+        steps[2].level = Some(24);
+        steps[3].level_set = Some(65);
+        assert_eq!(current_step(&steps, 1), Some(0));
+        assert_eq!(current_step(&steps, 23), Some(1));
+        assert_eq!(current_step(&steps, 31), Some(2));
+        assert_eq!(current_step(&steps, 90), Some(3));
+        assert_eq!(next_step(&steps, 2), Some(3));
+        assert_eq!(step_end(&steps, 1), Some(23));
+        assert_eq!(next_step(&steps, 3), None);
+        steps[0].level = Some(5);
+        assert_eq!(current_step(&steps, 3), None);
+    }
+
+    #[test]
+    fn sets_paired_by_title_then_level_then_place() {
+        let d = data();
+        let s = |v: &[&str]| v.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        let lists = vec![s(&["Act 1", "Act 2", "Act 3", "Act 4"]), s(&["Act 1", "Act 3"]), s(&["Tree"]), vec![]];
+        let got = pair(&lists, d);
+        let picks: Vec<_> = got.iter().map(|(_, p)| p.clone()).collect();
+        assert_eq!(got[2].0, "Act 3");
+        assert_eq!(picks[0], [Some(0), Some(0), Some(0), None]);
+        // Act 2 has no item set of its own: Act 1's, the last reached.
+        assert_eq!(picks[1], [Some(1), Some(0), Some(0), None]);
+        assert_eq!(picks[2], [Some(2), Some(1), Some(0), None]);
+        assert_eq!(picks[3], [Some(3), Some(1), Some(0), None]);
+        // No titles to go by: by place.
+        let lists = vec![s(&["a", "b"]), s(&["x", "y", "z"])];
+        let got = pair(&lists, d);
+        assert_eq!(got.len(), 3);
+        assert_eq!(got[2].1, [Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn what_a_step_changes() {
+        let gem = |n: &str, support: bool| StepGem { name: n.into(), support, level: 1, quality: 0, enabled: true };
+        let group = |g: Vec<StepGem>| SkillGroup { label: String::new(), enabled: true, gems: g };
+        let item = |slot: &str, name: &str| StepItem { slot: slot.into(), name: name.into(), ..Default::default() };
+        let a = Step {
+            skills: vec![group(vec![gem("Twister", false), gem("Pierce I", true)])],
+            tree: Some(StepTree { nodes: vec![1, 2], ..Default::default() }),
+            items: vec![item("Body Armour", "Old"), item("Helmet", "Hat")],
+            ..Default::default()
+        };
+        let b = Step {
+            skills: vec![
+                group(vec![gem("Lightning Spear", false), gem("Chain I", true)]),
+                group(vec![gem("Twister", false)]),
+            ],
+            tree: Some(StepTree { nodes: vec![1, 3, 4], ..Default::default() }),
+            items: vec![item("Body Armour", "New"), item("Helmet", "Hat"), item("Ring 1", "Loop")],
+            ..Default::default()
+        };
+        let c = changes(Some(&a), &b);
+        assert_eq!(c.new_gems, ["Lightning Spear", "Chain I"]);
+        assert_eq!(c.gone_gems, ["Pierce I"]);
+        assert_eq!(c.new_nodes, [3, 4]);
+        assert_eq!(c.gone_nodes, [2]);
+        assert_eq!(c.items, ["Body Armour", "Ring 1"]);
+        assert_eq!(changes(None, &a).new_gems.len(), 2);
+    }
+
+    #[test]
+    fn levels_kept_on_update() {
+        let mut old = vec![step("Bossing")];
+        old[0].level_set = Some(80);
+        let mut new = vec![step("Act 1"), step("Bossing")];
+        keep_levels(&mut new, &old);
+        assert_eq!(new[1].level_set, Some(80));
+        assert_eq!(new[0].level_set, None);
+    }
+
+    #[test]
+    fn passive_points_grow_with_level() {
+        let d = data();
+        assert_eq!(passive_points(1, d), 0);
+        assert!(passive_points(30, d) > 29);
+        assert!(passive_points(60, d) >= passive_points(30, d) + 30);
+    }
+}

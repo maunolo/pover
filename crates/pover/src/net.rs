@@ -3,8 +3,8 @@
 //! text (pictures are saved to a file instead).
 //!
 //! Only public data is asked for: trade searches, listings and reference data from pathofexile.com, prices
-//! from poe.ninja, and the pictures of currency and item bases (pathofexile.com and poe2db.tw image servers). No
-//! account, cookie or personal detail is sent.
+//! from poe.ninja, the pictures of currency and item bases (pathofexile.com and poe2db.tw image servers), and the
+//! build guides the player imports by link (on their click only). No account, cookie or personal detail is sent.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -42,6 +42,8 @@ pub enum Api {
     Data,
     Ninja,
     Image,
+    /// A build guide the player imports: Path of Building codes from build sites, Maxroll planners.
+    Build,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,7 +107,7 @@ impl Net {
     fn queue(&self, api: Api, url: String, body: Option<String>, save: Option<PathBuf>) -> oneshot::Receiver<Answer> {
         let (reply, rx) = oneshot::channel();
         let queue = match api {
-            Api::Ninja => &self.ninja,
+            Api::Ninja | Api::Build => &self.ninja,
             Api::Image => &self.images,
             _ => &self.trade,
         };
@@ -146,7 +148,7 @@ fn worker(rx: mpsc::Receiver<Job>) {
     let mut last: Option<Instant> = None;
     for job in rx {
         let gap = match job.api {
-            Api::Ninja => NINJA_GAP,
+            Api::Ninja | Api::Build => NINJA_GAP,
             Api::Image => IMAGE_GAP,
             _ => Duration::ZERO,
         };

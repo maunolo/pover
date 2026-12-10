@@ -192,6 +192,8 @@ pub struct Pover {
     pub stash: Option<crate::stash::StashShown>,
     /// The Loot filter page's work, once it opened.
     pub loot: Option<crate::loot::LootWork>,
+    /// The Guide page: build guides imported and the import running.
+    pub guides: crate::build_guide::Guides,
     /// The Remnant window is being read, before any price shows.
     pub(crate) stash_reading: bool,
     /// A price check hotkey was pressed: (pinned, when). The next copy opens the check.
@@ -228,6 +230,7 @@ impl Pover {
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
         let price_log = db.load_price_checks();
+        let guides = crate::build_guide::Guides::load(&dir.join("guides"));
         {
             let mut ctl = log_ctl.lock().unwrap();
             ctl.manual = config.log.file.clone();
@@ -257,6 +260,7 @@ impl Pover {
             pob: Default::default(),
             stash: None,
             loot: None,
+            guides,
             stash_reading: false,
             pending_price: None,
             pending_pt_copy: None,

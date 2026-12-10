@@ -13,3 +13,6 @@ serde.workspace = true
 serde_json.workspace = true
 # How Path of Building links a build to a character (the SHA-1 of its name).
 sha1_smol = "1"
+# Build guides: Path of Building build codes (zlib) and their XML.
+flate2 = "1"
+roxmltree = "0.20"

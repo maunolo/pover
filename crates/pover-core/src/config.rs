@@ -28,6 +28,7 @@ pub struct Config {
     pub pob: PobConfig,
     pub stash: StashConfig,
     pub loot: LootConfig,
+    pub build_guide: BuildGuideConfig,
 }
 
 /// Pover's language, and the game client's.
@@ -61,6 +62,7 @@ impl Default for Config {
             pob: PobConfig::default(),
             stash: StashConfig::default(),
             loot: LootConfig::default(),
+            build_guide: BuildGuideConfig::default(),
         }
     }
 }
@@ -623,4 +625,12 @@ pub struct LootConfig {
     pub imported: u64,
     /// The player's edits, in order.
     pub changes: Vec<crate::filter::Change>,
+}
+
+/// The Guide page: build guides imported (kept in the app's folder, one file each) and the one followed.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BuildGuideConfig {
+    /// The guide followed (its id; "" = the first one).
+    pub follow: String,
 }

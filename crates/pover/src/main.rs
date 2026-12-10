@@ -3,6 +3,7 @@
 //! Pover: a lightweight Path of Exile 2 overlay.
 
 mod app;
+mod build_guide;
 #[cfg(debug_assertions)]
 mod demo;
 mod hotkeys;
