@@ -341,6 +341,52 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         s.stash_demo_remnant(file, cx);
                     }
                 }
+                // The build guide in game (the made-up build of the Guide page): its step's card, the notices of a
+                // new step (its level, an area of its level) and the HUD's line, for a character at level 31.
+                "build-card" | "build-card-compact" | "build-notice" | "build-notice-area" | "build-hud" => {
+                    if s.guides.list.is_empty() {
+                        s.guide_demo(crate::ui::guide::DEMO_BUILD, cx);
+                    }
+                    s.guides.park = offscreen;
+                    if part == "build-card-compact" {
+                        s.config.build_guide.compact = true;
+                    }
+                    let part = part.to_string();
+                    // After the game log's own level is in.
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(2500)).await;
+                        let _ = this.update(cx, |s, cx| {
+                            use crate::guide_game::{NoticeKind, StepCard};
+                            s.game.char_level = Some(31);
+                            if part == "build-hud" {
+                                let (x, y) = crate::overlay::PARK;
+                                s.config.hud.enabled = true;
+                                s.config.hud.hide_outside_campaign = false;
+                                s.config.hud.position = Some((x, y));
+                                s.game.area_id = Some("g1_2".into());
+                                s.game.area_level = Some(30);
+                                s.game.on_login = false;
+                            }
+                            let Some(g) = s.guide_followed().cloned() else { return };
+                            for v in g.steps.iter().filter_map(|st| st.tree.as_ref()).map(|t| t.version.clone()) {
+                                s.guide_tree_want(&v, cx);
+                            }
+                            match part.as_str() {
+                                "build-card" | "build-card-compact" => {
+                                    s.guides.card = Some(StepCard { guide: g.id.clone(), step: 2 })
+                                }
+                                "build-notice" => s.guide_notice(g.id.clone(), 2, NoticeKind::Level),
+                                "build-notice-area" => {
+                                    s.game.char_level = Some(33);
+                                    s.guide_notice(g.id.clone(), 3, NoticeKind::Area { area_level: 36 });
+                                }
+                                _ => {}
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
                 "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),
                 "macros" if !offscreen => s.open_menu(MenuKind::Macros, cx),
                 _ => {}

@@ -1345,10 +1345,11 @@ impl MainWindow {
                     cx.notify();
                 }
             }));
+        // Its own width: a share of a column sized by its content can come out as nothing.
         let body = div()
             .id("guide-tree")
             .relative()
-            .w_full()
+            .w(px(w))
             .h(px(h))
             .overflow_hidden()
             .rounded(px(5.))
@@ -1412,7 +1413,7 @@ impl MainWindow {
             .child(canvas)
             .children(tooltip)
             .child(buttons);
-        div().w_full().child(body)
+        div().w(px(w)).child(body)
     }
 }
 

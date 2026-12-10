@@ -45,6 +45,11 @@ pub enum Placement {
         x: i32,
         y: i32,
     },
+    /// Right edge at `right`, top at `y` (a card on the game's right side).
+    Right {
+        right: i32,
+        y: i32,
+    },
 }
 
 struct SlotState {
@@ -207,6 +212,13 @@ fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect>
             let area = native::monitor_at(x, y + 8);
             (
                 (x - w / 2).clamp(area.x, (area.x + area.w - w).max(area.x)),
+                y.clamp(area.y, (area.y + area.h - h).max(area.y)),
+            )
+        }
+        Placement::Right { right, y } => {
+            let area = native::monitor_at(right - 8, y + 8);
+            (
+                (right - w).clamp(area.x, (area.x + area.w - w).max(area.x)),
                 y.clamp(area.y, (area.y + area.h - h).max(area.y)),
             )
         }

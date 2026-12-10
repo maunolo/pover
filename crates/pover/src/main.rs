@@ -6,6 +6,7 @@ mod app;
 mod build_guide;
 #[cfg(debug_assertions)]
 mod demo;
+mod guide_game;
 mod hotkeys;
 mod images;
 mod instance;

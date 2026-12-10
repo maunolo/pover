@@ -14,6 +14,7 @@ use pover_core::i18n::Lang;
 use crate::hotkeys::Hotkeys;
 use crate::overlay;
 use crate::state::{self, AppEvent, LogControl, Pover};
+use crate::ui::guide_game::{GuideCard, GuideNotice};
 use crate::ui::hud::Hud;
 use crate::ui::item::ItemPopup;
 use crate::ui::main_window::MainWindow;
@@ -81,6 +82,14 @@ pub fn run(cx: &mut App) {
         let st = state.clone();
         overlay::open(cx, false, move |slot, _, cx| StashStrip::new(slot, st, cx))
     };
+    let card = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| GuideCard::new(slot, st, cx))
+    };
+    let notice = {
+        let st = state.clone();
+        overlay::open(cx, false, move |slot, _, cx| GuideNotice::new(slot, st, cx))
+    };
     // After an update the new Pover comes back where the player clicked Update.
     let updated = std::env::args().any(|a| a == crate::update::UPDATED_ARG);
     let show = !state.read(cx).config.window.start_minimized || updated;
@@ -92,6 +101,8 @@ pub fn run(cx: &mut App) {
         s.windows.price = price;
         s.windows.stash = stash;
         s.windows.stash_strip = stash_strip;
+        s.windows.card = card;
+        s.windows.notice = notice;
         if let Some((handle, hwnd)) = main {
             s.windows.main = Some(handle);
             s.windows.main_hwnd = hwnd;

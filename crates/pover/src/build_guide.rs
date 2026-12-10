@@ -11,7 +11,7 @@ use std::sync::Arc;
 use gpui::Context;
 use pover_core::build_guide::link::{self, MAXROLL_PLANNER_API, Target};
 use pover_core::build_guide::pob_data::PobLookup;
-use pover_core::build_guide::{self as bg, Guide, Site, Source, Step, keep_levels, maxroll, pob_xml};
+use pover_core::build_guide::{self as bg, Guide, GuideChanges, Site, Source, Step, keep_levels, maxroll, pob_xml};
 use pover_core::data::GameData;
 use pover_core::pob::{Request, Selection, TreeData};
 use pover_core::{pob, tr};
@@ -24,12 +24,13 @@ use crate::state::{Pover, now_ms};
 /// What the last import did, shown on the page.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GuideMessage {
-    /// Imported (or updated): its name, its steps, the steps without a level.
+    /// Imported (or updated): its name, its steps, the steps without a level; for an update, what it changed
+    /// (nothing: the guide was up to date).
     Imported {
         name: String,
         steps: usize,
         missing: usize,
-        updated: bool,
+        changes: Option<GuideChanges>,
     },
     Failed(String),
 }
@@ -45,6 +46,14 @@ pub struct Guides {
     lookup: Option<Arc<PobLookup>>,
     /// The passive trees drawn for steps, by tree version ("" for Path of Building's latest).
     pub trees: HashMap<String, GuideTree>,
+    /// In game: the notice of a step, the one coming (Try it in Settings), the steps whose area notice was shown.
+    pub notice: Option<crate::guide_game::StepNotice>,
+    pub notice_due: Option<std::time::Instant>,
+    pub told: HashSet<(String, usize)>,
+    /// In game: the step's card (its hotkey).
+    pub card: Option<crate::guide_game::StepCard>,
+    /// Debug demo: the card and the notice stay at the parking spot, where they are captured.
+    pub park: bool,
 }
 
 /// A tree version's drawing, asked of Path of Building for the steps' trees.
@@ -139,6 +148,14 @@ impl Pover {
     pub fn guide_step_now(&self) -> Option<usize> {
         let guide = self.guide_followed()?;
         bg::current_step(&guide.steps, self.game.char_level?)
+    }
+
+    /// Path of Building saved the guide's build after Pover read it (a guide from one of the player's builds).
+    pub fn guide_file_newer(guide: &Guide) -> bool {
+        let Some(file) = guide.source.file.as_deref() else { return false };
+        let modified = std::fs::metadata(file).and_then(|m| m.modified()).ok();
+        let ms = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+        ms.is_some_and(|ms| ms > guide.imported_ms.max(guide.checked_ms) + 2_000)
     }
 
     pub fn guide_follow(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -306,6 +323,28 @@ impl Pover {
                     source.code = r.code.take();
                 }
                 let old = update.as_ref().and_then(|id| self.guides.list.iter().position(|g| &g.id == id));
+                let changes = old.map(|i| {
+                    let o = &self.guides.list[i];
+                    bg::compare(&o.steps, &o.notes, &r.steps, &r.notes)
+                });
+                // Nothing new: the guide stays as it is, checked now.
+                if let (Some(i), Some(c)) = (old, &changes)
+                    && c.is_empty()
+                {
+                    let g = &mut self.guides.list[i];
+                    g.checked_ms = now_ms();
+                    let g = g.clone();
+                    self.guide_save(&g);
+                    let missing = g.steps.iter().filter(|s| s.start().is_none()).count();
+                    self.guides.message = Some(GuideMessage::Imported {
+                        name: g.name,
+                        steps: g.steps.len(),
+                        missing,
+                        changes: changes.clone(),
+                    });
+                    cx.notify();
+                    return;
+                }
                 if let Some(i) = old {
                     keep_levels(&mut r.steps, &self.guides.list[i].steps);
                 }
@@ -317,6 +356,7 @@ impl Pover {
                     ascendancy: r.ascendancy,
                     source,
                     imported_ms: now_ms(),
+                    checked_ms: now_ms(),
                     notes: r.notes,
                     steps: r.steps,
                 };
@@ -326,7 +366,7 @@ impl Pover {
                     name: guide.name.clone(),
                     steps: guide.steps.len(),
                     missing,
-                    updated: old.is_some(),
+                    changes,
                 });
                 if let Some(i) = old {
                     self.guides.list.remove(i);
@@ -552,6 +592,7 @@ mod tests {
                 ascendancy: None,
                 source: Source { site: Site::Code, link: None, file: None, code: None },
                 imported_ms: ms,
+                checked_ms: 0,
                 notes: String::new(),
                 steps: vec![Step::default()],
             };

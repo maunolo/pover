@@ -42,6 +42,10 @@ pub enum HotkeyAction {
     MenuUp,
     MenuDown,
     MenuEnter,
+    /// The build guide's step card; Q and E while the pointer is on it.
+    BuildStep,
+    BuildStepPrev,
+    BuildStepNext,
 }
 
 const MSG_APPLY: u32 = WM_APP + 1;

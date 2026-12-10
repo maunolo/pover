@@ -20,6 +20,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::{BonusCategory, GameData};
 
+/// Serde: a zero is left out of the file.
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
 /// Where a guide came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +87,9 @@ pub struct Guide {
     pub source: Source,
     /// When it was imported or last updated (ms since 1970).
     pub imported_ms: u64,
+    /// When it was last checked for a new version (0 never), changed or not.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub checked_ms: u64,
     /// The build's notes as the author wrote them (Path of Building's colour codes kept).
     #[serde(default)]
     pub notes: String,
@@ -465,6 +473,45 @@ pub fn keep_levels(new: &mut [Step], old: &[Step]) {
     }
 }
 
+/// What a new version of a guide changes: the steps (by title) whose gems, tree, items, notes or level changed, the
+/// steps it adds and the ones it no longer has, and whether the build's notes changed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GuideChanges {
+    pub changed: Vec<String>,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub notes: bool,
+}
+
+impl GuideChanges {
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.added.is_empty() && self.removed.is_empty() && !self.notes
+    }
+}
+
+/// What `new` (the steps and notes read again) changes from `old`. The levels the player set, and where the steps sit
+/// in a Path of Building build, are not changes.
+pub fn compare(old: &[Step], old_notes: &str, new: &[Step], new_notes: &str) -> GuideChanges {
+    let plain = |s: &Step| Step { level_set: None, pob_sets: None, ..s.clone() };
+    let same_step = |a: &Step, b: &Step| a.title == b.title && a.group == b.group;
+    let mut out = GuideChanges { notes: old_notes.trim() != new_notes.trim(), ..Default::default() };
+    let mut matched = vec![false; old.len()];
+    for step in new {
+        let found = old.iter().enumerate().position(|(k, o)| !matched[k] && same_step(o, step));
+        match found {
+            Some(k) => {
+                matched[k] = true;
+                if plain(&old[k]) != plain(step) {
+                    out.changed.push(step.title.clone());
+                }
+            }
+            None => out.added.push(step.title.clone()),
+        }
+    }
+    out.removed = old.iter().zip(&matched).filter(|(_, m)| !**m).map(|(o, _)| o.title.clone()).collect();
+    out
+}
+
 // -------------------------------------------------------------------- pairing the author's sets
 
 /// The text a title is matched on: lowercase letters and digits.
@@ -694,6 +741,25 @@ mod tests {
         keep_levels(&mut new, &old);
         assert_eq!(new[1].level_set, Some(80));
         assert_eq!(new[0].level_set, None);
+    }
+
+    #[test]
+    fn updates_tell_what_changed() {
+        let mut old = vec![step("Act 1"), step("Act 2"), step("Bossing")];
+        old[0].level_set = Some(3);
+        old[1].tree = Some(StepTree { nodes: vec![1, 2], ..Default::default() });
+        let mut new = old.clone();
+        new[0].level_set = None;
+        new[0].pob_sets = Some(PobSets { spec: Some(2), ..Default::default() });
+        assert!(compare(&old, "notes", &new, "notes ").is_empty(), "the player's levels are not changes");
+        new[1].tree = Some(StepTree { nodes: vec![1, 2, 3], ..Default::default() });
+        new.remove(2);
+        new.push(step("Early maps"));
+        let c = compare(&old, "notes", &new, "new notes");
+        assert_eq!(c.changed, ["Act 2"]);
+        assert_eq!(c.added, ["Early maps"]);
+        assert_eq!(c.removed, ["Bossing"]);
+        assert!(c.notes);
     }
 
     #[test]

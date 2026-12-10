@@ -75,7 +75,7 @@ const STASH_OFFSET: i32 = 40;
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
-fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 11] {
+fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
     [
         (tr!("Previous step"), "hk-prev", |h| &mut h.prev),
         (tr!("Next step"), "hk-next", |h| &mut h.next),
@@ -88,6 +88,7 @@ fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 11] {
         (tr!("Price check"), "hk-price", |h| &mut h.price_check),
         (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
         (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
+        (tr!("Build guide step"), "hk-build", |h| &mut h.build_step),
     ]
 }
 
@@ -435,6 +436,8 @@ impl MainWindow {
                 "Active only while the game is in front. Click a hotkey and press the keys you want (Esc cancels, Backspace clears it). Hold ESC to open this window over the game."
             )))
             .children(hk_rows);
+
+        let build_guide = self.settings_build_guide(cx);
 
         // ---- HUD
         let reset_pos = st.clone();
@@ -846,6 +849,7 @@ impl MainWindow {
             .child(log_panel)
             .child(hotkeys)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
+            .child(build_guide)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
             .child(trade)
     }

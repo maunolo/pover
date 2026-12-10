@@ -148,6 +148,9 @@ pub struct Windows {
     /// Stash prices: the tags (click-through) and the strip where the tab is picked.
     pub stash: Option<Slot>,
     pub stash_strip: Option<Slot>,
+    /// The build guide's step card and its notice of a new step.
+    pub card: Option<Slot>,
+    pub notice: Option<Slot>,
 }
 
 struct ClipWatch {
@@ -331,11 +334,17 @@ impl Pover {
                 self.game.area_id = Some(area_id);
                 self.game.area_level = Some(area_level);
                 self.mark_state_dirty();
+                if !initial {
+                    self.guide_on_area(area_level);
+                }
             }
             LogEvent::Level { character, class_name, level, initial } => {
                 if !initial {
                     self.timer.on_level(self.data, self.game.area_id.as_deref(), &character, level, now);
                     self.mark_state_dirty();
+                    // The same character levelling (not another one, or one of the party).
+                    let before = self.game.char_level.filter(|_| self.game.character.as_deref() == Some(&character));
+                    self.guide_on_level(before, level);
                 }
                 self.game.character = Some(character);
                 self.game.class_name = Some(class_name);
@@ -449,6 +458,9 @@ impl Pover {
                     self.menu_pick(i, cx);
                 }
             }
+            HotkeyAction::BuildStep => self.guide_card_toggle(cx),
+            HotkeyAction::BuildStepPrev => self.guide_card_move(-1, cx),
+            HotkeyAction::BuildStepNext => self.guide_card_move(1, cx),
         }
         cx.notify();
     }
@@ -494,11 +506,13 @@ impl Pover {
         self.pob_watch(now, cx);
         changed |= self.auto_hide(now);
         self.update_overlays(cx);
+        self.guide_overlays(cx);
         self.update_price_window(cx);
         if self.game.focused && now - self.last_raise > Duration::from_secs(1) {
             self.last_raise = now;
             let w = &self.windows;
-            for slot in [&w.hud, &w.item, &w.menu, &w.price, &w.stash, &w.stash_strip].into_iter().flatten() {
+            let all = [&w.hud, &w.item, &w.menu, &w.price, &w.stash, &w.stash_strip, &w.card, &w.notice];
+            for slot in all.into_iter().flatten() {
                 slot.raise();
             }
         }
@@ -763,6 +777,12 @@ impl Pover {
                 add(&hk.price_check_locked, HotkeyAction::PriceCheckLocked);
                 add(&hk.stash_prices, HotkeyAction::StashPrices);
             }
+            add(&hk.build_step, HotkeyAction::BuildStep);
+            // Q and E are the game's: they are the card's only while the pointer is on it.
+            if self.guide_card_hovered() {
+                bindings.push((Accelerator::key(b'Q' as u32), HotkeyAction::BuildStepPrev));
+                bindings.push((Accelerator::key(b'E' as u32), HotkeyAction::BuildStepNext));
+            }
             if let Some(menu) = &self.menu {
                 for n in 1..=9u8 {
                     bindings.push((Accelerator::key(0x30 + n as u32), HotkeyAction::MenuDigit(n)));
@@ -773,7 +793,13 @@ impl Pover {
                     bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
                 }
             }
-            if self.config.window.esc_menu || self.menu.is_some() || self.item.is_some() || self.price.is_some() {
+            let guide_shown = self.guides.card.is_some() || self.guides.notice.is_some();
+            if self.config.window.esc_menu
+                || self.menu.is_some()
+                || self.item.is_some()
+                || self.price.is_some()
+                || guide_shown
+            {
                 bindings.push((Accelerator::key(input::VK_ESCAPE), HotkeyAction::Escape));
             }
         }
@@ -822,6 +848,10 @@ impl Pover {
             self.close_price();
         } else if self.item.is_some() {
             self.hide_item();
+        } else if self.guides.notice.is_some() {
+            self.guide_notice_close();
+        } else if self.guides.card.is_some() {
+            self.guide_card_close();
         } else {
             self.hotkeys.pass_escape();
         }

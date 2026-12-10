@@ -163,6 +163,8 @@ pub struct Hotkeys {
     pub price_check_locked: String,
     /// Held: poe.ninja prices over the special stash tab shown.
     pub stash_prices: String,
+    /// Shows (or closes) the build guide's step over the game.
+    pub build_step: String,
 }
 
 impl Default for Hotkeys {
@@ -179,6 +181,7 @@ impl Default for Hotkeys {
             price_check: "Ctrl+D".into(),
             price_check_locked: "Ctrl+Alt+D".into(),
             stash_prices: "F7".into(),
+            build_step: "Alt+B".into(),
         }
     }
 }
@@ -627,10 +630,49 @@ pub struct LootConfig {
     pub changes: Vec<crate::filter::Change>,
 }
 
-/// The Guide page: build guides imported (kept in the app's folder, one file each) and the one followed.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// The Guide page: build guides imported (kept in the app's folder, one file each) and the one followed; the notice
+/// over the game when a step starts, and the step's card (its hotkey).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct BuildGuideConfig {
     /// The guide followed (its id; "" = the first one).
     pub follow: String,
+    /// A notice over the game when a new step starts.
+    pub notices: bool,
+    /// The notice comes when the character's level reaches the step…
+    pub on_level: bool,
+    /// …and when an area of the next step's level is entered before that.
+    pub on_area: bool,
+    /// How long a notice stays, in seconds; 0 until Esc.
+    pub notice_secs: u32,
+    pub notice_at: NoticeAt,
+    /// The step's card leaves out the supports, the note and the next step.
+    pub compact: bool,
+    /// The Campaign HUD shows the build's step.
+    pub hud_line: bool,
+}
+
+impl Default for BuildGuideConfig {
+    fn default() -> Self {
+        Self {
+            follow: String::new(),
+            notices: true,
+            on_level: true,
+            on_area: true,
+            notice_secs: 8,
+            notice_at: NoticeAt::TopCentre,
+            compact: false,
+            hud_line: true,
+        }
+    }
+}
+
+/// Where the notice of a new build step shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoticeAt {
+    #[default]
+    TopCentre,
+    /// Under the Campaign HUD (at the top centre while it is hidden).
+    UnderHud,
 }

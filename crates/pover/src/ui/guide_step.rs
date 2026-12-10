@@ -32,19 +32,19 @@ use crate::ui::main_window::{MainWindow, Tab};
 use crate::ui::widgets::{button, chip, icon_button, section_title};
 use crate::win32::window::open_external;
 
-type Pics = HashMap<Picture, PathBuf>;
+pub(crate) type Pics = HashMap<Picture, PathBuf>;
 
 /// The gems' column and the gear's; the tree takes what is left, at least `TREE_MIN`.
 pub(crate) const GEMS_W: f32 = 250.;
 pub(crate) const GEAR_W: f32 = 300.;
 pub(crate) const TREE_MIN: f32 = 240.;
 /// An ascendancy's passives (their chips).
-const ASCENDANCY: u32 = 0xb79cff;
+pub(crate) const ASCENDANCY: u32 = 0xb79cff;
 /// The most lines of a step's note under its columns (the rest is in All notes).
 const NOTE_LINES: usize = 10;
 
 /// A gem's picture in a small frame (the frame alone until the picture is in).
-fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
+pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
     let file = inventory::gem_art(name).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
     let frame = div()
         .size(px(size))
@@ -100,7 +100,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
 }
 
 /// The pictures of the gems a step shows: its own, those leaving, the next step's new ones.
-fn gem_pictures(steps: &[Step], i: usize) -> Vec<Picture> {
+pub(crate) fn gem_pictures(steps: &[Step], i: usize) -> Vec<Picture> {
     let mut names: HashSet<&str> = steps[i].skills.iter().flat_map(|g| &g.gems).map(|g| g.name.as_str()).collect();
     if let Some(before) = i.checked_sub(1).map(|p| &steps[p]) {
         names.extend(before.skills.iter().flat_map(|g| &g.gems).map(|g| g.name.as_str()));
@@ -150,8 +150,57 @@ fn step_now(drawing: &Drawing, g: &Guide, i: usize, t: &StepTree) -> Now {
     })
 }
 
+/// The passives a step takes on its tree: the tree's own and the ascendancy's (the class's starts left out), the
+/// notables and keystones among them (id, name, of the ascendancy: the tree's first, by name), and whether it refunds
+/// any.
+pub(crate) struct StepPassives {
+    pub points: usize,
+    pub ascendancy: usize,
+    pub picks: Vec<(u32, String, bool)>,
+    pub refunded: bool,
+}
+
+/// What step `i` takes on Path of Building's drawing of its tree, and the tree as drawn for it.
+pub(crate) fn step_passives(drawing: &Drawing, g: &Guide, i: usize) -> Option<(Now, StepPassives)> {
+    let t = g.steps.get(i)?.tree.as_ref()?;
+    let now = step_now(drawing, g, i, t);
+    let (added, removed) = now.planned();
+    let mut out = StepPassives { points: 0, ascendancy: 0, picks: Vec::new(), refunded: !removed.is_empty() };
+    for id in &added {
+        let Some(n) = drawing.node(*id) else { continue };
+        let big = matches!(n.kind, NodeKind::Notable | NodeKind::Keystone);
+        match (&n.ascendancy, n.kind) {
+            (_, NodeKind::Class | NodeKind::AscendancyStart) => {}
+            (None, _) => {
+                out.points += 1;
+                if big {
+                    out.picks.push((n.id, n.name.clone(), false));
+                }
+            }
+            (Some(_), _) => {
+                out.ascendancy += 1;
+                if big {
+                    out.picks.push((n.id, n.name.clone(), true));
+                }
+            }
+        }
+    }
+    out.picks.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
+    Some((now, out))
+}
+
+/// "+11 points · +2 ascendancy".
+pub(crate) fn points_text(p: &StepPassives) -> String {
+    let mut r = count(p.points, tr!("+1 point"), tr!("+{} points", p.points));
+    if p.ascendancy > 0 {
+        r.push_str(" · ");
+        r.push_str(&count(p.ascendancy, tr!("+1 ascendancy"), tr!("+{} ascendancy", p.ascendancy)));
+    }
+    r
+}
+
 /// A guide's item as the inventory draws it.
-fn worn(item: &StepItem) -> WornItem {
+pub(crate) fn worn(item: &StepItem) -> WornItem {
     let name = [&item.name, &item.base].into_iter().find(|t| !t.is_empty()).cloned();
     let rarity = match item.rarity {
         Rarity::Normal => "NORMAL",
@@ -193,7 +242,7 @@ fn links(text: &str) -> Vec<(Range<usize>, String)> {
 }
 
 /// A line of the author's notes in their colours (a heading bolder), its links opening in the browser.
-fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
+pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
     let text = line.text();
     if text.trim().is_empty() {
         return div().h(px(8.)).into_any_element();
@@ -245,7 +294,7 @@ fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
 }
 
 /// The step's own notes (a planner's), else the part of the build's notes under the heading naming the step.
-fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
+pub(crate) fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
     let step = &g.steps[i];
     if !step.notes.trim().is_empty() {
         return notes::parse(&step.notes);
@@ -515,38 +564,13 @@ impl MainWindow {
                     ))
             }
             Ok((drawing, art)) => {
-                let now = step_now(&drawing, g, i, t);
-                let (added, removed) = now.planned();
-                refunded = !removed.is_empty();
-                let mut points = 0;
-                let mut ascendancy = 0;
-                let mut picks: Vec<(u32, String, bool)> = Vec::new();
-                for id in &added {
-                    let Some(n) = drawing.node(*id) else { continue };
-                    match (&n.ascendancy, n.kind) {
-                        (_, NodeKind::Class | NodeKind::AscendancyStart) => {}
-                        (None, kind) => {
-                            points += 1;
-                            if matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
-                                picks.push((n.id, n.name.clone(), false));
-                            }
-                        }
-                        (Some(_), kind) => {
-                            ascendancy += 1;
-                            if matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
-                                picks.push((n.id, n.name.clone(), true));
-                            }
-                        }
-                    }
-                }
-                // The tree's own first, by name; the ascendancy's after.
-                picks.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
-                let mut r = count(points, tr!("+1 point"), tr!("+{} points", points));
-                if ascendancy > 0 {
-                    r.push_str(" · ");
-                    r.push_str(&count(ascendancy, tr!("+1 ascendancy"), tr!("+{} ascendancy", ascendancy)));
-                }
-                right = Some(r);
+                let (now, passives) = step_passives(&drawing, g, i).unwrap_or_else(|| {
+                    let empty = StepPassives { points: 0, ascendancy: 0, picks: Vec::new(), refunded: false };
+                    (step_now(&drawing, g, i, t), empty)
+                });
+                refunded = passives.refunded;
+                right = Some(points_text(&passives));
+                let picks = passives.picks;
                 let key = format!("{}:{i}:{}", g.id, drawing.data.version);
                 let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
                 let mut chips = div().flex().flex_wrap().gap(px(5.));

@@ -44,6 +44,12 @@ pub fn bonus_color(cat: &BonusCategory) -> u32 {
 
 impl Render for Hud {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let wanted = crate::ui::guide_game::hud_pictures(self.state.read(cx));
+        let pics = if wanted.is_empty() {
+            Default::default()
+        } else {
+            self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx))
+        };
         let s = self.state.read(cx);
         let k = s.config.hud.scale.clamp(0.7, 1.6);
         let alpha = s.config.hud.opacity.clamp(0.3, 1.0);
@@ -205,6 +211,9 @@ impl Render for Hud {
                 }));
             }
         }
+
+        // The build guide's step, under the campaign's.
+        body = body.children(crate::ui::guide_game::hud_line(s, &pics, k, &self.state));
 
         let show_timer = s.config.hud.show_timers && s.config.timer.enabled;
         let env = s.timer_env();

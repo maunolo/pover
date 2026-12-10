@@ -10,7 +10,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::build_guide::link::{self, Target};
-use pover_core::build_guide::{self as bg, Guide, Site, Step};
+use pover_core::build_guide::{self as bg, Guide, GuideChanges, Site, Step};
 use pover_core::tr;
 
 use crate::build_guide::GuideMessage;
@@ -68,7 +68,7 @@ fn site_tag(site: Site) -> Div {
 }
 
 /// The class's first letters in a circle ("Am" for an Amazon).
-fn class_badge(g: &Guide, size: f32) -> Div {
+pub(crate) fn class_badge(g: &Guide, size: f32) -> Div {
     let who = g.ascendancy.as_deref().or(g.class.as_deref()).unwrap_or(&g.name);
     let letters: String = who.chars().filter(|c| c.is_alphanumeric()).take(2).collect();
     div()
@@ -100,8 +100,33 @@ fn imported_when(ms: u64) -> String {
     }
 }
 
+/// "checked today", "checked yesterday", "checked 09/12".
+fn checked_when(ms: u64) -> String {
+    use crate::win32::shell::local_time;
+    let day = |ms: u64| local_time(ms).map(|(y, mo, d, _, _)| (y, mo, d));
+    let now = now_ms();
+    match day(ms) {
+        Some(d) if Some(d) == day(now) => tr!("checked today").to_string(),
+        Some(d) if Some(d) == day(now.saturating_sub(86_400_000)) => tr!("checked yesterday").to_string(),
+        Some((_, mo, d)) => tr!("checked {}", format!("{d:02}/{mo:02}")),
+        None => String::new(),
+    }
+}
+
+/// What checking a guide for a new version does: read its build file again, or download it again from its link.
+/// `None` for a pasted code (nowhere to look).
+fn update_label(g: &Guide) -> Option<String> {
+    if g.source.file.is_some() {
+        Some(tr!("Read this build again from Path of Building").to_string())
+    } else if g.source.link.is_some() {
+        Some(tr!("Check {} for a new version", g.source.site.label()))
+    } else {
+        None
+    }
+}
+
 /// A step's levels: "24–35", "65+", or "?" when it has none.
-fn level_range(steps: &[Step], i: usize) -> String {
+pub(crate) fn level_range(steps: &[Step], i: usize) -> String {
     let Some(start) = steps[i].start() else { return "?".into() };
     match bg::step_end(steps, i) {
         Some(end) if end > start => format!("{start}–{end}"),
@@ -165,11 +190,11 @@ fn note_box(text: impl Into<SharedString>, color: u32) -> Div {
 
 fn message_text(m: &GuideMessage) -> (String, u32) {
     match m {
-        GuideMessage::Imported { name, steps, missing, updated } => {
-            let mut t = if *updated {
-                tr!("Updated {}: {} steps, the levels you set kept.", name, steps)
-            } else {
-                tr!("Added {}: {} steps.", name, steps)
+        GuideMessage::Imported { name, steps, missing, changes } => {
+            let mut t = match changes {
+                None => tr!("Added {}: {} steps.", name, steps),
+                Some(c) if c.is_empty() => tr!("{} is up to date: nothing changed since it was imported.", name),
+                Some(c) => tr!("Updated {}: {}. The levels you set are kept.", name, changes_text(c)),
             };
             match missing {
                 0 => {}
@@ -186,6 +211,24 @@ fn message_text(m: &GuideMessage) -> (String, u32) {
         }
         GuideMessage::Failed(e) => (e.clone(), theme::WARN),
     }
+}
+
+/// What an update changed: "2 steps changed, 1 new step, the notes".
+fn changes_text(c: &GuideChanges) -> String {
+    let mut parts = Vec::new();
+    if !c.changed.is_empty() {
+        parts.push(count(c.changed.len(), tr!("1 step changed"), tr!("{} steps changed", c.changed.len())));
+    }
+    if !c.added.is_empty() {
+        parts.push(count(c.added.len(), tr!("1 new step"), tr!("{} new steps", c.added.len())));
+    }
+    if !c.removed.is_empty() {
+        parts.push(count(c.removed.len(), tr!("1 step gone"), tr!("{} steps gone", c.removed.len())));
+    }
+    if c.notes {
+        parts.push(tr!("new notes").to_string());
+    }
+    parts.join(", ")
 }
 
 /// What a pasted text is, before it is imported (nothing is downloaded for this).
@@ -277,7 +320,7 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Div {
         .child(end.to_string())
 }
 
-fn you_badge(level: u32) -> Div {
+pub(crate) fn you_badge(level: u32) -> Div {
     chip(tr!("YOU · {}", level), theme::ACCENT).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
 }
 
@@ -590,14 +633,9 @@ impl MainWindow {
         }
         let current = s.guide_followed();
         let update = current.and_then(|g| {
-            let label = if g.source.file.is_some() {
-                tr!("Read this build again from Path of Building").to_string()
-            } else if g.source.link.is_some() {
-                tr!("Update this guide from {}", g.source.site.label())
-            } else {
-                return None;
-            };
-            Some((g.id.clone(), label))
+            let label = update_label(g)?;
+            let checked = (g.checked_ms > 0).then(|| checked_when(g.checked_ms));
+            Some((g.id.clone(), label, checked))
         });
         let remove_id = current.map(|g| g.id.clone()).unwrap_or_default();
         let separator = || div().h(px(1.)).my(px(4.)).bg(rgb(theme::BORDER));
@@ -611,11 +649,11 @@ impl MainWindow {
             .child(div().px(px(8.)).child(section_title(tr!("Import a build: link or code"))))
             .child(div().px(px(8.)).pb(px(4.)).child(import))
             .child(separator());
-        if let Some((id, label)) = update {
+        if let Some((id, label, checked)) = update {
             menu = menu.child(menu_row(
                 "guide-update",
                 format!("↻  {label}"),
-                None,
+                checked.map(SharedString::from),
                 false,
                 cx.listener(move |this, _, _, cx| {
                     let id = id.clone();
@@ -666,6 +704,14 @@ impl MainWindow {
         let now = s.guide_step_now();
         let picked = self.pages.guide.step.filter(|&i| i < g.steps.len()).or(now).unwrap_or(0);
         let open = self.pages.guide.menu;
+        let check = update_label(g).map(|l| (g.id.clone(), l));
+        // The steps the last update changed or added.
+        let updated: Vec<&str> = match &s.guides.message {
+            Some(GuideMessage::Imported { changes: Some(c), .. }) => {
+                c.changed.iter().chain(&c.added).map(String::as_str).collect()
+            }
+            _ => Vec::new(),
+        };
         let header: Stateful<Div> = div()
             .id("guide-build")
             .flex()
@@ -694,6 +740,22 @@ impl MainWindow {
                             .child(small(imported_when(g.imported_ms), theme::FAINT)),
                     ),
             )
+            .when_some(check.clone(), |d, (id, label)| {
+                let busy = s.guides.importing.is_some();
+                d.child(div().id("guide-check-tip").tooltip(crate::ui::widgets::tip(vec![label.into()])).child(
+                    icon_button(
+                        "guide-check",
+                        "↻",
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if !busy {
+                                let id = id.clone();
+                                this.state.update(cx, |s, cx| s.guide_update(&id, cx));
+                            }
+                        }),
+                    ),
+                ))
+            })
             .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::MUTED)).child(if open {
                 "▲"
             } else {
@@ -712,9 +774,63 @@ impl MainWindow {
                 },
                 theme::INFO,
             ))
+        } else if let Some(m) = s.guides.message.as_ref() {
+            let (t, c) = message_text(m);
+            Some(note_box(t, c))
+        } else if crate::state::Pover::guide_file_newer(g) {
+            let id = g.id.clone();
+            Some(
+                note_box(tr!("Path of Building saved this build after Pover read it."), theme::INFO).child(
+                    crate::ui::widgets::link(
+                        "guide-file-again",
+                        tr!("Read it again"),
+                        cx.listener(move |this, _, _, cx| {
+                            let id = id.clone();
+                            this.state.update(cx, |s, cx| s.guide_update(&id, cx));
+                        }),
+                    )
+                    .mt(px(3.)),
+                ),
+            )
         } else {
-            s.guides.message.as_ref().map(message_text).map(|(t, c)| note_box(t, c))
+            None
         };
+        // In game: the notices, and the key that shows the step.
+        let key = s.config.hotkeys.build_step.trim().to_string();
+        let in_game = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .px(px(12.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .child(crate::ui::widgets::toggle(
+                "guide-notices",
+                tr!("Notices in game"),
+                s.config.build_guide.notices,
+                crate::ui::main_window::flip(&self.state, |c| &mut c.build_guide.notices),
+            ))
+            .when(!key.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .px(px(5.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(rgb(theme::BORDER_HI))
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.5))
+                                .text_color(rgb(theme::TEXT))
+                                .child(key),
+                        )
+                        .child(small(tr!("shows the step in game"), theme::FAINT)),
+                )
+            });
         let mut list = div().flex().flex_col().pb(px(6.));
         let mut group: Option<&str> = None;
         for (i, st) in g.steps.iter().enumerate() {
@@ -770,7 +886,15 @@ impl MainWindow {
                                             .text_color(rgb(if done && !on { theme::MUTED } else { theme::TEXT }))
                                             .child(st.title.clone()),
                                     )
-                                    .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l))),
+                                    .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
+                                    .when(updated.contains(&st.title.as_str()), |d| {
+                                        d.child(
+                                            chip(tr!("UPDATED"), theme::INFO)
+                                                .flex_none()
+                                                .font_family(theme::FONT_MONO)
+                                                .text_size(px(9.5)),
+                                        )
+                                    }),
                             )
                             .child(small(summary, if missing { theme::WARN } else { theme::FAINT }).truncate()),
                     )
@@ -801,6 +925,7 @@ impl MainWindow {
             .children(status.map(|b| div().px(px(8.)).pb(px(6.)).child(b)))
             .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
             .child(list)
+            .child(in_game)
     }
 
     /// The step picked: its levels (set by the player when the guide has none), then what it has.
