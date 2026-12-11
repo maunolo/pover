@@ -840,7 +840,7 @@ impl MainWindow {
             }
             let on = i == picked;
             let you = now == Some(i);
-            let done = now.is_some_and(|n| i < n);
+            let done = now.is_some_and(|n| bg::step_done(&g.steps, i, n));
             let missing = st.start().is_none();
             let summary =
                 if missing { tr!("No level in its name: set one").to_string() } else { step_summary(&g.steps, i) };

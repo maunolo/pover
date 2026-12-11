@@ -361,6 +361,15 @@ pub fn current_step(steps: &[Step], level: u32) -> Option<usize> {
     best.map(|(i, _)| i)
 }
 
+/// Whether step `i` is behind the player at step `now`: it starts before `now` does (or with it, listed before it).
+/// A step without a level never is.
+pub fn step_done(steps: &[Step], i: usize, now: usize) -> bool {
+    match (steps.get(i).and_then(Step::start), steps.get(now).and_then(Step::start)) {
+        (Some(a), Some(b)) => i != now && (a < b || (a == b && i < now)),
+        _ => false,
+    }
+}
+
 /// The step after `index` that starts later (the next one to come at a higher level).
 pub fn next_step(steps: &[Step], index: usize) -> Option<usize> {
     let from = steps.get(index)?.start()?;
@@ -451,17 +460,67 @@ pub fn act_level(act: u32, data: &GameData) -> Option<u32> {
     data.areas.iter().filter(|a| a.act == act && !a.town).filter_map(|a| a.level_min).map(|l| l.round() as u32).min()
 }
 
+/// The act a title names when the game data doesn't have it yet ("Act 5" before the data has Acts 5–6).
+fn unknown_act(title: &str, data: &GameData) -> Option<u32> {
+    RE_ACT.captures(title).and_then(|c| c.get(1)?.as_str().parse().ok()).filter(|&act| act_level(act, data).is_none())
+}
+
 /// Gives every step without a level from its source one from its title, else the level after the step before
-/// ended ("up to 30" ends at 30). The first step starts at 1 when nothing says otherwise.
+/// ended ("up to 30" ends at 30). The first step starts at 1 when nothing says otherwise. A step named after an act
+/// the game data doesn't have yet gets none: its level is unknown, not the next one.
 pub fn fill_levels(steps: &mut [Step], data: &GameData) {
     let mut prev_end: Option<u32> = None;
     for (i, step) in steps.iter_mut().enumerate() {
         let t = title_level(&step.title, data);
         if step.level.is_none() {
-            step.level = t.start.or(prev_end.map(|e| e + 1)).or((i == 0).then_some(1));
+            step.level = match t.start {
+                Some(l) => Some(l),
+                None if unknown_act(&step.title, data).is_some() => None,
+                None => prev_end.map(|e| e + 1).or((i == 0).then_some(1)),
+            };
         }
         prev_end = t.end;
     }
+}
+
+/// Puts the steps in the order of their levels, as an author may have saved "Act 5" before "Act 1": by a step's
+/// level (the player's, the guide's, else its title's), a step named after an act the game data doesn't have yet
+/// after the acts it has, and a step with nothing to go by after the step before it. Steps that start together keep
+/// their order. A guide in parts (a planner's profiles) is left as it is.
+pub fn order_steps(steps: &mut [Step], data: &GameData) {
+    if steps.iter().any(|s| s.group != steps[0].group) {
+        return;
+    }
+    // The highest level of the acts the data has: the acts it doesn't have come after it, in their order.
+    let known = data.areas.iter().filter(|a| !a.town).filter_map(|a| a.level_max.or(a.level_min)).fold(0., f32::max);
+    let mut keys = Vec::with_capacity(steps.len());
+    let mut prev = 0.;
+    for s in steps.iter() {
+        let key = s
+            .start()
+            .or_else(|| title_level(&s.title, data).start)
+            .map(|l| l as f32)
+            .or_else(|| unknown_act(&s.title, data).map(|act| known + act as f32 / 100.))
+            .unwrap_or(prev);
+        keys.push(key);
+        prev = key;
+    }
+    let mut order: Vec<usize> = (0..steps.len()).collect();
+    order.sort_by(|&a, &b| keys[a].total_cmp(&keys[b]));
+    let sorted: Vec<Step> = order.iter().map(|&i| steps[i].clone()).collect();
+    steps.clone_from_slice(&sorted);
+}
+
+/// A saved guide brought up to date with the game data and these rules: a step's level comes from its title (and
+/// the steps around it) only, so it's worked out again, as when the guide is read (a title naming an act the data
+/// didn't have when it was imported now gets its level), with the steps in the order of their levels. The levels the
+/// player set are kept.
+pub fn refresh_levels(steps: &mut [Step], data: &GameData) {
+    for s in steps.iter_mut() {
+        s.level = None;
+    }
+    order_steps(steps, data);
+    fill_levels(steps, data);
 }
 
 /// Keeps the levels the player set in `old` on the steps of `new` with the same title (and group).
@@ -664,6 +723,49 @@ mod tests {
         fill_levels(&mut steps, data());
         let got: Vec<_> = steps.iter().map(|s| s.level).collect();
         assert_eq!(got, [Some(1), None, Some(31), Some(70), Some(50)]);
+    }
+
+    #[test]
+    fn steps_go_in_the_order_of_their_levels() {
+        let d = data();
+        let titles = |steps: &[Step]| steps.iter().map(|s| s.title.clone()).collect::<Vec<_>>();
+        // Trees saved out of order, as an author may save them; Act 9 is an act the data doesn't have, and Bossing
+        // has nothing to go by, so it stays after the step before it.
+        let mut steps: Vec<Step> = ["Act 9", "Bossing", "Act 1", "Act 3, 4", "Act 2"].map(step).to_vec();
+        order_steps(&mut steps, d);
+        fill_levels(&mut steps, d);
+        assert_eq!(titles(&steps), ["Act 1", "Act 2", "Act 3, 4", "Act 9", "Bossing"]);
+        let levels: Vec<_> = steps.iter().map(|s| s.level).collect();
+        assert_eq!(levels, [Some(1), act_level(2, d), act_level(3, d), None, None]);
+        // At level 15 the player is at Act 2: Act 1 is behind, the others not, wherever they're listed.
+        let now = current_step(&steps, 15).unwrap();
+        assert_eq!(steps[now].title, "Act 2");
+        let done: Vec<bool> = (0..steps.len()).map(|i| step_done(&steps, i, now)).collect();
+        assert_eq!(done, [true, false, false, false, false]);
+        // Steps of a guide in parts stay where they are.
+        let mut parts: Vec<Step> = ["Act 2", "Act 1"].map(step).to_vec();
+        parts[1].group = "Endgame".into();
+        order_steps(&mut parts, d);
+        assert_eq!(titles(&parts), ["Act 2", "Act 1"]);
+    }
+
+    #[test]
+    fn a_saved_guide_takes_the_levels_of_now() {
+        let d = data();
+        // Saved before: Act 9 given level 1 as the first step, and listed first. The player's level is kept.
+        let mut steps: Vec<Step> = ["Act 9", "Act 1", "Act 2"].map(step).to_vec();
+        steps[0].level = Some(1);
+        steps[1].level = Some(1);
+        steps[2].level_set = Some(10);
+        refresh_levels(&mut steps, d);
+        let got: Vec<_> = steps.iter().map(|s| (s.title.as_str(), s.level, s.level_set)).collect();
+        assert_eq!(got, [("Act 1", Some(1), None), ("Act 2", act_level(2, d), Some(10)), ("Act 9", None, None)]);
+        // Done goes by level, not by place: a step listed first that starts later isn't behind the player.
+        let mut odd: Vec<Step> = ["Late", "Early"].map(step).to_vec();
+        odd[0].level = Some(40);
+        odd[1].level = Some(1);
+        assert!(!step_done(&odd, 0, 1) && step_done(&odd, 1, 0));
+        assert!(!step_done(&steps, 2, 0), "a step without a level is never behind");
     }
 
     #[test]

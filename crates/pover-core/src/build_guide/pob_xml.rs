@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use roxmltree::{Document, Node};
 
-use super::{PobSets, SkillGroup, Step, StepGem, StepItem, StepTree, fill_levels, pair};
+use super::{PobSets, SkillGroup, Step, StepGem, StepItem, StepTree, fill_levels, order_steps, pair};
 use crate::data::GameData;
 
 /// A build read for its steps.
@@ -243,6 +243,8 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
     if out.steps.len() == 1 && titles.iter().all(|t| t.len() <= 1) && out.steps[0].title.starts_with("Step ") {
         out.steps[0].title = "Build".into();
     }
+    // In the order of their levels, then each given its level.
+    order_steps(&mut out.steps, data);
     fill_levels(&mut out.steps, data);
     Ok(out)
 }

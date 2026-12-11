@@ -79,8 +79,8 @@ struct Read {
 }
 
 impl Guides {
-    /// The guides kept in `dir`.
-    pub fn load(dir: &Path) -> Self {
+    /// The guides kept in `dir`, their steps brought up to date with the game data ([`bg::refresh_levels`]).
+    pub fn load(dir: &Path, data: &GameData) -> Self {
         let mut list: Vec<Guide> = std::fs::read_dir(dir)
             .into_iter()
             .flatten()
@@ -88,9 +88,11 @@ impl Guides {
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
             .filter_map(|e| {
                 let text = std::fs::read_to_string(e.path()).ok()?;
-                serde_json::from_str::<Guide>(&text)
+                let mut g = serde_json::from_str::<Guide>(&text)
                     .map_err(|err| log::warn!("guide {}: {err}", e.path().display()))
-                    .ok()
+                    .ok()?;
+                bg::refresh_levels(&mut g.steps, data);
+                Some(g)
             })
             .collect();
         list.sort_by_key(|g| std::cmp::Reverse(g.imported_ms));
@@ -599,7 +601,7 @@ mod tests {
             write_whole(&dir.join(format!("{id}.json")), &serde_json::to_string(&g).unwrap()).unwrap();
         }
         std::fs::write(dir.join("broken.json"), "{").unwrap();
-        let g = Guides::load(&dir);
+        let g = Guides::load(&dir, GameData::get(Lang::En));
         assert_eq!(g.list.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["g2", "g1"]);
         assert!(!dir.join("g1.tmp").exists());
         let _ = std::fs::remove_dir_all(&dir);

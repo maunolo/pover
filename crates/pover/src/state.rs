@@ -233,7 +233,7 @@ impl Pover {
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
         let price_log = db.load_price_checks();
-        let guides = crate::build_guide::Guides::load(&dir.join("guides"));
+        let guides = crate::build_guide::Guides::load(&dir.join("guides"), data);
         {
             let mut ctl = log_ctl.lock().unwrap();
             ctl.manual = config.log.file.clone();
