@@ -272,14 +272,13 @@ impl MainWindow {
         let wanted = wanted(summary);
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
         let picked = self.pages.pob_item.clone();
-        // With the second weapon set in use, its weapons take the big slots.
-        let second = summary.weapon_set.map_or_else(
-            || summary.worn.iter().any(|w| w.active && w.slot.starts_with("Weapon") && w.slot.ends_with(" Swap")),
-            |n| n == 2,
-        );
+        // The weapon set in use takes the big slots.
+        let weapon_set = summary.weapon_set.unwrap_or_else(|| {
+            summary.worn.iter().filter(|w| w.active).find_map(|w| inventory::weapon_set_of(&w.slot)).unwrap_or(1)
+        });
         // Up to six charm slots since 1.0: Charm 4–6 make a second row.
         let two_charm_rows = summary.worn.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
-        let layout = Layout { second_set: second, two_charm_rows };
+        let layout = Layout { weapon_set, two_charm_rows };
         let worn: HashMap<&str, &WornItem> = summary.worn.iter().map(|w| (w.slot.as_str(), w)).collect();
         let mut boxes: Vec<(String, Place)> = inventory::always(layout).map(|(s, p)| (s.to_string(), p)).collect();
         for w in &summary.worn {
@@ -290,24 +289,21 @@ impl MainWindow {
             }
         }
 
-        let item =
-            |id: (&'static str, usize), slot: &str, w: f32, h: f32, this: &mut Context<Self>| {
-                let found = worn.get(slot).copied();
-                let on = picked.as_deref() == Some(slot);
-                let b = slot_box(id, slot, w, h, found, &pics, on);
-                match found {
-                    Some(i) => {
-                        let tip = i.clone();
-                        let slot = slot.to_string();
-                        let other_set = (!i.active && slot.starts_with("Weapon"))
-                            .then_some(if slot.ends_with(" Swap") { 2 } else { 1 });
-                        b.when(!on, |b| b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into())).on_click(
-                            this.listener(move |this, _, _, cx| this.pob_pick_item(slot.clone(), other_set, cx)),
-                        )
-                    }
-                    None => b,
+        let item = |id: (&'static str, usize), slot: &str, w: f32, h: f32, this: &mut Context<Self>| {
+            let found = worn.get(slot).copied();
+            let on = picked.as_deref() == Some(slot);
+            let b = slot_box(id, slot, w, h, found, &pics, on);
+            match found {
+                Some(i) => {
+                    let tip = i.clone();
+                    let slot = slot.to_string();
+                    let other_set = (!i.active).then(|| inventory::weapon_set_of(&slot)).flatten();
+                    b.when(!on, |b| b.tooltip(move |_, cx| cx.new(|_| ItemTip(tip.clone())).into()))
+                        .on_click(this.listener(move |this, _, _, cx| this.pob_pick_item(slot.clone(), other_set, cx)))
                 }
-            };
+                None => b,
+            }
+        };
 
         let mut doll = div().relative().flex_none().w(px(WIDTH * cell)).h(px(HEIGHT * cell));
         let mut anchor = None;

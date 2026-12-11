@@ -29,8 +29,8 @@ pub const HEIGHT: f32 = 9.25;
 /// How a build's panel is drawn.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Layout {
-    /// The second weapon set is in use: its weapons take the big slots.
-    pub second_set: bool,
+    /// The weapon set in use (1 to 3; 0 is 1): its weapons take the big slots.
+    pub weapon_set: u8,
     /// Charm 4–6 hold something (up to six charm slots since 1.0): the charms take two rows of three.
     pub two_charm_rows: bool,
 }
@@ -39,7 +39,7 @@ pub struct Layout {
 const CHARM_ROWS: [f32; 2] = [7.25, 8.3];
 
 /// The slots the game draws, where it draws them, and whether they show when empty. The weapon set in use is the
-/// big pair; the other set's weapons are the small slots beside them.
+/// big pair; another set's weapons are the small slots beside them ([`shown_at`]).
 const SLOTS: &[(&str, Place, bool)] = &[
     ("Weapon 1 Swap", at(0.0, 0.8, 0.9, 1.9), true),
     ("Weapon 1", at(1.0, 0.8, 2.0, 4.0), true),
@@ -67,17 +67,20 @@ const SLOTS: &[(&str, Place, bool)] = &[
     ("Flask 2", at(7.8, 7.25, 1.0, 2.0), true),
 ];
 
-/// The weapon slot drawn in the place of another: with the second set in use, its weapons take the big slots.
-fn drawn_as(slot: &str, second_set: bool) -> &str {
-    if !second_set {
-        return slot;
-    }
-    match slot {
-        "Weapon 1" => "Weapon 1 Swap",
-        "Weapon 1 Swap" => "Weapon 1",
-        "Weapon 2" => "Weapon 2 Swap",
-        "Weapon 2 Swap" => "Weapon 2",
-        other => other,
+/// The slot of PoB a place of [`SLOTS`] shows: the weapon set in use takes the big slots, and the small ones show
+/// set I (set II while set I is in use). Set III's weapons have no place when another set is in use, nor set II's
+/// while set III is.
+fn shown_at(place: &'static str, weapon_set: u8) -> &'static str {
+    match (weapon_set, place) {
+        (2, "Weapon 1") => "Weapon 1 Swap",
+        (2, "Weapon 1 Swap") => "Weapon 1",
+        (2, "Weapon 2") => "Weapon 2 Swap",
+        (2, "Weapon 2 Swap") => "Weapon 2",
+        (3, "Weapon 1") => "Weapon 1 Set 3",
+        (3, "Weapon 1 Swap") => "Weapon 1",
+        (3, "Weapon 2") => "Weapon 2 Set 3",
+        (3, "Weapon 2 Swap") => "Weapon 2",
+        _ => place,
     }
 }
 
@@ -92,8 +95,7 @@ fn laid_out(slot: &str, p: Place, layout: Layout) -> Place {
 /// Where a slot of PoB is drawn; None for the jewels (in the tree, or in an item's other sockets), drawn in a row
 /// below.
 pub fn place(slot: &str, layout: Layout) -> Option<Place> {
-    let slot = drawn_as(slot, layout.second_set);
-    SLOTS.iter().find(|(s, _, _)| *s == slot).map(|(s, p, _)| laid_out(s, *p, layout))
+    SLOTS.iter().find(|(s, _, _)| shown_at(s, layout.weapon_set) == slot).map(|(s, p, _)| laid_out(s, *p, layout))
 }
 
 /// The slots drawn even when nothing is in them, with the slot of PoB each one shows.
@@ -101,7 +103,19 @@ pub fn always(layout: Layout) -> impl Iterator<Item = (&'static str, Place)> {
     SLOTS
         .iter()
         .filter(|(_, _, always)| *always)
-        .map(move |(s, p, _)| (drawn_as(s, layout.second_set), laid_out(s, *p, layout)))
+        .map(move |(s, p, _)| (shown_at(s, layout.weapon_set), laid_out(s, *p, layout)))
+}
+
+/// The weapon set a weapon slot of PoB belongs to ("Weapon 1 Swap": 2, "Weapon 2 Set 3": 3); None for the others.
+pub fn weapon_set_of(slot: &str) -> Option<u8> {
+    let rest = slot.strip_prefix("Weapon ")?;
+    Some(if rest.contains(" Swap") {
+        2
+    } else if rest.contains(" Set 3") {
+        3
+    } else {
+        1
+    })
 }
 
 /// The item class a slot holds, as the trade site and the class icons name it ("Helmets"), for an empty slot or
@@ -210,8 +224,9 @@ pub fn gem_art(name: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    const ONE: Layout = Layout { second_set: false, two_charm_rows: false };
-    const TWO: Layout = Layout { second_set: true, two_charm_rows: false };
+    const ONE: Layout = Layout { weapon_set: 1, two_charm_rows: false };
+    const TWO: Layout = Layout { weapon_set: 2, two_charm_rows: false };
+    const THREE: Layout = Layout { weapon_set: 3, two_charm_rows: false };
 
     #[test]
     fn slots_sit_where_the_game_draws_them() {
@@ -225,7 +240,7 @@ mod tests {
         assert!(place("Gloves Jewel Socket 1", ONE).is_some());
         // Nothing overlaps, and everything fits, with one row of charms (no Charm 4–6) or two.
         for two_charm_rows in [false, true] {
-            let layout = Layout { second_set: false, two_charm_rows };
+            let layout = Layout { weapon_set: 1, two_charm_rows };
             let shown = |s: &&str| two_charm_rows || !matches!(*s, "Charm 4" | "Charm 5" | "Charm 6");
             let slots: Vec<(&str, Place)> =
                 SLOTS.iter().map(|(s, _, _)| *s).filter(shown).map(|s| (s, place(s, layout).unwrap())).collect();
@@ -242,7 +257,7 @@ mod tests {
 
     #[test]
     fn six_charms_take_two_rows() {
-        let rows = Layout { second_set: false, two_charm_rows: true };
+        let rows = Layout { weapon_set: 1, two_charm_rows: true };
         let (c1, c4) = (place("Charm 1", rows).unwrap(), place("Charm 4", rows).unwrap());
         assert_eq!(c1.x, c4.x);
         assert!(c1.y + c1.h <= c4.y);
@@ -260,6 +275,18 @@ mod tests {
         assert_eq!(place("Weapon 1 Swap", TWO), Some(big));
         assert_eq!(place("Weapon 1", TWO), Some(small));
         assert!(always(TWO).any(|(slot, p)| slot == "Weapon 2 Swap" && p == place("Weapon 2", ONE).unwrap()));
+        // Set III in use: its weapons big, set I's small, set II's without a place (listed below the panel).
+        assert_eq!(place("Weapon 1 Set 3", THREE), Some(big));
+        assert_eq!(place("Weapon 1", THREE), Some(small));
+        assert_eq!(place("Weapon 1 Swap", THREE), None);
+        assert_eq!(place("Weapon 2 Set 3", ONE), None);
+        assert!(always(THREE).any(|(slot, p)| slot == "Weapon 2 Set 3" && p == place("Weapon 2", ONE).unwrap()));
+        assert_eq!(place("Weapon 1", Layout::default()), Some(big));
+        assert_eq!(
+            ["Weapon 1", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 1 Swap Jewel Socket 1", "Helmet"]
+                .map(weapon_set_of),
+            [Some(1), Some(2), Some(3), Some(2), None]
+        );
         assert!(!always(ONE).any(|(slot, _)| slot == "Ring 3" || is_jewel(slot)));
     }
 

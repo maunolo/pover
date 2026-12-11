@@ -167,7 +167,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   its support count; buffs and auras dimmed), the weapon set and the boss. The stats stay on the left; whatever you
   try (an upgrade found on trade, or an item copied in game) shows there as the old number struck out, the new one
   and the change, until you clear it. Nothing you try is saved to PoB unless you click Save in build. A build that swaps
-  weapons is calculated with either weapon set (I or II, as the game's swap), on its own skills and passives. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
+  weapons is calculated with any of its weapon sets (I or II, as the game's swap, and III when a Master at Arms has
+  Manifold Master), on its own skills and passives. Your build's own configuration is used; only the enemy changes. Pover loads the build again whenever PoB
   saves it. Until PoB is found and a build picked, the page shows how to connect it, in three steps. PoB runs
   hidden only while Pover needs it and stops after 15 minutes unused; without it, everything else works the same.
 - **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
@@ -185,10 +186,12 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
-- **Your equipment**: the build's items laid out as the game's inventory shows them (both weapon sets, flasks and
+- **Your equipment**: the build's items laid out as the game's inventory shows them (the weapon sets, flasks and
   charms; a build with more than three charms gets a second row), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
   the others their base's); hover it for its mods, or click it to see them beside it, with what an upgrade should
-  improve and Find upgrades. Click the other set's weapon, or Weapon set I / II in the bar, to switch weapon sets.
+  improve and Find upgrades. Click another set's weapon, or Weapon set I / II / III in the bar, to switch weapon
+  sets. The set in use takes the big weapon slots; set III's weapons are listed below the inventory while another
+  set is in use.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
   search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
@@ -211,7 +214,7 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Passives show the game's icons and frames (and sockets
   their jewel) at any zoom, read from your PoB's own files. It follows the weapon set
-  picked in the bar: that set's weapon set passives in blue, the other set's faded. Passives an item allocates (an
+  picked in the bar: that set's weapon set passives in blue, the other sets' faded. Passives an item allocates (an
   amulet's anointment, a jewel socket from a helmet) show allocated too; hovering one shows what the build would lose
   without it. Hover a passive for what it gives and what planning it (with
   the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective
@@ -451,7 +454,7 @@ from poe2db's gem list (one request).
   JSON lines on stdin and stdout), `headless.lua` starts PoB without its window and `bridge.lua` answers Pover;
   `session.rs` is the Build page's state, `upgrades.rs` the upgrade search, `skills.rs` the gem changes,
   `tree.rs` the passive tree and its changes, `art.rs` the tree's pictures (PoB's `TreeData` sheets: zstd-compressed
-  DDS texture arrays), `changes.rs` the changes kept (undo, and saving them in the build) and
+  DDS texture arrays up to the 0_5 tree, WebP pictures from 1_0), `changes.rs` the changes kept (undo, and saving them in the build) and
   `account.rs` the character import
   (PoB's sign-in, read from and renewed into its `Settings.xml`). `ui/build.rs` draws the Build page's bar and
   menus, `ui/build_stats.rs` its stats column, `ui/build_work.rs` its workspace (equipment, upgrades, the
@@ -464,9 +467,10 @@ from poe2db's gem list (one request).
   `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
   Windows reads in screenshots of that window. `cargo test -p pover gem_commands -- --ignored --nocapture`, with
   `POVER_WORKER_EXE` set to a built `pover.exe` and `POVER_TEST_BUILD` to a build's XML, runs the gem commands on
-  that build with your PoB and prints the gems and the supports ranked. `cargo test -p pover reads_pobs_sheets --
-  --ignored --nocapture`, with `POVER_TREE_DATA` set to a tree version's folder in PoB's (`TreeData\0_5`), reads
-  every picture sheet the Passive tree tab draws from.
+  that build with your PoB and prints the gems and the supports ranked. `cargo test -p pover reads_pobs_pictures --
+  --ignored --nocapture`, with `POVER_WORKER_EXE` set and `POVER_TREES` to tree versions of your PoB (`0_5,1_0`),
+  reads every picture the Passive tree tab draws from; `third_weapon_set` checks weapon set III on a Master at
+  Arms.
 - `data/`: bundled game data (see [NOTICE.md](NOTICE.md)).
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).

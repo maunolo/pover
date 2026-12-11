@@ -237,11 +237,27 @@ local function tradeData()
 	return trade
 end
 
+-- The weapon set in use: PoB's number (1 to 3), or its older switch to the second set.
+local function activeWeaponSet()
+	local set = build.itemsTab.activeItemSet
+	return tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+end
+
+-- How many weapon sets the build can use: a third only with what grants one (an ascendancy passive), as PoB counts
+-- them; two in a PoB before the third.
+local function weaponSetCount()
+	local items = build.itemsTab
+	if not items.GetWeaponSetCount then
+		return 2
+	end
+	local ok, count = pcall(items.GetWeaponSetCount, items)
+	return ok and tonumber(count) or 2
+end
+
 -- Whether a slot is in use: the weapon set active, the slots the build shows.
 local function slotActive(slot)
-	local items = build.itemsTab
 	return not slot.inactive
-		and (not slot.weaponSet or slot.weaponSet == (items.activeItemSet.useSecondWeaponSet and 2 or 1))
+		and (not slot.weaponSet or slot.weaponSet == activeWeaponSet())
 		and (slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown()))
 end
 
@@ -317,7 +333,7 @@ local function modLines(item)
 	return lines
 end
 
--- Every item worn, for the Build page's inventory: both weapon sets, the equipment, flasks, charms, the jewels in
+-- Every item worn, for the Build page's inventory: every weapon set's, the equipment, flasks, charms, the jewels in
 -- the tree and in items' own sockets. `active`: in use (the weapon set active, a socket the build has).
 local function worn()
 	local list = arr()
@@ -327,7 +343,7 @@ local function worn()
 		local name = slot.slotName
 		local item = items.items[slot.selItemId]
 		local shown = slot.shown == nil or slot.shown == true or (type(slot.shown) == "function" and slot.shown())
-		-- Both weapon sets; the other slots only when PoB shows them (an allocated socket, a third ring).
+		-- Every weapon set; the other slots only when PoB shows them (an allocated socket, a third ring).
 		local wanted = item and not slot.inactive and (shown or (slot.weaponSet and not name:find("Jewel Socket")))
 		if wanted then
 			list[#list + 1] = obj({
@@ -343,21 +359,25 @@ local function worn()
 	return list
 end
 
--- Whether the build has a second weapon set: weapons in it, or passives allocated for a weapon set.
-local function twoWeaponSets()
+-- How many weapon sets the build uses: three when it has a third (an ascendancy passive grants it), two with weapons
+-- in the second set or passives allocated for a weapon set, else one.
+local function weaponSetsUsed()
+	if weaponSetCount() >= 3 then
+		return 3
+	end
 	local items = build.itemsTab
 	for _, name in ipairs({ "Weapon 1 Swap", "Weapon 2 Swap" }) do
 		local slot = items.slots[name]
 		if slot and items.items[slot.selItemId] then
-			return true
+			return 2
 		end
 	end
 	for _, node in pairs(build.spec and build.spec.allocNodes or { }) do
 		if (node.allocMode or 0) ~= 0 then
-			return true
+			return 2
 		end
 	end
-	return false
+	return 1
 end
 
 -- The main skill's speed: attacks or casts.
@@ -510,8 +530,8 @@ local function summary()
 		loadouts = loadouts(),
 		gear = gear(),
 		worn = worn(),
-		weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1,
-		weapon_sets = twoWeaponSets(),
+		weapon_set = activeWeaponSet(),
+		weapon_sets = weaponSetsUsed(),
 		speed_kind = speedKind(),
 		boss_kind = state.boss,
 		map = stats.map,
@@ -629,18 +649,22 @@ local function applySelection(p)
 	if p.skill_set and build.skillsTab.skillSets[p.skill_set] then
 		build.skillsTab:SetActiveSkillSet(p.skill_set)
 	end
-	if p.weapon_set == 1 or p.weapon_set == 2 then
+	local wanted = tonumber(p.weapon_set)
+	if wanted and wanted >= 1 and wanted <= weaponSetCount() and wanted == math.floor(wanted) then
 		local items = build.itemsTab
-		local second = p.weapon_set == 2
-		if items.activeItemSet.useSecondWeaponSet ~= second then
-			items.activeItemSet.useSecondWeaponSet = second
+		if activeWeaponSet() ~= wanted then
+			if items.activeItemSet.weaponSet ~= nil then
+				items.activeItemSet.weaponSet = wanted
+			else
+				items.activeItemSet.useSecondWeaponSet = wanted == 2
+			end
 			-- As PoB's own switch: a main skill a weapon of the other set grants moves to one of this set's.
 			local main = build.skillsTab.socketGroupList[build.mainSocketGroup]
 			local mainSlot = main and main.slot and items.slots[main.slot]
-			if mainSlot and mainSlot.weaponSet and mainSlot.weaponSet ~= p.weapon_set then
+			if mainSlot and mainSlot.weaponSet and mainSlot.weaponSet ~= wanted then
 				for index, group in ipairs(build.skillsTab.socketGroupList) do
 					local slot = group.slot and items.slots[group.slot]
-					if slot and slot.weaponSet == p.weapon_set then
+					if slot and slot.weaponSet == wanted then
 						build.mainSocketGroup = index
 						break
 					end
@@ -1343,8 +1367,9 @@ local NODE_KINDS = {
 -- An attribute passive's choices, in PoB's order.
 local ATTRIBUTES = { str = 1, dex = 2, int = 3 }
 -- The sheets of pictures in PoB's TreeData folder Pover draws from: passive icons, frames and jewels (the others hold
--- backgrounds and effects).
-local ART_SHEETS = { "^skills", "^group%-background", "^jewel%-sockets" }
+-- backgrounds and effects). Up to the 0_5 tree, DDS texture arrays ("skills_64_64_BC1.dds.zst"); from 1_0, WebP
+-- pictures ("skills.webp", "frame.webp").
+local ART_SHEETS = { "^skills", "^group%-background", "^jewel%-sockets", "^frame" }
 -- The passive kinds drawn with an icon.
 local ICONS = { Normal = true, Notable = true, Keystone = true }
 
@@ -1363,19 +1388,37 @@ local function nodeFrames(tree, node)
 	end
 end
 
--- Where each picture Pover draws is: its sheet, and its layer in it (from 1).
+-- Where each picture is, by sheet: a DDS sheet's layer (from 1), or { x, y, width, height, layer } for a part of the
+-- layer; a WebP sheet's part, as { x, y, width, height, 1 }.
 local function artSheets(tree)
 	local sheets = obj()
-	for file, names in pairs(tree.ddsCoords or { }) do
+	local function wanted(file)
 		for _, pattern in ipairs(ART_SHEETS) do
 			if file:match(pattern) then
-				local list = obj()
-				for name, layer in pairs(names) do
-					list[name] = layer
-				end
-				sheets[file] = list
-				break
+				return true
 			end
+		end
+	end
+	for file, names in pairs(tree.ddsCoords or { }) do
+		if wanted(file) then
+			local list = obj()
+			for name, place in pairs(names) do
+				if type(place) == "table" then
+					list[name] = arr({ place[1], place[2], place[3], place[4], place[5] })
+				elseif type(place) == "number" then
+					list[name] = place
+				end
+			end
+			sheets[file] = list
+		end
+	end
+	for file, names in pairs(tree.spriteCoords or { }) do
+		if wanted(file) then
+			local list = obj()
+			for name, c in pairs(names) do
+				list[name] = arr({ c.x, c.y, c.w, c.h, 1 })
+			end
+			sheets[file] = list
 		end
 	end
 	return sheets
@@ -1483,7 +1526,7 @@ function commands.tree_of(p)
 	return treeDrawing(tree, tree.nodes, version)
 end
 
--- The passives allocated, each with its points (0: the tree's, 1 or 2: a weapon set's). Not those an item allocates.
+-- The passives allocated, each with its points (0: the tree's, 1 to 3: a weapon set's). Not those an item allocates.
 local function allocList(spec)
 	local list = arr()
 	for id, node in pairs(spec.allocNodes) do
@@ -1556,19 +1599,23 @@ function commands.tree_state()
 		end
 	end
 	local sockets, jewels = arr(), arr()
-	local ddsMap = spec.tree.ddsMap or { }
+	local ddsMap, spriteMap = spec.tree.ddsMap or { }, spec.tree.spriteMap or { }
 	for id, itemId in pairs(spec.jewels) do
 		local item = build.itemsTab.items[itemId]
 		if item and spec.nodes[id] then
 			sockets[#sockets + 1] = arr({ id, clean(item.name) })
 			-- Its picture in the socket, as PoB picks it: a unique's own, else its base's.
-			local art = item.rarity == "UNIQUE" and item.title and ddsMap[item.title] and item.title or item.baseName
+			local own = item.title and (ddsMap[item.title] or spriteMap[item.title])
+			local art = item.rarity == "UNIQUE" and own and item.title or item.baseName
 			if type(art) == "string" then
 				jewels[#jewels + 1] = arr({ id, art })
 			end
 		end
 	end
-	local used, asc, _, _, set1, set2 = spec:CountAllocNodes()
+	local used, asc, _, _, set1, set2, set3 = spec:CountAllocNodes()
+	set3 = set3 or 0
+	-- A passive allocated for every weapon set is paid once: only the most used set takes the tree's points.
+	local shared = set1 + set2 + set3 - math.max(set1, set2, set3)
 	local output = build.calcsTab.mainOutput or { }
 	local sets = build.maxWeaponSets or 0
 	return obj({
@@ -1587,8 +1634,8 @@ function commands.tree_state()
 		sockets = sockets,
 		jewels = jewels,
 		points = obj({
-			used = used - math.min(set1, set2), max = 99 + sets + (output.ExtraPoints or 0),
-			set1 = set1, set2 = set2, set_max = sets + (output.PassivePointsToWeaponSetPoints or 0),
+			used = used - shared, max = 99 + sets + (output.ExtraPoints or 0),
+			set1 = set1, set2 = set2, set3 = set3, set_max = sets + (output.PassivePointsToWeaponSetPoints or 0),
 			ascendancy = asc, ascendancy_max = 8,
 		}),
 	})
@@ -1608,7 +1655,7 @@ local function global(node)
 end
 
 -- One passive change: { kind = "alloc", node, mode, attribute } allocates a passive with the way to it (`mode`: 0 the
--- tree's points, 1 or 2 a weapon set's; `attribute`: "str", "dex" or "int", what attribute passives on the way take);
+-- tree's points, 1 to 3 a weapon set's; `attribute`: "str", "dex" or "int", what attribute passives on the way take);
 -- "refund" takes a passive back with those only it connects; "attribute" switches an attribute passive's attribute.
 local function applyPassive(e)
 	local spec = build.spec
@@ -1626,7 +1673,7 @@ local function applyPassive(e)
 			and not (spec.curSecondaryAscendClass and node.ascendancyName == spec.curSecondaryAscendClass.id)) then
 			error((clean(node.dn) or "this passive") .. " can't be reached from your tree")
 		end
-		spec.allocMode = (mode == 1 or mode == 2) and mode or 0
+		spec.allocMode = (mode >= 1 and mode <= weaponSetCount()) and mode or 0
 		spec.attributeIndex = attribute or spec.attributeIndex
 		if node.isAttribute then
 			spec:SwitchAttributeNode(node.id, spec.attributeIndex or 1)

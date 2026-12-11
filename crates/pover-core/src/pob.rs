@@ -313,7 +313,7 @@ pub struct Selection {
     pub skill_set: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boss: Option<BossKind>,
-    /// The weapon set in use, 1 or 2 (PoB's "Weapon Set" switch: its weapons and its weapon set passives).
+    /// The weapon set in use, 1 to 3 (PoB's "Weapon Set" switch: its weapons and its weapon set passives).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon_set: Option<u8>,
 }
@@ -491,7 +491,7 @@ pub enum Attribute {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PassiveEdit {
-    /// The passive and the passives on the way to it, with the tree's points (`mode` 0) or a weapon set's (1, 2).
+    /// The passive and the passives on the way to it, with the tree's points (`mode` 0) or a weapon set's (1 to 3).
     /// Attribute passives taken on the way give `attribute`.
     Alloc { node: u32, mode: u8, attribute: Attribute },
     /// The passive and the passives only it connects to the tree, refunded.
@@ -568,14 +568,46 @@ pub struct TreeData {
     pub edges: Vec<(u32, u32, i64)>,
     /// Each orbit's radius, from orbit 0.
     pub radii: Vec<f32>,
-    /// The tree's pictures: their folder in PoB's ("TreeData/0_5"), and in each of its sheets (a file of pictures,
-    /// one per layer) each picture's layer, from 1.
+    /// The tree's pictures: their folder in PoB's ("TreeData/0_5"), and in each of its sheets (a file of pictures)
+    /// where each picture is.
     pub folder: String,
-    pub sheets: HashMap<String, HashMap<String, u32>>,
+    pub sheets: HashMap<String, HashMap<String, ArtPlace>>,
     /// The icons passives take with a choice (an attribute picked).
     pub more_icons: Vec<String>,
     /// The tree's ascendancies.
     pub ascendancies: Vec<TreeAscendancy>,
+}
+
+/// Where a picture is in a sheet of the tree's pictures: a layer of a DDS texture array (from 1; a WebP sheet has
+/// only 1), all of it or a part (`rect`: x, y, width and height, in pixels of the layer's full size). Layer 0: a
+/// place Pover can't read, the picture left out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(from = "RawArtPlace")]
+pub struct ArtPlace {
+    pub layer: u32,
+    pub rect: Option<[u32; 4]>,
+}
+
+/// PoB's two ways of saying it: the layer, or `[x, y, width, height, layer]`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawArtPlace {
+    Layer(u32),
+    Part(Vec<u32>),
+    Other(serde::de::IgnoredAny),
+}
+
+impl From<RawArtPlace> for ArtPlace {
+    fn from(raw: RawArtPlace) -> Self {
+        match raw {
+            RawArtPlace::Layer(layer) => ArtPlace { layer, rect: None },
+            RawArtPlace::Part(v) => match v[..] {
+                [x, y, w, h, layer] if w > 0 && h > 0 => ArtPlace { layer, rect: Some([x, y, w, h]) },
+                _ => ArtPlace::default(),
+            },
+            RawArtPlace::Other(_) => ArtPlace::default(),
+        }
+    }
 }
 
 /// An ascendancy of the tree: its class and place in it (PoB's ids, as a build's tree has them), the name its passives
@@ -600,9 +632,18 @@ pub struct TreePoints {
     /// Weapon set passives, each set's, and how many each set has.
     pub set1: i64,
     pub set2: i64,
+    pub set3: i64,
     pub set_max: i64,
     pub ascendancy: i64,
     pub ascendancy_max: i64,
+}
+
+impl TreePoints {
+    /// The weapon set passives that don't take the tree's points: a passive allocated for every set is paid once, so
+    /// only the most used set's count.
+    pub fn shared(&self) -> i64 {
+        self.set1 + self.set2 + self.set3 - self.set1.max(self.set2).max(self.set3)
+    }
 }
 
 /// The passive tree now, Pover's changes in.
@@ -616,7 +657,7 @@ pub struct TreeState {
     /// The ascendancy (PoB's id for it, as [`TreeNode::ascendancy`]) and a second one, when the tree has it.
     pub ascendancy: Option<String>,
     pub secondary: Option<String>,
-    /// The passives allocated, each with its points: 0 the tree's, 1 or 2 a weapon set's.
+    /// The passives allocated, each with its points: 0 the tree's, 1 to 3 a weapon set's.
     pub alloc: Vec<(u32, u8)>,
     /// Passives an item allocates ("Allocates …", as an amulet's anointment) and the tree doesn't: PoB counts them as
     /// allocated, but they aren't the tree's to refund.
@@ -859,10 +900,10 @@ pub struct Summary {
     pub gear: Vec<GearSlot>,
     /// Every item worn, for the inventory.
     pub worn: Vec<WornItem>,
-    /// The weapon set calculated (1 or 2), and whether the build has a second one: weapons in it, or weapon set
-    /// passives.
+    /// The weapon set calculated (1 to 3), and how many the build uses: 2 with weapons in the second or weapon set
+    /// passives, 3 when it has a third (the Master at Arms' Manifold Master grants it).
     pub weapon_set: Option<u8>,
-    pub weapon_sets: bool,
+    pub weapon_sets: u8,
     /// The main skill attacks ("attack") or casts ("spell"): what its speed is.
     pub speed_kind: Option<String>,
     pub boss_kind: BossKind,
@@ -1511,6 +1552,32 @@ mod tests {
         assert_eq!(state.alloc, vec![(1, 0), (2, 1)]);
         assert_eq!(state.attributes[0].1, "Dexterity");
         assert!(state.own.is_none());
+    }
+
+    #[test]
+    fn a_pictures_place_is_a_layer_or_a_part_of_one() {
+        // PoB 0.25: a DDS sheet's layer, a part of a layer, and a WebP sheet's part; what Pover can't read is left out
+        // without losing the tree.
+        let tree: TreeData = serde_json::from_str(
+            r#"{"version":"1_0","sheets":{"skills_64_64_BC1.dds.zst":{"Icon":3},"group-background_112_112_BC7.dds.zst":{"PSSkillFrame":[0,0,102,102,6]},"frame.webp":{"JewelFrameAllocated":[206,213,103,102,1],"Odd":"x","Short":[1,2]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(tree.sheets["skills_64_64_BC1.dds.zst"]["Icon"], ArtPlace { layer: 3, rect: None });
+        assert_eq!(
+            tree.sheets["group-background_112_112_BC7.dds.zst"]["PSSkillFrame"],
+            ArtPlace { layer: 6, rect: Some([0, 0, 102, 102]) }
+        );
+        let frames = &tree.sheets["frame.webp"];
+        assert_eq!(frames["JewelFrameAllocated"], ArtPlace { layer: 1, rect: Some([206, 213, 103, 102]) });
+        assert_eq!((frames["Odd"].layer, frames["Short"].layer), (0, 0));
+    }
+
+    #[test]
+    fn weapon_set_passives_in_every_set_take_the_trees_points_once() {
+        let p = TreePoints { set1: 4, set2: 6, ..Default::default() };
+        assert_eq!(p.shared(), 4);
+        let p = TreePoints { set1: 4, set2: 6, set3: 5, ..Default::default() };
+        assert_eq!(p.shared(), 9);
     }
 
     #[test]

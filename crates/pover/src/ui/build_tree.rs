@@ -114,8 +114,8 @@ enum Look {
     Idle,
     /// Allocated in the build, with its points (0: the tree's, else the weapon set's).
     Own(u8),
-    /// A weapon set passive of the other set: allocated, but not counted.
-    OtherSet,
+    /// A weapon set passive of another set (its number): allocated, but not counted.
+    OtherSet(u8),
     Planned,
     Refunded,
     /// Allocated by an item (an amulet's anointment), not the tree: drawn allocated, its lines not (as PoB does).
@@ -124,13 +124,13 @@ enum Look {
 
 impl Look {
     fn allocated(self) -> bool {
-        matches!(self, Look::Own(_) | Look::OtherSet | Look::Planned)
+        matches!(self, Look::Own(_) | Look::OtherSet(_) | Look::Planned)
     }
 }
 
 fn look(now: &Now, id: u32, set: u8) -> Look {
     match (now.alloc.get(&id), now.own_mode(id)) {
-        (Some(&m), Some(_)) if m > 0 && m != set => Look::OtherSet,
+        (Some(&m), Some(_)) if m > 0 && m != set => Look::OtherSet(m),
         (Some(&m), Some(_)) => Look::Own(m),
         (Some(_), None) => Look::Planned,
         (None, Some(_)) => Look::Refunded,
@@ -224,7 +224,7 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
         Look::Planned => Some(theme::with_alpha(PLANNED, 1.)),
         Look::Refunded => Some(theme::with_alpha(REFUNDED, 1.)),
         Look::Own(m) if m > 0 => Some(theme::with_alpha(SET, 1.)),
-        Look::OtherSet => Some(theme::with_alpha(SET, 0.45)),
+        Look::OtherSet(_) => Some(theme::with_alpha(SET, 0.45)),
         _ => None,
     };
     if let Some(color) = mark {
@@ -314,7 +314,11 @@ fn change(before: Option<f64>, after: Option<f64>) -> (String, u32) {
 }
 
 fn roman(set: u8) -> &'static str {
-    if set == 2 { "II" } else { "I" }
+    match set {
+        2 => "II",
+        3 => "III",
+        _ => "I",
+    }
 }
 
 /// What the canvas draws.
@@ -375,7 +379,7 @@ fn wire(scene: &Scene, a: u32, b: u32) -> Wire {
         (x, y) if x.allocated() && y.allocated() => {
             if x == Look::Planned || y == Look::Planned {
                 Wire::Planned
-            } else if x == Look::OtherSet || y == Look::OtherSet {
+            } else if matches!(x, Look::OtherSet(_)) || matches!(y, Look::OtherSet(_)) {
                 Wire::OtherSet
             } else if matches!(x, Look::Own(m) if m > 0) || matches!(y, Look::Own(m) if m > 0) {
                 Wire::Set
@@ -518,7 +522,7 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         _ if previewed => (0x123a25, PLANNED),
         Look::Own(0) | Look::Granted => (0x3b3220, OWN),
         Look::Own(_) => (0x1d2b3d, SET),
-        Look::OtherSet => (IDLE_FILL, 0x34506f),
+        Look::OtherSet(_) => (IDLE_FILL, 0x34506f),
         Look::Planned => (0x123a25, PLANNED),
         Look::Refunded => (0x3a1717, REFUNDED),
         Look::Idle if n.kind == NodeKind::Notable || n.kind == NodeKind::Keystone => (IDLE_FILL, 0x6b6250),
@@ -737,8 +741,12 @@ impl MainWindow {
 
         let p = &now.state.points;
         let mut tally = format!("{} {}/{}", tr!("Points"), p.used, p.max);
-        if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 {
-            tally.push_str(&format!("  ·  {} {}/{} · {}/{}", tr!("Weapon sets"), p.set1, p.set_max, p.set2, p.set_max));
+        if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
+            // Set III's only when the build has it.
+            let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
+            let each: Vec<String> =
+                [p.set1, p.set2, p.set3].iter().take(sets).map(|n| format!("{n}/{}", p.set_max)).collect();
+            tally.push_str(&format!("  ·  {} {}", tr!("Weapon sets"), each.join(" · ")));
         }
         if p.ascendancy_max > 0 {
             tally.push_str(&format!("  ·  {} {}/{}", tr!("Ascendancy"), p.ascendancy, p.ascendancy_max));
@@ -992,9 +1000,7 @@ impl MainWindow {
         let status = match l {
             Look::Own(0) => tr!("Allocated").to_string(),
             Look::Own(m) => tr!("Weapon set {} passive", roman(m)),
-            Look::OtherSet => {
-                tr!("Weapon set {} passive: counts with that set only", roman(if set == 1 { 2 } else { 1 }))
-            }
+            Look::OtherSet(m) => tr!("Weapon set {} passive: counts with that set only", roman(m)),
             Look::Planned => tr!("Planned").to_string(),
             Look::Refunded => tr!("Refunded").to_string(),
             Look::Granted => tr!("Allocated by an item").to_string(),
@@ -1207,7 +1213,7 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
     const WIDTH: f32 = 250.;
     let (status, color) = match look(now, n.id, 1) {
         Look::Planned => (tr!("Taken at this step"), PLANNED),
-        Look::Own(_) | Look::OtherSet | Look::Granted => (tr!("Taken at an earlier step"), OWN),
+        Look::Own(_) | Look::OtherSet(_) | Look::Granted => (tr!("Taken at an earlier step"), OWN),
         Look::Refunded => (tr!("Refunded at this step"), REFUNDED),
         Look::Idle => (tr!("Not taken"), theme::FAINT),
     };

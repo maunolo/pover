@@ -633,10 +633,12 @@ impl MainWindow {
                     st.update(cx, |s, cx| s.pob_select(sel, cx));
                 })
             };
-            if x.weapon_sets {
+            // Set III only when the build has it (the Master at Arms' Manifold Master grants it).
+            if x.weapon_sets > 1 {
                 let on = x.weapon_set.unwrap_or(1);
-                let sets: Vec<Segment> = [(1u8, "I"), (2, "II")]
+                let sets: Vec<Segment> = [(1u8, "I"), (2, "II"), (3, "III")]
                     .into_iter()
+                    .take(x.weapon_sets.into())
                     .map(|(n, label)| {
                         (
                             SharedString::from(label),

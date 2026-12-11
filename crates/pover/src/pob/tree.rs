@@ -94,7 +94,7 @@ impl Drawing {
 #[derive(Default)]
 pub struct Now {
     pub state: TreeState,
-    /// The passives allocated and the points each takes (0: the tree's, 1 or 2: a weapon set's).
+    /// The passives allocated and the points each takes (0: the tree's, 1 to 3: a weapon set's).
     pub alloc: HashMap<u32, u8>,
     /// Passives an item allocates (not the tree).
     pub granted: HashSet<u32>,
@@ -171,10 +171,10 @@ impl Now {
             icons: self.icons.clone(),
             jewels: self.jewels.clone(),
         };
-        // PoB's count: every passive but the class and ascendancy starts, weapon set ones too, less the smaller
-        // set's (ascendancy passives apart).
+        // PoB's count: every passive but the class and ascendancy starts, weapon set ones too, less those every set
+        // shares (ascendancy passives apart).
         let p = &mut now.state.points;
-        let mut used = p.used + p.set1.min(p.set2);
+        let mut used = p.used + p.shared();
         for &id in &ids {
             let Some(n) = drawing.node(id) else { continue };
             let m = match add {
@@ -196,10 +196,11 @@ impl Now {
             match m {
                 1 => p.set1 += d,
                 2 => p.set2 += d,
+                3 => p.set3 += d,
                 _ => {}
             }
         }
-        p.used = used - p.set1.min(p.set2);
+        p.used = used - p.shared();
         if add {
             // The way runs from the passive to the tree: each one taken holds those past it.
             for (k, id) in ids.iter().enumerate() {
@@ -668,6 +669,64 @@ mod tests {
 
     use super::*;
 
+    /// Weapon set III with the Path of Building installed (0.25 or later): a Master at Arms build gets it with
+    /// Manifold Master, not before; Pover switches to it and plans a passive with its points (prints counts only):
+    /// `POVER_WORKER_EXE=<abs path>/target/debug/pover.exe cargo test -p pover third_weapon_set -- --ignored
+    /// --nocapture`
+    #[test]
+    #[ignore]
+    fn third_weapon_set() {
+        use pover_core::pob::{Request, Selection, Summary};
+        const MANIFOLD_MASTER: u32 = 50042;
+        const XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="90" className="Duelist" ascendClassName="Master at Arms" mainSocketGroup="1" targetVersion="0_1"/>
+  <Tree activeSpec="1"><Spec title="Test" treeVersion="1_0" classId="3" ascendClassId="1" nodes=""/></Tree>
+  <Items activeItemSet="1"><ItemSet id="1"/></Items>
+  <Skills activeSkillSet="1"><SkillSet id="1"/></Skills>
+</PathOfBuilding2>"#;
+        let install = pover_core::pob::find_install(None).expect("Path of Building installed");
+        let client = crate::pob::Pob::new(install.dir.clone(), crate::win32::shell::documents());
+        futures::executor::block_on(async {
+            let own: Summary =
+                client.get(Request::Load { xml: XML.into(), name: "test".into(), boss: None }).await.unwrap();
+            println!("loaded: weapon set {:?} of {}", own.weapon_set, own.weapon_sets);
+            assert_eq!((own.ascendancy.as_deref(), own.weapon_sets), (Some("Master at Arms"), 1));
+            // Set III can't be picked yet.
+            let pick = Selection { weapon_set: Some(3), ..Default::default() };
+            let not_yet: Summary = client.get(Request::Set(pick.clone())).await.unwrap();
+            assert_eq!(not_yet.weapon_set, Some(1));
+
+            let edits = vec![PassiveEdit::Alloc { node: MANIFOLD_MASTER, mode: 0, attribute: Attribute::Str }];
+            let with: Summary = client.get(Request::Passives { edits: edits.clone() }).await.unwrap();
+            println!("with Manifold Master: weapon set {:?} of {}", with.weapon_set, with.weapon_sets);
+            assert_eq!(with.weapon_sets, 3);
+            let third: Summary = client.get(Request::Set(pick)).await.unwrap();
+            assert_eq!(third.weapon_set, Some(3));
+
+            // A passive next to the class start, planned with set III's points.
+            let drawing: TreeData = client.get(Request::Tree).await.unwrap();
+            let state: TreeState = client.get(Request::TreeState).await.unwrap();
+            let near = state
+                .paths
+                .iter()
+                .filter(|(_, next)| *next == 0)
+                .map(|(id, _)| *id)
+                .find(|id| {
+                    drawing.nodes.iter().any(|n| n.id == *id && n.kind == NodeKind::Normal && n.ascendancy.is_none())
+                })
+                .expect("a passive next to the tree");
+            let mut more = edits;
+            more.push(PassiveEdit::Alloc { node: near, mode: 3, attribute: Attribute::Str });
+            let planned: TreeState = client.get(Request::PlanPassives { edits: more }).await.unwrap();
+            let p = &planned.points;
+            println!("planned: used {}/{}, sets {} {} {} of {}", p.used, p.max, p.set1, p.set2, p.set3, p.set_max);
+            assert!(planned.alloc.contains(&(near, 3)));
+            assert_eq!((p.set1, p.set2, p.set3), (0, 0, 1));
+            assert!(p.set_max >= 6, "Manifold Master's 6 weapon set points");
+        });
+    }
+
     #[test]
     fn an_items_passive_is_not_the_trees_to_plan() {
         // 7 is an amulet's anointment: reachable from the tree, but planning it takes nothing.
@@ -747,6 +806,10 @@ mod tests {
         assert!(refund.alloc.contains_key(&3) && !refund.alloc.contains_key(&4) && !refund.alloc.contains_key(&5));
         assert_eq!((refund.state.points.used, refund.state.points.set1), (2, 1));
         assert_eq!(refund.path(5), vec![5, 4]);
+        // With weapon set III's points (the Master at Arms' third set) the same way.
+        let third = now.guess(&PassiveEdit::Alloc { node: 4, mode: 3, attribute: Attribute::Str }, &drawing).unwrap();
+        assert_eq!((third.alloc.get(&3), third.alloc.get(&4)), (Some(&3), Some(&3)));
+        assert_eq!((third.state.points.used, third.state.points.set3, third.state.points.set1), (3, 2, 0));
         // Nothing drawn changes: no guess.
         assert!(now.guess(&PassiveEdit::Refund { node: 4 }, &drawing).is_none());
         assert!(now.guess(&PassiveEdit::Attribute { node: 2, attribute: Attribute::Dex }, &drawing).is_none());

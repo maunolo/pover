@@ -655,7 +655,7 @@ impl MainWindow {
         let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
         let two_charm_rows = items.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
-        let layout = Layout { second_set: false, two_charm_rows };
+        let layout = Layout { weapon_set: 1, two_charm_rows };
         // The item picked: the player's, else the first new one.
         let picked = match &self.pages.guide.item {
             Some((s, slot)) if *s == i => Some(slot.clone()),
