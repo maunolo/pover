@@ -12,6 +12,7 @@ use gpui::Context;
 use pover_core::build_guide::link::{self, MAXROLL_PLANNER_API, Target};
 use pover_core::build_guide::pob_data::PobLookup;
 use pover_core::build_guide::{self as bg, Guide, GuideChanges, Site, Source, Step, keep_levels, maxroll, pob_xml};
+use pover_core::config::LeftCharacter;
 use pover_core::data::GameData;
 use pover_core::pob::{Request, Selection, TreeData};
 use pover_core::{pob, tr};
@@ -146,10 +147,41 @@ impl Pover {
         self.guides.list.iter().find(|g| &g.id == id).or(self.guides.list.first())
     }
 
-    /// The step of the followed guide the character's level reaches.
+    /// The step of the followed guide the character's level reaches: the first while waiting for a new character.
     pub fn guide_step_now(&self) -> Option<usize> {
         let guide = self.guide_followed()?;
+        if self.new_character.is_some() {
+            return (!guide.steps.is_empty()).then_some(0);
+        }
         bg::current_step(&guide.steps, self.game.char_level?)
+    }
+
+    /// Start over for a new character: the guide goes back to its first step, and Pover stops following the
+    /// character played. It follows the next character to level up (a new one, from its first level), ignoring
+    /// this one's levels in the game's log until then, after a restart too.
+    pub fn guide_start_over(&mut self, cx: &mut Context<Self>) {
+        let name = self.game.character.take().unwrap_or_default();
+        let level = self.game.char_level.take().unwrap_or(0);
+        self.game.class_name = None;
+        // Settings pinned to that character: the reader would skip every other one, the new one too.
+        if !name.is_empty() && self.config.log.character.to_lowercase() == name.to_lowercase() {
+            self.config.log.character.clear();
+            self.config_changed(cx);
+        }
+        self.new_character = Some(LeftCharacter { name, level });
+        self.mark_state_dirty();
+        cx.notify();
+    }
+
+    /// Back to the character left behind (Start over undone), until its next level comes from the log.
+    pub fn guide_start_over_undo(&mut self, cx: &mut Context<Self>) {
+        let Some(left) = self.new_character.take() else { return };
+        if !left.name.is_empty() {
+            self.game.character = Some(left.name);
+            self.game.char_level = (left.level > 0).then_some(left.level);
+        }
+        self.mark_state_dirty();
+        cx.notify();
     }
 
     /// Path of Building saved the guide's build after Pover read it (a guide from one of the player's builds).

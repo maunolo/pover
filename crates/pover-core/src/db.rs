@@ -503,6 +503,7 @@ impl Db {
             guide_finished: progress.get("guideFinished").and_then(Value::as_bool).unwrap_or(false),
             checks,
             timer,
+            new_character: progress.get("newCharacter").and_then(|v| serde_json::from_value(v.clone()).ok()),
         })
     }
 
@@ -515,6 +516,9 @@ impl Db {
             put.execute(params!["guideFinished", json!(s.guide_finished).to_string()])?;
             put.execute(params!["timerAct", json!(s.timer.current_act).to_string()])?;
             put.execute(params!["timerPaused", json!(s.timer.manual_pause).to_string()])?;
+            if let Some(left) = &s.new_character {
+                put.execute(params!["newCharacter", json!(left).to_string()])?;
+            }
         }
         tx.execute("DELETE FROM guide_checks", [])?;
         {
@@ -761,6 +765,7 @@ fn put_values(stmt: &mut Statement<'_>, kind: &str, name: &str, fields: Vec<(&st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::LeftCharacter;
     use crate::map_profiles::{self, Risk};
 
     fn sample_config() -> Config {
@@ -883,9 +888,14 @@ mod tests {
                 manual_pause: true,
                 history: vec![run("best", vec![1.0, 2.0, 3.0, 4.0], true), run("old", vec![5.0, 6.0, 7.0, 8.0], true)],
             },
+            new_character: Some(LeftCharacter { name: "Hero".into(), level: 31 }),
         };
         db.save_state(&state).unwrap();
         assert_eq!(db.load_state(), state);
+        db.save_state(&state).unwrap();
+        assert_eq!(db.load_state(), state);
+        // No longer waiting: nothing left of it.
+        let state = SavedState { new_character: None, ..state };
         db.save_state(&state).unwrap();
         assert_eq!(db.load_state(), state);
     }

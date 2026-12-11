@@ -795,6 +795,48 @@ impl MainWindow {
         } else {
             None
         };
+        // A new character: back to step 1, waiting for it to level up (and undo while it hasn't).
+        let start_over = div()
+            .px(px(12.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .when(s.new_character.is_some(), |d| {
+                d.child(
+                    note_box(
+                        tr!("Waiting for a new character: the guide is at step 1 and follows the next character to level up."),
+                        theme::INFO,
+                    )
+                    .child(
+                        crate::ui::widgets::link(
+                            "guide-start-over-undo",
+                            tr!("Undo"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.guide.step = None;
+                                this.state.update(cx, |s, cx| s.guide_start_over_undo(cx));
+                            }),
+                        )
+                        .mt(px(3.)),
+                    ),
+                )
+            })
+            .when(s.new_character.is_none(), |d| {
+                d.child(
+                    div()
+                        .id("guide-start-over-tip")
+                        .tooltip(crate::ui::widgets::tip(vec![
+                            tr!("Back to step 1 for a new character: Pover stops following the character you play and waits for the next one to level up.").into(),
+                        ]))
+                        .child(button(
+                            "guide-start-over",
+                            tr!("↺ Start over for a new character"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.guide.step = None;
+                                this.state.update(cx, |s, cx| s.guide_start_over(cx));
+                            }),
+                        )),
+                )
+            });
         // In game: the notices, and the key that shows the step.
         let key = s.config.hotkeys.build_step.trim().to_string();
         let in_game = div()
@@ -925,6 +967,7 @@ impl MainWindow {
             .children(status.map(|b| div().px(px(8.)).pb(px(6.)).child(b)))
             .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
             .child(list)
+            .child(start_over)
             .child(in_game)
     }
 
@@ -1056,7 +1099,8 @@ impl MainWindow {
     }
 
     /// Debug demo: "guide" shows a made-up build imported, at level 31; "guide-menu" with its menu open and a link
-    /// pasted; "guide-empty" the first time, a Maxroll guide link pasted.
+    /// pasted; "guide-empty" the first time, a Maxroll guide link pasted; "guide-new" started over, waiting for a new
+    /// character.
     #[cfg(debug_assertions)]
     pub(crate) fn guide_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         self.state.update(cx, |s, cx| {
@@ -1078,6 +1122,10 @@ impl MainWindow {
         self.pages.guide.notes = page == "guide-notes";
         // Act 3 (the game's own level may say another).
         self.pages.guide.step = (page != "guide-empty").then_some(2);
+        if page == "guide-new" {
+            self.pages.guide.step = None;
+            self.state.update(cx, |s, cx| s.guide_start_over(cx));
+        }
         if page == "guide-unique" {
             self.pages.guide.item = Some((2, "Boots".into()));
         }

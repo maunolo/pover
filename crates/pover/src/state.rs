@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{App, AppContext, Context, Entity, WindowHandle};
 use pover_core::atlas::{MapHistory, MapTracker, map_id_of};
-use pover_core::config::{Config, SavedState};
+use pover_core::config::{Config, LeftCharacter, SavedState};
 use pover_core::data::{CAMPAIGN_ACTS, GameData, StepKind};
 use pover_core::db::{self, Db};
 use pover_core::guide::Guide;
@@ -169,6 +169,9 @@ pub struct Pover {
     /// Bonuses received and optionals done, per character.
     pub checks: Checks,
     pub timer: CampaignTimer,
+    /// Waiting for a new character ("Start over" on the Guide page): the character left behind, whose levels are
+    /// ignored until another one levels up.
+    pub new_character: Option<LeftCharacter>,
     /// Endgame map runs.
     pub maps: MapTracker,
     pub game: GameState,
@@ -245,6 +248,7 @@ impl Pover {
             guide: Guide::new(saved.guide_step, saved.guide_finished),
             checks: saved.checks,
             timer: CampaignTimer::new(saved.timer),
+            new_character: saved.new_character,
             maps: MapTracker::new(maps),
             config,
             db,
@@ -342,6 +346,16 @@ impl Pover {
                 if !initial {
                     self.timer.on_level(self.data, self.game.area_id.as_deref(), &character, level, now);
                     self.mark_state_dirty();
+                }
+                // Waiting for a new character: the one left behind is ignored, and another one ends the wait.
+                if let Some(left) = &self.new_character {
+                    if left.is_left(&character, level) {
+                        return;
+                    }
+                    self.new_character = None;
+                    self.mark_state_dirty();
+                }
+                if !initial {
                     // The same character levelling (not another one, or one of the party).
                     let before = self.game.char_level.filter(|_| self.game.character.as_deref() == Some(&character));
                     self.guide_on_level(before, level);
@@ -379,7 +393,8 @@ impl Pover {
 
     /// A permanent bonus from the log: tick it, and finish its step when it drops from the step's boss.
     fn on_bonus(&mut self, character: Option<String>, area: Option<String>, text: &str, initial: bool, now: u64) {
-        if self.game.character.is_none() {
+        let left = self.new_character.as_ref().zip(character.as_deref()).is_some_and(|(l, c)| l.is_named(c));
+        if self.game.character.is_none() && !left {
             self.game.character.clone_from(&character);
         }
         let who = character.or_else(|| self.game.character.clone()).unwrap_or_default();
@@ -1211,7 +1226,7 @@ impl Pover {
         cx.notify();
     }
 
-    fn mark_state_dirty(&mut self) {
+    pub(crate) fn mark_state_dirty(&mut self) {
         self.state_dirty_at.get_or_insert(Instant::now());
     }
 
@@ -1226,6 +1241,7 @@ impl Pover {
                 guide_finished: self.guide.ended_flag(),
                 checks: self.checks.clone(),
                 timer: self.timer.state.clone(),
+                new_character: self.new_character.clone(),
             };
             if let Err(err) = self.db.save_state(&saved) {
                 log::error!("could not save progress: {err}");

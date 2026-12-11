@@ -445,6 +445,30 @@ pub struct SavedState {
     pub guide_finished: bool,
     pub checks: crate::progress::Checks,
     pub timer: crate::timer::TimerState,
+    /// Waiting for a new character ("Start over" on the Guide page), and the character left behind.
+    pub new_character: Option<LeftCharacter>,
+}
+
+/// The character played when the player chose to start over with a new one. Pover ignores its levels in the log
+/// until another character levels up.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LeftCharacter {
+    /// Empty when Pover knew no character then: the first one to level up is followed.
+    pub name: String,
+    pub level: u32,
+}
+
+impl LeftCharacter {
+    /// Whether a level from the log is the character left behind: its name, at its level or above (a new character
+    /// given the same name starts below it).
+    pub fn is_left(&self, name: &str, level: u32) -> bool {
+        self.is_named(name) && level >= self.level
+    }
+
+    pub fn is_named(&self, name: &str) -> bool {
+        !self.name.is_empty() && name == self.name
+    }
 }
 
 /// Unique-enough id for user-created entries.
@@ -497,6 +521,17 @@ impl JsonStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_character_left_behind_is_ignored_until_another_levels_up() {
+        let left = LeftCharacter { name: "Hero".into(), level: 31 };
+        assert!(left.is_left("Hero", 31) && left.is_left("Hero", 32));
+        // Another character, or a new one given the same name (it starts lower): followed.
+        assert!(!left.is_left("Other", 40) && !left.is_left("Hero", 2) && !left.is_left("hero", 31));
+        // No character known when the player started over: the first one to level up is followed.
+        let none = LeftCharacter::default();
+        assert!(!none.is_left("Hero", 31) && !none.is_named(""));
+    }
 
     #[test]
     fn old_files_fill_missing_fields() {

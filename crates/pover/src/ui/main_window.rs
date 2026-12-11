@@ -512,7 +512,9 @@ impl MainWindow {
             | "build-tree-hover"
             | "build-tree-plan"
             | "build-update-character" => Tab::Build,
-            "guide" | "guide-empty" | "guide-menu" | "guide-notes" | "guide-unique" | "guide-open" => Tab::Guide,
+            "guide" | "guide-empty" | "guide-menu" | "guide-notes" | "guide-unique" | "guide-open" | "guide-new" => {
+                Tab::Guide
+            }
             _ => Tab::Campaign,
         };
         if self.tab == Tab::Economy {

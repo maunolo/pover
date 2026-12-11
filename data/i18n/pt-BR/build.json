@@ -49,6 +49,7 @@
   "Author notes": "Notas do autor",
   "Author's note": "Nota do autor",
   "Average hit": "Acerto médio",
+  "Back to step 1 for a new character: Pover stops following the character you play and waits for the next one to level up.": "Volta à etapa 1 para um novo personagem: o Pover deixa de seguir o personagem que você joga e espera o próximo subir de nível.",
   "Best slot": "Melhor espaço",
   "Block": "Bloqueio",
   "Boss": "Chefe",
@@ -363,6 +364,7 @@
   "Uber": "Uber",
   "Uber boss": "Chefe uber",
   "Under the Campaign HUD": "Embaixo do HUD da campanha",
+  "Undo": "Desfazer",
   "Until Esc": "Até o Esc",
   "up to": "até",
   "Update from character": "Atualizar do personagem",
@@ -373,6 +375,7 @@
   "Use the guide's": "Usar o do guia",
   "Use this folder": "Usar esta pasta",
   "Uses per second": "Usos por segundo",
+  "Waiting for a new character: the guide is at step 1 and follows the next character to level up.": "Esperando um novo personagem: o guia está na etapa 1 e segue o próximo personagem que subir de nível.",
   "Weapon set": "Conjunto de armas",
   "Weapon set passives count only with their weapon set, picked in the bar above.": "Passivas de conjunto de armas só contam com o seu conjunto, escolhido na barra acima.",
   "Weapon set {}": "Conjunto de armas {}",
@@ -423,5 +426,6 @@
   "{} · ascendancy": "{} · ascensão",
   "{} · empty": "{} · vazio",
   "{} · replacing {}": "{} · no lugar de {}",
-  "{}-step guide": "guia de {} etapas"
+  "{}-step guide": "guia de {} etapas",
+  "↺ Start over for a new character": "↺ Recomeçar para um novo personagem"
 }
