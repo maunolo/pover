@@ -157,6 +157,28 @@ struct ClipWatch {
     last_seq: u32,
     /// Clipboard changes until then are ours (macros, quick regex).
     quiet_until: Option<Instant>,
+    /// Ticks the clipboard was still held by another program (the game writing it).
+    busy_tries: u8,
+    /// The last item read (`copy_key`) and when.
+    last_item: Option<(String, Instant)>,
+}
+
+/// Ticks to wait for a clipboard another program holds before giving the change up.
+const CLIP_BUSY_TRIES: u8 = 3;
+/// The same item copied again this soon, without a price check waiting for it, is the same copy.
+const REPEAT_COPY: Duration = Duration::from_secs(2);
+
+/// What tells one copied item from another: a simple copy (Ctrl+C) and an advanced one (Ctrl+Alt+C) of the same item
+/// give the same key.
+fn copy_key(item: &ParsedItem) -> String {
+    let props = item.properties.iter().map(|(k, v)| format!("{k}: {v}"));
+    let mods = item.mods.iter().flat_map(|m| m.lines.iter().cloned());
+    [item.item_class.clone(), item.rarity.clone(), item.name.clone(), item.base.clone()]
+        .into_iter()
+        .chain(props)
+        .chain(mods)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub struct Pover {
@@ -277,7 +299,7 @@ impl Pover {
             windows: Windows::default(),
             hotkeys,
             log_ctl,
-            clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None },
+            clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None, busy_tries: 0, last_item: None },
             state_dirty_at: None,
             config_dirty_at: None,
             maps_dirty_at: None,
@@ -579,19 +601,36 @@ impl Pover {
         if seq == self.clip.last_seq {
             return;
         }
-        self.clip.last_seq = seq;
         if self.clip.quiet_until.is_some_and(|t| now < t) {
+            self.clip.last_seq = seq;
             return;
         }
         // Only a copy made while the game is in front is read.
-        let price = self.take_pending_price();
-        if (!self.config.item_info.enabled && price.is_none()) || !self.game.raw_focused {
+        if (!self.config.item_info.enabled && !self.price_copy_expected()) || !self.game.raw_focused {
+            self.clip.last_seq = seq;
+            self.pending_price = None;
             return;
         }
-        let Some(mut text) = clipboard::read_text() else {
+        // The game may still be writing it: read it on the next ticks, a few times.
+        let text = match clipboard::read() {
+            Err(()) if self.clip.busy_tries < CLIP_BUSY_TRIES => {
+                self.clip.busy_tries += 1;
+                return;
+            }
+            read => read.ok().flatten(),
+        };
+        self.clip.busy_tries = 0;
+        self.clip.last_seq = seq;
+        let Some(mut text) = text else {
             return;
         };
-        if item_lang::is_pt_item(&text) {
+        // A price check waits for an item: anything else copied meanwhile leaves it waiting.
+        let pt = item_lang::is_pt_item(&text);
+        if !pt && !looks_like_item(&text) {
+            return;
+        }
+        let price = self.take_pending_price();
+        if pt {
             self.detect_game_lang(Lang::Pt, cx);
             match self.translate_pt(&text, cx) {
                 Some(en) => text = en,
@@ -601,7 +640,7 @@ impl Pover {
                     return;
                 }
             }
-        } else if looks_like_item(&text) {
+        } else {
             self.detect_game_lang(Lang::En, cx);
         }
         self.read_item(text, price, cx);
@@ -612,12 +651,20 @@ impl Pover {
         if !looks_like_item(&text) {
             return;
         }
-        if let Some(item) = parse_item(&text) {
-            self.last_copied = Some(item.clone());
-            match price {
-                Some(locked) => self.open_price_check(item, locked, cx),
-                None => self.show_item(item, text, cx),
-            }
+        let Some(item) = parse_item(&text) else { return };
+        // One copy can change the clipboard twice (the game writing it in two goes, a clipboard tool). Read again
+        // without a price check waiting, it opened the item popup over the price check the first read opened.
+        let key = copy_key(&item);
+        let again = self.clip.last_item.as_ref().is_some_and(|(k, at)| *k == key && at.elapsed() < REPEAT_COPY);
+        self.clip.last_item = Some((key, Instant::now()));
+        if again && price.is_none() && (self.price.is_some() || self.item.is_some()) {
+            log::info!("clipboard: the same item again, already on screen");
+            return;
+        }
+        self.last_copied = Some(item.clone());
+        match price {
+            Some(locked) => self.open_price_check(item, locked, cx),
+            None => self.show_item(item, text, cx),
         }
     }
 
@@ -657,6 +704,11 @@ impl Pover {
         self.pob_popup_compare(&item.item_class, &raw, cx);
         self.item = Some(ItemCard { item, raw, map, shown_at: Instant::now(), cursor });
         self.close_menu();
+        // The newest popup wins, as a price check closes the item popup: two side by side at the cursor overlap,
+        // and the item popup would stay open while the pointer is on the price check. A pinned check stays.
+        if self.price.as_ref().is_some_and(|p| !p.locked) {
+            self.close_price();
+        }
         if let Some(slot) = &self.windows.item {
             slot.show(Placement::Beside { x: cursor.0, y: cursor.1, gap: 28 }, cx);
         }
@@ -1355,4 +1407,22 @@ fn timer_env_of(game: &GameState) -> TimerEnv<'_> {
 /// Creates the state entity (views get it passed in).
 pub fn install(cx: &mut App, state: Pover) -> Entity<Pover> {
     cx.new(|_| state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADVANCED: &str = "Item Class: Bows\nRarity: Rare\nGrim Bane\nExpert Shortbow\n--------\nPhysical Damage: 40-80\n--------\nItem Level: 70\n--------\n{ Prefix Modifier \"Tempered\" (Tier: 2) — Damage, Physical, Attack }\n45(40-49)% increased Physical Damage\n--------\nCorrupted";
+    const SIMPLE: &str = "Item Class: Bows\nRarity: Rare\nGrim Bane\nExpert Shortbow\n--------\nPhysical Damage: 40-80\n--------\nItem Level: 70\n--------\n45% increased Physical Damage\n--------\nCorrupted";
+
+    #[test]
+    fn one_item_copied_twice_has_one_key() {
+        let advanced = parse_item(ADVANCED).unwrap();
+        let simple = parse_item(SIMPLE).unwrap();
+        assert!(advanced.advanced && !simple.advanced);
+        assert_eq!(copy_key(&advanced), copy_key(&simple));
+        let other = parse_item(&SIMPLE.replace("45% increased", "46% increased")).unwrap();
+        assert_ne!(copy_key(&other), copy_key(&simple));
+    }
 }

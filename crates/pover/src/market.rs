@@ -578,6 +578,11 @@ impl Pover {
         thread::spawn(input::send_advanced_copy);
     }
 
+    /// A price check hotkey waits for the game's copy.
+    pub(crate) fn price_copy_expected(&self) -> bool {
+        self.pending_price.is_some_and(|(_, at)| at.elapsed() < PENDING_COPY)
+    }
+
     /// A copy right after a price check hotkey: `Some(locked)`.
     pub(crate) fn take_pending_price(&mut self) -> Option<bool> {
         self.pending_price.take().filter(|(_, at)| at.elapsed() < PENDING_COPY).map(|(locked, _)| locked)

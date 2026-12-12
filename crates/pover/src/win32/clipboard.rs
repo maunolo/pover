@@ -27,8 +27,13 @@ fn open() -> bool {
 }
 
 pub fn read_text() -> Option<String> {
+    read().ok().flatten()
+}
+
+/// The clipboard's text (`None`: it has none), or `Err` while another program still holds it.
+pub fn read() -> Result<Option<String>, ()> {
     if !open() {
-        return None;
+        return Err(());
     }
     let text = unsafe {
         GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|h| {
@@ -47,7 +52,7 @@ pub fn read_text() -> Option<String> {
     unsafe {
         let _ = CloseClipboard();
     }
-    text
+    Ok(text)
 }
 
 pub fn write_text(text: &str) -> bool {
