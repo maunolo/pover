@@ -2322,10 +2322,10 @@ mod tests {
         assert_eq!(all[0].kind, dex);
         assert!(all.iter().any(|r| r.kind == kind("boots_str")));
         // Typing searches every attribute, whatever the chip.
-        let steel = craft_base_rows(dex, Some(dex), "steel");
-        assert_eq!(steel[0].kind, dex);
-        assert!(steel.iter().any(|r| r.kind != dex));
-        assert!(steel.iter().all(|r| r.label.to_lowercase().contains("steel")));
+        let studded = craft_base_rows(dex, Some(dex), "studded");
+        assert_eq!(studded[0].kind, dex);
+        assert!(studded.iter().any(|r| r.kind != dex));
+        assert!(studded.iter().all(|r| r.label.to_lowercase().contains("studded")));
         // The chips, in attribute order.
         let chips: Vec<&str> = attr_variants(dex).iter().map(|&k| craft::data().kinds[k].attr.as_str()).collect();
         assert_eq!(chips[..3], ["str", "dex", "int"]);

@@ -26,6 +26,19 @@
   ]
  },
  {
+  "name": "Ancient Rune of Blades",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Sword",
+    "lines": [
+     "20% reduced Movement Speed Penalty while Readied"
+    ]
+   }
+  ]
+ },
+ {
   "name": "Ancient Rune of Control",
   "kind": "Rune",
   "level": 30,
@@ -33,7 +46,7 @@
    {
     "on": "Quarterstaves",
     "lines": [
-     "50% increased Immobilisation buildup"
+     "50% increased Immobilisation Buildup"
     ]
    }
   ]
@@ -83,9 +96,35 @@
   "level": 30,
   "effects": [
    {
-    "on": "Bucklers",
+    "on": "Parrying Shields",
     "lines": [
      "30% increased Parried Debuff Magnitude"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Extraction",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Daggers",
+    "lines": [
+     "30% Surpassing chance to extract an additional Impale"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Ancient Rune of Mechanism",
+  "kind": "Rune",
+  "level": 30,
+  "effects": [
+   {
+    "on": "Traps",
+    "lines": [
+     "Traps have 15% Surpassing Chance to Rearm"
     ]
    }
   ]
@@ -137,7 +176,7 @@
    {
     "on": "Bows",
     "lines": [
-     "+50% Surpassing chance to fire an additional Arrow"
+     "Bow Attacks have +50% Surpassing chance to fire an additional Projectile"
     ]
    }
   ]
@@ -176,7 +215,7 @@
    {
     "on": "Two Hand Maces",
     "lines": [
-     "10% chance for Slam Skills you use yourself to cause an additional Aftershock"
+     "10% Surpassing chance for Slam Skills you use yourself to cause an Aftershock"
     ]
    }
   ]
@@ -189,19 +228,19 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 4% of Physical Damage as Life"
+     "Leeches 6% of Physical Damage as Life"
     ]
    },
    {
     "on": "Wand or Staff",
     "lines": [
-     "+40 to maximum Energy Shield"
+     "+45 to maximum Energy Shield"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+45 to maximum Life"
+     "+60 to maximum Life"
     ]
    }
   ]
@@ -285,7 +324,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 8% of Damage as Extra Fire Damage"
+     "Gain 14% of Damage as Extra Fire Damage"
     ]
    },
    {
@@ -394,7 +433,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 8% of Damage as Extra Cold Damage"
+     "Gain 14% of Damage as Extra Cold Damage"
     ]
    },
    {
@@ -426,19 +465,19 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 5% of Physical Damage as Life"
+     "Leeches 7% of Physical Damage as Life"
     ]
    },
    {
     "on": "Wand or Staff",
     "lines": [
-     "+50 to maximum Energy Shield"
+     "+60 to maximum Energy Shield"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+60 to maximum Life"
+     "+75 to maximum Life"
     ]
    }
   ]
@@ -470,7 +509,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 10% of Damage as Extra Fire Damage"
+     "Gain 16% of Damage as Extra Fire Damage"
     ]
    },
    {
@@ -495,7 +534,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 10% of Damage as Extra Cold Damage"
+     "Gain 16% of Damage as Extra Cold Damage"
     ]
    },
    {
@@ -545,7 +584,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "30% increased Spell Damage"
+     "50% increased Spell Damage"
     ]
    },
    {
@@ -564,7 +603,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 4% of Physical Damage as Mana"
+     "Leeches 7% of Physical Damage as Mana"
     ]
    },
    {
@@ -659,7 +698,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Minions gain 10% of their Physical Damage as Extra Lightning Damage"
+     "Minions Gain 10% of their Physical Damage as Extra Lightning Damage"
     ]
    },
    {
@@ -722,13 +761,13 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain additional Stun Threshold equal to 14% of maximum Energy Shield"
+     "Add 14% of maximum Energy Shield to your Stun Threshold"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+100 to Stun Threshold"
+     "+110 to Stun and Ailment Threshold"
     ]
    }
   ]
@@ -747,7 +786,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 10% of Damage as Extra Lightning Damage"
+     "Gain 16% of Damage as Extra Lightning Damage"
     ]
    },
    {
@@ -867,7 +906,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "25% increased Spell Damage"
+     "40% increased Spell Damage"
     ]
    },
    {
@@ -892,6 +931,19 @@
   ]
  },
  {
+  "name": "Legacy of Eyes of the Runefather",
+  "kind": "Rune",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "Off-hand Hits inflict Runefather's Challenge"
+    ]
+   }
+  ]
+ },
+ {
   "name": "Legacy of Runeseeker's Call",
   "kind": "Rune",
   "level": 65,
@@ -899,7 +951,7 @@
    {
     "on": "Wands",
     "lines": [
-     "75% increased effect of Socketed Runes"
+     "65% increased effect of Socketed Runes"
     ]
    }
   ]
@@ -925,7 +977,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 3% of Physical Damage as Life"
+     "Leeches 5% of Physical Damage as Life"
     ]
    },
    {
@@ -969,7 +1021,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 6% of Damage as Extra Fire Damage"
+     "Gain 12% of Damage as Extra Fire Damage"
     ]
    },
    {
@@ -994,7 +1046,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 6% of Damage as Extra Cold Damage"
+     "Gain 12% of Damage as Extra Cold Damage"
     ]
    },
    {
@@ -1044,7 +1096,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "20% increased Spell Damage"
+     "25% increased Spell Damage"
     ]
    },
    {
@@ -1063,7 +1115,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 2% of Physical Damage as Mana"
+     "Leeches 5% of Physical Damage as Mana"
     ]
    },
    {
@@ -1145,13 +1197,13 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain additional Stun Threshold equal to 10% of maximum Energy Shield"
+     "Add 10% of maximum Energy Shield to your Stun Threshold"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+50 to Stun Threshold"
+     "+50 to Stun and Ailment Threshold"
     ]
    }
   ]
@@ -1170,7 +1222,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 6% of Damage as Extra Lightning Damage"
+     "Gain 12% of Damage as Extra Lightning Damage"
     ]
    },
    {
@@ -1259,7 +1311,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 3% of Physical Damage as Mana"
+     "Leeches 6% of Physical Damage as Mana"
     ]
    },
    {
@@ -1297,19 +1349,19 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 6% of Physical Damage as Life"
+     "Leeches 8% of Physical Damage as Life"
     ]
    },
    {
     "on": "Wand or Staff",
     "lines": [
-     "+60 to maximum Energy Shield"
+     "+75 to maximum Energy Shield"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+75 to maximum Life"
+     "+90 to maximum Life"
     ]
    }
   ]
@@ -1341,7 +1393,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 12% of Damage as Extra Fire Damage"
+     "Gain 18% of Damage as Extra Fire Damage"
     ]
    },
    {
@@ -1366,7 +1418,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 12% of Damage as Extra Cold Damage"
+     "Gain 18% of Damage as Extra Cold Damage"
     ]
    },
    {
@@ -1416,7 +1468,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "35% increased Spell Damage"
+     "60% increased Spell Damage"
     ]
    },
    {
@@ -1435,7 +1487,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "Leeches 5% of Physical Damage as Mana"
+     "Leeches 8% of Physical Damage as Mana"
     ]
    },
    {
@@ -1517,13 +1569,13 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain additional Stun Threshold equal to 16% of maximum Energy Shield"
+     "Add 16% of maximum Energy Shield to your Stun Threshold"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+125 to Stun Threshold"
+     "+140 to Stun and Ailment Threshold"
     ]
    }
   ]
@@ -1542,7 +1594,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 12% of Damage as Extra Lightning Damage"
+     "Gain 18% of Damage as Extra Lightning Damage"
     ]
    },
    {
@@ -1664,25 +1716,6 @@
   ]
  },
  {
-  "name": "Rune of Acrobatics",
-  "kind": "Rune",
-  "level": 15,
-  "effects": [
-   {
-    "on": "Weapon",
-    "lines": [
-     "Flasks gain 0.2 charges per Second"
-    ]
-   },
-   {
-    "on": "Boots",
-    "lines": [
-     "+0.3 metres to Dodge Roll distance"
-    ]
-   }
-  ]
- },
- {
   "name": "Rune of Confrontation",
   "kind": "Rune",
   "level": 15,
@@ -1745,6 +1778,25 @@
      "+30 to Armour",
      "+30 to Evasion Rating",
      "+10 to maximum Energy Shield"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rune of Liberation",
+  "kind": "Rune",
+  "level": 15,
+  "effects": [
+   {
+    "on": "Weapon",
+    "lines": [
+     "+1 Charm Slots"
+    ]
+   },
+   {
+    "on": "Boots",
+    "lines": [
+     "+0.3 metres to Dodge Roll distance"
     ]
    }
   ]
@@ -1814,7 +1866,7 @@
     ]
    },
    {
-    "on": "Shields and Bucklers",
+    "on": "Shields",
     "lines": [
      "Recover 15 Life when you Block"
     ]
@@ -1908,7 +1960,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 5% of Damage as Extra Damage of all Elements"
+     "Gain 7% of Damage as Extra Damage of all Elements"
     ]
    }
   ]
@@ -1927,13 +1979,13 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain additional Stun Threshold equal to 12% of maximum Energy Shield"
+     "Add 12% of maximum Energy Shield to your Stun Threshold"
     ]
    },
    {
     "on": "Armour",
     "lines": [
-     "+75 to Stun Threshold"
+     "+80 to Stun and Ailment Threshold"
     ]
    }
   ]
@@ -1952,7 +2004,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "Gain 8% of Damage as Extra Lightning Damage"
+     "Gain 14% of Damage as Extra Lightning Damage"
     ]
    },
    {
@@ -2184,7 +2236,7 @@
    {
     "on": "Caster Weapon",
     "lines": [
-     "40% less Mana Regeneration Rate, Mana Recovery from Regeneration is also applied to Runic Ward"
+     "60% less Mana Regeneration Rate, Mana Recovery from Regeneration is also applied to Runic Ward"
     ]
    }
   ]
@@ -2301,7 +2353,7 @@
   "level": 30,
   "effects": [
    {
-    "on": "Shields and Bucklers",
+    "on": "Shields",
     "lines": [
      "+4 to Stun Threshold per 10 maximum Runic Ward"
     ]
@@ -2361,7 +2413,7 @@
    {
     "on": "Helmets",
     "lines": [
-     "1% increased Spirit for each Corrupted Item Equipped, Corrupting will always result in change"
+     "Corrupting will always result in change, 1% increased Spirit for each Corrupted Item Equipped"
     ]
    }
   ]
@@ -2762,7 +2814,7 @@
    {
     "on": "Gloves",
     "lines": [
-     "Your Energy Shield Recharge starts when your Minions are Reformed"
+     "Your Energy Shield Recharge starts when your Minions are Revived by the timer"
     ]
    },
    {
@@ -2882,7 +2934,7 @@
    {
     "on": "Helmets",
     "lines": [
-     "25% increased Pin duration"
+     "25% increased Pin Duration"
     ]
    }
   ]
@@ -2962,7 +3014,7 @@
     ]
    },
    {
-    "on": "Shields and Bucklers",
+    "on": "Shields",
     "lines": [
      "Hits against you have 50% reduced Critical Damage Bonus"
     ]
@@ -3021,7 +3073,7 @@
    {
     "on": "Wand or Staff",
     "lines": [
-     "30% increased Critical Hit Chance for Spells"
+     "20% increased Critical Hit Chance for Spells"
     ]
    }
   ]
@@ -3252,7 +3304,7 @@
    {
     "on": "Body Armours",
     "lines": [
-     "Idols socketed in this item gain the benefits of their Bonded modifiers, display additional socketable mods for idols [1]"
+     "Other Idols socketed in this item gain the benefits of their Bonded modifiers, display additional socketable mods for idols [1]"
     ]
    },
    {
@@ -3364,15 +3416,15 @@
   "level": 50,
   "effects": [
    {
-    "on": "Shields",
+    "on": "Parrying Shields",
     "lines": [
-     "+25% of Armour also applies to Elemental Damage"
+     "Gain Deflection Rating equal to 20% of Evasion Rating"
     ]
    },
    {
-    "on": "Bucklers",
+    "on": "Other Shields",
     "lines": [
-     "Gain Deflection Rating equal to 20% of Evasion Rating"
+     "+25% of Armour also applies to Elemental Damage"
     ]
    },
    {
@@ -3435,7 +3487,7 @@
    {
     "on": "Sceptres",
     "lines": [
-     "Flasks gain 0.2 charges per Second"
+     "Flasks gain 0.3 charges per Second"
     ]
    }
   ]
@@ -3530,7 +3582,7 @@
    {
     "on": "Martial Weapon",
     "lines": [
-     "25% reduced Poison Duration",
+     "Poisons you inflict deal Damage 10% slower",
      "Targets can be affected by +1 of your Poisons at the same time"
     ]
    },
@@ -3550,7 +3602,7 @@
    {
     "on": "Boots",
     "lines": [
-     "30% increased Skill Effect Duration with Plant Skills"
+     "30% increased Skill Effect Duration for Plant Skills"
     ]
    },
    {
@@ -3590,8 +3642,8 @@
    {
     "on": "Martial Weapon, Wand or Staff",
     "lines": [
-     "30% reduced maximum Mana",
-     "Gain 2% of Damage as Extra Physical Damage per ten percent missing Mana"
+     "Gain 2% of Damage as Extra Physical Damage per ten percent missing Mana",
+     "30% reduced maximum Mana"
     ]
    },
    {
@@ -3611,8 +3663,8 @@
    {
     "on": "Martial Weapon, Wand or Staff",
     "lines": [
-     "-20% to all Elemental Resistances",
-     "Gain 20% of Damage as Extra Damage of a random Element"
+     "Gain 20% of Damage as Extra Damage of a random Element",
+     "-20% to all Elemental Resistances"
     ]
    },
    {
@@ -3649,7 +3701,7 @@
   "level": null,
   "effects": [
    {
-    "on": "Shields and Bucklers",
+    "on": "Shields",
     "lines": [
      "15% increased Block chance"
     ]
@@ -4025,7 +4077,7 @@
    {
     "on": "Gloves",
     "lines": [
-     "+5% to maximum Block chance if you've Blocked with a raised Shield Recently"
+     "+5% to maximum Block chance if you've Blocked a Hit with a Blocking Skill Recently"
     ]
    },
    {
@@ -4056,7 +4108,7 @@
    {
     "on": "Boots",
     "lines": [
-     "Your speed is Unaffected by Slows while Sprinting"
+     "Your speed is unaffected by Slows while Sprinting"
     ]
    }
   ]
@@ -4204,19 +4256,6 @@
   ]
  },
  {
-  "name": "Legacy of A Worthy Foe",
-  "kind": "Other",
-  "level": 65,
-  "effects": [
-   {
-    "on": "Shields",
-    "lines": [
-     "Off-hand Hits inflict Runefather's Challenge"
-    ]
-   }
-  ]
- },
- {
   "name": "Legacy of Adonia's Ego",
   "kind": "Other",
   "level": 65,
@@ -4225,6 +4264,19 @@
     "on": "Wands",
     "lines": [
      "+1 to Maximum Power Charges"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Aegis Aurora",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Shields",
+    "lines": [
+     "+5% Chance to Block"
     ]
    }
   ]
@@ -4277,6 +4329,19 @@
     "on": "Body Armours",
     "lines": [
      "+50% of Armour also applies to Elemental Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Bluetongue",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Swords",
+    "lines": [
+     "75% increased Damage while on Low Mana"
     ]
    }
   ]
@@ -4341,8 +4406,8 @@
    {
     "on": "Body Armours",
     "lines": [
-     "Gain 5 Rage when Hit by an Enemy",
-     "Gain 10 Rage when Critically Hit by an Enemy"
+     "Every Rage also grants 1 Life Regeneration per second",
+     "Gain 5 Rage when Hit by an Enemy"
     ]
    }
   ]
@@ -4459,7 +4524,7 @@
    {
     "on": "Shields",
     "lines": [
-     "Double Stun Threshold while Shield is Raised"
+     "Stun Threshold is Doubled while Blocking"
     ]
    }
   ]
@@ -4511,8 +4576,7 @@
    {
     "on": "Body Armours",
     "lines": [
-     "50% chance to inflict Bleeding on Hit",
-     "50% reduced Slowing Potency of Debuffs on You"
+     "120 to 160 Physical Thorns damage"
     ]
    }
   ]
@@ -4525,8 +4589,7 @@
    {
     "on": "Helmets",
     "lines": [
-     "Charms gain 1 charge per Second",
-     "+1 Charm Slots"
+     "Use a Random Charm when you Deflect a Hit"
     ]
    }
   ]
@@ -4547,6 +4610,19 @@
      "+5 to all Attributes",
      "+5% to all Elemental Resistances",
      "3 Life Regeneration per second"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Ervig's Cane",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Staves",
+    "lines": [
+     "Enemies you Heavy Stun are permanently Crushed"
     ]
    }
   ]
@@ -4592,6 +4668,32 @@
   ]
  },
  {
+  "name": "Legacy of Gatecrasher",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Crossbows",
+    "lines": [
+     "Physical Damage from Hits also Contributes to Shock Chance"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Greentusk",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Swords",
+    "lines": [
+     "Parried Debuff lasts for an additional +1 second"
+    ]
+   }
+  ]
+ },
+ {
   "name": "Legacy of Greymake",
   "kind": "Other",
   "level": 65,
@@ -4612,13 +4714,13 @@
    {
     "on": "Two Hand Maces",
     "lines": [
-     "+5% to Critical Hit Chance, Maim on Critical Hit"
+     "+3% to Critical Hit Chance, Maim on Critical Hit"
     ]
    }
   ]
  },
  {
-  "name": "Legacy of Horns of Bynden",
+  "name": "Legacy of Horns of Brynden",
   "kind": "Other",
   "level": 65,
   "effects": [
@@ -4639,7 +4741,7 @@
    {
     "on": "Two Hand Maces",
     "lines": [
-     "25% chance for Slam Skills you use yourself to cause an additional Aftershock"
+     "40% Surpassing chance for Slam Skills you use yourself to cause an Aftershock"
     ]
    }
   ]
@@ -4665,7 +4767,7 @@
    {
     "on": "Helmets",
     "lines": [
-     "Alternating every 5 seconds:Take 20% less Damage from HitsTake 20% less Damage over time"
+     "Runic Influx"
     ]
    }
   ]
@@ -4704,7 +4806,7 @@
    {
     "on": "Wands",
     "lines": [
-     "+2 to Level of all Spell Skills"
+     "After spending 200 mana your next Plant skill will be Overgrown"
     ]
    }
   ]
@@ -4791,6 +4893,19 @@
   ]
  },
  {
+  "name": "Legacy of Redbeak",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "One Hand Swords",
+    "lines": [
+     "75% increased Damage while on Low Life"
+    ]
+   }
+  ]
+ },
+ {
   "name": "Legacy of Rondel de Ezo",
   "kind": "Other",
   "level": 65,
@@ -4812,6 +4927,32 @@
     "on": "One Hand Maces",
     "lines": [
      "Maximum Quality is 40%"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Seske's Spoon",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Daggers",
+    "lines": [
+     "Hits Daze enemies that are on full life"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Shiversting",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Two Hand Swords",
+    "lines": [
+     "Cannot be Frozen"
     ]
    }
   ]
@@ -4864,7 +5005,21 @@
    {
     "on": "Quarterstaves",
     "lines": [
-     "Adds 4 to 8 Physical Damage, Causes Bleeding on Hit"
+     "Adds 10 to 17 Physical Damage"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of The Fallen Formation",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Body Armours",
+    "lines": [
+     "Allies in your Presence Regenerate Life equal to 2% of your maximum Life per second",
+     "Allies in your Presence Regenerate Mana equal to 2% of your maximum Mana per second"
     ]
    }
   ]
@@ -4904,7 +5059,7 @@
    {
     "on": "Helmets",
     "lines": [
-     "Aggravate Bleeding on targets you Critically Hit with Attacks"
+     "50% chance to Aggravate Bleeding on targets you Critically Hit with Attacks"
     ]
    }
   ]
@@ -4917,7 +5072,7 @@
    {
     "on": "Body Armours",
     "lines": [
-     "25% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half"
+     "20% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half"
     ]
    }
   ]
@@ -4996,7 +5151,7 @@
    {
     "on": "Boots",
     "lines": [
-     "Your speed is unaffected by Slows"
+     "66% reduced Slowing Potency of Debuffs on You"
     ]
    }
   ]
@@ -5011,6 +5166,19 @@
     "lines": [
      "Gain 1 Rage on Melee Hit",
      "Every Rage also grants 1% increased Stun Threshold"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Legacy of Winter's Bite",
+  "kind": "Other",
+  "level": 65,
+  "effects": [
+   {
+    "on": "Daggers",
+    "lines": [
+     "Treat Cold Damage as though it was Physical for determining Impale Magnitude"
     ]
    }
   ]

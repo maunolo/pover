@@ -444,6 +444,14 @@ have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it f
 (three requests). The Skills tab's gem icons live in `data/gem-art.json`; `python tools/gen_gem_art.py` rebuilds it
 from poe2db's gem list (one request).
 
+Right after a launch poe2db may not have every item class's page yet (1.0's shields): `gen_item_mods.py` and
+`gen_craft_mods.py` then keep that class's data from the last run and say so, so run them again once poe2db has it.
+
+The campaign areas and their levels live in `data/areas.json`. When a league changes them (1.0 raised the area levels
+and added Acts 5 and 6), play through the campaign and run `python tools/gen_areas.py <Client.txt> "<launch time>"`:
+it reads the areas the game generated since then from the log (only those lines) and shows the changes; `--write`
+saves them.
+
 ## Layout
 
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
@@ -476,7 +484,8 @@ from poe2db's gem list (one request).
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
   `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json`;
-  `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json` (see above);
+  `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json`;
+  `tools/gen_areas.py`: `data/areas.json`, from the game's log (see above);
   `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.

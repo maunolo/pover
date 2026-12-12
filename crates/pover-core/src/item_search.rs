@@ -869,8 +869,9 @@ mod tests {
         assert_eq!(c.get("jewels").unwrap().terms, ["s: je", "!time-lost"]);
         assert_eq!(c.get("timelost").unwrap().terms, ["time-lost"]);
         let traps = c.get("traps").unwrap();
-        assert!(traps.upcoming && traps.group == "Weapons" && !boots.upcoming);
-        assert!(traps.mods.iter().any(|m| m.text == "+# to Level of all Trap Skill Gems"));
+        // Released in 1.0: no longer marked as coming.
+        assert!(!traps.upcoming && traps.group == "Weapons" && !boots.upcoming);
+        assert!(traps.mods.iter().any(|m| m.text == "+# to Level of all Trap Skills"));
         assert_eq!(ModGroup::of("+#% to Fire Resistance"), ModGroup::Resistances);
         assert_eq!(ModGroup::of("Allies in your Presence have #% increased Attack Speed"), ModGroup::Minions);
         assert_eq!(ModGroup::of("Leech #% of Physical Attack Damage as Life"), ModGroup::Life);

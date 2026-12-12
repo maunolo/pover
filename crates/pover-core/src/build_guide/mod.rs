@@ -737,8 +737,8 @@ mod tests {
         assert_eq!(titles(&steps), ["Act 1", "Act 2", "Act 3, 4", "Act 9", "Bossing"]);
         let levels: Vec<_> = steps.iter().map(|s| s.level).collect();
         assert_eq!(levels, [Some(1), act_level(2, d), act_level(3, d), None, None]);
-        // At level 15 the player is at Act 2: Act 1 is behind, the others not, wherever they're listed.
-        let now = current_step(&steps, 15).unwrap();
+        // At level 20 the player is at Act 2: Act 1 is behind, the others not, wherever they're listed.
+        let now = current_step(&steps, 20).unwrap();
         assert_eq!(steps[now].title, "Act 2");
         let done: Vec<bool> = (0..steps.len()).map(|i| step_done(&steps, i, now)).collect();
         assert_eq!(done, [true, false, false, false, false]);
@@ -747,6 +747,16 @@ mod tests {
         parts[1].group = "Endgame".into();
         order_steps(&mut parts, d);
         assert_eq!(titles(&parts), ["Act 2", "Act 1"]);
+    }
+
+    #[test]
+    fn acts_five_and_six_have_their_levels() {
+        let d = data();
+        // 1.0's area levels: Act 2 starts at 16, Act 5 at 54, Act 6 at 61.
+        assert_eq!((act_level(2, d), act_level(5, d), act_level(6, d)), (Some(16), Some(54), Some(61)));
+        let mut steps: Vec<Step> = ["Act 5, 6", "Act 1"].map(step).to_vec();
+        refresh_levels(&mut steps, d);
+        assert_eq!((steps[1].title.as_str(), steps[1].level), ("Act 5, 6", Some(54)));
     }
 
     #[test]

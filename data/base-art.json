@@ -3,6 +3,10 @@
   "Charms",
   "Art/2DItems/Charms/Basetypes/AmethystCharm.webp"
  ],
+ "Anemic Flask": [
+  "Mana Flasks",
+  "Art/2DItems/Flasks/Basetypes/FlaskMana09.webp"
+ ],
  "Antidote Charm": [
   "Charms",
   "Art/2DItems/Charms/Basetypes/AntidoteCharm.webp"

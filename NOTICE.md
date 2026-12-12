@@ -6,7 +6,7 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 |---|---|---|
 | `data/guide.json`, `data/en/guide.json` | [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) campaign guide | MIT |
 | `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db) | MIT |
-| `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb) | MIT |
+| `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb); 1.0's area levels and Acts 5–6 from the game's own log, by `tools/gen_areas.py` | MIT; game text © Grinding Gear Games |
 | `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI; Portuguese patterns from the Portuguese trade site | MIT |
 | `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) | MIT; game text © Grinding Gear Games |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |

@@ -52,7 +52,8 @@ fn singular(name: &str) -> String {
 }
 
 const CASTER: [&str; 2] = ["wand", "staff"];
-const MARTIAL: [&str; 12] = [
+// Traps (1.0) take the martial weapons' effects (an Iron Rune adds physical damage to them).
+const MARTIAL: [&str; 13] = [
     "bow",
     "crossbow",
     "one hand mace",
@@ -65,6 +66,7 @@ const MARTIAL: [&str; 12] = [
     "spear",
     "talisman",
     "dagger",
+    "trap",
 ];
 const ARMOUR: [&str; 7] = ["body armour", "helmet", "glove", "boot", "shield", "buckler", "focus"];
 
@@ -72,7 +74,9 @@ const ARMOUR: [&str; 7] = ["body armour", "helmet", "glove", "boot", "shield", "
 fn applies(on: &str, item_class: &str) -> bool {
     let class = singular(item_class);
     // Tower Shields, Crest Shields and Targes (1.0) are still Shields.
-    let shield = SHIELD_CLASSES.contains(&item_class.trim());
+    let shield = SHIELD_CLASSES.contains(&item_class.trim()) || class == "shield";
+    // 1.0 counts Bucklers as shields too, its "Parrying Shields"; the others are its "Other Shields".
+    let buckler = class == "buckler";
     let martial = MARTIAL.contains(&class.as_str());
     let caster = CASTER.contains(&class.as_str());
     let armour = shield || ARMOUR.contains(&class.as_str());
@@ -83,7 +87,10 @@ fn applies(on: &str, item_class: &str) -> bool {
             "martial weapon" => martial,
             "caster weapon" => caster,
             "armour" => armour,
-            "shield" => shield || class == "shield",
+            "shield" => shield || buckler,
+            "parrying shield" => buckler,
+            "other shield" => shield,
+            "sword" => class.ends_with(" sword"),
             other => other == class,
         }
     })
@@ -329,7 +336,7 @@ mod tests {
     fn effects_follow_the_item() {
         let iron = &all()[index("Iron Rune")];
         assert_eq!(lines_on(iron, "Bows"), ["16% increased Physical Damage"]);
-        assert_eq!(lines_on(iron, "Staves"), ["25% increased Spell Damage"]);
+        assert_eq!(lines_on(iron, "Staves"), ["40% increased Spell Damage"]);
         assert_eq!(lines_on(iron, "Helmets"), ["16% increased Armour, Evasion and Energy Shield"]);
         assert!(lines_on(iron, "Rings").is_empty());
         assert!(applies("Crossbow, Bow or Spear", "Crossbows") && !applies("Crossbow, Bow or Spear", "Wands"));
@@ -338,6 +345,14 @@ mod tests {
         assert!(applies("Armour", "Crest Shields") && !applies("Martial Weapons", "Targes"));
         assert!(applies("Tower Shields", "Tower Shields") && !applies("Tower Shields", "Targes"));
         assert!(applies("Quarterstaff or Spear", "Quarterstaves"));
+        // 1.0's groups: Bucklers are shields too ("Parrying Shields"), the others "Other Shields"; "Sword" is both.
+        assert!(applies("Shields", "Bucklers") && applies("Parrying Shields", "Bucklers"));
+        assert!(!applies("Parrying Shields", "Targes") && applies("Other Shields", "Targes"));
+        assert!(!applies("Other Shields", "Bucklers") && applies("Other Shields", "Shields"));
+        assert!(
+            applies("Sword", "Two Hand Swords") && applies("Sword", "One Hand Swords") && !applies("Sword", "Daggers")
+        );
+        assert!(applies("Martial Weapon", "Traps") && applies("Traps", "Traps") && !applies("Caster Weapon", "Traps"));
         assert!(choices("Bows").contains(&index("Iron Rune")));
     }
 
