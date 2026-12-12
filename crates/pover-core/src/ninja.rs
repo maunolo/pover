@@ -132,14 +132,26 @@ pub struct Overview {
     pub rates: Option<Rates>,
 }
 
+/// Reads a price table. Its values are in the league's primary currency: divine orbs in a settled league, exalted
+/// orbs at a league start (poe.ninja's `core.primary`, its `core.rates` the other currencies per one of it). They
+/// are turned into divine orbs here.
 pub fn parse_overview(text: &str, category: &str) -> Result<Overview, String> {
     let raw: RawOverview = serde_json::from_str(text).map_err(|e| format!("poe.ninja: {e}"))?;
-    let rates = match (raw.core.rates.get("exalted"), raw.core.rates.get("chaos")) {
-        (Some(ex), chaos) if raw.core.primary == "divine" => {
-            Some(Rates { exalted: *ex, chaos: chaos.copied().unwrap_or(0.0) })
-        }
-        _ => None,
+    let primary = raw.core.primary.as_str();
+    // Units of a currency for one of the primary.
+    let per_primary = |id: &str| if id == primary { Some(1.0) } else { raw.core.rates.get(id).copied() };
+    // Divine orbs for one of the primary: from the rates, else from the divine orb's own line.
+    let divine_rate = if primary.is_empty() || primary == "divine" {
+        1.0
+    } else {
+        per_primary("divine")
+            .or_else(|| raw.lines.iter().find(|l| l.id == "divine").map(|l| 1.0 / l.primary_value))
+            .filter(|r| r.is_finite() && *r > 0.0)
+            .ok_or_else(|| format!("poe.ninja: prices in {primary}, without the divine orb's rate"))?
     };
+    let rates = per_primary("exalted")
+        .filter(|ex| *ex > 0.0)
+        .map(|ex| Rates { exalted: ex / divine_rate, chaos: per_primary("chaos").map_or(0.0, |c| c / divine_rate) });
     let find = |id: &str| raw.items.iter().chain(&raw.core.items).find(|i| i.id == id);
     let mut items: Vec<NinjaItem> = raw
         .lines
@@ -153,8 +165,8 @@ pub fn parse_overview(text: &str, category: &str) -> Result<Overview, String> {
                 category: category.to_string(),
                 details_id: meta.details_id.clone(),
                 image: meta.image.clone(),
-                divine: l.primary_value,
-                volume: l.volume_primary_value,
+                divine: l.primary_value * divine_rate,
+                volume: l.volume_primary_value * divine_rate,
                 change: spark.and_then(|s| s.total_change),
                 spark: spark.map(|s| s.data.iter().flatten().copied().collect()).unwrap_or_default(),
             })
@@ -171,7 +183,7 @@ pub fn parse_overview(text: &str, category: &str) -> Result<Overview, String> {
             category: category.to_string(),
             details_id: meta.details_id.clone(),
             image: meta.image.clone(),
-            divine: 1.0,
+            divine: divine_rate,
             volume: 0.0,
             change: None,
             spark: Vec::new(),
@@ -314,6 +326,31 @@ mod tests {
         assert_eq!(value_label(0.001858, o.rates), "1 ex");
         assert_eq!(value_label(2.5, o.rates), "2.5 div");
         assert_eq!(convert(10.0, 1.0, 0.001858).map(|v| v.round()), Some(5382.0));
+    }
+
+    /// At a league start poe.ninja prices in exalted orbs (1.0's first day: 1 divine = 54 exalted).
+    #[test]
+    fn prices_in_exalted_orbs_at_a_league_start() {
+        let text = r#"{"core":{"items":[{"id":"exalted","name":"Exalted Orb","detailsId":"exalted-orb"},
+            {"id":"divine","name":"Divine Orb","detailsId":"divine-orb"},{"id":"chaos","name":"Chaos Orb","detailsId":"chaos-orb"}],
+            "rates":{"divine":0.01848,"chaos":0.3792},"primary":"exalted","secondary":"divine"},
+            "lines":[{"id":"hinekoras-lock","primaryValue":2003,"volumePrimaryValue":1335},
+            {"id":"divine","primaryValue":54.13,"volumePrimaryValue":227517},{"id":"chaos","primaryValue":2.64}],
+            "items":[{"id":"hinekoras-lock","name":"Hinekora's Lock","detailsId":"hinekoras-lock"}]}"#;
+        let o = parse_overview(text, "Currency").unwrap();
+        let get = |id: &str| o.items.iter().find(|i| i.id == id).map(|i| i.divine).unwrap();
+        let r = o.rates.unwrap();
+        assert_eq!((r.exalted.round(), r.chaos.round()), (54.0, 21.0));
+        // Each value is turned into divine orbs; the exalted orb, the primary, gets its own entry.
+        assert!((get("hinekoras-lock") - 37.0).abs() < 0.1, "{}", get("hinekoras-lock"));
+        assert!((get("divine") - 1.0).abs() < 0.01 && (get("exalted") - 0.01848).abs() < 1e-9);
+        assert_eq!(value_label(get("hinekoras-lock"), o.rates), "37 div");
+        assert_eq!(value_label(get("chaos"), o.rates), "2.64 ex");
+        // Without the divine orb's rate the values can't be read.
+        let none = text
+            .replace(r#""divine":0.01848,"#, "")
+            .replace(r#"{"id":"divine","primaryValue":54.13,"volumePrimaryValue":227517},"#, "");
+        assert!(parse_overview(&none, "Currency").is_err());
     }
 
     #[test]
