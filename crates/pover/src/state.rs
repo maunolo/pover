@@ -597,6 +597,11 @@ impl Pover {
     // ---------------------------------------------------------------- clipboard / item popup
 
     fn watch_clipboard(&mut self, now: Instant, cx: &mut Context<Self>) {
+        // A demo run (debug builds, screenshots) shows only what it was told to: it never reads the player's copies,
+        // or a forgotten one would open popups over the game next to the real Pover's, and never close them.
+        if self.demo {
+            return;
+        }
         let seq = clipboard::sequence();
         if seq == self.clip.last_seq {
             return;
