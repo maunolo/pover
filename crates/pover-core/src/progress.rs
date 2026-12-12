@@ -69,6 +69,17 @@ const RULES: &[BonusRule] = &[
         log: r"increased Global (Armour|Defences)",
         completes: false,
     },
+    // Act 5 (no guide steps yet, so none finishes one). 1.0 logs only the books; the others are ticked by hand
+    // until it logs them too.
+    BonusRule { area: "g5_3_1", cat: BonusCategory::Vitals, log: r"^5% increased maximum Life$", completes: false },
+    // Handed in at The Hideaway.
+    BonusRule { area: "g5_6", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
+    BonusRule { area: "g5_8_2", cat: BonusCategory::Spirit, log: r"^\+40 to Spirit$", completes: false },
+    BonusRule { area: "g5_4", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
+    // Act 6
+    BonusRule { area: "g6_5", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
+    // The Beast's: handed in by Doryani at the endgame town.
+    BonusRule { area: "g6_6_2", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
 ];
 
 static RULE_RES: LazyLock<Vec<Regex>> = LazyLock::new(|| RULES.iter().map(|r| Regex::new(r.log).unwrap()).collect());
@@ -300,6 +311,23 @@ mod tests {
         let ctx = Context { act: 4, area: Some("g4_town"), step: Some("a4-17") };
         let yama = match_bonus(&d, ctx, "2 Passive Skill Points.", none).unwrap();
         assert_eq!(d.bonuses[yama.index].area.as_deref(), Some("g4_4_2"));
+    }
+
+    #[test]
+    fn books_of_acts_five_and_six() {
+        // Where 1.0 logged them: The Hideaway (The Grand Arena's), Den of Pleasure, Oriana's Dream and the endgame
+        // town (The Beast's).
+        let d = GameData::load();
+        let none = |_: &str| false;
+        let book = "2 Passive Skill Points.";
+        let area_of = |h: Option<BonusHit>| d.bonuses[h.unwrap().index].area.as_deref();
+        assert_eq!(area_of(match_bonus(&d, at(5, Some("g5_town")), book, none)), Some("g5_6"));
+        assert_eq!(area_of(match_bonus(&d, at(5, Some("g5_4")), book, none)), Some("g5_4"));
+        assert_eq!(area_of(match_bonus(&d, at(6, Some("g6_5")), book, none)), Some("g6_5"));
+        let oriana = bonus_key(&d.bonuses[match_bonus(&d, at(6, Some("g6_5")), book, none).unwrap().index]);
+        let beast = match_bonus(&d, at(6, Some("g_endgame_town")), book, |k| k == oriana);
+        assert_eq!(area_of(beast), Some("g6_6_2"));
+        assert!(!beast.unwrap().completes);
     }
 
     #[test]

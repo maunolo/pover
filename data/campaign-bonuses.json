@@ -230,6 +230,59 @@
     "Rakiata's Lesson: 15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating e 12% faster start of Energy Shield Recharge"
    ],
    "warn": "A escolha da Lesson é definitiva."
+  },
+  {
+   "act": 5,
+   "cat": "vitals",
+   "title": "5% increased maximum Life",
+   "where": "The Cisterns",
+   "area": "g5_3_1",
+   "how": "Restoring the Supply: destrua os Roach Nests na Waterwheel. Volte pra Elwynian em The Hideaway, pegue o Mysterious Vial e use-o."
+  },
+  {
+   "act": 5,
+   "cat": "passive",
+   "title": "+2 pontos passivos",
+   "where": "The Grand Arena",
+   "area": "g5_6",
+   "how": "Dear Veronica: derrote Thrax, Cyclops of Trarthus, na The Grand Arena. Em The Hideaway, fale com Cedrus ou Elwynian, pegue o Book of Specialisation e use-o.",
+   "value": 2
+  },
+  {
+   "act": 5,
+   "cat": "spirit",
+   "title": "+40 Spirit",
+   "where": "Blighted Crypt",
+   "area": "g5_8_2",
+   "how": "The Blighted: destrua o Heart of the Blight, derrote o Blighted Revulsion e use o Gemcrust Skull.",
+   "value": 40
+  },
+  {
+   "act": 5,
+   "cat": "passive",
+   "title": "+2 pontos passivos",
+   "where": "Den of Pleasure",
+   "area": "g5_4",
+   "how": "Pleasure and Pain: derrote Armando, the Showman, no Theater of Flesh. Pegue o Book of Specialisation que ele deixa e use-o.",
+   "value": 2
+  },
+  {
+   "act": 6,
+   "cat": "passive",
+   "title": "+2 pontos passivos",
+   "where": "Oriana's Dream",
+   "area": "g6_5",
+   "how": "Derrote Oriana, the Fractured, na Church of the Fractured. Pegue o Book of Specialisation e use-o.",
+   "value": 2
+  },
+  {
+   "act": 6,
+   "cat": "passive",
+   "title": "+2 pontos passivos",
+   "where": "Nexus of Nightmare",
+   "area": "g6_6_2",
+   "how": "Derrote The Beast. Em Ziggurat Refuge, fale com Doryani, pegue o Book of Specialisation e use-o.",
+   "value": 2
   }
  ]
 }

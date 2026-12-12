@@ -5,10 +5,10 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | File | Source | License |
 |---|---|---|
 | `data/guide.json`, `data/en/guide.json` | [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) campaign guide | MIT |
-| `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db) | MIT |
+| `data/campaign-bonuses.json`, `data/en/campaign-bonuses.json` | Guia do Exilado (community guide checked against poe2db); Acts 5–6 written for Pover from 1.0 guides and where the game logged each book | MIT |
 | `data/areas.json` | Guia do Exilado, derived from [Exile-UI](https://github.com/Lailloken/Exile-UI) (original data from Path of Building and poedb); 1.0's area levels and Acts 5–6 from the game's own log, by `tools/gen_areas.py` | MIT; game text © Grinding Gear Games |
 | `data/map-mods.json` | Guia do Exilado, patterns derived from Exile-UI; Portuguese patterns from the Portuguese trade site | MIT |
-| `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) | MIT; game text © Grinding Gear Games |
+| `data/names-pt.json` | Guia do Exilado: Portuguese names of item classes, bases, uniques and items from [poe2db](https://poe2db.tw/pt/) (1.0's two-hand swords and a few other bases added from its /pt/ pages) | MIT; game text © Grinding Gear Games |
 | `data/atlas-maps.json` | Guia do Exilado, derived from Exile-UI (endgame maps and their bosses) | MIT |
 | `data/stash-tabs.json` | Guia do Exilado, from Exile-UI's stash-ninja (where each slot of the special stash tabs sits, and its poe.ninja id) | MIT |
 | `data/runeshape-rewards.json` | Guia do Exilado: the Remnant rewards poe.ninja prices, from [poe2db](https://poe2db.tw/us/Runeshape_Combinations); categories set from the trade site's exchange groups | MIT; game text © Grinding Gear Games |
@@ -18,7 +18,7 @@ Pover reuses data files from other open-source projects. They live in `data/` an
 | `data/unique-art.json` | The paths of the uniques' pictures on poe2db's image server, from [poe2db](https://poe2db.tw/us/Unique_item)'s unique item list; built by `tools/gen_unique_art.py` | Game art © Grinding Gear Games |
 | `data/gem-art.json` | The paths of the skill, spirit, support and lineage gems' icons on poe2db's image server, from [poe2db](https://poe2db.tw/us/Gem)'s gem list; built by `tools/gen_gem_art.py` | Game art © Grinding Gear Games |
 | `data/base-art.json` | The item classes of the flask and charm bases and the paths of their pictures on poe2db's image server, from [poe2db](https://poe2db.tw/us/Life_Flasks)'s Life_Flasks, Mana_Flasks and Charms pages; built by `tools/gen_base_art.py` | Game art © Grinding Gear Games |
-| `data/regex/*.json` | Bases, tablet and relic types and their modifiers, in English and Portuguese, from Guia do Exilado; generated from [poe2db](https://poe2db.tw/us/) by its `dataParser/import-poe2db-regex.mjs` | MIT; game text © Grinding Gear Games |
+| `data/regex/*.json` | Bases, tablet and relic types and their modifiers, in English and Portuguese, from Guia do Exilado; generated from [poe2db](https://poe2db.tw/us/) by its `dataParser/import-poe2db-regex.mjs`; 1.0's bases from `data/craft-mods.json`, their Portuguese names from the Portuguese trade site, by `tools/gen_regex_bases.py` | MIT; game text © Grinding Gear Games |
 
 Parts of the logic (campaign auto-advance, timer rules, level ranges, waystone rating, item text parsing) are ports of
 the Guia do Exilado TypeScript code to Rust, as are the stash tab slot layout (itself a port of Exile-UI's

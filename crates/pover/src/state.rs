@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use gpui::{App, AppContext, Context, Entity, WindowHandle};
 use pover_core::atlas::{MapHistory, MapTracker, map_id_of};
 use pover_core::config::{Config, LeftCharacter, SavedState};
-use pover_core::data::{CAMPAIGN_ACTS, GameData, StepKind};
+use pover_core::data::{CAMPAIGN_ACTS, ENDGAME_ACT, GameData, StepKind};
 use pover_core::db::{self, Db};
 use pover_core::guide::Guide;
 use pover_core::hotkey::Accelerator;
@@ -398,10 +398,12 @@ impl Pover {
             self.game.character.clone_from(&character);
         }
         let who = character.or_else(|| self.game.character.clone()).unwrap_or_default();
-        // The act the bonus belongs to: where it was received, else (hideout) the act being played.
+        // The act the bonus belongs to: where it was received, else (hideout) the act being played. The endgame
+        // town counts as the last act: Doryani hands out The Beast's book there.
         let act = area
             .as_deref()
             .and_then(|a| self.data.act_of(a))
+            .map(|a| if a == ENDGAME_ACT { CAMPAIGN_ACTS } else { a })
             .filter(|a| *a <= CAMPAIGN_ACTS)
             .or_else(|| self.guide.view(self.data, &self.config.guide).current.map(|s| s.act));
         let Some(act) = act else { return };

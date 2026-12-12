@@ -247,7 +247,8 @@ pub fn bonus_rows<'a>(data: &'a GameData, current: Option<&str>, finished: bool)
             BonusRow { index, bonus: b, kind: BonusKind::of(b), step, pos, behind, now }
         })
         .collect();
-    rows.sort_by_key(|r| (r.pos.map_or(0, |p| p + 1), r.index));
+    // By act first: an act without guide steps yet (Acts 5-6) keeps its data order after the others.
+    rows.sort_by_key(|r| (r.bonus.act, r.pos, r.index));
     rows
 }
 
@@ -335,7 +336,9 @@ mod tests {
         assert!(acts.windows(2).all(|w| w[0] <= w[1]));
         let mana = rows.iter().find(|r| r.bonus.title.contains("Mana")).unwrap();
         assert_eq!(mana.kind, BonusKind::Mana);
-        assert!(bonus_rows(&d, None, true).iter().all(|r| r.behind));
+        // A finished guide: behind on every bonus it has a step for, not on those of Acts 5-6 (no steps yet).
+        assert!(bonus_rows(&d, None, true).iter().all(|r| r.behind == r.step.is_some()));
+        assert!(rows.iter().any(|r| r.bonus.act == 6 && r.step.is_none()));
 
         let (act, ok) = search_bonus(&d, cold, "act 1 cold");
         assert_eq!((act, ok), (Some(1), true));

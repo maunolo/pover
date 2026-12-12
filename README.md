@@ -452,6 +452,11 @@ and added Acts 5 and 6), play through the campaign and run `python tools/gen_are
 it reads the areas the game generated since then from the log (only those lines) and shows the changes; `--write`
 saves them.
 
+The Regex page's bases (`data/regex/*.json`, `"bases"`) follow the crafting data's. After `gen_craft_mods.py`, save
+the trade site's item lists in English (Pover keeps one in `%APPDATA%\pover\cache\trade-items.json`) and Portuguese
+(`https://br.pathofexile.com/api/trade2/data/items`) and run `python tools/gen_regex_bases.py <en> <pt>`: it shows
+the bases added and removed, with their Portuguese names; `--write` saves them.
+
 ## Layout
 
 - `crates/pover-core`: game logic with no UI (log reader, guide engine, timer, item and waystone parsing, map
@@ -486,6 +491,7 @@ saves them.
   `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json`;
   `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json`;
   `tools/gen_areas.py`: `data/areas.json`, from the game's log (see above);
+  `tools/gen_regex_bases.py`: the bases in `data/regex/*.json` (see above);
   `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.
