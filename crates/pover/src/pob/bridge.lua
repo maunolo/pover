@@ -222,6 +222,16 @@ local function loadouts()
 	return list
 end
 
+-- An item made from its text. PoB 0.24 and later construct an object with the method named after its class
+-- (new("Item"):Item(raw)) and refuse arguments to new(); earlier versions take them in new("Item", raw).
+local function newItem(raw)
+	local item = new("Item")
+	if item.Item then
+		return item:Item(raw)
+	end
+	return new("Item", raw)
+end
+
 -- PoB's trade search data (its trade category of a slot, its list of trade mods), loaded on first use.
 local trade = { }
 local function tradeData()
@@ -704,7 +714,7 @@ local function parseItem(text)
 	if type(text) ~= "string" or text == "" then
 		error("no item text")
 	end
-	local item = new("Item", (text:gsub("\r\n", "\n")))
+	local item = newItem((text:gsub("\r\n", "\n")))
 	if not item.base then
 		error("Path of Building could not read this item")
 	end
@@ -876,7 +886,7 @@ function commands.weights(p)
 	end
 	setContext("boss")
 	local weights = FOCUS[p.focus or "balanced"] or FOCUS.balanced
-	local tester = new("Item", raw)
+	local tester = newItem(raw)
 	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
 	local blank, blankOffence, blankDefence =
 		weighted(baseOutput, calcFunc({ repSlotName = slot.slotName, repItem = tester }), weights)
@@ -951,7 +961,7 @@ function commands.lines(p)
 		error("no item base")
 	end
 	local items = build.itemsTab
-	local tester = new("Item", "Rarity: RARE\nStat Tester\n" .. p.base)
+	local tester = newItem("Rarity: RARE\nStat Tester\n" .. p.base)
 	if not tester.base then
 		error("Path of Building doesn't know the base " .. p.base)
 	end

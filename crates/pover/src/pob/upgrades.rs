@@ -413,3 +413,69 @@ impl Pover {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pover_core::pob::{LineGains, Summary};
+
+    use super::*;
+
+    /// The worker's item commands with the Path of Building installed: an item compared in the build, a slot's mods
+    /// weighed for an upgrade search, and a copied item's lines weighed (prints the game's names and numbers only).
+    /// PoB 0.24 changed how its items are made, which broke all three:
+    /// `POVER_WORKER_EXE=<abs path>/target/debug/pover.exe cargo test -p pover item_commands -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn item_commands() {
+        const XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="60" className="Duelist" ascendClassName="None" mainSocketGroup="1" targetVersion="0_1"/>
+  <Tree activeSpec="1"><Spec title="Test" treeVersion="1_0" nodes=""/></Tree>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Test Edge
+Cutlass
+Item Level: 80
+Quality: 20
+LevelReq: 45
+Implicits: 2
+Grants Skill: Parry
+Ready Stance has 25% less Movement Speed Penalty
+120% increased Physical Damage
+Adds 20 to 35 Physical Damage</Item>
+    <ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet>
+  </Items>
+  <Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true" mainActiveSkill="1">
+    <Gem nameSpec="Charged Slash" gemId="Metadata/Items/Gems/SkillGemChargedSlash" level="15" quality="0" enabled="true"/>
+  </Skill></SkillSet></Skills>
+</PathOfBuilding2>"#;
+        const SWORD: &str = "Item Class: One Hand Swords\nRarity: Rare\nDoom Edge\nRunic Shortsword\n--------\n\
+            Quality: +20% (augmented)\n--------\nRequires: Level 48, 40 Str, 55 Dex\n--------\nItem Level: 80\n\
+            --------\nGrants Skill: Parry (implicit)\n+1 to maximum Sockets (implicit)\n--------\n\
+            140% increased Physical Damage\nAdds 15 to 28 Physical Damage\n";
+        let install = pob::find_install(None).expect("Path of Building installed");
+        let client = crate::pob::Pob::new(install.dir.clone(), crate::win32::shell::documents());
+        futures::executor::block_on(async {
+            let own: Summary =
+                client.get(Request::Load { xml: XML.into(), name: "test".into(), boss: None }).await.unwrap();
+            println!("{:?}: boss DPS {:?}", own.main_skill, own.boss.dps());
+            assert!(own.boss.dps().is_some_and(|d| d > 0.0));
+
+            let c: Compare = client.get(Request::Compare { item: SWORD.into(), slot: None }).await.unwrap();
+            let best = c.best_slot().expect("the sword fits");
+            println!("compared in {}: boss DPS {:?} -> {:?}", best.slot, best.boss.before.dps(), best.boss.after.dps());
+            assert_ne!(best.boss.before.dps(), best.boss.after.dps());
+
+            let w: Weights =
+                client.get(Request::Weights { slot: "Weapon 1".into(), focus: UpgradeFocus::Balanced }).await.unwrap();
+            println!("{} ({}): {} mods, best {:?}", w.slot, w.category, w.mods.len(), w.mods.first().map(|m| &m.text));
+            assert!(!w.mods.is_empty());
+
+            let lines = vec!["80% increased Physical Damage".into(), "+25 to maximum Life".into()];
+            let g: LineGains = client.get(Request::Lines { base: "Runic Shortsword".into(), lines }).await.unwrap();
+            println!("lines in {}: {:?}", g.slot, g.gains);
+            assert_eq!(g.gains.len(), 2);
+            assert!(g.gains[0] > 0.0);
+        });
+    }
+}
