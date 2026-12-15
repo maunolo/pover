@@ -46,7 +46,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   augments, implicits, prefixes and suffixes with their tiers and roll ranges, and resistance and life totals. Rares
   start with their main modifiers and the item's own numbers (physical and elemental DPS, critical hit chance,
   attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
-  Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange.
+  Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange. Lineage gems
+  aren't searched: the window shows poe.ninja's value for them, with links to poe.ninja and to the trade site.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
   it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
   until Enter or ESC, then gives it back to the game). A fractured, desecrated or crafted line that can also roll

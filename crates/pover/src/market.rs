@@ -105,6 +105,19 @@ impl Market {
         self.tables.values().flat_map(|(_, items)| items).find(|i| i.id == id)
     }
 
+    /// A gem's entry in poe.ninja's lineage gems: `Some(Some)` it is one, `Some(None)` it isn't (or the prices
+    /// could not be loaded), `None` while they load.
+    pub fn lineage_gem(&self, item: &ParsedItem) -> Option<Option<NinjaItem>> {
+        if item.rarity != "Gem" {
+            return Some(None);
+        }
+        match self.tables.get(ninja::LINEAGE_GEMS) {
+            Some((_, items)) => Some(items.iter().find(|i| i.name == item.name).cloned()),
+            None if self.tables_loading.contains(ninja::LINEAGE_GEMS) => None,
+            None => Some(None),
+        }
+    }
+
     /// Value in divine orbs of an exchange id.
     pub fn divine_value(&self, id: &str) -> Option<f64> {
         if id == "divine" {
@@ -205,6 +218,8 @@ pub struct PriceCheck {
     pub query: Option<PriceQuery>,
     /// Sold in bulk: priced on the exchange.
     pub bulk: Option<ExchangeItem>,
+    /// A lineage gem: priced by poe.ninja, not searched on the trade site.
+    pub lineage: Option<NinjaItem>,
     /// Exchange: what the price is paid in.
     pub pay: String,
     pub status: ListingStatus,
@@ -620,6 +635,7 @@ impl Pover {
             placement,
             query: None,
             bulk: None,
+            lineage: None,
             pay: self.config.trade.exchange_currency.clone(),
             status: self.config.trade.status,
             listed: self.config.trade.listed,
@@ -644,11 +660,13 @@ impl Pover {
             slot.show(placement, cx);
         }
         self.ensure_ninja("Currency", cx);
-        if self.market.data.is_some() {
-            if self.prepare_price(cx) {
-                self.price_start(cx);
-            }
-        } else {
+        let gem = self.price.as_ref().is_some_and(|p| p.item.rarity == "Gem");
+        if gem {
+            self.ensure_ninja(ninja::LINEAGE_GEMS, cx);
+        }
+        if self.prepare_price(cx) {
+            self.price_start(cx);
+        } else if self.market.data.is_none() {
             self.ensure_trade_data(false, cx);
         }
         cx.notify();
@@ -719,7 +737,30 @@ impl Pover {
     /// Builds the open check's search. False while the trade data loads again: the item has lines the data
     /// does not know (a new league's modifiers?) and the data is over an hour old. The search runs when it
     /// arrives.
+    ///
+    /// A lineage gem takes poe.ninja's price instead (false while those prices load; the check goes on when they
+    /// arrive). Its search is still built, for the trade site link.
     fn prepare_price(&mut self, cx: &mut Context<Self>) -> bool {
+        if let Some(p) = &self.price {
+            match self.market.lineage_gem(&p.item) {
+                None => {
+                    if let Some(p) = self.price.as_mut() {
+                        p.phase = Phase::Waiting;
+                    }
+                    return false;
+                }
+                Some(Some(gem)) => {
+                    let query =
+                        self.market.data.as_ref().map(|d| trade::build_query(&p.item, d, p.spread as f64 / 100.0));
+                    if let Some(p) = self.price.as_mut() {
+                        p.lineage = Some(gem);
+                        p.query = query;
+                    }
+                    return true;
+                }
+                Some(None) => {}
+            }
+        }
         let Some(data) = self.market.data.clone() else { return false };
         let stale =
             self.market.data_fetched.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNKNOWN_LINES_REFRESH);
@@ -824,6 +865,12 @@ impl Pover {
         p.hovered = None;
         p.loading_more = false;
         p.league = league.clone();
+        if p.lineage.is_some() {
+            // poe.ninja's price: nothing to search.
+            p.phase = Phase::Done;
+            cx.notify();
+            return;
+        }
         if private {
             p.phase = Phase::Private;
             self.record_price();
@@ -1063,6 +1110,7 @@ impl Pover {
                     cx.notify();
                     return;
                 }
+                let lineage = category == ninja::LINEAGE_GEMS;
                 match parsed {
                     Ok(o) => {
                         if o.rates.is_some() {
@@ -1072,6 +1120,14 @@ impl Pover {
                         s.market.ninja_error = None;
                     }
                     Err(err) => s.market.ninja_error = Some(err),
+                }
+                // A gem's check waited for these: poe.ninja's price, or the trade site when it isn't a lineage gem
+                // (or the prices failed).
+                let waiting = s.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting && p.item.rarity == "Gem");
+                if lineage && waiting && s.prepare_price(cx) {
+                    s.price_start(cx);
+                } else if lineage && waiting && s.market.data.is_none() {
+                    s.ensure_trade_data(false, cx);
                 }
                 cx.notify();
             });

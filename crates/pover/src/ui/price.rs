@@ -16,7 +16,7 @@ use pover_core::augment;
 use pover_core::i18n::{self, Lang};
 use pover_core::item::{ModKind, ParsedItem};
 use pover_core::item_lang::{self, PtDicts};
-use pover_core::ninja::value_label;
+use pover_core::ninja::{self, value_label};
 use pover_core::score::{LineScore, line_score};
 use pover_core::tr;
 use pover_core::trade::{
@@ -1327,6 +1327,10 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut LineCtx) -> Div {
     let mut view = div().flex().flex_col().gap(px(6.));
     let Some(q) = &p.query else {
+        // A gem waits for poe.ninja's lineage gems first.
+        if p.phase == Phase::Waiting && market.lineage_gem(&p.item).is_none() {
+            return view.child(small(tr!("Loading poe.ninja prices…"), theme::MUTED));
+        }
         return view.children(phase_line(p, st, true));
     };
 
@@ -1698,6 +1702,63 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     view
 }
 
+/// A lineage gem: poe.ninja's price, its page there, and the trade site's search for it.
+fn lineage_view(p: &PriceCheck, market: &Market, league_slug: &str) -> Div {
+    let Some(gem) = &p.lineage else { return div() };
+    let change = gem.change.map(|c| format!("7d {c:+.0}%"));
+    let left = div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .child(
+            div()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::FAINT))
+                .child(tr!("poe.ninja value").to_uppercase()),
+        )
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(20.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(if gem.divine > 0.0 { theme::GOLD } else { theme::FAINT }))
+                .child(if gem.divine > 0.0 { value_label(gem.divine, market.rates) } else { "—".into() }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.))
+                .child(chip(i18n::game_word("lineage_gem"), theme::GOLD).text_size(px(10.)))
+                .children(change.map(|c| small(c, theme::MUTED))),
+        );
+    let page = ninja::item_page(league_slug, ninja::LINEAGE_GEMS, &gem.details_id);
+    let mut right = div().flex_none().flex().flex_col().items_end().gap(px(6.)).child(link(
+        "pc-ninja",
+        tr!("Open on poe.ninja ↗"),
+        move |_, _, _| open_external(&page),
+    ));
+    if let Some(url) = p.trade_page() {
+        right = right.child(link("pc-site", tr!("Trade site ↗"), move |_, _, _| open_external(&url)));
+    }
+    div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .px(px(10.))
+        .py(px(8.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::PANEL))
+        .child(left)
+        .child(right)
+}
+
 impl Render for PricePopup {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let st = self.state.clone();
@@ -1732,8 +1793,13 @@ impl Render for PricePopup {
             lc.game = s.market.pt.clone();
         }
         lc.build_note = build_note(p, s, &st).map(IntoElement::into_any_element);
-        let body =
-            if p.bulk.is_some() { bulk_view(p, &s.market, &st) } else { search_view(p, &s.market, &st, &mut lc) };
+        let body = if p.lineage.is_some() {
+            lineage_view(p, &s.market, &s.league_slug())
+        } else if p.bulk.is_some() {
+            bulk_view(p, &s.market, &st)
+        } else {
+            search_view(p, &s.market, &st, &mut lc)
+        };
         let content = div()
             .w(px(WIDTH))
             .p(px(10.))

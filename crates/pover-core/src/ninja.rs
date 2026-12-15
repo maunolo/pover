@@ -25,6 +25,9 @@ pub const CATEGORIES: [(&str, &str); 14] = [
     ("Verisium", "Verisium"),
 ];
 
+/// The category of lineage support gems: a price check takes their price from it, not from the trade site.
+pub const LINEAGE_GEMS: &str = "LineageSupportGems";
+
 /// A category's name in Pover's language ("Ritual" → "Omens").
 pub fn category_label(kind: &str) -> &str {
     match kind {
