@@ -1235,16 +1235,11 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     }
 
     // ---- open affixes (Ctrl+Alt+C copies of rares only: the headers say prefix or suffix)
-    let affixes: Vec<&ItemMod> = item
-        .mods
-        .iter()
-        .filter(|m| !matches!(m.kind, ModKind::Implicit | ModKind::Rune | ModKind::Enchant | ModKind::Unique))
-        .collect();
-    if rare && item.advanced && !affixes.is_empty() && affixes.iter().all(|m| m.kind != ModKind::Explicit) {
-        for (kind, text) in
-            [(ModKind::Prefix, "# Empty Prefix Modifiers"), (ModKind::Suffix, "# Empty Suffix Modifiers")]
-        {
-            let open = 3usize.saturating_sub(affixes.iter().filter(|m| m.kind == kind).count());
+    if let Some(open) = open_affixes(item).filter(|_| rare) {
+        for (open, kind, text) in [
+            (open[0], ModKind::Prefix, "# Empty Prefix Modifiers"),
+            (open[1], ModKind::Suffix, "# Empty Suffix Modifiers"),
+        ] {
             if open > 0
                 && let Some(stat) = data.stat_by_text("pseudo", text)
             {
@@ -1374,6 +1369,49 @@ fn mark_of(m: &ItemMod) -> String {
         ModKind::Enchant => "E".into(),
         _ => String::new(),
     }
+}
+
+// ---------------------------------------------------------------- open affixes
+
+static ALLOWED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^([+-]\d+) (Prefix|Suffix) Modifiers? allowed$").unwrap());
+
+/// How many prefixes and suffixes a rare item has room for: 3 each, 2 on jewels and tablets, changed by lines that
+/// allow more or fewer: an Absent Amulet's "-1 Prefix Modifier allowed", a Penumbra Ring's "+2 Prefix Modifiers
+/// allowed", Serle's Triumph's or an emotion's "+1 Suffix Modifier allowed".
+pub fn affix_room(item: &ParsedItem) -> [usize; 2] {
+    let class = item.item_class.to_lowercase();
+    let most = if class.contains("jewel") || class.contains("tablet") { 2 } else { 3 };
+    let mut room = [most; 2];
+    for line in item.mods.iter().flat_map(|m| &m.lines) {
+        if let Some(c) = ALLOWED.captures(line.trim())
+            && let Ok(n) = c[1].parse::<i32>()
+        {
+            let side = usize::from(c[2].eq_ignore_ascii_case("suffix"));
+            room[side] += n;
+        }
+    }
+    room.map(|n| n.max(0) as usize)
+}
+
+/// The prefixes and suffixes a rare item still has room for, when its copy says which its modifiers are (Ctrl+Alt+C
+/// headers on every one). None otherwise.
+pub fn open_affixes(item: &ParsedItem) -> Option<[usize; 2]> {
+    let affixes: Vec<&ItemMod> = item
+        .mods
+        .iter()
+        .filter(|m| !matches!(m.kind, ModKind::Implicit | ModKind::Rune | ModKind::Enchant | ModKind::Unique))
+        .collect();
+    if item.rarity != "Rare"
+        || !item.advanced
+        || affixes.is_empty()
+        || affixes.iter().any(|m| m.kind == ModKind::Explicit)
+    {
+        return None;
+    }
+    let room = affix_room(item);
+    let count = |kind: ModKind| affixes.iter().filter(|m| m.kind == kind).count();
+    Some([room[0].saturating_sub(count(ModKind::Prefix)), room[1].saturating_sub(count(ModKind::Suffix))])
 }
 
 // ---------------------------------------------------------------- bulk exchange
@@ -2066,6 +2104,49 @@ Item Level: 80
         assert_eq!(quality_kinds("#% increased Global Armour, Evasion and Energy Shield", false, true), [false; 4]);
         assert_eq!(quality_kinds("#% increased Evasion Rating (Local)", false, true), [false, false, true, false]);
         assert_eq!(quality_kinds("#% increased Physical Damage", false, true), [false; 4]);
+    }
+
+    #[test]
+    fn open_affixes_by_item_kind() {
+        let rare = |class: &str, base: &str, body: &str| {
+            parse_item(&format!(
+                "Item Class: {class}\nRarity: Rare\nDemo Name\n{base}\n--------\nItem Level: 79\n--------\n{body}"
+            ))
+            .unwrap()
+        };
+        let p = |tier: u8, line: &str| format!("{{ Prefix Modifier \"P\" (Tier: {tier}) }}\n{line}\n");
+        let s = |tier: u8, line: &str| format!("{{ Suffix Modifier \"S\" (Tier: {tier}) }}\n{line}\n");
+
+        // A tablet has room for 2 and 2: full here (the screenshot's Delirium Tablet).
+        let tablet = format!(
+            "{}{}{}{}",
+            p(1, "Monsters have 10(10-15)% increased Effectiveness"),
+            p(1, "25(25-35)% increased Gold found in Map"),
+            s(1, "Delirium Fog in Map spawns 30(15-30)% increased Fracturing Mirrors"),
+            s(1, "36(30-40)% increased Quantity of Waystones found in Map"),
+        );
+        assert_eq!(open_affixes(&rare("Tablet", "Delirium Tablet", &tablet)), Some([0, 0]));
+        // A jewel too: one of each left.
+        let jewel = format!("{}{}", p(2, "+12(10-15) to maximum Life"), s(3, "+8(6-10)% to Fire Resistance"));
+        assert_eq!(open_affixes(&rare("Jewels", "Emerald", &jewel)), Some([1, 1]));
+        // Other equipment: 3 and 3.
+        let ring = format!(
+            "{}{}{}",
+            p(1, "+60(55-69) to maximum Life"),
+            p(2, "+30 to Spirit"),
+            s(1, "+40% to Fire Resistance")
+        );
+        assert_eq!(open_affixes(&rare("Rings", "Gold Ring", &ring)), Some([1, 2]));
+        // An Absent Amulet's implicits allow one fewer of each.
+        let absent = format!(
+            "{{ Implicit Modifier }}\n-1 Prefix Modifier allowed\n-1 Suffix Modifier allowed\n{}{}{}",
+            p(1, "+60 to maximum Life"),
+            p(2, "+30 to Spirit"),
+            s(1, "+40% to Fire Resistance"),
+        );
+        assert_eq!(open_affixes(&rare("Amulets", "Absent Amulet", &absent)), Some([0, 1]));
+        // A basic copy doesn't say which lines are prefixes.
+        assert_eq!(open_affixes(&rare("Jewels", "Emerald", "+12 to maximum Life")), None);
     }
 
     #[test]
