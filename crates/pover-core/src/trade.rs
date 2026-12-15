@@ -24,9 +24,9 @@ pub const FETCH_PAGE: usize = 10;
 #[serde(rename_all = "camelCase")]
 pub enum ListingStatus {
     /// Instant buyout and online sellers.
-    #[default]
     Available,
-    /// Instant buyout only.
+    /// Instant buyout only: the default since 0.6.8, the prices players can actually buy at.
+    #[default]
     Securable,
     /// Online sellers (in person).
     Online,

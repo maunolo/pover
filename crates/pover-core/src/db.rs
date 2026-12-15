@@ -227,7 +227,8 @@ impl Db {
         let mut imported = Vec::new();
         let exists = |name: &str| dir.join(format!("{name}.json")).exists();
         if exists("config") {
-            let cfg: Config = JsonStore::new(dir, "config").load();
+            let mut cfg: Config = JsonStore::new(dir, "config").load();
+            cfg.trade.upgrade();
             match self.save_config(&cfg) {
                 Ok(()) => imported.push("config"),
                 Err(err) => log::error!("could not import config.json: {err}"),
@@ -293,6 +294,7 @@ impl Db {
             }
         }
         let mut cfg: Config = serde_json::from_value(Value::Object(sections))?;
+        cfg.trade.upgrade();
         cfg.regex.saved = self.read_searches()?;
         self.read_profiles(&mut cfg.map_info)?;
         Ok(Some(cfg))

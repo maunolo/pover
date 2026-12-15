@@ -670,8 +670,8 @@ impl MainWindow {
                     .child(row(tr!("Priced in"), div().flex().flex_wrap().gap(px(4.)).children(priced)))
                     .child(stepper(
                         "tr-spread",
-                        tr!("Filters start below the item's rolls by"),
-                        format!("{}%", c.trade.spread),
+                        tr!("Filters start at"),
+                        if c.trade.spread == 0 { tr!("exact").to_string() } else { format!("−{}%", c.trade.spread) },
                         spread_minus,
                         spread_plus,
                     ))

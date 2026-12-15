@@ -544,6 +544,37 @@ mod tests {
     }
 
     #[test]
+    fn filters_start_at_the_exact_values_unless_picked_otherwise() {
+        let read = |json: &str| {
+            let mut t: TradeConfig = serde_json::from_str(json).unwrap();
+            t.upgrade();
+            t.spread
+        };
+        assert_eq!(TradeConfig::default().spread, 0);
+        assert_eq!(read(r#"{"spread":10}"#), 0, "0.6.7's default");
+        assert_eq!(read(r#"{"spread":20}"#), 20, "the player's pick");
+        assert_eq!(read(r#"{"startBelow":5}"#), 5);
+        let saved = serde_json::to_value(TradeConfig { spread: 5, ..TradeConfig::default() }).unwrap();
+        assert_eq!((saved.get("startBelow").and_then(|v| v.as_u64()), saved.get("spread")), (Some(5), None));
+    }
+
+    #[test]
+    fn searches_show_instant_buyouts_unless_picked_otherwise() {
+        use crate::trade::ListingStatus;
+        let read = |json: &str| {
+            let mut t: TradeConfig = serde_json::from_str(json).unwrap();
+            t.upgrade();
+            t.status
+        };
+        assert_eq!(TradeConfig::default().status, ListingStatus::Securable);
+        assert_eq!(read(r#"{"status":"available"}"#), ListingStatus::Securable, "0.6.7's default");
+        assert_eq!(read(r#"{"status":"any"}"#), ListingStatus::Any, "the player's pick");
+        assert_eq!(read(r#"{"listings":"available"}"#), ListingStatus::Available);
+        let saved = serde_json::to_value(TradeConfig::default()).unwrap();
+        assert_eq!((saved.get("listings").and_then(|v| v.as_str()), saved.get("status")), (Some("securable"), None));
+    }
+
+    #[test]
     fn store_round_trip() {
         let dir = std::env::temp_dir().join(format!("pover-store-test-{}", std::process::id()));
         let store = JsonStore::new(&dir, "config");
@@ -566,13 +597,24 @@ pub struct TradeConfig {
     pub enabled: bool,
     /// Trade league; empty = the current challenge league.
     pub league: String,
+    /// Which listings a search shows: instant buyout only by default (since 0.6.8).
+    #[serde(rename = "listings")]
     pub status: crate::trade::ListingStatus,
+    /// The same setting as 0.6.7 and older saved it, when instant buyout and online sellers was the default: see
+    /// [`Self::upgrade`].
+    #[serde(rename = "status", skip_serializing)]
+    old_status: Option<crate::trade::ListingStatus>,
     /// Only listings put up or changed within this time.
     pub listed: crate::trade::ListedWithin,
     /// Only listings asking for this currency.
     pub priced_in: crate::trade::PricedIn,
-    /// Modifier filters start at this percent below the item's own roll.
+    /// Modifier filters start at this percent below the item's own roll: 0 (the default since 0.6.8) at the item's
+    /// exact values.
+    #[serde(rename = "startBelow")]
     pub spread: u32,
+    /// The same setting as 0.6.7 and older saved it, when they started 10% below by default: see [`Self::upgrade`].
+    #[serde(rename = "spread", skip_serializing)]
+    old_spread: Option<u32>,
     /// What bulk items are priced in on the exchange ("exalted", "divine", "chaos").
     pub exchange_currency: String,
     /// A private league, by its name on the trade site ("My League (PL12345)"). The site searches it only for
@@ -592,13 +634,33 @@ impl Default for TradeConfig {
             enabled: true,
             league: String::new(),
             status: crate::trade::ListingStatus::default(),
+            old_status: None,
             listed: crate::trade::ListedWithin::default(),
             priced_in: crate::trade::PricedIn::default(),
-            spread: 10,
+            spread: 0,
+            old_spread: None,
             exchange_currency: "exalted".into(),
             private_league: String::new(),
             account: String::new(),
             build_lines: true,
+        }
+    }
+}
+
+impl TradeConfig {
+    /// Settings saved by 0.6.7 or older: filters now start at the item's exact values and searches show instant
+    /// buyouts only, unless the player had picked something else than the old defaults (10% below, instant buyout
+    /// and online sellers), which is kept.
+    pub fn upgrade(&mut self) {
+        if let Some(old) = self.old_spread.take()
+            && old != 10
+        {
+            self.spread = old;
+        }
+        if let Some(old) = self.old_status.take()
+            && old != crate::trade::ListingStatus::Available
+        {
+            self.status = old;
         }
     }
 }
