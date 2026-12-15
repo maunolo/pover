@@ -4,7 +4,8 @@
 //! each one sits, so its poe.ninja price can be drawn beside it.
 //!
 //! The rewards are Guia do Exilado's list (`data/runeshape-rewards.json`, from poe2db): the ones poe.ninja prices,
-//! each in the trade site's exchange group (alloys are Verisium).
+//! each in the trade site's exchange group (alloys are Verisium). For 1.0, every item poe.ninja prices in Runes,
+//! Verisium and Expedition was added (poe2db's page lagged behind).
 
 use std::sync::OnceLock;
 
@@ -242,6 +243,41 @@ mod tests {
         // Where the text ends, and its middle.
         assert_eq!(got[0].right, 740.0);
         assert_eq!(got[0].mid_y, 110.0);
+    }
+
+    #[test]
+    fn the_items_of_1_0() {
+        let lines = vec![
+            line(&[("3x", 600.0), ("Revered", 640.0), ("Starlit", 700.0), ("Ore", 760.0)]),
+            line(&[("1x", 600.0), ("Liquid", 640.0), ("Verisium", 700.0)]),
+            line(&[("5x", 600.0), ("Verisium", 640.0)]),
+            line(&[("1x", 600.0), ("Exceptional", 640.0), ("Verisium", 700.0)]),
+            line(&[
+                ("1x", 600.0),
+                ("Olroth's", 640.0),
+                ("Crest", 700.0),
+                ("of", 740.0),
+                ("the", 760.0),
+                ("Sun", 780.0),
+            ]),
+            line(&[("2x", 600.0), ("Perfect", 640.0), ("Body", 700.0), ("Rune", 740.0)]),
+            line(&[("1x", 600.0), ("Rune", 640.0), ("of", 680.0), ("Liberation", 700.0)]),
+            // Without a quantity word, the longest name wins: not "Verisium".
+            line(&[("@@", 60.0), ("Liquid", 640.0), ("Verisium", 700.0)]),
+        ];
+        let got: Vec<(u32, String)> = find(&lines, &english()).into_iter().map(|r| (r.qty, r.name)).collect();
+        let want = [
+            (3, "Revered Starlit Ore"),
+            (1, "Liquid Verisium"),
+            (5, "Verisium"),
+            (1, "Exceptional Verisium"),
+            (1, "Olroth's Crest of the Sun"),
+            (2, "Perfect Body Rune"),
+            (1, "Rune of Liberation"),
+            (1, "Liquid Verisium"),
+        ];
+        assert_eq!(got, want.map(|(q, n)| (q, n.to_string())));
+        assert!(!rewards().iter().any(|r| r.name == "Rune of Acrobatics"), "renamed in 1.0");
     }
 
     #[test]

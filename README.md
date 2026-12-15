@@ -91,7 +91,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   nudges the tags if they sit off.
 - **Remnant prices** (optional, reads the screen; off by default): with the Runeshape Combinations window open, the
   same key shows each reward line's price beside it (its quantity times the poe.ninja price), the most valuable in
-  gold. Pover copies only the part of the screen where that window sits, once, when the key goes down, reads it with
+  gold. It knows the currency, runes, uncut gems, alloys and 1.0's other Verisium and Expedition items (Starlit
+  Ores, Crests, Liquid and Exceptional Verisium, fluxes, logbooks). Pover copies only the part of the screen where
+  that window sits, once, when the key goes down, reads it with
   Windows' own text recognition (English or Portuguese game client) and drops the picture at once: nothing is kept
   or saved, and nothing leaves your PC. Without that window open, the key shows the stash prices as usual. Turn it
   on in Settings → Price check → Stash prices.
