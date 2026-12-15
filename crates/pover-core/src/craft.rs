@@ -1936,8 +1936,9 @@ impl CraftItem {
     }
 
     /// Fracturing Orb: one random modifier becomes fractured. Since 1.0 a desecrated modifier (revealed or not)
-    /// can't be fractured, and the item needs at least 4 that can. A modifier with a mark counts toward the 4 but is
-    /// never the one fractured, so the Reforging Bench later adds a fractured modifier of its own (seen in game).
+    /// can't be fractured, and the item needs at least 4 that can. A mark not yet reforged counts toward the 4 but is
+    /// never the one fractured, so the Reforging Bench later adds a fractured modifier of its own; once reforged, the
+    /// item has a fractured modifier and takes no orb (both seen in game).
     fn fracture(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Rare])?;
         let fracturable = |m: &CraftMod| !m.desecrated && m.unrevealed.is_none();
@@ -3464,6 +3465,13 @@ Twice Corrupted";
             assert_eq!(r.mods.iter().filter(|m| m.fractured).count(), 2, "the bench adds the second one");
             assert!(r.mods[0].fractured && r.mods[0].mark.is_none());
         }
+        // Revealed first, the Forgemark is a fractured modifier: the orb no longer works.
+        let revealed = marked.apply(&Action::Reforge, &none(), &mut rng).unwrap().item;
+        assert_eq!(revealed.mods.iter().filter(|m| m.fractured).count(), 1);
+        assert_eq!(
+            revealed.apply(&Action::Fracturing, &none(), &mut rng).unwrap_err(),
+            "The item already has a fractured modifier."
+        );
         let mut all = marked.clone();
         for m in &mut all.mods {
             m.mark = Some(Mark::Forge(Grade::Normal));
