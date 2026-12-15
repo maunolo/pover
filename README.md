@@ -110,7 +110,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
   Creativity runes, the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
   them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure, Whittling, Annulment, Light,
-  Crystallisation, Sanctification, Necromancy, the Abyssal Lords, Putrefaction and Abyssal Echoes). Only what can
+  Crystallisation (on alloys too), Sanctification, Necromancy, the Abyssal Lords, Putrefaction and Abyssal Echoes),
+  and the Conquerors of Wraeclast's Forgemarks and Bloodmarks (see below). Only what can
   be had in the current leagues is offered: omens that no longer drop (Greater Annulment, the Coronation, Alchemy
   and Homogenising omens, and Omen of Corruption) and item classes not released yet are left out. The Orb of Chance
   isn't simulated.
@@ -121,6 +122,15 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels; a corrupted item takes only
   the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
+- **Forgemarks and Bloodmarks** (Conquerors of Wraeclast): the treasury currencies that fit the item (Iron and
+  Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
+  amulets, Raw Bloodstone for jewels, and the Bloodvials whose faction has Bloodforged modifiers for it) go on a
+  modifier of your choice: drag one onto it, or pick it and click the modifier. A Forgemark takes the modifier's
+  place (Greater from modifier level 35, Perfect from 50), an Upgrading Forgemark makes it one tier better (items up
+  to level 35), a Bloodmark takes a suffix's place (one per item, item level 65). **Reforge** turns every mark into a
+  fractured modifier, and the pool shows the odds of each, with the Bloodforged modifiers in a section of their own.
+  Rare items only, and none with a fractured modifier. The game doesn't say whether a Forgemark keeps the side of
+  the modifier it replaced, nor how likely each Bloodforged modifier is: the page assumes it does, and each as likely.
 - **Base implicits**: the item card shows its base's implicit modifiers, and the ones that change the room count:
   an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed") has room for 2 prefixes and 2
   suffixes when rare and none when magic, a Penumbra Ring for 5 prefixes and 1 suffix. The base menu shows the room

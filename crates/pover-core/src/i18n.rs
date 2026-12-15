@@ -86,6 +86,26 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("breach", "Breach", "Breaches", "Fenda", "Fendas"),
     ("ritual", "Ritual", "Rituals", "Ritual", "Rituais"),
     ("abyss", "Abyss", "Abysses", "Abismo", "Abismos"),
+    // Conquerors of Wraeclast's reforging (1.0). The Portuguese client's words aren't published yet: a guess.
+    ("forgemark", "Forgemark", "Forgemarks", "Marca de Forja", "Marcas de Forja"),
+    ("greater_forgemark", "Greater Forgemark", "Greater Forgemarks", "Marca de Forja Maior", "Marcas de Forja Maiores"),
+    (
+        "perfect_forgemark",
+        "Perfect Forgemark",
+        "Perfect Forgemarks",
+        "Marca de Forja Perfeita",
+        "Marcas de Forja Perfeitas",
+    ),
+    (
+        "upgrading_forgemark",
+        "Upgrading Forgemark",
+        "Upgrading Forgemarks",
+        "Marca de Forja de Aprimoramento",
+        "Marcas de Forja de Aprimoramento",
+    ),
+    ("bloodmark", "Bloodmark", "Bloodmarks", "Marca de Sangue", "Marcas de Sangue"),
+    ("bloodforged", "Bloodforged", "Bloodforged", "Forjado em Sangue", "Forjados em Sangue"),
+    ("reforging_bench", "Reforging Bench", "Reforging Benches", "Bancada de Reforja", "Bancadas de Reforja"),
     // Where the game picks its loot filter.
     ("filter_option", "Options → Game → Item Filter", "", "Opções → Jogo → Filtro de Itens", ""),
 ];

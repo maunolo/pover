@@ -16,8 +16,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, StyledImage, StyledText, Window, div, img, px, rgb, rgba,
 };
 use pover_core::craft::{
-    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Element, Grade, KindDef, MetaRune, Odds, Omen, OmenFor,
-    PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
+    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Element, Faction, Grade, KindDef, Mark, MetaRune, Odds,
+    Omen, OmenFor, PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
 };
 use pover_core::i18n::{self, Lang};
 use pover_core::item::ParsedItem;
@@ -53,6 +53,8 @@ const ENCHANT: u32 = 0x9fb8e8;
 const IMPLICIT: u32 = 0x8ea8ff;
 const CORRUPTED: u32 = 0xd25b5b;
 const QUALITY: u32 = 0x8fc7a0;
+/// Forgemarks, Bloodmarks and Bloodforged modifiers.
+const MARK: u32 = 0xe0707a;
 
 /// Most tries of "Repeat until targets".
 const REPEAT_MAX: u32 = 1000;
@@ -95,6 +97,8 @@ pub(crate) enum OddsFor {
     Chaos,
     /// An abyssal bone: the choices offered when its modifier is revealed.
     Bone(Bone),
+    /// The Reforging Bench: what the item's marks become.
+    Reforge,
 }
 
 impl OddsFor {
@@ -107,11 +111,14 @@ impl OddsFor {
         OddsFor::Chaos,
     ];
 
-    /// The orbs, and the bones of items that take them.
-    fn choices(kind: &KindDef) -> Vec<OddsFor> {
+    /// The orbs, the bones of items that take them, and the Reforging Bench when the item has a mark.
+    fn choices(item: &CraftItem) -> Vec<OddsFor> {
         let mut out = Self::ORBS.to_vec();
-        if kind.bone().is_some() {
+        if item.kind().bone().is_some() {
             out.extend(Bone::ALL.map(OddsFor::Bone));
+        }
+        if has_marks(item) {
+            out.push(OddsFor::Reforge);
         }
         out
     }
@@ -125,6 +132,7 @@ impl OddsFor {
             OddsFor::Exalted => Action::Exalted(grade),
             OddsFor::Chaos => Action::Chaos(grade),
             OddsFor::Bone(b) => Action::Desecrate(b),
+            OddsFor::Reforge => Action::Reforge,
         }
     }
 
@@ -138,12 +146,16 @@ impl OddsFor {
             Action::Exalted(_) => OddsFor::Exalted,
             Action::Chaos(_) => OddsFor::Chaos,
             Action::Desecrate(b) => OddsFor::Bone(*b),
+            Action::Reforge => OddsFor::Reforge,
             _ => return None,
         })
     }
 
-    /// The orb a crafter would use next on an item like this.
+    /// The orb a crafter would use next on an item like this (the Reforging Bench once it has a mark).
     fn natural(item: &CraftItem) -> OddsFor {
+        if has_marks(item) {
+            return OddsFor::Reforge;
+        }
         match item.rarity {
             Rarity::Normal => OddsFor::Transmutation,
             Rarity::Magic if item.mods.len() < 2 => OddsFor::Augmentation,
@@ -176,6 +188,42 @@ fn orbs(grade: Grade) -> [Action; 11] {
 /// Vaal currency from Atziri's Temple, for corrupted items.
 const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
 
+fn has_marks(item: &CraftItem) -> bool {
+    item.mods.iter().any(|m| m.mark.is_some())
+}
+
+/// A mark's keyword in the game client's language.
+fn mark_name(mark: Mark) -> String {
+    i18n::game_word(match mark {
+        Mark::Forge(Grade::Normal) => "forgemark",
+        Mark::Forge(Grade::Greater) => "greater_forgemark",
+        Mark::Forge(Grade::Perfect) => "perfect_forgemark",
+        Mark::Upgrade => "upgrading_forgemark",
+        Mark::Blood(_) => "bloodmark",
+    })
+}
+
+/// The Bloodvial of a Bloodforged modifier's faction ("karui" → "Bloodvial of Komaki").
+fn vial_of(blood: &str) -> Option<&'static str> {
+    Faction::ALL.into_iter().find(|f| f.id() == blood).map(Faction::vial_name)
+}
+
+/// What a step is called: the currency it uses, or the Reforging Bench.
+fn action_label(action: &Action, kind: &KindDef) -> String {
+    match action {
+        Action::Reforge => i18n::game_word("reforging_bench"),
+        a => game_name(&a.item_name(kind)),
+    }
+}
+
+/// How a currency is used, for the tooltips.
+fn how_to_use(action: &Action) -> &'static str {
+    match action {
+        Action::Mark(..) => tr!("Drag it onto a modifier, or click it and then the modifier."),
+        _ => tr!("Double-click it, or drag it onto the item, to use it."),
+    }
+}
+
 /// What a currency does, for those whose name doesn't say it.
 fn action_note(action: &Action) -> Option<&'static str> {
     Some(match action {
@@ -192,6 +240,24 @@ fn action_note(action: &Action) -> Option<&'static str> {
         ),
         Action::Sacrifice => tr!(
             "On a corrupted rare item: one of its corruption enchantments gets larger values, and a random modifier (not fractured) is removed."
+        ),
+        Action::Mark(Mark::Forge(Grade::Normal), _) => tr!(
+            "A Forgemark takes the place of a modifier of your choice. The Reforging Bench turns it into a fractured modifier of the same side (a guess: the game doesn't say)."
+        ),
+        Action::Mark(Mark::Forge(Grade::Greater), _) => tr!(
+            "A Greater Forgemark takes the place of a modifier of your choice. The Reforging Bench turns it into a fractured modifier of level 35 or more, of the same side (a guess: the game doesn't say)."
+        ),
+        Action::Mark(Mark::Forge(Grade::Perfect), _) => tr!(
+            "A Perfect Forgemark takes the place of a modifier of your choice. The Reforging Bench turns it into a fractured modifier of level 50 or more, of the same side (a guess: the game doesn't say)."
+        ),
+        Action::Mark(Mark::Upgrade, _) => tr!(
+            "An Upgrading Forgemark goes on a modifier of your choice: the Reforging Bench makes it one tier better, fractured. Items up to level 35."
+        ),
+        Action::Mark(Mark::Blood(_), _) => tr!(
+            "A Bloodmark takes the place of a suffix of your choice. The Reforging Bench turns it into a fractured Bloodforged modifier, each as likely. One per item, from item level 65."
+        ),
+        Action::Reforge => tr!(
+            "Every mark becomes a fractured modifier. Marks only go on rare items with no fractured modifier, so the item takes no more."
         ),
         _ => return None,
     })
@@ -895,7 +961,7 @@ impl MainWindow {
     /// Debug demo: a rare item a few steps in, with targets; "craft-reveal" with a desecrated modifier to reveal;
     /// "craft-bone" with the odds of an abyssal bone; "craft-lock" with catalyst quality and Hinekora's Lock
     /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment; "craft-temple" twice corrupted by
-    /// an Architect's Orb, with an Orb of Sacrifice picked.
+    /// an Architect's Orb, with an Orb of Sacrifice picked; "craft-forge" with a Forgemark and a Bloodmark to reforge.
     #[cfg(debug_assertions)]
     pub(crate) fn craft_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         let kinds = &craft::data().kinds;
@@ -905,6 +971,7 @@ impl MainWindow {
             "craft-lock" => ("rings", "Sapphire Ring"),
             "craft-vaal" => ("body_armours_str", ""),
             "craft-temple" => ("rings", "Ruby Ring"),
+            "craft-forge" => ("bows", ""),
             _ => ("boots_dex", "Lizardscale Boots"),
         };
         let Some(kind) = kinds.iter().position(|k| k.id == id) else { return };
@@ -919,7 +986,9 @@ impl MainWindow {
             "craft-bone" => &[Action::Alchemy],
             "craft-lock" => &[Action::Alchemy, Action::Catalyst(Catalyst::Flesh), Action::Lock],
             "craft-vaal" => &[Action::Alchemy, Action::Rune(MetaRune::SerlesTriumph)],
-            "craft-temple" => &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)],
+            "craft-temple" | "craft-forge" => {
+                &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)]
+            }
             _ => &[
                 Action::Transmutation(Grade::Greater),
                 Action::Augmentation(Grade::Normal),
@@ -950,6 +1019,14 @@ impl MainWindow {
                 s.undo();
             }
         }
+        // A Perfect Forgemark on the first prefix and a Bloodmark on the first suffix, ready for the bench.
+        if page == "craft-forge" {
+            let at = |affix: u8| s.item.mods.iter().position(|m| m.affix == affix);
+            if let (Some(p), Some(x)) = (at(PREFIX), at(SUFFIX)) {
+                let _ = s.apply(&Action::Mark(Mark::Forge(Grade::Perfect), Some(p)), &none, &mut c.rng);
+                let _ = s.apply(&Action::Mark(Mark::Blood(Faction::Karui), Some(x)), &none, &mut c.rng);
+            }
+        }
         let k = &kinds[kind];
         c.targets.clear();
         c.open.clear();
@@ -966,6 +1043,14 @@ impl MainWindow {
             c.omens = [Omen::Liege].into_iter().collect();
             c.selected = Some(Action::Desecrate(Bone::Preserved));
             c.odds_for = Some(OddsFor::Bone(Bone::Preserved));
+        } else if page == "craft-forge" {
+            // The Bloodforged modifiers as targets, their section opened, and a Forgemark currency picked.
+            for g in (0..k.groups.len()).filter(|&g| k.groups[g].blood).take(2) {
+                c.targets.extend(k.groups[g].tiers.iter().map(|t| t.0));
+            }
+            c.omens = none;
+            c.selected = Some(Action::Mark(Mark::Forge(Grade::Greater), None));
+            c.odds_for = Some(OddsFor::Reforge);
         } else {
             let want = |label: &str, upto: usize| {
                 k.groups
@@ -994,6 +1079,11 @@ impl MainWindow {
             // The pool filtered, so the desecrated modifiers show without scrolling.
             self.search_input(MOD_KEY, tr!("Filter modifiers…"), cx);
             self.set_query(MOD_KEY, "chaos res", cx);
+        }
+        if page == "craft-forge" {
+            // The pool filtered to the Bloodforged modifiers ("Grants Skill: …" and the like).
+            self.search_input(MOD_KEY, tr!("Filter modifiers…"), cx);
+            self.set_query(MOD_KEY, "of blood", cx);
         }
         // "craft-type": the item type menu, typed in; "craft-base": the base menu; "craft-base-search": typed in.
         let open = match page {
@@ -1032,6 +1122,7 @@ impl MainWindow {
         if kind.bone().is_some() {
             names.extend(Bone::ALL.map(|b| Action::Desecrate(b).item_name(kind)));
         }
+        names.extend(kind.marks().into_iter().filter_map(|m| kind.mark_currency(m)).map(String::from));
         names.extend(TEMPLE.iter().map(|a| a.item_name(kind)));
         names.extend(Omen::TOGGLES.iter().chain([&Omen::AbyssalEchoes]).map(|o| o.name().to_string()));
         names.extend(s.spent.keys().cloned());
@@ -1326,7 +1417,7 @@ impl MainWindow {
         let usable = why.is_none();
         let mut lines: Vec<SharedString> = vec![game_name(&en).into()];
         lines.extend(action_note(&action).map(SharedString::from));
-        lines.push(why.unwrap_or(tr!("Double-click it, or drag it onto the item, to use it.")).into());
+        lines.push(why.unwrap_or(how_to_use(&action)).into());
         let dragged = (file.clone(), en.clone());
         let use_it = action.clone();
         div()
@@ -1447,7 +1538,8 @@ impl MainWindow {
             Some(a) => {
                 let en = a.item_name(kind);
                 let (ten, until) = (a.clone(), a.clone());
-                let repeat = why(a).is_none().then(|| {
+                // A mark goes on a modifier the player picks: nothing to repeat.
+                let repeat = (why(a).is_none() && !matches!(a, Action::Mark(..))).then(|| {
                     div()
                         .flex()
                         .flex_wrap()
@@ -1486,9 +1578,7 @@ impl MainWindow {
                             .children(action_note(a).map(|n| small(n, theme::MUTED)))
                             .child(match why(a) {
                                 Some(w) => small(w, theme::WARN),
-                                None => {
-                                    small(tr!("Double-click it, or drag it onto the item, to use it."), theme::FAINT)
-                                }
+                                None => small(how_to_use(a), theme::FAINT),
                             })
                             .children(repeat),
                     )
@@ -1517,6 +1607,36 @@ impl MainWindow {
         if kind.bone().is_some() {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
             p = p.child(section_title(i18n::game_word_plural("abyssal_bone"))).child(bones);
+        }
+        // Conquerors of Wraeclast: marks on modifiers, then the Reforging Bench.
+        let marks = kind.marks();
+        if !marks.is_empty() {
+            let list = slots(marks.into_iter().map(|m| Action::Mark(m, None)).collect(), self, cx);
+            let bench = i18n::game_word("reforging_bench");
+            let why_not = why(&Action::Reforge);
+            let mut lines: Vec<SharedString> = vec![bench.clone().into()];
+            lines.extend(action_note(&Action::Reforge).map(SharedString::from));
+            lines.extend(why_not.map(SharedString::from));
+            let reforge = div().when(why_not.is_some(), |d| d.opacity(0.45)).child(
+                button(
+                    "cr-reforge",
+                    tr!("Reforge"),
+                    cx.listener(|this, _, _, cx| this.craft_apply(Action::Reforge, cx)),
+                )
+                .tooltip(tip(lines)),
+            );
+            p = p
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(px(8.))
+                        .child(section_title(tr!("Conquerors of Wraeclast")))
+                        .child(small(tr!("marks on modifiers, reforged at the {}", bench), theme::FAINT)),
+                )
+                .child(list)
+                .child(div().flex().child(reforge));
         }
         let temple = slots(TEMPLE.to_vec(), self, cx);
         p = p
@@ -1757,8 +1877,25 @@ impl MainWindow {
         targets: &BTreeSet<usize>,
         pt: Option<&PtDicts>,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let m: &CraftMod = &item.mods[i];
+        // A mark dropped on the row goes on this modifier; other currency goes on the item, as dropped on its card.
+        let row = div()
+            .id(ElementId::Name(format!("cr-mod:{i}").into()))
+            .px(px(2.))
+            .rounded(px(3.))
+            .border_1()
+            .border_color(rgba(0x0000_0000))
+            .on_drop(cx.listener(move |this, d: &Dragged, _, cx| {
+                let action = match d.0 {
+                    Action::Mark(mark, _) => Action::Mark(mark, Some(i)),
+                    ref other => other.clone(),
+                };
+                this.craft_apply(action, cx)
+            }))
+            .drag_over::<Dragged>(|s, d, _, _| {
+                if matches!(d.0, Action::Mark(..)) { s.bg(rgba(theme::with_alpha(MARK, 0.18))) } else { s }
+            });
         let tag = div()
             .w(px(16.))
             .flex_none()
@@ -1812,8 +1949,22 @@ impl MainWindow {
                     cx.listener(move |this, _, _, cx| this.craft_apply(Action::Reroll(i), cx)),
                 ));
             }
-            return div().flex().items_start().gap(px(6.)).child(tag).child(col);
+            return row.flex().items_start().gap(px(6.)).child(tag).child(col);
         }
+        // A mark currency picked: a click puts it on this modifier.
+        let picked = match &self.pages.craft.selected {
+            Some(Action::Mark(mark, _)) => Some(Action::Mark(*mark, Some(i))),
+            _ => None,
+        }
+        .filter(|a| item.check(a, &self.pages.craft.omens).is_ok());
+        let row = match picked {
+            Some(action) => row
+                .cursor_pointer()
+                .border_color(rgba(theme::with_alpha(MARK, 0.45)))
+                .hover(|s| s.bg(rgba(theme::with_alpha(MARK, 0.18))))
+                .on_click(cx.listener(move |this, _, _, cx| this.craft_apply(action.clone(), cx))),
+            None => row,
+        };
         let def = m.def();
         let tier = m.def.and_then(|d| kind.tier(d));
         let target = m.def.is_some_and(|d| targets.contains(&d));
@@ -1828,6 +1979,7 @@ impl MainWindow {
         };
         let tier_chip = match tier {
             Some((t, _)) => chip(format!("T{t}"), tier_color(t)),
+            None if m.mark.is_some() => chip("◆", MARK),
             None => chip("?", theme::FAINT),
         };
         let mut marks: Vec<(String, u32)> = Vec::new();
@@ -1840,16 +1992,39 @@ impl MainWindow {
         if def.is_some_and(|d| d.essence) {
             marks.push((i18n::game_word("essence"), ESSENCE));
         }
+        if let Some(vial) = def.and_then(|d| vial_of(&d.blood)) {
+            marks.push((i18n::game_word("bloodforged"), MARK));
+            marks.push((game_name(vial), MARK));
+        }
+        if let (Some(Mark::Upgrade), Some((t, _))) = (m.mark, tier) {
+            marks.push((format!("{} → T{}", mark_name(Mark::Upgrade), t.saturating_sub(1)), MARK));
+        }
         if item.enhanced(m) {
             marks.push((i18n::game_word("quality"), QUALITY));
         }
         if target {
             marks.push((tr!("target").to_string(), theme::GOLD));
         }
-        let lines = game_lines(&item.lines_of(m), pt);
+        // A Forgemark or Bloodmark in place of a modifier: what the Reforging Bench makes of it.
+        let (lines, color, note) = match m.mark.filter(|_| def.is_none()) {
+            Some(mark) => {
+                let side = if m.affix == PREFIX { tr!("prefix") } else { tr!("suffix") };
+                let bench = i18n::game_word("reforging_bench");
+                let note = match mark {
+                    Mark::Blood(_) => {
+                        tr!("Becomes a fractured {} suffix at the {}", i18n::game_word("bloodforged"), bench)
+                    }
+                    m if m.min_level() > 0 => {
+                        tr!("Becomes a fractured {} of level {} or more at the {}", side, m.min_level(), bench)
+                    }
+                    _ => tr!("Becomes a fractured {} at the {}", side, bench),
+                };
+                (vec![mark_name(mark)], MARK, Some(note))
+            }
+            None => (game_lines(&item.lines_of(m), pt), color, None),
+        };
         let range = def.map(|d| game_ranged(&d.text, pt).join(" / "));
-        div()
-            .flex()
+        row.flex()
             .items_start()
             .gap(px(6.))
             .child(tag.pt(px(2.)))
@@ -1862,7 +2037,10 @@ impl MainWindow {
                     .flex_col()
                     .child(div().text_size(px(12.)).text_color(rgb(color)).children(lines))
                     .when_some(range, |d, r| d.child(small(r, theme::FAINT)))
-                    .when(def.is_none(), |d| d.child(small(tr!("Not in the modifier list"), theme::FAINT)))
+                    .when_some(note, |d, n| d.child(small(n, theme::FAINT)))
+                    .when(def.is_none() && m.mark.is_none(), |d| {
+                        d.child(small(tr!("Not in the modifier list"), theme::FAINT))
+                    })
                     .when(!marks.is_empty(), |d| {
                         d.child(
                             div()
@@ -1950,11 +2128,12 @@ impl MainWindow {
         let Some(s) = c.session.as_ref() else { return div() };
         let item = s.item.clone();
         let kind = item.kind();
-        let choices = OddsFor::choices(kind);
+        let choices = OddsFor::choices(&item);
         let usable = |o: OddsFor| item.check(&o.action(c.grade), &c.omens).is_ok();
         let odds_for =
             c.odds_for.filter(|o| choices.contains(o) && usable(*o)).unwrap_or_else(|| OddsFor::natural(&item));
         let bone = matches!(odds_for, OddsFor::Bone(_));
+        let reforge = odds_for == OddsFor::Reforge;
         let action = odds_for.action(c.grade);
         let key: OddsKey =
             (s.version, item.ilvl, item.base.clone(), action.clone(), c.omens.clone(), c.targets.clone());
@@ -1983,7 +2162,7 @@ impl MainWindow {
                 let ok = item.check(&o.action(grade), &omens).is_ok();
                 choice(
                     ElementId::Name(format!("cr-odds:{o:?}").into()),
-                    game_name(&o.action(grade).item_name(kind)),
+                    action_label(&o.action(grade), kind),
                     o == odds_for,
                     cx.listener(move |this, _, _, cx| {
                         this.pages.craft.odds_for = Some(o);
@@ -1992,7 +2171,7 @@ impl MainWindow {
                 )
                 .when(!ok, |d| d.opacity(0.5))
             }));
-        let orb_name = game_name(&action.item_name(kind));
+        let orb_name = action_label(&action, kind);
         let gold = |text: String| {
             div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::GOLD)).child(text)
         };
@@ -2016,6 +2195,8 @@ impl MainWindow {
                         theme::MUTED,
                     )
                 })),
+            // Marks take currency each: no tries to count.
+            (Some(o), false) if reforge => gold(tr!("{}: {} to make a target", orb_name, chance_text(o.any))),
             (Some(o), false) => {
                 let tries = (o.any > 0.0).then(|| (1.0 / o.any).round().max(1.0));
                 let line = tries.map(|n| match price {
@@ -2044,21 +2225,30 @@ impl MainWindow {
                         || mods[id].name.to_lowercase().contains(&query)
                 })
         };
-        let of = |affix: u8, desecrated: bool| -> Vec<usize> {
+        let of = |affix: u8, desecrated: bool, blood: bool| -> Vec<usize> {
             (0..kind.groups.len())
-                .filter(|&g| kind.groups[g].affix == affix && kind.groups[g].desecrated == desecrated && shown(g))
+                .filter(|&g| {
+                    let group = &kind.groups[g];
+                    group.affix == affix && group.desecrated == desecrated && group.blood == blood && shown(g)
+                })
                 .collect()
         };
-        let mut sections: Vec<(String, Vec<usize>, bool)> = vec![
-            (tr!("Prefixes").into(), of(PREFIX, false), false),
-            (tr!("Suffixes").into(), of(SUFFIX, false), false),
+        // (title, groups, the colour of a section of special modifiers, whose rows say their side).
+        let mut sections: Vec<(String, Vec<usize>, Option<u32>)> = vec![
+            (tr!("Prefixes").into(), of(PREFIX, false, false), None),
+            (tr!("Suffixes").into(), of(SUFFIX, false, false), None),
         ];
         if kind.bone().is_some() {
-            let lords = [of(PREFIX, true), of(SUFFIX, true)].concat();
-            sections.push((tr!("Desecrated modifiers").into(), lords, true));
+            let lords = [of(PREFIX, true, false), of(SUFFIX, true, false)].concat();
+            sections.push((tr!("Desecrated modifiers").into(), lords, Some(DESECRATED)));
+        }
+        if !kind.bloodmarks.is_empty() {
+            let blood = [of(PREFIX, false, true), of(SUFFIX, false, true)].concat();
+            let title = tr!("{} modifiers", i18n::game_word_plural("bloodforged"));
+            sections.push((title, blood, Some(MARK)));
         }
         let mut list = div().flex().flex_col().gap(px(1.));
-        for (title, groups, desecrated) in sections {
+        for (title, groups, special) in sections {
             list = list.child(
                 div()
                     .flex()
@@ -2082,6 +2272,7 @@ impl MainWindow {
                 let is_open = open.contains(&g);
                 let text = game_ranged(&mods[best].text, pt).join(" / ");
                 let lord = lord_name(&mods[best].lord);
+                let vial = vial_of(&mods[best].blood).map(game_name);
                 let span = match (rollable.first(), rollable.len()) {
                     (Some(&(id, _)), n) if n > 0 => {
                         let (t, of) = kind.tier(id).unwrap_or((1, 1));
@@ -2100,7 +2291,9 @@ impl MainWindow {
                     .cursor_pointer()
                     .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.8))))
                     .child(small(if is_open { "▾" } else { "▸" }, theme::FAINT).w(px(10.)).flex_none())
-                    .when(desecrated, |d| d.child(small(affix_tag(group.affix), theme::FAINT).w(px(10.)).flex_none()))
+                    .when(special.is_some(), |d| {
+                        d.child(small(affix_tag(group.affix), theme::FAINT).w(px(10.)).flex_none())
+                    })
                     .child(
                         div()
                             .flex_1()
@@ -2108,15 +2301,14 @@ impl MainWindow {
                             .text_size(px(12.))
                             .text_color(rgb(if rollable.is_empty() || on_item {
                                 theme::FAINT
-                            } else if desecrated {
-                                DESECRATED
                             } else {
-                                theme::TEXT
+                                special.unwrap_or(theme::TEXT)
                             }))
                             .child(text),
                     )
                     .when_some(target_tier, |d, t| d.child(chip(format!("★ T{}+", t + 1), theme::GOLD)))
                     .when(!lord.is_empty(), |d| d.child(chip(lord, DESECRATED)))
+                    .when_some(vial, |d, v| d.child(chip(v, MARK)))
                     .when(on_item, |d| d.child(chip(tr!("on item"), theme::MUTED)))
                     .child(small(span, theme::FAINT).flex_none())
                     .child(
@@ -2202,8 +2394,15 @@ impl MainWindow {
             tr!(
                 "Chance each modifier is among the three choices when it's revealed. The choices are a guess: the game doesn't publish them."
             )
+        } else if reforge {
+            tr!("Chance each modifier comes from the item's marks. Open a group for its tiers.")
         } else {
             tr!("Open a group for its tiers: level, share of the group's weight and chance.")
+        };
+        let sampled_note = if reforge {
+            tr!("Counted over 4000 tries (several marks have too many ways to count).")
+        } else {
+            tr!("Counted over 4000 tries (four modifiers have too many ways to count).")
         };
         panel()
             .child(
@@ -2218,12 +2417,7 @@ impl MainWindow {
             )
             .child(chooser)
             .child(summary)
-            .when(sampled, |d| {
-                d.child(small(
-                    tr!("Counted over 4000 tries (four modifiers have too many ways to count)."),
-                    theme::FAINT,
-                ))
-            })
+            .when(sampled, |d| d.child(small(sampled_note, theme::FAINT)))
             .child(small(note, theme::FAINT))
             .child(list)
     }

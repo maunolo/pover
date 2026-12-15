@@ -12,6 +12,10 @@
 //!
 //! Also from the community rather than the game: the Vaal Orb's four outcomes as equally likely, and Omen of
 //! Catalysing Exaltation making the modifiers of the quality's type 1 + 0.2 × quality times as likely.
+//!
+//! The Conquerors of Wraeclast's Forgemarks and Bloodmarks (1.0) follow their keywords' text. Guesses where it says
+//! nothing: a Forgemark becomes a modifier of the side it replaced, by weight, and a Bloodmark's Bloodforged
+//! modifiers are each as likely.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -57,6 +61,9 @@ pub struct ModDef {
     /// As poe2db tags it: "life", "fire"... Catalyst quality enhances the modifiers of its tags.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Faction of a Bloodforged modifier (a Bloodmark reforged): "karui", "ezomyte", "maraketh" or "vampire".
+    #[serde(default)]
+    pub blood: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +123,9 @@ pub struct KindDef {
     pub mods: Vec<(usize, u32)>,
     #[serde(default)]
     pub desecrated: Vec<usize>,
+    /// The Bloodforged modifiers a Bloodmark can become (Conquerors of Wraeclast), each as likely.
+    #[serde(default)]
+    pub bloodmarks: Vec<usize>,
     #[serde(default)]
     pub essences: Vec<EssenceDef>,
     /// The enchantments a Vaal Orb can add, each as likely.
@@ -145,6 +155,8 @@ pub struct ModGroup {
     pub tiers: Vec<(usize, u32)>,
     /// Desecrated modifiers only the Abyssal Lords give (no spawn weight: weights are 0).
     pub desecrated: bool,
+    /// Bloodforged modifiers, only from a Bloodmark (no spawn weight either).
+    pub blood: bool,
 }
 
 impl KindDef {
@@ -258,6 +270,37 @@ impl KindDef {
             _ => None,
         }
     }
+
+    /// The Conquerors of Wraeclast's currency that puts this mark on items of this kind, if one does: Iron and
+    /// Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
+    /// amulets, Raw Bloodstone (a plain Forgemark) for jewels. A Bloodvial only where its faction has Bloodforged
+    /// modifiers for the kind.
+    pub fn mark_currency(&self, mark: Mark) -> Option<&'static str> {
+        if let Mark::Blood(f) = mark {
+            return self.bloodmarks.iter().any(|&id| data().mods[id].blood == f.id()).then(|| f.vial_name());
+        }
+        let names: [&'static str; 4] = if self.is_jewel() {
+            ["Raw Bloodstone", "", "", ""]
+        } else if self.group == "Weapons" || self.cls == "Quivers" {
+            ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Crimson Copper"]
+        } else if matches!(self.group.as_str(), "Armour" | "Off-hand") || self.cls == "Belts" {
+            ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Crimson Leather"]
+        } else if matches!(self.cls.as_str(), "Rings" | "Amulets") {
+            ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Crimson Silver"]
+        } else {
+            return None;
+        };
+        let name = match mark {
+            Mark::Forge(g) => names[g as usize],
+            _ => names[3],
+        };
+        Some(name).filter(|n| !n.is_empty())
+    }
+
+    /// The marks some currency puts on items of this kind.
+    pub fn marks(&self) -> Vec<Mark> {
+        Mark::all().into_iter().filter(|&m| self.mark_currency(m).is_some()).collect()
+    }
 }
 
 pub struct CraftData {
@@ -298,14 +341,21 @@ pub fn data() -> &'static CraftData {
 fn build_groups(mods: &[ModDef], kind: &mut KindDef) {
     let mut index: HashMap<(bool, u8, String), usize> = HashMap::new();
     let mut groups: Vec<ModGroup> = Vec::new();
-    // The usual pool, then the Abyssal Lords' own modifiers (in groups of their own, after the others).
-    let pool = kind.mods.iter().map(|&(id, w)| (id, w, false)).chain(kind.desecrated.iter().map(|&id| (id, 0, true)));
+    // The usual pool, then the Abyssal Lords' own modifiers and the Bloodforged ones (in groups of their own, after
+    // the others).
+    let pool = kind
+        .mods
+        .iter()
+        .map(|&(id, w)| (id, w, false))
+        .chain(kind.desecrated.iter().map(|&id| (id, 0, true)))
+        .chain(kind.bloodmarks.iter().map(|&id| (id, 0, false)));
     for (id, w, desecrated) in pool {
         let d = &mods[id];
         let label = template(&d.text);
-        let key = (desecrated, d.affix, format!("{}|{label}", d.fam.join(",")));
+        let blood = !d.blood.is_empty();
+        let key = (desecrated || blood, d.affix, format!("{}|{}|{label}", d.blood, d.fam.join(",")));
         let g = *index.entry(key).or_insert_with(|| {
-            groups.push(ModGroup { affix: d.affix, label, tiers: Vec::new(), desecrated });
+            groups.push(ModGroup { affix: d.affix, label, tiers: Vec::new(), desecrated, blood });
             groups.len() - 1
         });
         groups[g].tiers.push((id, w));
@@ -690,6 +740,83 @@ impl MetaRune {
     }
 }
 
+/// Highest item level an Upgrading Forgemark works on.
+pub const UPGRADE_LEVEL: u32 = 35;
+
+/// Whose Bloodforged modifiers a Bloodvial's Bloodmark becomes (Conquerors of Wraeclast).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Faction {
+    Karui,
+    Ezomyte,
+    Maraketh,
+    Vampire,
+}
+
+impl Faction {
+    pub const ALL: [Faction; 4] = [Faction::Karui, Faction::Ezomyte, Faction::Maraketh, Faction::Vampire];
+
+    /// As `ModDef::blood` names it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Faction::Karui => "karui",
+            Faction::Ezomyte => "ezomyte",
+            Faction::Maraketh => "maraketh",
+            Faction::Vampire => "vampire",
+        }
+    }
+
+    pub fn vial_name(self) -> &'static str {
+        match self {
+            Faction::Karui => "Bloodvial of Komaki",
+            Faction::Ezomyte => "Bloodvial of Eldra",
+            Faction::Maraketh => "Bloodvial of Rithva",
+            Faction::Vampire => "Bloodvial of Sevira",
+        }
+    }
+}
+
+/// What the Conquerors of Wraeclast's currency (found in castle treasuries) puts in place of a modifier of the
+/// player's choice. The Reforging Bench then turns every mark of the item into a fractured modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mark {
+    /// A new modifier of the item's usual pool: from modifier level 35 for a Greater Forgemark, 50 for a Perfect one.
+    Forge(Grade),
+    /// Put on a modifier rather than in its place: it becomes one tier better (items up to level 35).
+    Upgrade,
+    /// A Bloodforged modifier of the faction, in place of a suffix; one per item.
+    Blood(Faction),
+}
+
+impl Mark {
+    /// The marks, in the order the currency is shown.
+    pub fn all() -> Vec<Mark> {
+        let mut out: Vec<Mark> = Grade::ALL.map(Mark::Forge).to_vec();
+        out.push(Mark::Upgrade);
+        out.extend(Faction::ALL.map(Mark::Blood));
+        out
+    }
+
+    /// The keyword, as the game names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mark::Forge(Grade::Normal) => "Forgemark",
+            Mark::Forge(Grade::Greater) => "Greater Forgemark",
+            Mark::Forge(Grade::Perfect) => "Perfect Forgemark",
+            Mark::Upgrade => "Upgrading Forgemark",
+            Mark::Blood(_) => "Bloodmark",
+        }
+    }
+
+    /// Lowest level of the modifier a Forgemark becomes.
+    pub fn min_level(self) -> u32 {
+        match self {
+            Mark::Forge(Grade::Greater) => 35,
+            Mark::Forge(Grade::Perfect) => 50,
+            _ => 0,
+        }
+    }
+}
+
 /// The Vaal Orb's fourth outcome, by item kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaalSpecial {
@@ -750,6 +877,10 @@ pub enum Action {
     Flux(Element),
     /// Socketed into an augment socket.
     Rune(MetaRune),
+    /// A Conquerors of Wraeclast currency on the modifier at this position (`None`: not on a modifier yet).
+    Mark(Mark, Option<usize>),
+    /// The Reforging Bench: every mark becomes a fractured modifier.
+    Reforge,
 }
 
 impl Action {
@@ -781,6 +912,9 @@ impl Action {
             Action::Catalyst(c) => c.name(kind.is_jewel()),
             Action::Flux(e) => e.flux_name().into(),
             Action::Rune(r) => r.name().into(),
+            Action::Mark(m, _) => kind.mark_currency(*m).unwrap_or_default().into(),
+            // The bench takes no currency.
+            Action::Reforge => String::new(),
         }
     }
 
@@ -948,10 +1082,10 @@ fn omen_for(action: &Action) -> Option<OmenFor> {
 pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, item: &CraftItem) -> Vec<Omen> {
     let Some(on) = omen_for(action) else { return Vec::new() };
     let kind = item.kind();
-    // Perfect and corrupted essences only: the others don't remove anything. (The Crystallisation omens name
-    // essences; alloys and Liquid Emotions take no omen.)
+    // Perfect and corrupted essences and alloys only: the others don't remove anything. (Since 1.0 the
+    // Crystallisation omens name alloys too; Liquid Emotions take no omen.)
     if let Action::Essence(name) = action
-        && !kind.essences.iter().any(|e| &e.name == name && e.removes && e.source() == Crafted::Essence)
+        && !kind.essences.iter().any(|e| &e.name == name && e.removes && e.source() != Crafted::Liquid)
     {
         return Vec::new();
     }
@@ -991,6 +1125,8 @@ pub struct CraftMod {
     pub fractured: bool,
     pub desecrated: bool,
     pub unrevealed: Option<Unrevealed>,
+    /// A Forgemark or Bloodmark in place of a modifier (no `def` then), or an Upgrading Forgemark on it.
+    pub mark: Option<Mark>,
 }
 
 impl CraftMod {
@@ -1003,6 +1139,21 @@ impl CraftMod {
             fractured: false,
             desecrated: false,
             unrevealed: None,
+            mark: None,
+        }
+    }
+
+    /// A mark in place of a modifier, on its side.
+    fn marked(affix: u8, mark: Mark) -> Self {
+        Self {
+            def: None,
+            affix,
+            values: Vec::new(),
+            copied: Vec::new(),
+            fractured: false,
+            desecrated: false,
+            unrevealed: None,
+            mark: Some(mark),
         }
     }
 
@@ -1324,9 +1475,14 @@ impl CraftItem {
         self.mods.push(CraftMod::new(id, values));
     }
 
-    /// Positions of the modifiers a currency can remove (not fractured), of the allowed kinds.
+    /// Positions of the modifiers a currency can remove (not fractured, no mark), of the allowed kinds.
     fn removable(&self, allowed: [bool; 2]) -> Vec<usize> {
-        (0..self.mods.len()).filter(|&i| !self.mods[i].fractured && allowed[affix_index(self.mods[i].affix)]).collect()
+        (0..self.mods.len())
+            .filter(|&i| {
+                let m = &self.mods[i];
+                !m.fractured && m.mark.is_none() && allowed[affix_index(m.affix)]
+            })
+            .collect()
     }
 
     fn sided(omens: &BTreeSet<Omen>, left: Omen, right: Omen) -> [bool; 2] {
@@ -1535,6 +1691,8 @@ impl CraftItem {
                 it.runes.insert(*r);
                 it
             }
+            Action::Mark(mark, at) => self.mark(*mark, *at)?,
+            Action::Reforge => self.reforge(rng)?,
         };
         if on.contains(&Omen::CatalysingExaltation) {
             item.quality = None;
@@ -1556,7 +1714,14 @@ impl CraftItem {
     /// Why `action` can't be used now, if it can't.
     pub fn check(&self, action: &Action, omens: &BTreeSet<Omen>) -> Result<(), &'static str> {
         // A fixed seed: only whether it works matters here.
-        self.apply(action, omens, &mut Rng::new(1)).map(|_| ())
+        match self.apply(action, omens, &mut Rng::new(1)) {
+            Ok(_) => Ok(()),
+            // A mark not put on a modifier yet: the item takes it.
+            Err(e) if matches!(action, Action::Mark(_, None)) && e == tr!("Drop it on the modifier it goes on.") => {
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Omen of Sanctification: every modifier's values multiplied by 0.78 to 1.22 (each modifier its own), rounded
@@ -1625,10 +1790,14 @@ impl CraftItem {
         it
     }
 
-    /// One to three modifiers (not fractured, not unrevealed) replaced by new ones of the same side.
+    /// One to three modifiers (not fractured, not unrevealed, no mark) replaced by new ones of the same side.
     fn vaal_reroll(&mut self, rng: &mut Rng) -> Vaal {
-        let mut pool: Vec<usize> =
-            (0..self.mods.len()).filter(|&i| !self.mods[i].fractured && self.mods[i].unrevealed.is_none()).collect();
+        let mut pool: Vec<usize> = (0..self.mods.len())
+            .filter(|&i| {
+                let m = &self.mods[i];
+                !m.fractured && m.unrevealed.is_none() && m.mark.is_none()
+            })
+            .collect();
         if pool.is_empty() {
             return Vaal::Nothing;
         }
@@ -1720,7 +1889,7 @@ impl CraftItem {
         }
         // What each modifier would become. Chaos resistance is never turned into another.
         let turned = |m: &CraftMod| {
-            let id = m.def.filter(|_| !m.fractured && m.unrevealed.is_none())? as i64;
+            let id = m.def.filter(|_| !m.fractured && m.unrevealed.is_none() && m.mark.is_none())? as i64;
             let row = kind.flux.iter().find(|r| (0..3).any(|c| c != col && r[c] == id))?;
             usize::try_from(row[col]).ok()
         };
@@ -1767,11 +1936,15 @@ impl CraftItem {
     }
 
     /// Fracturing Orb: one random modifier becomes fractured. Since 1.0 a desecrated modifier (revealed or not)
-    /// can't be fractured, and the item needs at least 4 that can.
+    /// can't be fractured, and the item needs at least 4 that can. (A mark isn't a modifier yet.)
     fn fracture(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Rare])?;
-        let pool: Vec<usize> =
-            (0..self.mods.len()).filter(|&i| !self.mods[i].desecrated && self.mods[i].unrevealed.is_none()).collect();
+        let pool: Vec<usize> = (0..self.mods.len())
+            .filter(|&i| {
+                let m = &self.mods[i];
+                !m.desecrated && m.unrevealed.is_none() && m.mark.is_none()
+            })
+            .collect();
         if pool.len() < 4 {
             return Err(tr!("Needs a rare item with at least 4 modifiers that can be fractured (not desecrated)."));
         }
@@ -1886,6 +2059,7 @@ impl CraftItem {
             fractured: false,
             desecrated: true,
             unrevealed: Some(Unrevealed { min_level, lord, options: Vec::new(), rerolled: false }),
+            mark: None,
         };
         let options = it.reveal_options(affix, min_level, lord, rng);
         if let Some(u) = m.unrevealed.as_mut() {
@@ -1911,6 +2085,7 @@ impl CraftItem {
                 fractured: false,
                 desecrated: true,
                 unrevealed: Some(Unrevealed { min_level, lord: None, options, rerolled: false }),
+                mark: None,
             });
         }
         it.corrupted = true;
@@ -1991,12 +2166,158 @@ impl CraftItem {
         Ok(it)
     }
 
+    /// A Conquerors of Wraeclast currency on the modifier at `at`: a Forgemark or Bloodmark takes its place (on its
+    /// side: an assumption, the game doesn't say), an Upgrading Forgemark goes on it. A rare item only, with no
+    /// fractured modifier (so a reforged item takes no more marks).
+    fn mark(&self, mark: Mark, at: Option<usize>) -> Result<CraftItem, &'static str> {
+        if self.kind().mark_currency(mark).is_none() {
+            return Err(match mark {
+                Mark::Blood(_) => tr!("This Bloodvial has no Bloodforged modifier for this item."),
+                _ => tr!("This currency doesn't work on this item."),
+            });
+        }
+        self.need(&[Rarity::Rare])?;
+        if self.mods.iter().any(|m| m.fractured) {
+            return Err(tr!("An item with a fractured modifier can't be marked."));
+        }
+        if mark == Mark::Upgrade && self.ilvl > UPGRADE_LEVEL {
+            return Err(tr!("Upgrading Forgemarks only work on items up to level 35."));
+        }
+        if let Mark::Blood(f) = mark {
+            if self.mods.iter().any(|m| matches!(m.mark, Some(Mark::Blood(_)))) {
+                return Err(tr!("The item already has a Bloodmark: one per item."));
+            }
+            if self.blood_pool(f).is_empty() {
+                return Err(tr!("Bloodforged modifiers need item level 65."));
+            }
+        }
+        let Some(at) = at else {
+            return Err(tr!("Drop it on the modifier it goes on."));
+        };
+        let Some(m) = self.mods.get(at) else {
+            return Err(tr!("Drop it on the modifier it goes on."));
+        };
+        if m.mark.is_some() {
+            return Err(tr!("That modifier already has a mark."));
+        }
+        if m.unrevealed.is_some() {
+            return Err(tr!("Reveal the modifier first."));
+        }
+        let mut it = self.clone();
+        match mark {
+            Mark::Upgrade => {
+                if m.desecrated {
+                    return Err(tr!("A desecrated modifier can't be fractured, so it can't be upgraded."));
+                }
+                if self.upgraded(at).is_none() {
+                    return Err(tr!("That modifier has no better tier for this item."));
+                }
+                it.mods[at].mark = Some(mark);
+            }
+            Mark::Blood(_) => {
+                if m.affix != SUFFIX {
+                    return Err(tr!("A Bloodmark goes in place of a suffix."));
+                }
+                it.mods[at] = CraftMod::marked(SUFFIX, mark);
+            }
+            Mark::Forge(_) => {
+                it.mods[at] = CraftMod::marked(m.affix, mark);
+                if it.forge_pool(at).is_empty() {
+                    return Err(tr!("No modifier can roll in its place."));
+                }
+            }
+        }
+        Ok(it)
+    }
+
+    /// What the Forgemark at `at` can become: a modifier of the usual pool on its side, from its level, that the item
+    /// can take, by weight.
+    fn forge_pool(&self, at: usize) -> Vec<(usize, u32)> {
+        let Some(m) = self.mods.get(at) else { return Vec::new() };
+        let Some(mark @ Mark::Forge(_)) = m.mark else { return Vec::new() };
+        let mods = &data().mods;
+        let fams = self.families();
+        self.kind()
+            .mods
+            .iter()
+            .copied()
+            .filter(|&(id, w)| {
+                let d = &mods[id];
+                w > 0 && d.affix == m.affix && d.lvl >= mark.min_level() && self.fits(d, &fams)
+            })
+            .collect()
+    }
+
+    /// The faction's Bloodforged modifiers the item level allows.
+    fn blood_pool(&self, f: Faction) -> Vec<usize> {
+        let mods = &data().mods;
+        self.kind()
+            .bloodmarks
+            .iter()
+            .copied()
+            .filter(|&id| mods[id].blood == f.id() && mods[id].lvl <= self.ilvl)
+            .collect()
+    }
+
+    /// The modifier at `at` one tier better, if its group has one the item level allows.
+    fn upgraded(&self, at: usize) -> Option<usize> {
+        let kind = self.kind();
+        let id = self.mods.get(at)?.def?;
+        let (tier, _) = kind.tier(id)?;
+        let group = &kind.groups[kind.group_of(id)?];
+        if group.desecrated || group.blood || tier < 2 {
+            return None;
+        }
+        let (better, _) = group.tiers[usize::from(tier) - 2];
+        (data().mods[better].lvl <= self.ilvl).then_some(better)
+    }
+
+    /// What the mark at `at` can become at the Reforging Bench, with weights: each as likely for a Bloodmark, the one
+    /// better tier for an Upgrading Forgemark.
+    fn reforge_pool(&self, at: usize) -> Vec<(usize, u32)> {
+        match self.mods.get(at).and_then(|m| m.mark) {
+            Some(Mark::Forge(_)) => self.forge_pool(at),
+            Some(Mark::Upgrade) => self.upgraded(at).map(|id| (id, 1)).into_iter().collect(),
+            Some(Mark::Blood(f)) => self.blood_pool(f).into_iter().map(|id| (id, 1)).collect(),
+            None => Vec::new(),
+        }
+    }
+
+    /// The Reforging Bench: every mark becomes a fractured modifier with new values (`reforge_pool`), in order, each
+    /// taking its families before the next one is drawn.
+    fn reforge(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
+        if !self.mods.iter().any(|m| m.mark.is_some()) {
+            return Err(tr!("No modifier has a mark: put one on with a Conquerors of Wraeclast currency first."));
+        }
+        let mut it = self.clone();
+        for at in 0..it.mods.len() {
+            if it.mods[at].mark.is_none() {
+                continue;
+            }
+            let Some(id) = pick_weighted(&it.reforge_pool(at), rng) else {
+                return Err(tr!("No modifier can roll in place of a mark."));
+            };
+            let d = &data().mods[id];
+            let m = &mut it.mods[at];
+            m.def = Some(id);
+            m.affix = d.affix;
+            m.values = roll(&d.text, rng);
+            m.mark = None;
+            m.fractured = true;
+        }
+        Ok(it)
+    }
+
     /// The odds of a step that adds modifiers: how likely each pool modifier is to be added, and how likely at least
     /// one of `targets` is. `None` for steps that add nothing at random, or can't be used now.
     ///
     /// For an abyssal bone, how likely each modifier is to be among the three choices offered when the desecrated
     /// modifier is revealed.
     pub fn odds(&self, action: &Action, omens: &BTreeSet<Omen>, targets: &HashSet<usize>) -> Option<Odds> {
+        if *action == Action::Reforge {
+            self.check(action, omens).ok()?;
+            return Some(self.reforge_odds(targets));
+        }
         if let Action::Desecrate(bone) = action {
             self.check(action, omens).ok()?;
             let on: BTreeSet<Omen> = omens_used(action, omens, self).into_iter().collect();
@@ -2047,6 +2368,39 @@ impl CraftItem {
             it.draw_odds(&plan.draws, share, false, targets, &mut odds);
         }
         Some(odds)
+    }
+
+    /// `odds` of the Reforging Bench: exact with one mark, counted over samples with more (each mark's draw takes
+    /// families from the next).
+    fn reforge_odds(&self, targets: &HashSet<usize>) -> Odds {
+        let marks: Vec<usize> = (0..self.mods.len()).filter(|&i| self.mods[i].mark.is_some()).collect();
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        if let [at] = marks[..] {
+            let pool = self.reforge_pool(at);
+            let total: f64 = pool.iter().map(|&(_, w)| f64::from(w)).sum();
+            for (id, w) in pool {
+                let p = f64::from(w) / total;
+                *odds.per_mod.entry(id).or_default() += p;
+                if targets.contains(&id) {
+                    odds.any += p;
+                }
+            }
+            return odds;
+        }
+        odds.exact = false;
+        let mut rng = Rng::new(0x5eed);
+        let share = 1.0 / SAMPLES as f64;
+        for _ in 0..SAMPLES {
+            let Ok(it) = self.reforge(&mut rng) else { continue };
+            let added: HashSet<usize> = marks.iter().filter_map(|&i| it.mods[i].def).collect();
+            for id in &added {
+                *odds.per_mod.entry(*id).or_default() += share;
+            }
+            if added.iter().any(|d| targets.contains(d)) {
+                odds.any += share;
+            }
+        }
+        odds
     }
 
     /// `odds` of an abyssal bone, worked out the way `desecrate` and `reveal_options` pick.
@@ -2213,6 +2567,7 @@ impl CraftItem {
             .iter()
             .map(|&(id, _)| id)
             .chain(k.desecrated.iter().copied())
+            .chain(k.bloodmarks.iter().copied())
             .chain(k.essences.iter().map(|e| e.id))
             .collect();
         let mut out = CraftItem::new(kind, &item.base, item.item_level.unwrap_or(1));
@@ -2246,6 +2601,7 @@ impl CraftItem {
                     fractured: false,
                     desecrated: false,
                     unrevealed: None,
+                    mark: None,
                 },
             });
         }
@@ -2268,6 +2624,7 @@ impl CraftItem {
                     fractured: false,
                     desecrated: false,
                     unrevealed: None,
+                    mark: None,
                 },
             };
             cm.fractured = m.fractured;
@@ -3242,5 +3599,154 @@ Twice Corrupted";
         assert_eq!((s.steps(), s.item.rarity), (0, Rarity::Normal));
         s.apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap();
         assert!(!s.can_redo());
+    }
+
+    #[test]
+    fn conquerors_currency_by_kind() {
+        let d = data();
+        let k = |id: &str| &d.kinds[kind(id)];
+        assert_eq!(k("bows").mark_currency(Mark::Forge(Grade::Greater)), Some("Sanguine Iron"));
+        assert_eq!(k("quivers").mark_currency(Mark::Upgrade), Some("Crimson Copper"));
+        assert_eq!(k("belts").mark_currency(Mark::Forge(Grade::Normal)), Some("Scarlet Hide"));
+        assert_eq!(k("tower_shields").mark_currency(Mark::Forge(Grade::Perfect)), Some("Undying Hide"));
+        assert_eq!(k("rings").mark_currency(Mark::Upgrade), Some("Crimson Silver"));
+        assert_eq!(k("ruby").marks(), [Mark::Forge(Grade::Normal)], "jewels: Raw Bloodstone only");
+        // Bloodvials where their faction has Bloodforged modifiers.
+        let vials = |id: &str| k(id).marks().into_iter().filter(|m| matches!(m, Mark::Blood(_))).collect::<Vec<_>>();
+        assert_eq!(vials("bows"), [Mark::Blood(Faction::Karui)]);
+        assert_eq!(vials("belts"), [Mark::Blood(Faction::Vampire)]);
+        assert_eq!(vials("amulets"), [Mark::Blood(Faction::Maraketh), Mark::Blood(Faction::Vampire)]);
+        assert_eq!(vials("helmets_str"), [Mark::Blood(Faction::Ezomyte)]);
+        assert!(vials("foci").is_empty());
+        // Bloodforged modifiers: suffixes, in groups of their own; every currency has its picture.
+        for kd in &d.kinds {
+            assert!(kd.groups.iter().filter(|g| g.blood).all(|g| g.affix == SUFFIX && !g.desecrated), "{}", kd.id);
+            for m in kd.marks() {
+                let name = kd.mark_currency(m).unwrap();
+                assert!(d.pictures.contains_key(name), "{name}");
+            }
+        }
+        assert!(k("bows").groups.iter().any(|g| g.blood));
+    }
+
+    #[test]
+    fn forgemarks_reforge_into_fractured_modifiers() {
+        let mut rng = Rng::new(40);
+        let it = rare("bows", 6, &mut rng);
+        let perfect = Action::Mark(Mark::Forge(Grade::Perfect), None);
+        assert!(it.check(&perfect, &none()).is_ok(), "the currency tile works on the item");
+        assert_eq!(it.apply(&perfect, &none(), &mut rng).unwrap_err(), "Drop it on the modifier it goes on.");
+        assert!(it.check(&Action::Reforge, &none()).is_err(), "no mark to reforge");
+        let affix = it.mods[0].affix;
+        let out = it.apply(&Action::Mark(Mark::Forge(Grade::Perfect), Some(0)), &none(), &mut rng).unwrap();
+        assert_eq!(out.used, ["Sovereign Iron"]);
+        let marked = out.item;
+        let m = &marked.mods[0];
+        assert_eq!((m.mark, m.def, m.affix, marked.mods.len()), (Some(Mark::Forge(Grade::Perfect)), None, affix, 6));
+        assert!(marked.check(&Action::Mark(Mark::Forge(Grade::Normal), Some(0)), &none()).is_err(), "one mark each");
+        // Other currency leaves the mark alone.
+        for seed in 0..20 {
+            let chaos = marked.apply(&Action::Chaos(Grade::Normal), &none(), &mut Rng::new(seed)).unwrap().item;
+            assert_eq!(chaos.mods[0].mark, Some(Mark::Forge(Grade::Perfect)));
+        }
+        let one = marked.odds(&Action::Reforge, &none(), &HashSet::new()).unwrap();
+        assert!(one.exact && (one.per_mod.values().sum::<f64>() - 1.0).abs() < 1e-9);
+        assert!(one.per_mod.keys().all(|&id| d_lvl(id) >= 50 && data().mods[id].affix == affix));
+        let two = marked.apply(&Action::Mark(Mark::Forge(Grade::Normal), Some(1)), &none(), &mut rng).unwrap().item;
+        assert!(!two.odds(&Action::Reforge, &none(), &HashSet::new()).unwrap().exact);
+        for seed in 0..30 {
+            let out = two.apply(&Action::Reforge, &none(), &mut Rng::new(seed)).unwrap();
+            assert!(out.used.is_empty(), "the bench takes no currency");
+            let r = out.item;
+            let d = r.mods[0].def().unwrap();
+            assert!(r.mods[0].fractured && r.mods[0].mark.is_none() && d.affix == affix && (50..=82).contains(&d.lvl));
+            assert!(r.mods[1].fractured && r.mods[1].def.is_some());
+            assert_eq!(r.mods.iter().filter(|m| m.fractured).count(), 2);
+            let fams: Vec<&String> = r.mods.iter().filter_map(|m| m.def()).flat_map(|d| &d.fam).collect();
+            assert_eq!(fams.iter().collect::<HashSet<_>>().len(), fams.len(), "one modifier per family");
+            assert!(r.check(&Action::Mark(Mark::Forge(Grade::Normal), Some(2)), &none()).is_err(), "fractured now");
+        }
+        let magic = item("bows", 82).apply(&Action::Transmutation(Grade::Normal), &none(), &mut rng).unwrap().item;
+        assert!(magic.check(&Action::Mark(Mark::Forge(Grade::Normal), Some(0)), &none()).is_err(), "rare only");
+    }
+
+    fn d_lvl(id: usize) -> u32 {
+        data().mods[id].lvl
+    }
+
+    #[test]
+    fn bloodmarks_become_bloodforged_suffixes() {
+        let mut rng = Rng::new(41);
+        let it = rare("bows", 6, &mut rng);
+        let blood = Mark::Blood(Faction::Karui);
+        let prefix = it.mods.iter().position(|m| m.affix == PREFIX).unwrap();
+        let suffix = it.mods.iter().position(|m| m.affix == SUFFIX).unwrap();
+        assert_eq!(
+            it.check(&Action::Mark(blood, Some(prefix)), &none()),
+            Err("A Bloodmark goes in place of a suffix.")
+        );
+        assert_eq!(
+            it.check(&Action::Mark(Mark::Blood(Faction::Vampire), Some(suffix)), &none()),
+            Err("This Bloodvial has no Bloodforged modifier for this item.")
+        );
+        let mut low = it.clone();
+        low.ilvl = 60;
+        assert_eq!(
+            low.check(&Action::Mark(blood, Some(suffix)), &none()),
+            Err("Bloodforged modifiers need item level 65.")
+        );
+        let out = it.apply(&Action::Mark(blood, Some(suffix)), &none(), &mut rng).unwrap();
+        assert_eq!(out.used, ["Bloodvial of Komaki"]);
+        let marked = out.item;
+        let other = (0..marked.mods.len()).find(|&i| i != suffix && marked.mods[i].affix == SUFFIX).unwrap();
+        assert_eq!(
+            marked.check(&Action::Mark(blood, Some(other)), &none()),
+            Err("The item already has a Bloodmark: one per item.")
+        );
+        let odds = marked.odds(&Action::Reforge, &none(), &HashSet::new()).unwrap();
+        let p: Vec<f64> = odds.per_mod.values().copied().collect();
+        assert!(p.len() > 1 && p.iter().all(|&x| (x - p[0]).abs() < 1e-9), "each as likely");
+        let r = marked.apply(&Action::Reforge, &none(), &mut rng).unwrap().item;
+        let m = &r.mods[suffix];
+        assert!(m.fractured && m.def().is_some_and(|d| d.blood == "karui" && d.affix == SUFFIX));
+    }
+
+    #[test]
+    fn upgrading_forgemarks_raise_a_tier() {
+        let kind_id = kind("bows");
+        let k = &data().kinds[kind_id];
+        // A level 30 item with a modifier that has a better tier the item level allows.
+        let (it, at) = (0..50)
+            .find_map(|seed| {
+                let it = item("bows", 30).apply(&Action::Alchemy, &none(), &mut Rng::new(seed)).ok()?.item;
+                let at = (0..it.mods.len()).find(|&i| it.upgraded(i).is_some())?;
+                Some((it, at))
+            })
+            .expect("an upgradable modifier");
+        let up = Action::Mark(Mark::Upgrade, Some(at));
+        let out = it.apply(&up, &none(), &mut Rng::new(1)).unwrap();
+        assert_eq!(out.used, ["Crimson Copper"]);
+        let before = it.mods[at].def.unwrap();
+        assert_eq!(out.item.mods[at].def, Some(before), "the modifier stays until reforged");
+        let r = out.item.apply(&Action::Reforge, &none(), &mut Rng::new(2)).unwrap().item;
+        let after = r.mods[at].def.unwrap();
+        assert_eq!(k.group_of(after), k.group_of(before));
+        assert_eq!(k.tier(after).unwrap().0 + 1, k.tier(before).unwrap().0);
+        assert!(r.mods[at].fractured && r.mods[at].mark.is_none());
+        let mut high = it.clone();
+        high.ilvl = 36;
+        assert_eq!(high.check(&up, &none()), Err("Upgrading Forgemarks only work on items up to level 35."));
+    }
+
+    #[test]
+    fn crystallisation_omens_steer_alloys_too() {
+        let mut rng = Rng::new(43);
+        let d = data();
+        let alloy_of =
+            |k: &KindDef| k.essences.iter().find(|e| e.removes && e.source() == Crafted::Alloy).map(|e| e.name.clone());
+        let (id, alloy) = d.kinds.iter().find_map(|k| Some((k.id.clone(), alloy_of(k)?))).unwrap();
+        let it = rare(&id, 4, &mut rng);
+        let omens = with(&[Omen::DextralCrystallisation]);
+        assert_eq!(omens_used(&Action::Essence(alloy), &omens, &it), [Omen::DextralCrystallisation]);
     }
 }

@@ -489,8 +489,8 @@ impl MainWindow {
             "loot" | "loot-imported" | "loot-pick" | "loot-look" | "loot-edits" => Tab::Loot,
             "economy" => Tab::Economy,
             "history" | "history-open" => Tab::History,
-            "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-temple" | "craft-empty"
-            | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
+            "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-temple" | "craft-forge"
+            | "craft-empty" | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             "build"
@@ -537,6 +537,7 @@ impl MainWindow {
                 | "craft-lock"
                 | "craft-vaal"
                 | "craft-temple"
+                | "craft-forge"
                 | "craft-type"
                 | "craft-base"
                 | "craft-base-search"

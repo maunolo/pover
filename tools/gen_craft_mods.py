@@ -15,6 +15,8 @@ What it keeps, for every item kind with a modifier calculator on poe2db (Boots_s
   work on it with the modifier each one adds (Perfect and corrupted essences, alloys and Liquid Emotions remove a
   modifier first);
 - the enchantments a Vaal Orb can add to it, and what an Orb of Sacrifice upgrades each one into;
+- its Bloodforged modifiers (1.0, Conquerors of Wraeclast): what a Bloodmark turns into when the item is reforged,
+  each with the faction of the Bloodvial that marks it ("karui", "ezomyte", "maraketh", "vampire");
 - for each resistance modifier, its equivalents in the other elements (what fluxes turn it into);
 - its bases' pictures on poe2db's image server.
 
@@ -88,10 +90,13 @@ CLASSES = {
     "Charms": ("Jewels & flasks", 1, 1),
 }
 
-# Item classes in the game files that are not in the game and not coming in 1.0.
-LEFT_OUT = {"Claws", "Flails"}
+# Item classes in the game files that are not in the game and not coming in 1.0, and Shields, split in 1.0 into Tower
+# Shields, Crest Shields and Targes (poe2db has their pages since mid-December 2026).
+LEFT_OUT = {"Claws", "Flails", "Shields"}
 
 LORDS = ("amanamu", "kurgal", "ulaman")
+# The factions of the Bloodforged modifiers, as poe2db tags them ("conquerors_karui_mod").
+FACTIONS = ("karui", "ezomyte", "maraketh", "vampire")
 
 # The omens the Crafting page offers (`Omen` in crates/pover-core/src/craft.rs): the crafting omens a player can get
 # in the current leagues. Greater Annulment and the Coronation and Alchemy omens stopped dropping in 0.3.0, the
@@ -110,7 +115,9 @@ OMENS = {
 PICTURE_GROUPS = ("Currency", "Essences", "Abyss")
 PICTURE_ITEMS = {"Verisium": r" Alloy$", "Expedition": r"^(Blazing|Chilling|Crackling|Void) Flux$", "Breach": r" Catalyst$",
                  "Delirium": r"\bLiquid ", "Runes": r"^(Serle's Triumph|Astrid's Creativity)$",
-                 "Vaal": r"^(Architect's Orb|\w+'s Orb of Sacrifice)$"}
+                 "Vaal": r"^(Architect's Orb|\w+'s Orb of Sacrifice)$",
+                 # Conquerors of Wraeclast (1.0): Forgemarks, Upgrading Forgemarks and Bloodmarks.
+                 "Forgemarks": r"."}
 # The fluxes' table of equivalent resistance modifiers: Fire, Cold, Lightning and Chaos columns.
 FLUX_PAGE = "Blazing_Flux"
 TRADE = "https://www.pathofexile.com/api/trade2/data/"
@@ -314,6 +321,18 @@ def main():
             if rec["text"] and not any("[" in t for t in rec["text"]):
                 desecrated.append(add_mod(rec))
 
+        # What a Bloodmark turns into when the item is reforged: suffixes of each faction, as likely each.
+        bloodmarks = []
+        for e in obj.get("bloodmark") or []:
+            gen = int(e.get("ModGenerationTypeID") or 0)
+            faction = next((f for f in FACTIONS if f"conquerors_{f}_mod" in (e.get("fossil_no") or [])), "")
+            if gen not in (1, 2) or not faction:
+                continue
+            rec = {"name": strip(e.get("Name", "")).strip(), "gen": gen, "fam": e.get("ModFamilyList") or [],
+                   "lvl": int(e.get("Level") or 0), "text": lines_of(e), "blood": faction, "tags": tags_of(e)}
+            if rec["text"] and not any("[" in t for t in rec["text"]):
+                bloodmarks.append(add_mod(rec))
+
         essences = []
         for grp in ("essence", "perfect_essence", "liquid"):
             for e in obj.get(grp) or []:
@@ -368,7 +387,8 @@ def main():
             continue
         kinds.append({"id": name.lower(), "cls": cls, "group": group, "attr": attr, "tags": opt.get("tags", ""),
                       "prefixes": max_p, "suffixes": max_s, "bases": bases, "art": art, "implicits": implicits, "mods": pool,
-                      "desecrated": desecrated, "essences": essences, "enchants": enchants, "upgrades": upgrades, "flux": flux})
+                      "desecrated": desecrated, "essences": essences, "enchants": enchants, "upgrades": upgrades, "flux": flux,
+                      "bloodmarks": bloodmarks})
 
     # A kind poe2db no longer has a modifier page for (mid-update after a launch: 1.0's shields) keeps the last run's
     # data, its modifiers added again, so it isn't lost until poe2db has it again.
@@ -386,8 +406,8 @@ def main():
                 continue
             k = dict(k)
             k["mods"] = [[again(i), w] for i, w in k["mods"]]
-            for key in ("desecrated", "enchants", "upgrades"):
-                k[key] = [again(i) for i in k[key]]
+            for key in ("desecrated", "enchants", "upgrades", "bloodmarks"):
+                k[key] = [again(i) for i in k.get(key, [])]
             k["essences"] = [dict(e, mod=again(e["mod"])) for e in k["essences"]]
             k["flux"] = [[again(i) for i in row] for row in k["flux"]]
             kinds.append(k)
@@ -399,7 +419,7 @@ def main():
                   "suffixes of each item kind with their spawn weights and tags, its bases' implicit modifiers, the "
                   "Abyssal Lords' desecrated "
                   "modifiers, the essences, alloys and Liquid Emotions, the Vaal Orb's enchantments with their Orb of "
-                  "Sacrifice upgrades, and the fluxes' equivalent resistances.",
+                  "Sacrifice upgrades, the fluxes' equivalent resistances, and the Bloodforged modifiers.",
         "mods": mods,
         "kinds": kinds,
         "pictures": dict(sorted(pictures.items())),
@@ -422,7 +442,8 @@ def main():
     for k in kinds:
         print(f"{k['id']:<26} {len(k['bases']):>3} bases {len(k['mods']):>4} mods {len(k['desecrated']):>3} "
               f"desecrated {len(k['essences']):>3} essences {len(k['enchants']):>3} enchants "
-              f"{sum(u is not None for u in k['upgrades']):>3} upgrades {len(k['flux']):>3} flux")
+              f"{sum(u is not None for u in k['upgrades']):>3} upgrades {len(k['flux']):>3} flux "
+              f"{len(k.get('bloodmarks', [])):>2} bloodforged")
     print(f"{len(mods)} distinct modifiers, {len(pictures)} currency pictures")
 
 
