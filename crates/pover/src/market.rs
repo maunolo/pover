@@ -583,6 +583,15 @@ impl Pover {
         self.pending_price.is_some_and(|(_, at)| at.elapsed() < PENDING_COPY)
     }
 
+    /// Forgets a price check hotkey whose copy never came, and says so in the log: a check that "does nothing" then
+    /// leaves a trace (the game copied nothing under the pointer, or no item's text).
+    pub(crate) fn expire_pending_price(&mut self) {
+        if self.pending_price.is_some_and(|(_, at)| at.elapsed() >= PENDING_COPY) {
+            self.pending_price = None;
+            log::info!("price check: the game copied no item within {} s of the key", PENDING_COPY.as_secs());
+        }
+    }
+
     /// A copy right after a price check hotkey: `Some(locked)`.
     pub(crate) fn take_pending_price(&mut self) -> Option<bool> {
         self.pending_price.take().filter(|(_, at)| at.elapsed() < PENDING_COPY).map(|(locked, _)| locked)
@@ -864,9 +873,23 @@ impl Pover {
     }
 
     fn on_search_result(&mut self, generation: u64, parsed: Result<SearchResult, String>, cx: &mut Context<Self>) {
+        let stale =
+            self.market.data_fetched.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNKNOWN_LINES_REFRESH);
         let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
         match parsed {
-            Err(err) => p.phase = Phase::Failed(err),
+            Err(err) => {
+                log::info!("price check: {} {} ({}): {err}", p.item.name, p.item.base, p.item.item_class);
+                // An item the trade data doesn't list (new to the league, the data from before): the data loads
+                // again first, once, and the check starts over with it (the exchange, if it lists the item now).
+                if err.starts_with("Unknown item") && stale && !p.refreshed {
+                    p.refreshed = true;
+                    p.phase = Phase::Waiting;
+                    p.query = None;
+                    self.ensure_trade_data(true, cx);
+                } else {
+                    p.phase = Phase::Failed(err);
+                }
+            }
             Ok(r) => {
                 let empty = r.ids.is_empty();
                 p.result = Some(r);
@@ -948,7 +971,10 @@ impl Pover {
                 p.phase = Phase::Done;
                 self.record_price();
             }
-            Err(err) => p.phase = Phase::Failed(err),
+            Err(err) => {
+                log::info!("price check: {} (exchange): {err}", p.item.name);
+                p.phase = Phase::Failed(err);
+            }
         }
         cx.notify();
     }

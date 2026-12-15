@@ -602,6 +602,7 @@ impl Pover {
         if self.demo {
             return;
         }
+        self.expire_pending_price();
         let seq = clipboard::sequence();
         if seq == self.clip.last_seq {
             return;
@@ -632,6 +633,16 @@ impl Pover {
         // A price check waits for an item: anything else copied meanwhile leaves it waiting.
         let pt = item_lang::is_pt_item(&text);
         if !pt && !looks_like_item(&text) {
+            if self.price_copy_expected() {
+                // Its shape only: the clipboard can hold anything.
+                let has = |p: &str| text.lines().any(|l| l.starts_with(p));
+                log::info!(
+                    "price check: the copy isn't an item's text ({} lines, Item Class line: {}, Rarity line: {})",
+                    text.lines().count(),
+                    has("Item Class: "),
+                    has("Rarity: ")
+                );
+            }
             return;
         }
         let price = self.take_pending_price();
