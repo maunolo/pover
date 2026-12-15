@@ -111,7 +111,8 @@ static HEADER: LazyLock<Regex> = LazyLock::new(|| {
 static ENHANCEMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$").unwrap());
 static RANGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
+    // A range may have signs: "+23(-40-+40)% to Fire Resistance" (Ventor's Gamble).
+    LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").unwrap());
 static LEGACY_RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)").unwrap());
 static SUFFIX_TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$").unwrap());

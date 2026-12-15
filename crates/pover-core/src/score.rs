@@ -145,7 +145,7 @@ fn tier_factor(tier: Option<u32>) -> f64 {
 /// Where the rolls sit in their ranges ("331(310-358)"), 0 to 1, averaged; 0.5 without ranges.
 fn roll_position(text: &str) -> f64 {
     static ROLL: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(-?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
+        LazyLock::new(|| Regex::new(r"([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").unwrap());
     let spots: Vec<f64> = ROLL
         .captures_iter(text)
         .filter_map(|c| {

@@ -210,7 +210,8 @@ pub struct Verdict {
 }
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?%?").unwrap());
-static RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)").unwrap());
+static RANGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").unwrap());
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 static TIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Tier (\d+)").unwrap());
 

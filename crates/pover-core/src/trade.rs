@@ -2082,6 +2082,21 @@ Item Level: 80
             (Some("Andvarius"), Some("Gold Ring"))
         );
 
+        // Ventor's Gamble: ranges with signs, from negative to positive.
+        let gamble = parse_item(
+            "Item Class: Rings\nRarity: Unique\nVentor's Gamble\nGold Ring\n--------\nItem Level: 80\n--------\n\
+             { Unique Modifier — Elemental, Fire, Resistance }\n+23(-40-+40)% to Fire Resistance\n\
+             { Unique Modifier — Elemental, Cold, Resistance }\n-12(-40-+40)% to Cold Resistance",
+        )
+        .unwrap();
+        assert_eq!(gamble.mods[0].lines, ["+23% to Fire Resistance"]);
+        assert_eq!(gamble.mods[0].ranged, ["+23(-40-+40)% to Fire Resistance"]);
+        let q = build_query(&gamble, &d, 0.1);
+        let res: Vec<(&str, Option<f64>)> =
+            q.filters.iter().filter(|f| f.label.contains("% to")).map(|f| (f.label.as_str(), f.value)).collect();
+        assert_eq!(res, [("+23% to Fire Resistance", Some(23.0)), ("-12% to Cold Resistance", Some(-12.0))]);
+        assert!(q.filters.iter().filter(|f| f.label.contains("% to")).all(|f| f.searchable()));
+
         let unid = parse_item(
             "Item Class: Rings\nRarity: Unique\nGold Ring\n--------\nItem Level: 50\n--------\nUnidentified",
         )
