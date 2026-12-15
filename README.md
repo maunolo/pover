@@ -131,7 +131,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   place (Greater from modifier level 35, Perfect from 50), an Upgrading Forgemark makes it one tier better (items up
   to level 35), a Bloodmark takes a suffix's place (one per item, item level 65). **Reforge** turns every mark into a
   fractured modifier, and the pool shows the odds of each, with the Bloodforged modifiers in a section of their own.
-  Rare items only, and none with a fractured modifier. The game doesn't say whether a Forgemark keeps the side of
+  Rare items only, and none with a fractured modifier. A Fracturing Orb still works after the marks: a marked
+  modifier counts toward the 4 it needs but isn't the one fractured, so after Reforge the item has two fractured
+  modifiers. The game doesn't say whether a Forgemark keeps the side of
   the modifier it replaced, nor how likely each Bloodforged modifier is: the page assumes it does, and each as likely.
 - **Base implicits**: the item card shows its base's implicit modifiers, and the ones that change the room count:
   an Absent Amulet ("-1 Prefix Modifier allowed", "-1 Suffix Modifier allowed") has room for 2 prefixes and 2

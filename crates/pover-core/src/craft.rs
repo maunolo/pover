@@ -1936,20 +1936,21 @@ impl CraftItem {
     }
 
     /// Fracturing Orb: one random modifier becomes fractured. Since 1.0 a desecrated modifier (revealed or not)
-    /// can't be fractured, and the item needs at least 4 that can. (A mark isn't a modifier yet.)
+    /// can't be fractured, and the item needs at least 4 that can. A modifier with a mark counts toward the 4 but is
+    /// never the one fractured, so the Reforging Bench later adds a fractured modifier of its own (seen in game).
     fn fracture(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Rare])?;
-        let pool: Vec<usize> = (0..self.mods.len())
-            .filter(|&i| {
-                let m = &self.mods[i];
-                !m.desecrated && m.unrevealed.is_none() && m.mark.is_none()
-            })
-            .collect();
-        if pool.len() < 4 {
+        let fracturable = |m: &CraftMod| !m.desecrated && m.unrevealed.is_none();
+        if self.mods.iter().filter(|m| fracturable(m)).count() < 4 {
             return Err(tr!("Needs a rare item with at least 4 modifiers that can be fractured (not desecrated)."));
         }
         if self.mods.iter().any(|m| m.fractured) {
             return Err(tr!("The item already has a fractured modifier."));
+        }
+        let pool: Vec<usize> =
+            (0..self.mods.len()).filter(|&i| fracturable(&self.mods[i]) && self.mods[i].mark.is_none()).collect();
+        if pool.is_empty() {
+            return Err(tr!("Every modifier that could be fractured has a mark."));
         }
         let mut it = self.clone();
         it.mods[pool[rng.below(pool.len())]].fractured = true;
@@ -3447,6 +3448,27 @@ Twice Corrupted";
             let out = five.apply(&Action::Fracturing, &none(), &mut Rng::new(seed)).unwrap().item;
             assert!(!out.mods[0].fractured && out.mods.iter().filter(|m| m.fractured).count() == 1);
         }
+    }
+
+    #[test]
+    fn a_marked_modifier_counts_for_the_fracturing_orb_but_stays_marked() {
+        let mut rng = Rng::new(32);
+        let four = rare("bows", 4, &mut rng);
+        let marked = four.apply(&Action::Mark(Mark::Forge(Grade::Normal), Some(0)), &none(), &mut rng).unwrap().item;
+        assert!(marked.check(&Action::Fracturing, &none()).is_ok(), "3 modifiers and a Forgemark: 4 in game");
+        for seed in 0..20 {
+            let fr = marked.apply(&Action::Fracturing, &none(), &mut Rng::new(seed)).unwrap().item;
+            assert!(!fr.mods[0].fractured && fr.mods[0].mark.is_some(), "the mark isn't fractured");
+            assert_eq!(fr.mods.iter().filter(|m| m.fractured).count(), 1);
+            let r = fr.apply(&Action::Reforge, &none(), &mut Rng::new(seed)).unwrap().item;
+            assert_eq!(r.mods.iter().filter(|m| m.fractured).count(), 2, "the bench adds the second one");
+            assert!(r.mods[0].fractured && r.mods[0].mark.is_none());
+        }
+        let mut all = marked.clone();
+        for m in &mut all.mods {
+            m.mark = Some(Mark::Forge(Grade::Normal));
+        }
+        assert!(all.check(&Action::Fracturing, &none()).is_err(), "nothing left to fracture");
     }
 
     #[test]

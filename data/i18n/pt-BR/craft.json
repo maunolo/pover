@@ -181,5 +181,6 @@
   "prefix": "prefixo",
   "suffix": "sufixo",
   "{} modifiers": "Modificadores {}",
-  "{}: {} to make a target": "{}: {} de chance de fazer um alvo"
+  "{}: {} to make a target": "{}: {} de chance de fazer um alvo",
+  "Every modifier that could be fractured has a mark.": "Todo modificador que poderia ser {g:fractured:l} tem uma marca."
 }
