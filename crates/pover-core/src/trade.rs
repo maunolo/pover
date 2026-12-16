@@ -2183,6 +2183,23 @@ Item Level: 80
         assert_eq!(res, [("+23% to Fire Resistance", Some(23.0)), ("-12% to Cold Resistance", Some(-12.0))]);
         assert!(q.filters.iter().filter(|f| f.label.contains("% to")).all(|f| f.searchable()));
 
+        // The Taming: one modifier on four lines, in a wording the site does not list.
+        let taming = parse_item(
+            "Item Class: Rings\nRarity: Unique\nThe Taming\nPrismatic Ring\n--------\nItem Level: 79\n--------\n\
+             { Unique Modifier — Elemental, Fire, Cold, Lightning }\n\
+             Wind Skills which can be boosted by Elemental Ground Surfaces have:\n\
+             32(25-50)% chance to count as being boosted by Ignited Ground,\n\
+             34(25-50)% chance to count as being boosted by Shocked Ground,\n\
+             46(25-50)% chance to count as being boosted by Chilled Ground",
+        )
+        .unwrap();
+        let q = build_query(&taming, &d, 0.0);
+        let wind: Vec<&Filter> = q.filters.iter().filter(|f| f.text.contains("Ground")).collect();
+        assert_eq!(wind.len(), 1);
+        assert_eq!(wind[0].target, Target::Stat("explicit.stat_1555892157".into()));
+        assert_eq!(wind[0].text.lines().count(), 4);
+        assert_eq!(wind[0].min, Some(37.0));
+
         let unid = parse_item(
             "Item Class: Rings\nRarity: Unique\nGold Ring\n--------\nItem Level: 50\n--------\nUnidentified",
         )

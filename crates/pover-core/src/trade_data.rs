@@ -3,7 +3,8 @@
 //!
 //! A line matches a stat when both read the same once numbers become `#`: "+23 to maximum Life" and
 //! "# to maximum Life". Weapons and armour prefer the "(Local)" stat, and "reduced" falls back to "increased"
-//! with the value negated, as the trade site lists only one of the two.
+//! with the value negated, as the trade site lists only one of the two. Other wordings the site does not list
+//! ("Loads 2 additional bolts" for "Loads an additional bolt") come from `data/stat-wordings.json`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -107,7 +108,8 @@ pub struct ExchangeItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatMatch {
     pub stat: Stat,
-    /// The value to filter on: the rolled number, the average for "Adds # to #", negated for "reduced".
+    /// The value to filter on: the rolled number, the average for "Adds # to #", negated for "reduced", or what
+    /// another wording of the stat stands for.
     pub value: Option<f64>,
 }
 
@@ -129,6 +131,50 @@ pub struct TradeData {
 }
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").unwrap());
+
+/// The game's other wordings of stats the trade site lists in one wording, from `tools/gen_stat_wordings.py`.
+const STAT_WORDINGS_JSON: &str = include_str!("../../../data/stat-wordings.json");
+
+/// How the site's value comes from the numbers of a line in another wording.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WordingValue {
+    /// The first number, times this: -1 for a wording that turns the value round ("Lose 5 Life" is -5 "Gain").
+    Number(f64),
+    /// The mean of the numbers: several values the site files as one (The Taming's three chances).
+    Mean,
+    /// A wording without a number stands for this value ("Avoid Chaos Damage from Hits" is a 100% chance).
+    Fixed(f64),
+}
+
+/// Template of a wording → (template of the site's wording, its value).
+static WORDINGS: LazyLock<HashMap<String, Vec<(String, WordingValue)>>> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct File {
+        wordings: Vec<(String, String, serde_json::Value)>,
+    }
+    let file: File = match serde_json::from_str(STAT_WORDINGS_JSON) {
+        Ok(f) => f,
+        Err(err) => {
+            log::error!("data/stat-wordings.json: {err}");
+            return HashMap::new();
+        }
+    };
+    let mut out: HashMap<String, Vec<(String, WordingValue)>> = HashMap::new();
+    for (text, site, value) in file.wordings {
+        let value = match (&value, value.as_f64()) {
+            (_, Some(v)) => WordingValue::Fixed(v),
+            (serde_json::Value::String(s), _) if s == "n" => WordingValue::Number(1.0),
+            (serde_json::Value::String(s), _) if s == "-n" => WordingValue::Number(-1.0),
+            (serde_json::Value::String(s), _) if s == "mean" => WordingValue::Mean,
+            _ => {
+                log::error!("data/stat-wordings.json: unknown value {value} for {text:?}");
+                continue;
+            }
+        };
+        out.entry(text).or_default().push((site, value));
+    }
+    out
+});
 
 /// Line with numbers as `#`, lowercased, signs and spaces normalized: the key both sides are compared on.
 pub fn template(text: &str) -> String {
@@ -290,6 +336,23 @@ impl TradeData {
                 return Some(StatMatch { stat: stat.clone(), value });
             }
         }
+        // Another wording of a stat. The site files it with its value even where its own wording shows no number
+        // ("Loads 2 additional bolts" is 2 on "Loads an additional bolt").
+        for (site, rule) in WORDINGS.get(&tpl).into_iter().flatten() {
+            for domain in domains {
+                let Some(stat) = self.lookup(domain, site, prefer_local) else {
+                    continue;
+                };
+                let value = match *rule {
+                    WordingValue::Number(factor) => values.first().map(|v| v * factor),
+                    WordingValue::Mean => {
+                        (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+                    }
+                    WordingValue::Fixed(v) => Some(v),
+                };
+                return Some(StatMatch { stat: stat.clone(), value });
+            }
+        }
         None
     }
 
@@ -411,7 +474,11 @@ pub(crate) mod tests {
             {"id":"explicit.stat_2250533757","text":"#% increased Movement Speed","type":"explicit"},
             {"id":"explicit.stat_1","text":"#% increased Mana Regeneration Rate","type":"explicit"},
             {"id":"explicit.stat_2","text":"Grants 1 additional Skill Slot","type":"explicit"},
-            {"id":"explicit.stat_77","text":"#% to Cold and Chaos Resistances","type":"explicit"}]},
+            {"id":"explicit.stat_77","text":"#% to Cold and Chaos Resistances","type":"explicit"},
+            {"id":"explicit.stat_1967051901","text":"Loads an additional bolt","type":"explicit"},
+            {"id":"explicit.stat_3","text":"Gain # Life per enemy killed","type":"explicit"},
+            {"id":"explicit.stat_4","text":"#% chance to Avoid Chaos Damage from Hits","type":"explicit"},
+            {"id":"explicit.stat_1555892157","text":"Wind Skills which can be boosted by Elemental Ground Surfaces have #% chance\nto count as being boosted by Ignited Ground","type":"explicit"}]},
         {"id":"implicit","label":"Implicit","entries":[
             {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
             {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"}]},
@@ -519,6 +586,49 @@ pub(crate) mod tests {
         // Domains are tried in order.
         let m = d.match_text("+20 to maximum Life", &["implicit", "explicit"], false).unwrap();
         assert_eq!(m.stat.domain, "implicit");
+    }
+
+    #[test]
+    fn other_wordings_of_a_stat() {
+        let d = data();
+        let ex = ["explicit"];
+        // The site lists one wording of a stat and files the others under it, with their value even where its own
+        // wording shows no number.
+        let m = d.match_text("Loads 2 additional bolts", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1967051901", Some(2.0)));
+        let m = d.match_text("Lose 5 Life per enemy killed", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3", Some(-5.0)));
+        let m = d.match_text("Avoid Chaos Damage from Hits", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_4", Some(100.0)));
+        // The site's own wording still carries no value.
+        assert_eq!(d.match_text("Loads an additional bolt", &ex, false).unwrap().value, None);
+
+        // The Taming: three chances on four lines, filed as their mean under the wording with the first one.
+        let lines = [
+            "Wind Skills which can be boosted by Elemental Ground Surfaces have:",
+            "32% chance to count as being boosted by Ignited Ground,",
+            "34% chance to count as being boosted by Shocked Ground,",
+            "46% chance to count as being boosted by Chilled Ground",
+        ]
+        .map(String::from);
+        let hits = d.match_lines(&lines, &ex, false);
+        assert_eq!(hits.len(), 1);
+        let m = hits[0].1.clone().unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_1555892157");
+        assert!((m.value.unwrap() - 112.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stat_wordings_file() {
+        // The tool writes the app's templates: a wording it wrote differently would never be found.
+        assert!(WORDINGS.len() > 100);
+        for (text, sites) in WORDINGS.iter() {
+            assert_eq!(&template(text), text);
+            for (site, _) in sites {
+                assert_eq!(&template(site), site);
+                assert_ne!(site, text);
+            }
+        }
     }
 
     #[test]

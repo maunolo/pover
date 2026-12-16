@@ -463,6 +463,14 @@ have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it f
 (three requests). The Skills tab's gem icons live in `data/gem-art.json`; `python tools/gen_gem_art.py` rebuilds it
 from poe2db's gem list (one request).
 
+The price check finds a line's trade stat by its wording. The trade site lists one wording per stat, though, and
+files the others under it with their value: "Loads 2 additional bolts" under "Loads an additional bolt", "Lose 5 Life
+per enemy killed" under "Gain # Life per enemy killed", The Taming's three chances on four lines under the mean of
+them. Those other wordings live in `data/stat-wordings.json`. Rebuild it when a patch changes stats:
+`python tools/gen_stat_wordings.py --trade "%APPDATA%\pover\cache"` reads the game's stat descriptions from Path of
+Building's repository (or `--descriptions` with a PoB install's `Data\StatDescriptions\stat_descriptions.lua`)
+and the trade site's stat list from Pover's cache, then `cargo test -p pover-core trade_data`.
+
 Right after a launch poe2db may not have every item class's page yet (1.0's shields): `gen_item_mods.py` and
 `gen_craft_mods.py` then keep that class's data from the last run and say so, so run them again once poe2db has it.
 
@@ -512,6 +520,7 @@ the bases added and removed, with their Portuguese names; `--write` saves them.
   `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json`;
   `tools/gen_areas.py`: `data/areas.json`, from the game's log (see above);
   `tools/gen_regex_bases.py`: the bases in `data/regex/*.json` (see above);
+  `tools/gen_stat_wordings.py`: `data/stat-wordings.json` (see above);
   `tools/gen_type_icons.py`: `assets/icons/` (to change an
   icon, pick another on game-icons.net and put its name in the script's table).
 - `assets/pover.ico`: the app icon (the exe's, the window's and the tray's), drawn by `tools/gen_app_icon.py`.
