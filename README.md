@@ -127,6 +127,17 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels; a corrupted item takes only
   the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
+- **Change the item by hand**, to try a craft from a given step: click a modifier to change its tier, its values
+  (Enter takes the ones typed; Lowest, Highest, Roll again) and whether it is fractured or desecrated, and ✕
+  removes it. **+** on a tier of the pool puts it on the item, as a normal, fractured or desecrated modifier (**Add
+  as**); the crafted modifiers of the item's essences, alloys and Liquid Emotions have their own section. The
+  rarity, the quality (armour and weapons) and the augment sockets (up to the base's limit) are set by hand too,
+  each socket with its rune, soul core or idol: Serle's Triumph and Astrid's Creativity go in a socket, and with
+  Astrid's the item takes two crafted modifiers. Each change is one step to undo, and the usual limits hold (room
+  for prefixes and suffixes, one modifier of a family, the crafted modifiers).
+- **Defences**: the item shows its armour, evasion, energy shield, Runic Ward or block chance, the base's and with
+  its modifiers, runes and quality, worked out as Path of Building does; each modifier, socket and the quality say
+  how much they add ("+75 Armour"). **Use copied item** reads the item's quality, sockets and runes too.
 - **Forgemarks and Bloodmarks** (Conquerors of Wraeclast): the treasury currencies that fit the item (Iron and
   Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
   amulets, Raw Bloodstone for jewels, and the Bloodvials whose faction has Bloodforged modifiers for it) go on a
@@ -457,6 +468,10 @@ cargo test -p pover-core craft
 
 The price check's augments (runes, soul cores, idols and what they do on each kind of item) live in
 `data/augments.json`; `python tools/gen_augments.py` rebuilds it from poe2db's Augment page (one request).
+The Crafting page's base defences, augment socket limits and quality live in `data/base-stats.json`; after
+`gen_craft_mods.py`, `python tools/gen_base_stats.py` rebuilds it from Path of Building's base data (21 files of
+`src/Data/Bases` from its repository, or `--bases` with a PoB install's `Data\Bases` folder), then
+`cargo test -p pover-core craft`.
 The Build page's pictures of uniques live in `data/unique-art.json`; `python tools/gen_unique_art.py` rebuilds it
 from poe2db's unique item list (one request). The flasks' and charms' pictures (bases the crafting data doesn't
 have) live in `data/base-art.json`; `python tools/gen_base_art.py` rebuilds it from poe2db's flask and charm lists
@@ -516,7 +531,8 @@ the bases added and removed, with their Portuguese names; `--write` saves them.
 - `assets/icons/`: the icons of the item classes, tablet and relic types and the regex tabs, from game-icons.net,
   embedded in the binary. Each file is named after what it stands for (`body-armours.svg`, `breach-tablet.svg`).
 - `tools/gen_item_mods.py`: rebuilds `data/item-mods.json`; `tools/gen_craft_mods.py`: `data/craft-mods.json`;
-  `tools/gen_augments.py`: `data/augments.json`; `tools/gen_unique_art.py`: `data/unique-art.json`;
+  `tools/gen_augments.py`: `data/augments.json`; `tools/gen_base_stats.py`: `data/base-stats.json`;
+  `tools/gen_unique_art.py`: `data/unique-art.json`;
   `tools/gen_base_art.py`: `data/base-art.json`; `tools/gen_gem_art.py`: `data/gem-art.json`;
   `tools/gen_areas.py`: `data/areas.json`, from the game's log (see above);
   `tools/gen_regex_bases.py`: the bases in `data/regex/*.json` (see above);

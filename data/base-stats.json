@@ -1,0 +1,9233 @@
+{
+ "bases": {
+  "Aberrant Sledge": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Abyssal Cuirass": {
+   "armour": 570,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Acrid Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Adherent Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Adherent Cuffs": {
+   "armour": 98,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Adherent Leggings": {
+   "armour": 96,
+   "es": 28,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Adherent's Raiment": {
+   "es": 127,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Adorned Coat": {
+   "evasion": 451,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Adorned Gloves": {
+   "es": 43,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Adorned Wraps": {
+   "es": 23,
+   "evasion": 74,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Aegis Buckler": {
+   "block": 20,
+   "evasion": 139,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Aegis Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Aeonic Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Aged Cuffs": {
+   "armour": 27,
+   "es": 10,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Aged Tower Shield": {
+   "armour": 145,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Akoyan Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Akoyan Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Alloy Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Alpha Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Altar Robe": {
+   "es": 95,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Amphora Trap": {
+   "quality": 20
+  },
+  "Ancestor Tower Shield": {
+   "armour": 160,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancestral Mail": {
+   "armour": 214,
+   "evasion": 194,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ancestral Sword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ancestral Tiara": {
+   "es": 109,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Anchorite Garb": {
+   "es": 46,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ancient Buckler": {
+   "block": 20,
+   "evasion": 178,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancient Cuffs": {
+   "armour": 89,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancient Gauntlets": {
+   "armour": 89,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancient Leggings": {
+   "armour": 134,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancient Mail": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ancient Mitts": {
+   "armour": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ancient Visor": {
+   "armour": 179,
+   "evasion": 163,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Anima Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Antler Focus": {
+   "es": 18,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Anvil Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Apostle Leggings": {
+   "armour": 134,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Arcane Raiment": {
+   "es": 138,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Arced Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Arched Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Archon Crown": {
+   "armour": 169,
+   "es": 47,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Arcing Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Arming Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Aromatic Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Array Buckler": {
+   "block": 20,
+   "evasion": 135,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Arrayed Focus": {
+   "es": 49,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Arsonist's Trap": {
+   "quality": 20
+  },
+  "Artillery Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ascetic Garb": {
+   "es": 63,
+   "evasion": 197,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ashbark Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ashen Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Assassin Garb": {
+   "es": 87,
+   "evasion": 285,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Attuned Focus": {
+   "es": 49,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Attuned Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Aureate Targe": {
+   "armour": 99,
+   "block": 25,
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Austere Garb": {
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Avian Mask": {
+   "es": 46,
+   "evasion": 149,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Avian Robe": {
+   "es": 103,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Avian Targe": {
+   "armour": 107,
+   "block": 25,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Avian Tiara": {
+   "es": 71,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Balanced Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bandage Wraps": {
+   "es": 19,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bandit Hatchet": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bandit Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bandit Mask": {
+   "es": 39,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bangled Sandals": {
+   "es": 56,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Barbarian Plate": {
+   "armour": 355,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Barbarous Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Barbed Bracers": {
+   "evasion": 163,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Barbed Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Baroque Gloves": {
+   "es": 39,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Baroque Targe": {
+   "armour": 123,
+   "block": 25,
+   "evasion": 112,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Barricade Tower Shield": {
+   "armour": 62,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Barrier Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Basket Trap": {
+   "quality": 20
+  },
+  "Bastard Sword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bastion Sabatons": {
+   "armour": 123,
+   "evasion": 111,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Battle Axe": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Battle Pick": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Beaded Circlet": {
+   "es": 35,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bearded Axe": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bearskin Mantle": {
+   "armour": 207,
+   "es": 60,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Belted Coat": {
+   "evasion": 451,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Blackfire Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Blacksmith Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Blacksteel Crest Shield": {
+   "armour": 145,
+   "block": 25,
+   "es": 40,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Blacksteel Gauntlets": {
+   "armour": 103,
+   "evasion": 94,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Blacksteel Sabatons": {
+   "armour": 154,
+   "evasion": 140,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Blacksteel Tower Shield": {
+   "armour": 192,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bladed Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bladed Shoes": {
+   "es": 35,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bladed Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bladed Trap": {
+   "quality": 20
+  },
+  "Bladeguard Buckler": {
+   "block": 20,
+   "evasion": 139,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Blazon Crest Shield": {
+   "armour": 10,
+   "block": 25,
+   "es": 6,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bleak Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bloodletting Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Boarding Hatchet": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bold Sabatons": {
+   "armour": 126,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bolstered Mitts": {
+   "armour": 75,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bolting Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bombard Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bone Raiment": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Bone Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bound Boots": {
+   "evasion": 157,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bound Bracers": {
+   "evasion": 42,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bound Cuffs": {
+   "armour": 89,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bound Leggings": {
+   "armour": 107,
+   "es": 31,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bound Sandals": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Braced Sabatons": {
+   "armour": 41,
+   "evasion": 35,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Braced Tower Shield": {
+   "armour": 50,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Braided Cuffs": {
+   "armour": 64,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Branched Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Brazier Trap": {
+   "quality": 20
+  },
+  "Brigand Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Brigand Mask": {
+   "es": 50,
+   "evasion": 163,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Brimmed Helm": {
+   "armour": 26,
+   "evasion": 20,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Broad Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Broadsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bronze Greaves": {
+   "armour": 74,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Buckled Wraps": {
+   "es": 19,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bulwark Greaves": {
+   "armour": 244,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Bulwark Tower Shield": {
+   "armour": 171,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Burnished Gauntlets": {
+   "armour": 75,
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cabalist Helm": {
+   "armour": 151,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Calescent Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cambric Wraps": {
+   "es": 21,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cannonade Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Captain Gauntlets": {
+   "armour": 72,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Carved Greaves": {
+   "armour": 223,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Carved Targe": {
+   "armour": 89,
+   "block": 25,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Carving Hatchet": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cassis Helm": {
+   "armour": 163,
+   "evasion": 149,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cavalry Boots": {
+   "evasion": 233,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cavalry Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ceremonial Halberd": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ceremonial Robe": {
+   "es": 132,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chain Mail": {
+   "armour": 25,
+   "evasion": 16,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chain Tiara": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Chain Vestments": {
+   "armour": 218,
+   "es": 63,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Champion Cuirass": {
+   "armour": 446,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Champion Helm": {
+   "armour": 197,
+   "evasion": 179,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Changeling Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Charged Dirk": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Charmed Shoes": {
+   "es": 39,
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Charred Shortsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Chieftain Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chieftain Cuirass": {
+   "armour": 390,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chieftain Sword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chiming Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Chiseled Targe": {
+   "armour": 61,
+   "block": 25,
+   "evasion": 54,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Chronal Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cinched Boots": {
+   "evasion": 222,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cinderbark Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cinquedea": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Clamping Trap": {
+   "quality": 20
+  },
+  "Clandestine Jacket": {
+   "es": 65,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Clasped Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Clay Trap": {
+   "quality": 20
+  },
+  "Claymore": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cleric Vestments": {
+   "armour": 195,
+   "es": 57,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cloaked Mail": {
+   "armour": 121,
+   "evasion": 107,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Clockwork Trap": {
+   "quality": 20
+  },
+  "Closed Helm": {
+   "armour": 128,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Coiled Buckler": {
+   "block": 20,
+   "evasion": 118,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Colosseum Plate": {
+   "armour": 418,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Commander Gauntlets": {
+   "armour": 94,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Commander Greathelm": {
+   "armour": 233,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Commander Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Composite Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Condemned Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Conduit Trap": {
+   "quality": 20
+  },
+  "Conjurer Mantle": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Conqueror Plate": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Conscripted Instrument": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Construct Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Construct Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Corroded Greathelm": {
+   "armour": 233,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Corroded Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Corsair Cap": {
+   "evasion": 210,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Corsair Coat": {
+   "evasion": 451,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Corsair Vest": {
+   "evasion": 320,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Corvus Mantle": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Coursing Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Covered Sabatons": {
+   "armour": 96,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Covert Hood": {
+   "evasion": 261,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Covetous Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cowled Helm": {
+   "armour": 80,
+   "evasion": 70,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crackling Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Crescent Axe": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crescent Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crescent Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Crescent Targe": {
+   "armour": 50,
+   "block": 25,
+   "evasion": 44,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Critical Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crone Knife": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crossblade Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crown Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crucible Tower Shield": {
+   "armour": 145,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crude Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cruel Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Crumbling Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cryptic Crown": {
+   "armour": 206,
+   "es": 57,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cryptic Helm": {
+   "armour": 188,
+   "evasion": 171,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cryptic Leggings": {
+   "armour": 134,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Crystal Focus": {
+   "es": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cultist Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cultist Crown": {
+   "armour": 54,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cultist Focus": {
+   "es": 52,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cultist Gauntlets": {
+   "armour": 98,
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cultist Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cultist Tower Shield": {
+   "armour": 163,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Cumbrous Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cursed Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cursespeaker's Robe": {
+   "es": 109,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Cutlass": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Daggerfoot Shoes": {
+   "es": 43,
+   "evasion": 140,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dark Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dark Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Dastard Armour": {
+   "armour": 303,
+   "evasion": 276,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Death Mail": {
+   "armour": 313,
+   "evasion": 285,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Death Mantle": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Death Mask": {
+   "es": 47,
+   "evasion": 153,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Decorated Helm": {
+   "armour": 151,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dedalian Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Deerstalker Hood": {
+   "evasion": 270,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Defiant Tower Shield": {
+   "armour": 183,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Deified Crest Shield": {
+   "armour": 105,
+   "block": 25,
+   "es": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dekharan Crest Shield": {
+   "armour": 94,
+   "block": 25,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Descry Crest Shield": {
+   "armour": 89,
+   "block": 25,
+   "es": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Desert Buckler": {
+   "block": 20,
+   "evasion": 192,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Desert Cap": {
+   "evasion": 311,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Desert Circlet": {
+   "es": 75,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Desolate Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Destroyer Mitts": {
+   "armour": 153,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Detailed Mitts": {
+   "armour": 116,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Devotional Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Devouring Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Disintegrating Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Divine Crown": {
+   "armour": 197,
+   "es": 55,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Domed Helm": {
+   "armour": 128,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Double Limb Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Doubled Gauntlets": {
+   "armour": 49,
+   "evasion": 43,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dragonscale Boots": {
+   "evasion": 244,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Drakeskin Boots": {
+   "evasion": 255,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dread Hatchet": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dread Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Dreaming Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Druidic Circlet": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Druidic Crown": {
+   "armour": 179,
+   "es": 50,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Druidic Focus": {
+   "es": 62,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Druidic Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Dualstring Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Dueling Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dull Hatchet": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dunerunner Sandals": {
+   "es": 63,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Dyad Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Edged Buckler": {
+   "block": 20,
+   "evasion": 92,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Effigial Tower Shield": {
+   "armour": 76,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elaborate Sandals": {
+   "es": 64,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elegant Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Elegant Glaive": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Elegant Greathelm": {
+   "armour": 274,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elegant Greaves": {
+   "armour": 206,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elegant Mitts": {
+   "armour": 130,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elegant Plate": {
+   "armour": 418,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Elegant Slippers": {
+   "es": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elegant Wraps": {
+   "es": 26,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Elementalist Robe": {
+   "es": 103,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Elite Greathelm": {
+   "armour": 177,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Embellished Gloves": {
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ember Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Emblem Crest Shield": {
+   "armour": 34,
+   "block": 25,
+   "es": 12,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Embossed Boots": {
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Embroidered Boots": {
+   "evasion": 209,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Embroidered Gloves": {
+   "es": 39,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Empyreal Crest Shield": {
+   "armour": 99,
+   "block": 25,
+   "es": 28,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Engraved Bracers": {
+   "evasion": 139,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Engraved Crest Shield": {
+   "armour": 85,
+   "block": 25,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Engraved Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Engraved Focus": {
+   "es": 22,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Engraved Helm": {
+   "armour": 136,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Engraved Knife": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Enlightened Robe": {
+   "es": 138,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Esoteric Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ethereal Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Evangelist Garb": {
+   "es": 63,
+   "evasion": 197,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Execratus Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Executioner Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Explorer Armour": {
+   "armour": 149,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Exquisite Vest": {
+   "evasion": 425,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Extended Cleaver": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Extravagant Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Face Mask": {
+   "es": 16,
+   "evasion": 32,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Faithful Leggings": {
+   "armour": 134,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Falchion": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Falconer's Jacket": {
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Familial Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fanatic Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fanatic Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fang Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Faridun Mask": {
+   "es": 52,
+   "evasion": 171,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Feathered Mitts": {
+   "armour": 149,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Feathered Raiment": {
+   "es": 153,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Feathered Robe": {
+   "es": 35,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Feathered Sandals": {
+   "es": 41,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Feathered Targe": {
+   "armour": 67,
+   "block": 25,
+   "evasion": 60,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Feathered Tiara": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Felled Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Felt Cap": {
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fierce Greathelm": {
+   "armour": 260,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fine Bracers": {
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Firm Bracers": {
+   "evasion": 31,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flamberge": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Flanged Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flared Boots": {
+   "evasion": 157,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flared Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flax Sandals": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flexed Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Flexile Sabatons": {
+   "armour": 113,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Flourished Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Flowing Raiment": {
+   "es": 153,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Flying Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Forest Crown": {
+   "armour": 136,
+   "es": 39,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Forge Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Forked Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fortified Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fortress Sabatons": {
+   "armour": 147,
+   "evasion": 134,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fortress Tower Shield": {
+   "armour": 223,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Frayed Shoes": {
+   "es": 10,
+   "evasion": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Freebooter Cap": {
+   "evasion": 340,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Frenzied Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Frigid Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Full Plate": {
+   "armour": 270,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fungal Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fur Plate": {
+   "armour": 66,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Fur-lined Targe": {
+   "armour": 85,
+   "block": 25,
+   "evasion": 76,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Furtive Wraps": {
+   "es": 21,
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fury Cleaver": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Fury Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gallant Helm": {
+   "armour": 169,
+   "evasion": 153,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Galvanic Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gauze Wraps": {
+   "es": 6,
+   "evasion": 9,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gelid Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gemini Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gemini Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Giant Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gilded Vestments": {
+   "armour": 230,
+   "es": 65,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gilt Leggings": {
+   "armour": 113,
+   "es": 32,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Glacial Fortress": {
+   "armour": 223,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gladiator Armour": {
+   "armour": 245,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gladiatorial Helm": {
+   "armour": 206,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Glass Shank": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gleaming Cuffs": {
+   "armour": 94,
+   "es": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Glorious Plate": {
+   "armour": 467,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Glowering Crest Shield": {
+   "armour": 107,
+   "block": 25,
+   "es": 30,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gold Circlet": {
+   "es": 62,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gold Gloves": {
+   "es": 42,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Goldcast Cuffs": {
+   "armour": 49,
+   "es": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Golden Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Golden Flame": {
+   "block": 25,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Golden Mail": {
+   "armour": 261,
+   "evasion": 237,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Golden Mantle": {
+   "armour": 216,
+   "es": 74,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Golden Shield": {
+   "block": 25,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Golden Targe": {
+   "armour": 145,
+   "block": 25,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Goldwork Sabatons": {
+   "armour": 107,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Goldworked Tower Shield": {
+   "armour": 192,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Goliath Greathelm": {
+   "armour": 293,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gothic Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Gothic Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Graceful Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Grand Bracers": {
+   "evasion": 155,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Grand Regalia": {
+   "armour": 182,
+   "es": 50,
+   "evasion": 165,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Grand Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Grand Targe": {
+   "armour": 105,
+   "block": 25,
+   "evasion": 96,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Grasping Mail": {
+   "armour": 182,
+   "es": 50,
+   "evasion": 165,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Greatbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Greatmace": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Greatsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Grim Gloves": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Grinning Mask": {
+   "es": 57,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Guarded Helm": {
+   "armour": 42,
+   "evasion": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Guardian Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Guardian Greathelm": {
+   "armour": 306,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Guardian Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Guardian Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Gutspike Buckler": {
+   "block": 20,
+   "evasion": 163,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hallowed Crown": {
+   "armour": 151,
+   "es": 43,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hallowed Focus": {
+   "es": 57,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hallowed Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hardened Bracers": {
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hardleather Coat": {
+   "evasion": 405,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hardwood Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hardwood Targe": {
+   "armour": 10,
+   "block": 25,
+   "evasion": 7,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hatungo Garb": {
+   "es": 70,
+   "evasion": 226,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Havoc Raiment": {
+   "es": 131,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hawker's Jacket": {
+   "es": 73,
+   "evasion": 237,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heartcarver Mantle": {
+   "armour": 261,
+   "es": 73,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heartwood Shortbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heavy Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heavy Crown": {
+   "armour": 97,
+   "es": 30,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Heavy Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heavy Plate": {
+   "armour": 453,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heavy Trap": {
+   "quality": 20
+  },
+  "Hefty Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heirloom Cuffs": {
+   "armour": 72,
+   "es": 21,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Helix Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Heraldric Tower Shield": {
+   "armour": 111,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hermit Garb": {
+   "es": 16,
+   "evasion": 16,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Heroic Armour": {
+   "armour": 257,
+   "evasion": 234,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hewn Mask": {
+   "es": 13,
+   "evasion": 20,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hexed Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hexer's Robe": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Holy Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Homeguard Greathelm": {
+   "armour": 260,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Honed Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hooded Mask": {
+   "es": 19,
+   "evasion": 46,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hook Axe": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hook Trap": {
+   "quality": 20
+  },
+  "Horned Crown": {
+   "armour": 39,
+   "es": 16,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Howling Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hungering Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hunter Hood": {
+   "evasion": 158,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hunting Bracers": {
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hunting Coat": {
+   "evasion": 339,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Hunting Shoes": {
+   "es": 22,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Hunting Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Icicle Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Imperial Greathelm": {
+   "armour": 374,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Imperial Robe": {
+   "es": 119,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Imperial Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Infernal Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Inquisitor Crown": {
+   "armour": 163,
+   "es": 46,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Intricate Crest Shield": {
+   "armour": 112,
+   "block": 25,
+   "es": 31,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Intricate Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Intricate Gloves": {
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Iron Buckler": {
+   "block": 20,
+   "evasion": 42,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Iron Crown": {
+   "armour": 26,
+   "es": 13,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Iron Cuirass": {
+   "armour": 115,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Iron Greaves": {
+   "armour": 57,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ironclad Vestments": {
+   "armour": 149,
+   "es": 46,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ironhead Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ironmail Gauntlets": {
+   "armour": 64,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ironwood Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ironwood Shortbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ironwood Targe": {
+   "armour": 80,
+   "block": 25,
+   "evasion": 72,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Itinerant Jacket": {
+   "es": 65,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Jade Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jade Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Jade Tiara": {
+   "es": 73,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jagged Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Jagged Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jaw Trap": {
+   "quality": 20
+  },
+  "Jewelled Gloves": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jingling Buckler": {
+   "block": 20,
+   "evasion": 135,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jingling Crest Shield": {
+   "armour": 53,
+   "block": 25,
+   "es": 17,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Jingling Focus": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Juggernaut Plate": {
+   "armour": 355,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Jungle Tiara": {
+   "es": 84,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Kalguuran Cuffs": {
+   "armour": 64,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Kalguuran Forgehammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Kalguuran Shortsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Kamasan Tiara": {
+   "es": 103,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Keth Raiment": {
+   "es": 74,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Khanda": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Knight Armour": {
+   "armour": 195,
+   "evasion": 176,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Knightly Mitts": {
+   "armour": 162,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Kopis": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lace Hood": {
+   "evasion": 84,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Laced Boots": {
+   "evasion": 47,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Laced Sandals": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lamellar Mail": {
+   "armour": 230,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Laminate Buckler": {
+   "block": 20,
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lattice Sandals": {
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lavish Crown": {
+   "armour": 151,
+   "es": 43,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Layered Gauntlets": {
+   "armour": 27,
+   "evasion": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Layered Vest": {
+   "evasion": 379,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Lead Trap": {
+   "quality": 20
+  },
+  "Leaden Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Leather Buckler": {
+   "block": 20,
+   "evasion": 10,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Leather Vest": {
+   "evasion": 30,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Leatherbound Hood": {
+   "evasion": 231,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Leatherplate Boots": {
+   "evasion": 186,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lethal Trap": {
+   "quality": 20
+  },
+  "Leyline Focus": {
+   "es": 71,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Light Halberd": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Linen Wraps": {
+   "es": 10,
+   "evasion": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lionheart Greaves": {
+   "armour": 195,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lithe Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Lizardscale Boots": {
+   "evasion": 118,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lizardscale Coat": {
+   "evasion": 432,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Long Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Lumbering Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Lumen Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Lunar Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Lupine Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Luxurious Robe": {
+   "es": 114,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Luxurious Slippers": {
+   "es": 73,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Machete": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Magus Tiara": {
+   "es": 86,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mail Breaker": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mail Sabatons": {
+   "armour": 22,
+   "evasion": 17,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mail Vestments": {
+   "armour": 83,
+   "es": 30,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Mailed Crown": {
+   "armour": 128,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Maji Platemail": {
+   "armour": 303,
+   "evasion": 276,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Maji Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Makeshift Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Mammoth Targe": {
+   "armour": 112,
+   "block": 25,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mantled Mail": {
+   "armour": 230,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Marabout Garb": {
+   "es": 30,
+   "evasion": 71,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Maraketh Cuirass": {
+   "armour": 178,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Marauding Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Marching Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Martyr Crown": {
+   "armour": 85,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Masked Greathelm": {
+   "armour": 341,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Massive Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Massive Mitts": {
+   "armour": 187,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Massive Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Masterwork Trap": {
+   "quality": 20
+  },
+  "Mechanised Trap": {
+   "quality": 20
+  },
+  "Medallion Trap": {
+   "quality": 20
+  },
+  "Mercenary Greathelm": {
+   "armour": 246,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mercenary Targe": {
+   "armour": 89,
+   "block": 25,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Messer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Metalworked Tower Shield": {
+   "armour": 154,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Midnight Dirk": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Militant Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Molten Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Molten Shortsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Monastic Garb": {
+   "es": 69,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Montante": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Monument Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Monument Greaves": {
+   "armour": 206,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Moon Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Morning Star": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mortuary Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mosaic Targe": {
+   "armour": 94,
+   "block": 25,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Moulded Mitts": {
+   "armour": 89,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Mystic Raiment": {
+   "es": 110,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Narrow Hood": {
+   "evasion": 235,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Nettle Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Noble Circlet": {
+   "es": 78,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Noble Greathelm": {
+   "armour": 297,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Noble Sabatons": {
+   "armour": 141,
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Noble Tower Shield": {
+   "armour": 186,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Oak Buckler": {
+   "block": 20,
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Oak Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Oak Mask": {
+   "es": 37,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Obliterator Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Obsidian Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Occultist Mantle": {
+   "armour": 230,
+   "es": 65,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ochre Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Offering Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Oiled Jacket": {
+   "es": 60,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Omen Crest Shield": {
+   "armour": 66,
+   "block": 25,
+   "es": 20,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Omen Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ominous Gloves": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Opulent Gloves": {
+   "es": 48,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Oracular Focus": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Orichalcum Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Buckler": {
+   "block": 20,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Cuffs": {
+   "armour": 82,
+   "es": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Gauntlets": {
+   "armour": 84,
+   "evasion": 77,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Greaves": {
+   "armour": 256,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Knife": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ornate Mitts": {
+   "armour": 171,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ornate Plate": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ornate Ringmail": {
+   "armour": 749,
+   "es": 220,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Overclad Armour": {
+   "armour": 273,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Padded Leggings": {
+   "armour": 20,
+   "es": 10,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Painted Buckler": {
+   "block": 20,
+   "evasion": 111,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Painted Crest Shield": {
+   "armour": 80,
+   "block": 25,
+   "es": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Painted Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Painted Tower Shield": {
+   "armour": 33,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Paragon Greathelm": {
+   "armour": 357,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Paralysing Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pariah Mask": {
+   "es": 43,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Parrying Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Patchwork Vest": {
+   "evasion": 320,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pathfinder Coat": {
+   "evasion": 96,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pauascale Gloves": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pearl Buckler": {
+   "block": 20,
+   "evasion": 116,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pelage Targe": {
+   "armour": 21,
+   "block": 25,
+   "evasion": 17,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pelt Leggings": {
+   "armour": 73,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pelt Mantle": {
+   "armour": 59,
+   "es": 24,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Perching Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Permafrost Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Phalanx Tower Shield": {
+   "armour": 171,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Phantom Kris": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Piercing Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pilgrim Vestments": {
+   "armour": 25,
+   "es": 16,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pious Leggings": {
+   "armour": 126,
+   "es": 35,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pious Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Plate Gauntlets": {
+   "armour": 64,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plate Piercer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plated Buckler": {
+   "block": 20,
+   "evasion": 31,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plated Greaves": {
+   "armour": 174,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plated Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plated Mitts": {
+   "armour": 116,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plated Vestments": {
+   "armour": 249,
+   "es": 70,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Plumed Cap": {
+   "evasion": 279,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Plumed Focus": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pointed Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Polished Bracers": {
+   "evasion": 170,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Polished Targe": {
+   "armour": 94,
+   "block": 25,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Precise Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Primal Markings": {
+   "es": 82,
+   "evasion": 268,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Primal Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Primordial Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Primordial Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Profane Cleaver": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Pronged Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Protector Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Pyrophyte Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Quartered Crest Shield": {
+   "armour": 102,
+   "block": 25,
+   "es": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Quickslip Shoes": {
+   "es": 41,
+   "evasion": 134,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Quilted Vest": {
+   "evasion": 49,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rabid Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Radiant Focus": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Raider Plate": {
+   "armour": 150,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rambler Jacket": {
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rampart Tower Shield": {
+   "armour": 96,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Rattling Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ravenous Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rawhide Boots": {
+   "evasion": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Razor Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Reaching Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Reaping Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Reaver Glaive": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Reckoner Jacket": {
+   "es": 72,
+   "evasion": 234,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Recurve Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Reefsteel Greaves": {
+   "armour": 174,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Refined Bracers": {
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Refined Trap": {
+   "quality": 20
+  },
+  "Reflecting Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Regalia Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rending Halberd": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rending Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Revered Vestments": {
+   "armour": 257,
+   "es": 72,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rhoahide Coat": {
+   "evasion": 168,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rider Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ridged Buckler": {
+   "block": 20,
+   "evasion": 55,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Riding Coat": {
+   "evasion": 359,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Righteous Cuffs": {
+   "armour": 75,
+   "es": 21,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ring Mail": {
+   "armour": 195,
+   "evasion": 176,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ringed Buckler": {
+   "block": 20,
+   "evasion": 79,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ringmail Gauntlets": {
+   "armour": 14,
+   "evasion": 11,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Rippled Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ritual Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Ritual Sword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "River Raiment": {
+   "es": 119,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Riveted Mitts": {
+   "armour": 38,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Roaring Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Roaring Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Robust Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rogue Armour": {
+   "armour": 63,
+   "evasion": 53,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rope Cuffs": {
+   "armour": 13,
+   "es": 6,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Rotted Hood": {
+   "evasion": 210,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Rotwood Oar": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rough Greaves": {
+   "armour": 22,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Royal Tower Shield": {
+   "armour": 203,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Rugged Cuirass": {
+   "armour": 376,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Ruination Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runed Focus": {
+   "es": 42,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Abyssal Cuirass": {
+   "armour": 248,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 301
+  },
+  "Runeforged Adherent Cuffs": {
+   "armour": 39,
+   "es": 11,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 134
+  },
+  "Runeforged Adherent's Raiment": {
+   "es": 107,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 138
+  },
+  "Runeforged Adorned Coat": {
+   "evasion": 203,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 344
+  },
+  "Runeforged Adorned Gloves": {
+   "es": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Adorned Wraps": {
+   "es": 20,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Aegis Buckler": {
+   "block": 20,
+   "evasion": 111,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 67
+  },
+  "Runeforged Aged Cuffs": {
+   "armour": 27,
+   "es": 10,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Altar Robe": {
+   "es": 95,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 75
+  },
+  "Runeforged Ancestor Tower Shield": {
+   "armour": 160,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Ancestral Mail": {
+   "armour": 214,
+   "evasion": 194,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runeforged Ancestral Tiara": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 240
+  },
+  "Runeforged Anchorite Garb": {
+   "es": 46,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 74
+  },
+  "Runeforged Ancient Buckler": {
+   "block": 20,
+   "evasion": 155,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Ancient Cuffs": {
+   "armour": 66,
+   "es": 18,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Ancient Mitts": {
+   "armour": 110,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Antler Focus": {
+   "es": 18,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Apostle Leggings": {
+   "armour": 88,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Arcane Raiment": {
+   "es": 113,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 181
+  },
+  "Runeforged Arced Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Archon Crown": {
+   "armour": 152,
+   "es": 42,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Array Buckler": {
+   "block": 20,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Arrayed Focus": {
+   "es": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Ascetic Garb": {
+   "es": 63,
+   "evasion": 197,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 87
+  },
+  "Runeforged Assassin Garb": {
+   "es": 38,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 301
+  },
+  "Runeforged Attuned Focus": {
+   "es": 46,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Aureate Targe": {
+   "armour": 89,
+   "block": 25,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Austere Garb": {
+   "es": 75,
+   "evasion": 246,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runeforged Avian Mask": {
+   "es": 39,
+   "evasion": 125,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 91
+  },
+  "Runeforged Avian Targe": {
+   "armour": 86,
+   "block": 25,
+   "evasion": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 59
+  },
+  "Runeforged Barbed Bracers": {
+   "evasion": 148,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Barbed Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Baroque Gloves": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runeforged Baroque Targe": {
+   "armour": 86,
+   "block": 25,
+   "evasion": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 106
+  },
+  "Runeforged Barricade Tower Shield": {
+   "armour": 62,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Bastard Sword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Bastion Sabatons": {
+   "armour": 118,
+   "evasion": 107,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Beaded Circlet": {
+   "es": 35,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Belted Coat": {
+   "evasion": 316,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 215
+  },
+  "Runeforged Blacksteel Crest Shield": {
+   "armour": 52,
+   "block": 25,
+   "es": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 194
+  },
+  "Runeforged Blacksteel Gauntlets": {
+   "armour": 36,
+   "evasion": 33,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 141
+  },
+  "Runeforged Blacksteel Sabatons": {
+   "armour": 64,
+   "evasion": 59,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 190
+  },
+  "Runeforged Blacksteel Tower Shield": {
+   "armour": 153,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 83
+  },
+  "Runeforged Bladed Shoes": {
+   "es": 32,
+   "evasion": 103,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Bladeguard Buckler": {
+   "block": 20,
+   "evasion": 111,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 47
+  },
+  "Runeforged Blazon Crest Shield": {
+   "armour": 10,
+   "block": 25,
+   "es": 6,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runeforged Bold Sabatons": {
+   "armour": 114,
+   "evasion": 103,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Bolstered Mitts": {
+   "armour": 75,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Bombard Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Bone Raiment": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Bound Bracers": {
+   "evasion": 42,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Bound Cuffs": {
+   "armour": 84,
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Bound Sandals": {
+   "es": 64,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Braced Sabatons": {
+   "armour": 41,
+   "evasion": 35,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Braced Tower Shield": {
+   "armour": 50,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runeforged Brigand Mask": {
+   "es": 49,
+   "evasion": 160,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Brimmed Helm": {
+   "armour": 26,
+   "evasion": 20,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Bronze Greaves": {
+   "armour": 74,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Buckled Wraps": {
+   "es": 19,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Bulwark Greaves": {
+   "armour": 229,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Bulwark Tower Shield": {
+   "armour": 144,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Burnished Gauntlets": {
+   "armour": 75,
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Cabalist Helm": {
+   "armour": 121,
+   "evasion": 109,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 96
+  },
+  "Runeforged Carved Greaves": {
+   "armour": 178,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 78
+  },
+  "Runeforged Carved Targe": {
+   "armour": 89,
+   "block": 25,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 40
+  },
+  "Runeforged Cavalry Boots": {
+   "evasion": 146,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Ceremonial Robe": {
+   "es": 117,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 103
+  },
+  "Runeforged Chain Mail": {
+   "armour": 25,
+   "evasion": 16,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Chain Tiara": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Champion Cuirass": {
+   "armour": 402,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 117
+  },
+  "Runeforged Champion Helm": {
+   "armour": 186,
+   "evasion": 169,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Changeling Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Charmed Shoes": {
+   "es": 25,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Chieftain Cuirass": {
+   "armour": 390,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runeforged Chiseled Targe": {
+   "armour": 61,
+   "block": 25,
+   "evasion": 54,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 33
+  },
+  "Runeforged Cinched Boots": {
+   "evasion": 209,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Clandestine Jacket": {
+   "es": 65,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 92
+  },
+  "Runeforged Cleric Vestments": {
+   "armour": 195,
+   "es": 57,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 85
+  },
+  "Runeforged Cloaked Mail": {
+   "armour": 121,
+   "evasion": 107,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Closed Helm": {
+   "armour": 128,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Colosseum Plate": {
+   "armour": 418,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 66
+  },
+  "Runeforged Commander Gauntlets": {
+   "armour": 66,
+   "evasion": 60,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Commander Greathelm": {
+   "armour": 233,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Composite Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Conjurer Mantle": {
+   "armour": 245,
+   "es": 68,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Conqueror Plate": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runeforged Corsair Cap": {
+   "evasion": 210,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Corsair Coat": {
+   "evasion": 406,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Corsair Vest": {
+   "evasion": 320,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 76
+  },
+  "Runeforged Corvus Mantle": {
+   "armour": 223,
+   "es": 62,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 172
+  },
+  "Runeforged Covered Sabatons": {
+   "armour": 96,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Covert Hood": {
+   "evasion": 235,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 81
+  },
+  "Runeforged Cowled Helm": {
+   "armour": 80,
+   "evasion": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runeforged Crescent Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Crescent Targe": {
+   "armour": 50,
+   "block": 25,
+   "evasion": 44,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 30
+  },
+  "Runeforged Crucible Tower Shield": {
+   "armour": 145,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runeforged Crude Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Crumbling Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Cryptic Crown": {
+   "armour": 86,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 254
+  },
+  "Runeforged Cryptic Helm": {
+   "armour": 154,
+   "evasion": 140,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Cryptic Leggings": {
+   "armour": 59,
+   "es": 16,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 201
+  },
+  "Runeforged Crystal Focus": {
+   "es": 29,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 25
+  },
+  "Runeforged Cultist Crown": {
+   "armour": 54,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Cultist Focus": {
+   "es": 50,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Cultist Gauntlets": {
+   "armour": 89,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Cultist Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Daggerfoot Shoes": {
+   "es": 17,
+   "evasion": 56,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 194
+  },
+  "Runeforged Dastard Armour": {
+   "armour": 180,
+   "evasion": 164,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 236
+  },
+  "Runeforged Death Mail": {
+   "armour": 120,
+   "evasion": 109,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 408
+  },
+  "Runeforged Death Mantle": {
+   "armour": 191,
+   "es": 53,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 215
+  },
+  "Runeforged Death Mask": {
+   "es": 42,
+   "evasion": 138,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Decorated Helm": {
+   "armour": 151,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Deerstalker Hood": {
+   "evasion": 227,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 91
+  },
+  "Runeforged Defiant Tower Shield": {
+   "armour": 165,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 64
+  },
+  "Runeforged Deified Crest Shield": {
+   "armour": 84,
+   "block": 25,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 83
+  },
+  "Runeforged Dekharan Crest Shield": {
+   "armour": 79,
+   "block": 25,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Desert Buckler": {
+   "block": 20,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 134
+  },
+  "Runeforged Desert Cap": {
+   "evasion": 243,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 99
+  },
+  "Runeforged Destroyer Mitts": {
+   "armour": 141,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Detailed Mitts": {
+   "armour": 116,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Divine Crown": {
+   "armour": 186,
+   "es": 52,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Doubled Gauntlets": {
+   "armour": 49,
+   "evasion": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Dragonscale Boots": {
+   "evasion": 222,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Drakeskin Boots": {
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 169
+  },
+  "Runeforged Druidic Crown": {
+   "armour": 168,
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Druidic Focus": {
+   "es": 55,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 62
+  },
+  "Runeforged Dualstring Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Dunerunner Sandals": {
+   "es": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Dyad Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Edged Buckler": {
+   "block": 20,
+   "evasion": 92,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Effigial Tower Shield": {
+   "armour": 76,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 25
+  },
+  "Runeforged Elaborate Sandals": {
+   "es": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Elegant Focus": {
+   "es": 49,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Elegant Greathelm": {
+   "armour": 252,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 60
+  },
+  "Runeforged Elegant Greaves": {
+   "armour": 189,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Elegant Plate": {
+   "armour": 401,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Elegant Slippers": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runeforged Elegant Wraps": {
+   "es": 18,
+   "evasion": 60,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Elementalist Robe": {
+   "es": 103,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 76
+  },
+  "Runeforged Elite Greathelm": {
+   "armour": 177,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Emblem Crest Shield": {
+   "armour": 34,
+   "block": 25,
+   "es": 12,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Embossed Boots": {
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Embroidered Boots": {
+   "evasion": 188,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Embroidered Gloves": {
+   "es": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Empyreal Crest Shield": {
+   "armour": 89,
+   "block": 25,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Engraved Bracers": {
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Engraved Focus": {
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Enlightened Robe": {
+   "es": 62,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 387
+  },
+  "Runeforged Explorer Armour": {
+   "armour": 149,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 74
+  },
+  "Runeforged Exquisite Vest": {
+   "es": 58,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 142
+  },
+  "Runeforged Face Mask": {
+   "es": 16,
+   "evasion": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 30
+  },
+  "Runeforged Faithful Leggings": {
+   "armour": 126,
+   "es": 35,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Falconer's Jacket": {
+   "es": 57,
+   "evasion": 186,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 189
+  },
+  "Runeforged Familial Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Faridun Mask": {
+   "es": 41,
+   "evasion": 133,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 99
+  },
+  "Runeforged Feathered Mitts": {
+   "armour": 137,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Feathered Raiment": {
+   "es": 132,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 133
+  },
+  "Runeforged Feathered Robe": {
+   "es": 35,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 35
+  },
+  "Runeforged Feathered Sandals": {
+   "es": 41,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runeforged Feathered Targe": {
+   "armour": 67,
+   "block": 25,
+   "evasion": 60,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Feathered Tiara": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Felled Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Felt Cap": {
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Fierce Greathelm": {
+   "armour": 260,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 57
+  },
+  "Runeforged Fine Bracers": {
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Firm Bracers": {
+   "evasion": 31,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 16
+  },
+  "Runeforged Flared Boots": {
+   "evasion": 157,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Flax Sandals": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Flexile Sabatons": {
+   "armour": 113,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Flowing Raiment": {
+   "es": 91,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 236
+  },
+  "Runeforged Forge Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Forked Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Fortress Sabatons": {
+   "armour": 129,
+   "evasion": 117,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Fortress Tower Shield": {
+   "armour": 156,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 106
+  },
+  "Runeforged Frayed Shoes": {
+   "es": 10,
+   "evasion": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Freebooter Cap": {
+   "evasion": 154,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 240
+  },
+  "Runeforged Full Plate": {
+   "armour": 270,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runeforged Fur Plate": {
+   "armour": 66,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 33
+  },
+  "Runeforged Furtive Wraps": {
+   "es": 21,
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Gallant Helm": {
+   "armour": 152,
+   "evasion": 138,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Gauze Wraps": {
+   "es": 6,
+   "evasion": 9,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 11
+  },
+  "Runeforged Gilded Vestments": {
+   "armour": 230,
+   "es": 65,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 95
+  },
+  "Runeforged Gilt Leggings": {
+   "armour": 113,
+   "es": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Gladiator Armour": {
+   "armour": 221,
+   "evasion": 201,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runeforged Gladiatorial Helm": {
+   "armour": 150,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 65
+  },
+  "Runeforged Gleaming Cuffs": {
+   "armour": 93,
+   "es": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Glorious Plate": {
+   "armour": 351,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 203
+  },
+  "Runeforged Glowering Crest Shield": {
+   "armour": 86,
+   "block": 25,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 59
+  },
+  "Runeforged Gold Circlet": {
+   "es": 62,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 55
+  },
+  "Runeforged Gold Gloves": {
+   "es": 33,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Goldcast Cuffs": {
+   "armour": 49,
+   "es": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Golden Mail": {
+   "armour": 235,
+   "evasion": 214,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 124
+  },
+  "Runeforged Golden Targe": {
+   "armour": 57,
+   "block": 25,
+   "evasion": 52,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 185
+  },
+  "Runeforged Goldworked Tower Shield": {
+   "armour": 153,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 58
+  },
+  "Runeforged Goliath Greathelm": {
+   "armour": 263,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 82
+  },
+  "Runeforged Gothic Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Grand Bracers": {
+   "evasion": 109,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Grand Regalia": {
+   "armour": 182,
+   "es": 50,
+   "evasion": 165,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 215
+  },
+  "Runeforged Grand Targe": {
+   "armour": 84,
+   "block": 25,
+   "evasion": 77,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 83
+  },
+  "Runeforged Grasping Mail": {
+   "armour": 232,
+   "evasion": 211,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Grim Gloves": {
+   "es": 42,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Grinning Mask": {
+   "es": 24,
+   "evasion": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 254
+  },
+  "Runeforged Guarded Helm": {
+   "armour": 42,
+   "evasion": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Guardian Greathelm": {
+   "armour": 245,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 133
+  },
+  "Runeforged Gutspike Buckler": {
+   "block": 20,
+   "evasion": 114,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Hallowed Crown": {
+   "armour": 127,
+   "es": 36,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 84
+  },
+  "Runeforged Hallowed Focus": {
+   "es": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 58
+  },
+  "Runeforged Hardened Bracers": {
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Hardleather Coat": {
+   "evasion": 365,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 117
+  },
+  "Runeforged Hardwood Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Hardwood Targe": {
+   "armour": 10,
+   "block": 25,
+   "evasion": 7,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runeforged Hatungo Garb": {
+   "es": 56,
+   "evasion": 181,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 158
+  },
+  "Runeforged Havoc Raiment": {
+   "es": 88,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 277
+  },
+  "Runeforged Hawker's Jacket": {
+   "es": 64,
+   "evasion": 209,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 103
+  },
+  "Runeforged Heartcarver Mantle": {
+   "armour": 230,
+   "es": 64,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 103
+  },
+  "Runeforged Heavy Crown": {
+   "armour": 97,
+   "es": 30,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Heavy Plate": {
+   "armour": 363,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 158
+  },
+  "Runeforged Heraldric Tower Shield": {
+   "armour": 111,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 30
+  },
+  "Runeforged Hermit Garb": {
+   "es": 16,
+   "evasion": 16,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Heroic Armour": {
+   "armour": 193,
+   "evasion": 175,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 203
+  },
+  "Runeforged Hewn Mask": {
+   "es": 13,
+   "evasion": 20,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Hexer's Robe": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runeforged Hooded Mask": {
+   "es": 19,
+   "evasion": 46,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Horned Crown": {
+   "armour": 39,
+   "es": 16,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 30
+  },
+  "Runeforged Hunter Hood": {
+   "evasion": 158,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Hunting Shoes": {
+   "es": 22,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Hunting Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Imperial Greathelm": {
+   "armour": 169,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 240
+  },
+  "Runeforged Imperial Robe": {
+   "es": 119,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Inquisitor Crown": {
+   "armour": 157,
+   "es": 44,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Intricate Crest Shield": {
+   "armour": 106,
+   "block": 25,
+   "es": 29,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Intricate Gloves": {
+   "es": 27,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Iron Buckler": {
+   "block": 20,
+   "evasion": 42,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Iron Crown": {
+   "armour": 26,
+   "es": 13,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Iron Cuirass": {
+   "armour": 115,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runeforged Iron Greaves": {
+   "armour": 57,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Ironclad Vestments": {
+   "armour": 149,
+   "es": 46,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 74
+  },
+  "Runeforged Ironhead Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Itinerant Jacket": {
+   "es": 60,
+   "evasion": 192,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 92
+  },
+  "Runeforged Jade Tiara": {
+   "es": 73,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Jewelled Gloves": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 20
+  },
+  "Runeforged Jingling Buckler": {
+   "block": 20,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Jingling Crest Shield": {
+   "armour": 53,
+   "block": 25,
+   "es": 17,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Juggernaut Plate": {
+   "armour": 355,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 76
+  },
+  "Runeforged Jungle Tiara": {
+   "es": 67,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 104
+  },
+  "Runeforged Kalguuran Cuffs": {
+   "armour": 64,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Kalguuran Forgehammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Kamasan Tiara": {
+   "es": 97,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Keth Raiment": {
+   "es": 74,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 66
+  },
+  "Runeforged Knight Armour": {
+   "armour": 195,
+   "evasion": 176,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 85
+  },
+  "Runeforged Knightly Mitts": {
+   "armour": 153,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Lace Hood": {
+   "evasion": 84,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Laced Boots": {
+   "evasion": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Lamellar Mail": {
+   "armour": 230,
+   "evasion": 208,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 95
+  },
+  "Runeforged Laminate Buckler": {
+   "block": 20,
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 29
+  },
+  "Runeforged Lattice Sandals": {
+   "es": 27,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Lavish Crown": {
+   "armour": 151,
+   "es": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Layered Gauntlets": {
+   "armour": 27,
+   "evasion": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Layered Vest": {
+   "evasion": 364,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Leaden Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Leather Buckler": {
+   "block": 20,
+   "evasion": 10,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 10
+  },
+  "Runeforged Leather Vest": {
+   "evasion": 30,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Leatherbound Hood": {
+   "evasion": 231,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Leatherplate Boots": {
+   "evasion": 186,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Leyline Focus": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 114
+  },
+  "Runeforged Linen Wraps": {
+   "es": 10,
+   "evasion": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Lizardscale Boots": {
+   "evasion": 118,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runeforged Lizardscale Coat": {
+   "evasion": 345,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 144
+  },
+  "Runeforged Long Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Luxurious Slippers": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Magus Focus": {
+   "es": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 83
+  },
+  "Runeforged Magus Tiara": {
+   "es": 69,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 133
+  },
+  "Runeforged Mail Sabatons": {
+   "armour": 22,
+   "evasion": 17,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runeforged Mail Vestments": {
+   "armour": 83,
+   "es": 30,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Makeshift Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Mammoth Targe": {
+   "armour": 106,
+   "block": 25,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Mantled Mail": {
+   "armour": 221,
+   "evasion": 200,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Marabout Garb": {
+   "es": 30,
+   "evasion": 71,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Maraketh Cuirass": {
+   "armour": 178,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 61
+  },
+  "Runeforged Marching Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Martyr Crown": {
+   "armour": 85,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 43
+  },
+  "Runeforged Masked Greathelm": {
+   "armour": 279,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runeforged Massive Mitts": {
+   "armour": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 127
+  },
+  "Runeforged Monastic Garb": {
+   "es": 62,
+   "evasion": 201,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 156
+  },
+  "Runeforged Monument Greaves": {
+   "armour": 206,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Morning Star": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Mosaic Targe": {
+   "armour": 94,
+   "block": 25,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Moulded Mitts": {
+   "armour": 89,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Mystic Raiment": {
+   "es": 110,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 68
+  },
+  "Runeforged Nettle Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Noble Circlet": {
+   "es": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Noble Greathelm": {
+   "armour": 238,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 104
+  },
+  "Runeforged Noble Sabatons": {
+   "armour": 95,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Noble Tower Shield": {
+   "armour": 171,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runeforged Oak Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Occultist Mantle": {
+   "armour": 193,
+   "es": 55,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 128
+  },
+  "Runeforged Omen Crest Shield": {
+   "armour": 66,
+   "block": 25,
+   "es": 20,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Opulent Gloves": {
+   "es": 33,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Ornate Buckler": {
+   "block": 20,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Ornate Cuffs": {
+   "armour": 69,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Ornate Gauntlets": {
+   "armour": 78,
+   "evasion": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Ornate Greaves": {
+   "armour": 161,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 116
+  },
+  "Runeforged Ornate Mitts": {
+   "armour": 120,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Ornate Plate": {
+   "armour": 327,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 236
+  },
+  "Runeforged Overclad Armour": {
+   "armour": 136,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 344
+  },
+  "Runeforged Padded Leggings": {
+   "armour": 20,
+   "es": 10,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Painted Tower Shield": {
+   "armour": 33,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 15
+  },
+  "Runeforged Paragon Greathelm": {
+   "armour": 351,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Pariah Mask": {
+   "es": 39,
+   "evasion": 126,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 60
+  },
+  "Runeforged Pathfinder Coat": {
+   "evasion": 96,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runeforged Pauascale Gloves": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Pearl Buckler": {
+   "block": 20,
+   "evasion": 116,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 29
+  },
+  "Runeforged Pelage Targe": {
+   "armour": 21,
+   "block": 25,
+   "evasion": 17,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Pelt Leggings": {
+   "armour": 73,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Pelt Mantle": {
+   "armour": 59,
+   "es": 24,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 41
+  },
+  "Runeforged Phalanx Tower Shield": {
+   "armour": 171,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Pilgrim Vestments": {
+   "armour": 25,
+   "es": 16,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Pious Leggings": {
+   "armour": 114,
+   "es": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Plate Gauntlets": {
+   "armour": 64,
+   "evasion": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Plated Buckler": {
+   "block": 20,
+   "evasion": 31,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 14
+  },
+  "Runeforged Plated Vestments": {
+   "armour": 199,
+   "es": 56,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 158
+  },
+  "Runeforged Plumed Cap": {
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 133
+  },
+  "Runeforged Plumed Focus": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 30
+  },
+  "Runeforged Pointed Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Polished Bracers": {
+   "evasion": 77,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 120
+  },
+  "Runeforged Polished Targe": {
+   "armour": 79,
+   "block": 25,
+   "evasion": 72,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Primal Markings": {
+   "es": 72,
+   "evasion": 236,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runeforged Quartered Crest Shield": {
+   "armour": 94,
+   "block": 25,
+   "es": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runeforged Quickslip Shoes": {
+   "es": 40,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Quilted Vest": {
+   "evasion": 49,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 33
+  },
+  "Runeforged Raider Plate": {
+   "armour": 150,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Rambler Jacket": {
+   "es": 68,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Rampart Tower Shield": {
+   "armour": 96,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Rawhide Boots": {
+   "evasion": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 14
+  },
+  "Runeforged Reckoner Jacket": {
+   "es": 61,
+   "evasion": 199,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 163
+  },
+  "Runeforged Recurve Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Reefsteel Greaves": {
+   "armour": 174,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Refined Bracers": {
+   "evasion": 119,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Revered Vestments": {
+   "armour": 193,
+   "es": 54,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 203
+  },
+  "Runeforged Rhoahide Coat": {
+   "evasion": 168,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 65
+  },
+  "Runeforged Ridged Buckler": {
+   "block": 20,
+   "evasion": 55,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Righteous Cuffs": {
+   "armour": 75,
+   "es": 21,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Ringed Buckler": {
+   "block": 20,
+   "evasion": 79,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Ringmail Gauntlets": {
+   "armour": 14,
+   "evasion": 11,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runeforged River Raiment": {
+   "es": 114,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 73
+  },
+  "Runeforged Riveted Mitts": {
+   "armour": 38,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 16
+  },
+  "Runeforged Rogue Armour": {
+   "armour": 63,
+   "evasion": 53,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runeforged Rope Cuffs": {
+   "armour": 13,
+   "es": 6,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 11
+  },
+  "Runeforged Rough Greaves": {
+   "armour": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 14
+  },
+  "Runeforged Royal Tower Shield": {
+   "armour": 193,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Runed Focus": {
+   "es": 42,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Runner Vest": {
+   "evasion": 362,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 119
+  },
+  "Runeforged Rusted Cuirass": {
+   "armour": 45,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Rusted Greathelm": {
+   "armour": 29,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 19
+  },
+  "Runeforged Sacramental Robe": {
+   "es": 142,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 64
+  },
+  "Runeforged Sacred Focus": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Sacrificial Mantle": {
+   "armour": 160,
+   "es": 48,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 77
+  },
+  "Runeforged Sacrificial Regalia": {
+   "armour": 200,
+   "es": 56,
+   "evasion": 182,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 301
+  },
+  "Runeforged Saintly Crown": {
+   "armour": 139,
+   "es": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 113
+  },
+  "Runeforged Sandsworn Sandals": {
+   "es": 69,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Sandsworn Tiara": {
+   "es": 75,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Scale Mail": {
+   "armour": 164,
+   "evasion": 147,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 78
+  },
+  "Runeforged Scalper's Jacket": {
+   "es": 51,
+   "evasion": 154,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 82
+  },
+  "Runeforged Scholar's Raiment": {
+   "es": 113,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 117
+  },
+  "Runeforged Scoundrel Jacket": {
+   "es": 57,
+   "evasion": 176,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 85
+  },
+  "Runeforged Scout's Vest": {
+   "evasion": 240,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runeforged Seastorm Mantle": {
+   "armour": 112,
+   "es": 31,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 344
+  },
+  "Runeforged Sectarian Crest Shield": {
+   "armour": 61,
+   "block": 25,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 33
+  },
+  "Runeforged Sectioned Bracers": {
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Secured Leggings": {
+   "armour": 41,
+   "es": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Secured Wraps": {
+   "es": 10,
+   "evasion": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 138
+  },
+  "Runeforged Seer Crest Shield": {
+   "armour": 88,
+   "block": 25,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 40
+  },
+  "Runeforged Sekhema Sandals": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 184
+  },
+  "Runeforged Sekheman Crest Shield": {
+   "armour": 86,
+   "block": 25,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 106
+  },
+  "Runeforged Sentinel Greathelm": {
+   "armour": 274,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Serpentscale Boots": {
+   "evasion": 170,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 68
+  },
+  "Runeforged Serpentscale Coat": {
+   "evasion": 260,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runeforged Shabby Hood": {
+   "evasion": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 19
+  },
+  "Runeforged Shaded Mask": {
+   "es": 43,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Shaman Mantle": {
+   "armour": 129,
+   "es": 41,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 77
+  },
+  "Runeforged Shamanistic Leggings": {
+   "armour": 113,
+   "es": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Shielded Helm": {
+   "armour": 97,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Shortbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Shrouded Mail": {
+   "armour": 245,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Shrouded Vest": {
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Sigil Crest Shield": {
+   "armour": 20,
+   "block": 25,
+   "es": 9,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 16
+  },
+  "Runeforged Signet Cuffs": {
+   "armour": 78,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Silk Robe": {
+   "es": 64,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 65
+  },
+  "Runeforged Silk Slippers": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Sirenscale Gloves": {
+   "es": 21,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 128
+  },
+  "Runeforged Skycrown Tiara": {
+   "es": 85,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Sleek Jacket": {
+   "es": 35,
+   "evasion": 114,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 395
+  },
+  "Runeforged Slim Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Slipstrike Vest": {
+   "evasion": 226,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 378
+  },
+  "Runeforged Smuggler Coat": {
+   "evasion": 359,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 70
+  },
+  "Runeforged Soaring Mask": {
+   "es": 52,
+   "evasion": 169,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Soaring Targe": {
+   "armour": 113,
+   "block": 25,
+   "evasion": 103,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runeforged Soldier Cuirass": {
+   "armour": 258,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 365
+  },
+  "Runeforged Soldier Greathelm": {
+   "armour": 80,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 29
+  },
+  "Runeforged Solid Mask": {
+   "es": 37,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Sombre Gloves": {
+   "es": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Sorcerous Tiara": {
+   "es": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 113
+  },
+  "Runeforged Spiked Bracers": {
+   "evasion": 113,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Spiked Buckler": {
+   "block": 20,
+   "evasion": 64,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 20
+  },
+  "Runeforged Spiked Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Spikeward Buckler": {
+   "block": 20,
+   "evasion": 104,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Spined Bracers": {
+   "evasion": 79,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Spiral Wraps": {
+   "es": 15,
+   "evasion": 43,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Spired Greathelm": {
+   "armour": 149,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runeforged Spiritbone Crown": {
+   "armour": 128,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Splintered Tower Shield": {
+   "armour": 18,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runeforged Stacked Sabatons": {
+   "armour": 73,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Stalking Bracers": {
+   "evasion": 139,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Steel Plate": {
+   "armour": 228,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 64
+  },
+  "Runeforged Steelmail Gauntlets": {
+   "armour": 84,
+   "evasion": 76,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Steelpoint Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Steelpoint Shoes": {
+   "es": 28,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Stitched Gloves": {
+   "es": 18,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Stocky Mitts": {
+   "armour": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 10
+  },
+  "Runeforged Stoic Crest Shield": {
+   "armour": 94,
+   "block": 25,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Stone Cuirass": {
+   "armour": 417,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 103
+  },
+  "Runeforged Stone Greaves": {
+   "armour": 133,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runeforged Stone Targe": {
+   "armour": 94,
+   "block": 25,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runeforged Stone Tower Shield": {
+   "armour": 119,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 33
+  },
+  "Runeforged Stratified Targe": {
+   "armour": 82,
+   "block": 25,
+   "evasion": 74,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 38
+  },
+  "Runeforged Straw Sandals": {
+   "es": 14,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 14
+  },
+  "Runeforged Strider Vest": {
+   "evasion": 379,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 81
+  },
+  "Runeforged Studded Boots": {
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 32
+  },
+  "Runeforged Studded Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Studded Sandals": {
+   "es": 58,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Studded Targe": {
+   "armour": 34,
+   "block": 25,
+   "evasion": 29,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 22
+  },
+  "Runeforged Studded Vest": {
+   "evasion": 194,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 62
+  },
+  "Runeforged Sturdy Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Suede Bracers": {
+   "evasion": 10,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 10
+  },
+  "Runeforged Swathed Cap": {
+   "evasion": 127,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Swiftstalker Coat": {
+   "evasion": 442,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 64
+  },
+  "Runeforged Tasalian Focus": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 181
+  },
+  "Runeforged Tasalian Greaves": {
+   "armour": 127,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 180
+  },
+  "Runeforged Tattered Robe": {
+   "es": 28,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runeforged Tawhoan Tower Shield": {
+   "armour": 112,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 176
+  },
+  "Runeforged Tempered Mitts": {
+   "armour": 49,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 17
+  },
+  "Runeforged Temple Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Tense Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Thane Mail": {
+   "armour": 267,
+   "evasion": 243,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 64
+  },
+  "Runeforged Threaded Shoes": {
+   "es": 15,
+   "evasion": 35,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Tideseer Mantle": {
+   "armour": 218,
+   "es": 63,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 87
+  },
+  "Runeforged Titan Mitts": {
+   "armour": 137,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Tonal Focus": {
+   "es": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runeforged Torn Gloves": {
+   "es": 9,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 10
+  },
+  "Runeforged Totemic Greaves": {
+   "armour": 207,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runeforged Tournament Mail": {
+   "armour": 232,
+   "evasion": 211,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runeforged Trailblazer Armour": {
+   "armour": 199,
+   "evasion": 181,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 158
+  },
+  "Runeforged Trapper Hood": {
+   "evasion": 320,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Treerunner Shoes": {
+   "es": 30,
+   "evasion": 98,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 58
+  },
+  "Runeforged Tribal Mask": {
+   "es": 30,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 44
+  },
+  "Runeforged Trimmed Greaves": {
+   "armour": 112,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runeforged Twig Circlet": {
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 19
+  },
+  "Runeforged Twig Focus": {
+   "es": 12,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runeforged Twilight Tiara": {
+   "es": 75,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 83
+  },
+  "Runeforged Umbral Garb": {
+   "es": 72,
+   "evasion": 236,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 64
+  },
+  "Runeforged Utility Wraps": {
+   "es": 22,
+   "evasion": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Utzaal Cuirass": {
+   "armour": 446,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runeforged Vaal Crest Shield": {
+   "armour": 126,
+   "block": 25,
+   "es": 35,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Vaal Cuirass": {
+   "armour": 298,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 70
+  },
+  "Runeforged Vaal Gloves": {
+   "es": 49,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Vaal Greaves": {
+   "armour": 253,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Vaal Mitts": {
+   "armour": 169,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Vaal Tower Shield": {
+   "armour": 221,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Vaal Wraps": {
+   "es": 26,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Vagabond Armour": {
+   "armour": 83,
+   "evasion": 71,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 53
+  },
+  "Runeforged Veiled Mask": {
+   "es": 27,
+   "evasion": 75,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 43
+  },
+  "Runeforged Velour Shoes": {
+   "es": 32,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runeforged Velvet Cap": {
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runeforged Venerated Mantle": {
+   "armour": 221,
+   "es": 62,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 125
+  },
+  "Runeforged Vermeil Circlet": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Veteran Sabatons": {
+   "armour": 133,
+   "evasion": 121,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Vicious Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Vile Robe": {
+   "es": 66,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 387
+  },
+  "Runeforged Viper Cap": {
+   "evasion": 179,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runeforged Visored Helm": {
+   "armour": 54,
+   "evasion": 46,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Voodoo Focus": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Votive Raiment": {
+   "es": 83,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runeforged Wanderer Shoes": {
+   "es": 35,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged War Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged War Wraps": {
+   "es": 23,
+   "evasion": 76,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runeforged Warded Helm": {
+   "armour": 172,
+   "evasion": 156,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 48
+  },
+  "Runeforged Warden Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Warlock Leggings": {
+   "armour": 139,
+   "es": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Warlord Cuirass": {
+   "armour": 466,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runeforged Warmonger Greathelm": {
+   "armour": 305,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runeforged Warpick": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Warrior Greathelm": {
+   "armour": 191,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 50
+  },
+  "Runeforged Waxed Jacket": {
+   "es": 25,
+   "evasion": 53,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runeforged Wayfarer Jacket": {
+   "es": 41,
+   "evasion": 114,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 77
+  },
+  "Runeforged Wayward Crest Shield": {
+   "armour": 80,
+   "block": 25,
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 38
+  },
+  "Runeforged Weaver Leggings": {
+   "armour": 96,
+   "es": 28,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 39
+  },
+  "Runeforged Whorl Focus": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runeforged Wicker Tiara": {
+   "es": 29,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runeforged Winged Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Wolfskin Mantle": {
+   "armour": 114,
+   "es": 32,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 417
+  },
+  "Runeforged Wooden Buckler": {
+   "block": 20,
+   "evasion": 18,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 11
+  },
+  "Runeforged Wooden Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runeforged Woven Cap": {
+   "evasion": 290,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runeforged Woven Focus": {
+   "es": 15,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 15
+  },
+  "Runeforged Wrapped Cap": {
+   "evasion": 219,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 72
+  },
+  "Runeforged Wrapped Greathelm": {
+   "armour": 99,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runeforged Wrapped Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Wrapped Sandals": {
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runeforged Wyrmscale Coat": {
+   "evasion": 298,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 236
+  },
+  "Runeforged Zealot Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runeforged Zealot Gauntlets": {
+   "armour": 78,
+   "evasion": 71,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 26
+  },
+  "Runeforged Zenith Vestments": {
+   "armour": 82,
+   "es": 23,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 408
+  },
+  "Runemastered Aberrant Sledge": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Adorned Coat": {
+   "evasion": 361,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runemastered Aged Cuffs": {
+   "armour": 44,
+   "es": 13,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Altar Robe": {
+   "es": 72,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 149
+  },
+  "Runemastered Ancestral Mail": {
+   "armour": 191,
+   "evasion": 174,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runemastered Anchorite Garb": {
+   "es": 43,
+   "evasion": 138,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 130
+  },
+  "Runemastered Ancient Leggings": {
+   "armour": 107,
+   "es": 30,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runemastered Ancient Mail": {
+   "armour": 218,
+   "es": 61,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Ancient Visor": {
+   "armour": 168,
+   "evasion": 153,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 59
+  },
+  "Runemastered Antler Focus": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Arcane Raiment": {
+   "es": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Array Buckler": {
+   "block": 20,
+   "evasion": 103,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 33
+  },
+  "Runemastered Assassin Garb": {
+   "es": 68,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runemastered Barricade Tower Shield": {
+   "armour": 94,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Beaded Circlet": {
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 72
+  },
+  "Runemastered Blacksteel Tower Shield": {
+   "armour": 102,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 88
+  },
+  "Runemastered Blazon Crest Shield": {
+   "armour": 43,
+   "block": 25,
+   "es": 13,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 47
+  },
+  "Runemastered Bolstered Mitts": {
+   "armour": 80,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Bone Raiment": {
+   "es": 46,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 138
+  },
+  "Runemastered Braced Sabatons": {
+   "armour": 66,
+   "evasion": 59,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Braced Tower Shield": {
+   "armour": 88,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Brimmed Helm": {
+   "armour": 44,
+   "evasion": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 109
+  },
+  "Runemastered Bronze Greaves": {
+   "armour": 135,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 20
+  },
+  "Runemastered Buckled Wraps": {
+   "es": 19,
+   "evasion": 61,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Burnished Gauntlets": {
+   "armour": 36,
+   "evasion": 33,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 58
+  },
+  "Runemastered Chain Mail": {
+   "armour": 151,
+   "evasion": 135,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 55
+  },
+  "Runemastered Chain Tiara": {
+   "es": 62,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runemastered Cinched Boots": {
+   "evasion": 178,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 74
+  },
+  "Runemastered Cleric Vestments": {
+   "armour": 187,
+   "es": 53,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 75
+  },
+  "Runemastered Cloaked Mail": {
+   "armour": 114,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 115
+  },
+  "Runemastered Corsair Cap": {
+   "evasion": 202,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 37
+  },
+  "Runemastered Corvus Mantle": {
+   "armour": 218,
+   "es": 61,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Covered Sabatons": {
+   "armour": 69,
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 73
+  },
+  "Runemastered Covert Hood": {
+   "evasion": 129,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 124
+  },
+  "Runemastered Cowled Helm": {
+   "armour": 104,
+   "evasion": 93,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 19
+  },
+  "Runemastered Crescent Targe": {
+   "armour": 52,
+   "block": 25,
+   "evasion": 46,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Crucible Tower Shield": {
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 250
+  },
+  "Runemastered Crystal Focus": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 47
+  },
+  "Runemastered Cultist Crown": {
+   "armour": 165,
+   "es": 50,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runemastered Death Mask": {
+   "es": 40,
+   "evasion": 130,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Decorated Helm": {
+   "armour": 161,
+   "evasion": 146,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Doubled Gauntlets": {
+   "armour": 61,
+   "evasion": 56,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runemastered Dyad Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Effigial Tower Shield": {
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 113
+  },
+  "Runemastered Elementalist Robe": {
+   "es": 96,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 75
+  },
+  "Runemastered Elite Greathelm": {
+   "armour": 209,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 61
+  },
+  "Runemastered Emblem Crest Shield": {
+   "armour": 48,
+   "block": 25,
+   "es": 14,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Embossed Boots": {
+   "evasion": 94,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runemastered Embroidered Gloves": {
+   "es": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 35
+  },
+  "Runemastered Engraved Focus": {
+   "es": 38,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Explorer Armour": {
+   "armour": 199,
+   "evasion": 180,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 56
+  },
+  "Runemastered Exquisite Vest": {
+   "evasion": 338,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Face Mask": {
+   "es": 40,
+   "evasion": 118,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Familial Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Feathered Robe": {
+   "es": 55,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 99
+  },
+  "Runemastered Feathered Sandals": {
+   "es": 33,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runemastered Feathered Tiara": {
+   "es": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 98
+  },
+  "Runemastered Felled Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Felt Cap": {
+   "evasion": 134,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Fierce Greathelm": {
+   "armour": 334,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runemastered Fine Bracers": {
+   "evasion": 52,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 52
+  },
+  "Runemastered Firm Bracers": {
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Full Plate": {
+   "armour": 231,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 126
+  },
+  "Runemastered Furtive Wraps": {
+   "es": 17,
+   "evasion": 56,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runemastered Gilded Vestments": {
+   "armour": 218,
+   "es": 61,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Glacial Fortress": {
+   "armour": 203,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runemastered Gold Circlet": {
+   "es": 16,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 196
+  },
+  "Runemastered Goldcast Cuffs": {
+   "armour": 77,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 37
+  },
+  "Runemastered Gothic Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Grand Regalia": {
+   "armour": 145,
+   "es": 40,
+   "evasion": 132,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Grasping Mail": {
+   "armour": 421,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 150
+  },
+  "Runemastered Guarded Helm": {
+   "armour": 275,
+   "evasion": 247,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Hardwood Targe": {
+   "armour": 55,
+   "block": 25,
+   "evasion": 49,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Havoc Raiment": {
+   "es": 96,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runemastered Heavy Crown": {
+   "armour": 77,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 122
+  },
+  "Runemastered Heraldric Tower Shield": {
+   "armour": 200,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runemastered Hermit Garb": {
+   "es": 45,
+   "evasion": 135,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 28
+  },
+  "Runemastered Heroic Armour": {
+   "armour": 136,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 215
+  },
+  "Runemastered Hewn Mask": {
+   "es": 10,
+   "evasion": 30,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Hexer's Robe": {
+   "es": 64,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 83
+  },
+  "Runemastered Hooded Mask": {
+   "es": 23,
+   "evasion": 69,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Horned Crown": {
+   "armour": 83,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Hunter Hood": {
+   "evasion": 73,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 75
+  },
+  "Runemastered Hunting Shoes": {
+   "es": 23,
+   "evasion": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Intricate Crest Shield": {
+   "armour": 78,
+   "block": 25,
+   "es": 22,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 62
+  },
+  "Runemastered Intricate Gloves": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 24
+  },
+  "Runemastered Iron Buckler": {
+   "block": 20,
+   "evasion": 45,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Iron Crown": {
+   "armour": 72,
+   "es": 21,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 72
+  },
+  "Runemastered Iron Cuirass": {
+   "armour": 260,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 55
+  },
+  "Runemastered Iron Greaves": {
+   "armour": 120,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Ironclad Vestments": {
+   "armour": 210,
+   "es": 60,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 37
+  },
+  "Runemastered Ironhead Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runemastered Jade Tiara": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 141
+  },
+  "Runemastered Jewelled Gloves": {
+   "es": 21,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Jingling Crest Shield": {
+   "armour": 41,
+   "block": 25,
+   "es": 12,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Keth Raiment": {
+   "es": 73,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 55
+  },
+  "Runemastered Knight Armour": {
+   "armour": 175,
+   "evasion": 159,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 93
+  },
+  "Runemastered Lace Hood": {
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 72
+  },
+  "Runemastered Laced Boots": {
+   "evasion": 54,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 81
+  },
+  "Runemastered Lattice Sandals": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Layered Gauntlets": {
+   "armour": 52,
+   "evasion": 47,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 14
+  },
+  "Runemastered Leather Buckler": {
+   "block": 20,
+   "evasion": 108,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Leather Vest": {
+   "evasion": 82,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 165
+  },
+  "Runemastered Leatherbound Hood": {
+   "evasion": 266,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Linen Wraps": {
+   "es": 12,
+   "evasion": 37,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Lizardscale Boots": {
+   "evasion": 99,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 42
+  },
+  "Runemastered Long Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Magus Tiara": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Mail Sabatons": {
+   "armour": 50,
+   "evasion": 44,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Mail Vestments": {
+   "armour": 118,
+   "es": 35,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 83
+  },
+  "Runemastered Marabout Garb": {
+   "es": 30,
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 110
+  },
+  "Runemastered Maraketh Cuirass": {
+   "armour": 275,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 28
+  },
+  "Runemastered Martyr Crown": {
+   "armour": 66,
+   "es": 20,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 81
+  },
+  "Runemastered Moulded Mitts": {
+   "armour": 70,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 61
+  },
+  "Runemastered Nettle Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Oak Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Omen Crest Shield": {
+   "armour": 42,
+   "block": 25,
+   "es": 12,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 82
+  },
+  "Runemastered Ornate Buckler": {
+   "block": 20,
+   "evasion": 114,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runemastered Ornate Ringmail": {
+   "armour": 725,
+   "es": 206,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 130
+  },
+  "Runemastered Painted Tower Shield": {
+   "armour": 63,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 57
+  },
+  "Runemastered Pathfinder Coat": {
+   "evasion": 219,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 55
+  },
+  "Runemastered Pauascale Gloves": {
+   "es": 30,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runemastered Pilgrim Vestments": {
+   "armour": 202,
+   "es": 60,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 55
+  },
+  "Runemastered Plate Gauntlets": {
+   "armour": 69,
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runemastered Plated Buckler": {
+   "block": 20,
+   "evasion": 67,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Plumed Cap": {
+   "evasion": 178,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 113
+  },
+  "Runemastered Plumed Focus": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 106
+  },
+  "Runemastered Primal Markings": {
+   "es": 68,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runemastered Quilted Vest": {
+   "evasion": 178,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 152
+  },
+  "Runemastered Raider Plate": {
+   "armour": 61,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 221
+  },
+  "Runemastered Rampart Tower Shield": {
+   "armour": 98,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 29
+  },
+  "Runemastered Revered Vestments": {
+   "armour": 232,
+   "es": 64,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Rhoahide Coat": {
+   "evasion": 219,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runemastered Ridged Buckler": {
+   "block": 20,
+   "evasion": 66,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Ringmail Gauntlets": {
+   "armour": 44,
+   "evasion": 39,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Riveted Mitts": {
+   "armour": 80,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Rogue Armour": {
+   "armour": 118,
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 83
+  },
+  "Runemastered Rope Cuffs": {
+   "armour": 33,
+   "es": 10,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Rough Greaves": {
+   "armour": 150,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Runic Fork": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runemastered Rusted Cuirass": {
+   "armour": 244,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 110
+  },
+  "Runemastered Rusted Greathelm": {
+   "armour": 360,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Sacrificial Mantle": {
+   "armour": 210,
+   "es": 60,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 37
+  },
+  "Runemastered Sacrificial Regalia": {
+   "armour": 136,
+   "es": 38,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 215
+  },
+  "Runemastered Scale Mail": {
+   "armour": 187,
+   "evasion": 170,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 75
+  },
+  "Runemastered Scalper's Jacket": {
+   "es": 53,
+   "evasion": 170,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 75
+  },
+  "Runemastered Scholar's Raiment": {
+   "es": 124,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runemastered Scout's Vest": {
+   "evasion": 270,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 130
+  },
+  "Runemastered Sectioned Bracers": {
+   "evasion": 76,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Secured Leggings": {
+   "armour": 58,
+   "es": 17,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runemastered Serpentscale Coat": {
+   "evasion": 385,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 19
+  },
+  "Runemastered Shaman Mantle": {
+   "armour": 141,
+   "es": 42,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 44
+  },
+  "Runemastered Shielded Helm": {
+   "armour": 107,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 122
+  },
+  "Runemastered Shrouded Vest": {
+   "evasion": 164,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 138
+  },
+  "Runemastered Sigil Crest Shield": {
+   "armour": 65,
+   "block": 25,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runemastered Silk Robe": {
+   "es": 27,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 110
+  },
+  "Runemastered Silk Slippers": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Smuggler Coat": {
+   "evasion": 406,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 86
+  },
+  "Runemastered Soldier Greathelm": {
+   "armour": 140,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Solid Mask": {
+   "es": 39,
+   "evasion": 125,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 37
+  },
+  "Runemastered Sombre Gloves": {
+   "es": 24,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Spiked Buckler": {
+   "block": 20,
+   "evasion": 61,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 33
+  },
+  "Runemastered Spined Bracers": {
+   "evasion": 72,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Spiral Wraps": {
+   "es": 12,
+   "evasion": 38,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 67
+  },
+  "Runemastered Spired Greathelm": {
+   "armour": 115,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 85
+  },
+  "Runemastered Spiritbone Crown": {
+   "armour": 116,
+   "es": 32,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 113
+  },
+  "Runemastered Splintered Tower Shield": {
+   "armour": 100,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Stacked Sabatons": {
+   "armour": 173,
+   "evasion": 155,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 21
+  },
+  "Runemastered Steel Plate": {
+   "armour": 271,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runemastered Stitched Gloves": {
+   "es": 30,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Stocky Mitts": {
+   "armour": 50,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Stone Greaves": {
+   "armour": 157,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 46
+  },
+  "Runemastered Straw Sandals": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Strider Vest": {
+   "evasion": 384,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 107
+  },
+  "Runemastered Studded Boots": {
+   "evasion": 113,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 28
+  },
+  "Runemastered Studded Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Studded Vest": {
+   "evasion": 301,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 29
+  },
+  "Runemastered Suede Bracers": {
+   "evasion": 63,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 20
+  },
+  "Runemastered Tattered Robe": {
+   "es": 9,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 138
+  },
+  "Runemastered Tempered Mitts": {
+   "armour": 95,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Tenebrous Crown": {
+   "armour": 143,
+   "es": 40,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runemastered Tense Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Threaded Shoes": {
+   "es": 19,
+   "evasion": 55,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 34
+  },
+  "Runemastered Tideseer Mantle": {
+   "armour": 55,
+   "es": 15,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 129
+  },
+  "Runemastered Titan Mitts": {
+   "armour": 114,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 49
+  },
+  "Runemastered Tonal Focus": {
+   "es": 19,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 57
+  },
+  "Runemastered Torment Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runemastered Torment Jacket": {
+   "es": 68,
+   "evasion": 223,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 150
+  },
+  "Runemastered Torn Gloves": {
+   "es": 18,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Tribal Mask": {
+   "es": 33,
+   "evasion": 105,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 47
+  },
+  "Runemastered Trimmed Greaves": {
+   "armour": 79,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 71
+  },
+  "Runemastered Twig Circlet": {
+   "es": 48,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 36
+  },
+  "Runemastered Twig Focus": {
+   "es": 38,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 23
+  },
+  "Runemastered Twilight Tiara": {
+   "es": 72,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runemastered Utility Wraps": {
+   "es": 15,
+   "evasion": 49,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 56
+  },
+  "Runemastered Vaal Cuirass": {
+   "armour": 340,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 93
+  },
+  "Runemastered Vaal Tower Shield": {
+   "armour": 203,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Vagabond Armour": {
+   "armour": 143,
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 41
+  },
+  "Runemastered Vampiric Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Veiled Mask": {
+   "es": 26,
+   "evasion": 78,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 57
+  },
+  "Runemastered Velour Shoes": {
+   "es": 26,
+   "evasion": 85,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 63
+  },
+  "Runemastered Velvet Cap": {
+   "evasion": 222,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 70
+  },
+  "Runemastered Venerable Defender": {
+   "armour": 203,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 53
+  },
+  "Runemastered Verisium Cuffs": {
+   "armour": 73,
+   "es": 21,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 12
+  },
+  "Runemastered Vermeil Circlet": {
+   "es": 67,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 37
+  },
+  "Runemastered Viper Cap": {
+   "evasion": 139,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 110
+  },
+  "Runemastered Visored Helm": {
+   "armour": 77,
+   "evasion": 69,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 54
+  },
+  "Runemastered Voodoo Focus": {
+   "es": 40,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 31
+  },
+  "Runemastered Votive Raiment": {
+   "es": 48,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 186
+  },
+  "Runemastered Warding Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Runemastered Warrior Greathelm": {
+   "armour": 111,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 147
+  },
+  "Runemastered Waxed Jacket": {
+   "es": 38,
+   "evasion": 113,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 69
+  },
+  "Runemastered Wayfarer Jacket": {
+   "es": 44,
+   "evasion": 134,
+   "quality": 20,
+   "sockets": 4,
+   "ward": 43
+  },
+  "Runemastered Wicker Tiara": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Wooden Buckler": {
+   "block": 20,
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 18
+  },
+  "Runemastered Wooden Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runemastered Woven Focus": {
+   "es": 23,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 45
+  },
+  "Runemastered Wrapped Greathelm": {
+   "armour": 170,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 27
+  },
+  "Runemastered Wrapped Sandals": {
+   "es": 41,
+   "quality": 20,
+   "sockets": 3,
+   "ward": 41
+  },
+  "Runic Fork": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runic Shortsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Runner Vest": {
+   "evasion": 412,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rusted Cuirass": {
+   "armour": 45,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Rusted Greathelm": {
+   "armour": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sabre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sacramental Robe": {
+   "es": 153,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sacred Focus": {
+   "es": 81,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sacred Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sacrificial Axe": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sacrificial Mantle": {
+   "armour": 160,
+   "es": 48,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sacrificial Regalia": {
+   "armour": 273,
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Saintly Crown": {
+   "armour": 188,
+   "es": 52,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sanctified Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sanctuary Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sandsworn Cuirass": {
+   "armour": 397,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sandsworn Sandals": {
+   "es": 78,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sandsworn Tiara": {
+   "es": 78,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Savage Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Saw Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scale Mail": {
+   "armour": 164,
+   "evasion": 147,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scalper's Jacket": {
+   "es": 51,
+   "evasion": 154,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scholar's Raiment": {
+   "es": 126,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scimitar": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Scoundrel Armour": {
+   "armour": 207,
+   "evasion": 187,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scoundrel Jacket": {
+   "es": 57,
+   "evasion": 176,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Scout's Vest": {
+   "evasion": 240,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Seaglass Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Searing Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Seastorm Mantle": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sectarian Crest Shield": {
+   "armour": 61,
+   "block": 25,
+   "es": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sectioned Bracers": {
+   "evasion": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Secured Leggings": {
+   "armour": 41,
+   "es": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Secured Wraps": {
+   "es": 29,
+   "evasion": 94,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Seer Crest Shield": {
+   "armour": 88,
+   "block": 25,
+   "es": 25,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sekhema Sandals": {
+   "es": 83,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sekheman Crest Shield": {
+   "armour": 123,
+   "block": 25,
+   "es": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sentinel Greathelm": {
+   "armour": 274,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Serpentscale Boots": {
+   "evasion": 203,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Serpentscale Coat": {
+   "evasion": 260,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Shabby Hood": {
+   "evasion": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shaded Mask": {
+   "es": 43,
+   "evasion": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shaman Mantle": {
+   "armour": 129,
+   "es": 41,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Shamanistic Leggings": {
+   "armour": 123,
+   "es": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shielded Helm": {
+   "armour": 97,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shortbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Shortsword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shrine Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Shrouded Mail": {
+   "armour": 273,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Shrouded Vest": {
+   "evasion": 128,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sickle Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Siege Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sigil Crest Shield": {
+   "armour": 20,
+   "block": 25,
+   "es": 9,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Signet Cuffs": {
+   "armour": 84,
+   "es": 24,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Silk Robe": {
+   "es": 64,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Silk Slippers": {
+   "es": 36,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Silverbuckled Shoes": {
+   "es": 31,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Simple Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sinister Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Siphoning Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sirenscale Gloves": {
+   "es": 54,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Skinning Knife": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Skulking Mask": {
+   "es": 41,
+   "evasion": 129,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Skullcrusher Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Skycrown Tiara": {
+   "es": 90,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Slaughter Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sleek Boots": {
+   "evasion": 177,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sleek Jacket": {
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Slicing Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Slim Mace": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Slipstrike Vest": {
+   "evasion": 519,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Smithing Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Smooth Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Smuggler Coat": {
+   "evasion": 359,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Snakewood Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Snakewood Shortbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Snare Trap": {
+   "quality": 20
+  },
+  "Soaring Mask": {
+   "es": 55,
+   "evasion": 179,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Soaring Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Soaring Targe": {
+   "armour": 134,
+   "block": 25,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Soldier Cuirass": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Soldier Greathelm": {
+   "armour": 80,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Soldier Helm": {
+   "armour": 143,
+   "evasion": 129,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Soldiering Sabatons": {
+   "armour": 96,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Solemn Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Solid Mask": {
+   "es": 37,
+   "evasion": 115,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sombre Gloves": {
+   "es": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Sorcerous Tiara": {
+   "es": 97,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spectral Kris": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spike Trap": {
+   "quality": 20
+  },
+  "Spiked Bracers": {
+   "evasion": 135,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spiked Buckler": {
+   "block": 20,
+   "evasion": 64,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spiked Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spiked Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spikeward Buckler": {
+   "block": 20,
+   "evasion": 124,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spined Bracers": {
+   "evasion": 79,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spiny Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Spiral Wraps": {
+   "es": 15,
+   "evasion": 43,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spired Greathelm": {
+   "armour": 149,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Spiritbone Crown": {
+   "armour": 128,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Splintered Tower Shield": {
+   "armour": 18,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Splitting Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Stacked Sabatons": {
+   "armour": 73,
+   "evasion": 65,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Staghorn Focus": {
+   "es": 45,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stalking Bracers": {
+   "evasion": 148,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stalking Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Steel Plate": {
+   "armour": 228,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Steelhead Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Steelmail Gauntlets": {
+   "armour": 89,
+   "evasion": 81,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Steelpoint Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Steelpoint Shoes": {
+   "es": 28,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stitched Gloves": {
+   "es": 18,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stocky Mitts": {
+   "armour": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stoic Crest Shield": {
+   "armour": 94,
+   "block": 25,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stoic Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stone Cuirass": {
+   "armour": 474,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Stone Greaves": {
+   "armour": 133,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stone Targe": {
+   "armour": 102,
+   "block": 25,
+   "evasion": 93,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stone Tower Shield": {
+   "armour": 119,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Storm Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Stout Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Stratified Targe": {
+   "armour": 80,
+   "block": 25,
+   "evasion": 72,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Straw Sandals": {
+   "es": 14,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Strider Vest": {
+   "evasion": 379,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Strife Pick": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Striking Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Striking Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Structured Hammer": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Studded Boots": {
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Studded Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Studded Sandals": {
+   "es": 58,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Studded Targe": {
+   "armour": 34,
+   "block": 25,
+   "evasion": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Studded Vest": {
+   "evasion": 194,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Sturdy Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Suede Bracers": {
+   "evasion": 10,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Swathed Cap": {
+   "evasion": 127,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Swift Bracers": {
+   "evasion": 118,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Swift Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Swiftstalker Coat": {
+   "evasion": 451,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tasalian Focus": {
+   "es": 91,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tasalian Greaves": {
+   "armour": 280,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tattered Robe": {
+   "es": 28,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Taut Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tawhoan Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tawhoan Tower Shield": {
+   "armour": 264,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tempered Mitts": {
+   "armour": 49,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Templar Vestments": {
+   "armour": 195,
+   "es": 57,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Temple Maul": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Temple Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Temporal Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tenebrous Crown": {
+   "armour": 179,
+   "es": 50,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tense Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tethering Bands": {
+   "armour": 98,
+   "es": 27,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Thane Mail": {
+   "armour": 273,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Threaded Shoes": {
+   "es": 15,
+   "evasion": 35,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Thunder Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tideseer Mantle": {
+   "armour": 218,
+   "es": 63,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Titan Mitts": {
+   "armour": 137,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tonal Focus": {
+   "es": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Torment Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Torn Gloves": {
+   "es": 9,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Torture Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Totemic Greatclub": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Totemic Greaves": {
+   "armour": 230,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tournament Mail": {
+   "armour": 273,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Trailblazer Armour": {
+   "armour": 249,
+   "evasion": 226,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Trapper Hood": {
+   "evasion": 326,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Trarthan Cannon": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Treasured Blade": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Treerunner Shoes": {
+   "es": 34,
+   "evasion": 111,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tribal Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Tribal Mask": {
+   "es": 30,
+   "evasion": 87,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Trimmed Greaves": {
+   "armour": 112,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Twig Circlet": {
+   "es": 19,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Twig Focus": {
+   "es": 12,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Twilight Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Twilight Tiara": {
+   "es": 84,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Twin Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Twin Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Twisted Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Tyrant Blade": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Umbral Garb": {
+   "es": 76,
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Urn Trap": {
+   "quality": 20
+  },
+  "Utility Wraps": {
+   "es": 24,
+   "evasion": 77,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Utzaal Cuirass": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vaal Crest Shield": {
+   "armour": 134,
+   "block": 25,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vaal Cuirass": {
+   "armour": 298,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vaal Gloves": {
+   "es": 51,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vaal Greaves": {
+   "armour": 268,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vaal Mitts": {
+   "armour": 179,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vaal Tower Shield": {
+   "armour": 244,
+   "block": 26,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vaal Wraps": {
+   "es": 27,
+   "evasion": 90,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vagabond Armour": {
+   "armour": 83,
+   "evasion": 71,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vampiric Longsword": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vampiric Sword": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Varnished Crossbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Veiled Mask": {
+   "es": 27,
+   "evasion": 75,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Velour Shoes": {
+   "es": 32,
+   "evasion": 102,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Velvet Cap": {
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Venerable Defender": {
+   "armour": 107,
+   "block": 28,
+   "evasion": 97,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Venerated Mantle": {
+   "armour": 242,
+   "es": 68,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vermeil Circlet": {
+   "es": 68,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Veteran Sabatons": {
+   "armour": 134,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Vicious Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vile Greataxe": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Vile Robe": {
+   "es": 171,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Viper Cap": {
+   "evasion": 179,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Visored Helm": {
+   "armour": 54,
+   "evasion": 46,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Volatile Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Voltaic Staff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Voltaic Trap": {
+   "quality": 20
+  },
+  "Voltfang Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Voodoo Focus": {
+   "es": 34,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Votive Raiment": {
+   "es": 83,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wanderer Armour": {
+   "armour": 218,
+   "evasion": 197,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wanderer Shoes": {
+   "es": 37,
+   "evasion": 122,
+   "quality": 20,
+   "sockets": 3
+  },
+  "War Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "War Wraps": {
+   "es": 29,
+   "evasion": 94,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Warbow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Warded Helm": {
+   "armour": 179,
+   "evasion": 163,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Warden Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Warding Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Warlock Leggings": {
+   "armour": 134,
+   "es": 37,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Warlord Cuirass": {
+   "armour": 496,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Warmonger Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Warmonger Greathelm": {
+   "armour": 325,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Warpick": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Warrior Greathelm": {
+   "armour": 191,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Waxed Jacket": {
+   "es": 25,
+   "evasion": 53,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Waxing Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wayfarer Jacket": {
+   "es": 41,
+   "evasion": 114,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wayfarer Shoes": {
+   "es": 28,
+   "evasion": 86,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wayward Crest Shield": {
+   "armour": 80,
+   "block": 25,
+   "es": 23,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Weaver Leggings": {
+   "armour": 96,
+   "es": 28,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Whorl Focus": {
+   "es": 47,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wicker Tiara": {
+   "es": 29,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wildwood Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wingbeat Talisman": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Winged Dagger": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Winged Spear": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Withered Wand": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wolfskin Mantle": {
+   "armour": 273,
+   "es": 76,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wooden Buckler": {
+   "block": 20,
+   "evasion": 18,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wooden Club": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wool Cap": {
+   "evasion": 222,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Woven Cap": {
+   "evasion": 296,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Woven Focus": {
+   "es": 15,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wrapped Cap": {
+   "evasion": 248,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wrapped Greathelm": {
+   "armour": 99,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wrapped Quarterstaff": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Wrapped Sandals": {
+   "es": 22,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wrath Sceptre": {
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wreath Focus": {
+   "es": 42,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Wyrmscale Coat": {
+   "evasion": 451,
+   "quality": 20,
+   "sockets": 4
+  },
+  "Zealot Bow": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Zealot Crown": {
+   "armour": 143,
+   "es": 41,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Zealot Gauntlets": {
+   "armour": 82,
+   "evasion": 74,
+   "quality": 20,
+   "sockets": 3
+  },
+  "Zealot Greathammer": {
+   "quality": 20,
+   "sockets": 4
+  },
+  "Zenith Vestments": {
+   "armour": 313,
+   "es": 87,
+   "quality": 20,
+   "sockets": 4
+  }
+ },
+ "source": "Path of Building Community (PoE2), src/Data/Bases (dev branch)"
+}

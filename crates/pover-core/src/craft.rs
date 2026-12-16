@@ -23,11 +23,13 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
+use crate::augment;
 use crate::item::{ModKind, ParsedItem, covers_class};
 use crate::item_lang::PtDicts;
 use crate::tr;
 
 pub(crate) const CRAFT_JSON: &str = include_str!("../../../data/craft-mods.json");
+const BASE_STATS_JSON: &str = include_str!("../../../data/base-stats.json");
 
 /// Modifier generation types, as poe2db numbers them.
 pub const PREFIX: u8 = 1;
@@ -338,6 +340,144 @@ pub fn data() -> &'static CraftData {
     &DATA
 }
 
+/// A base's defences, augment socket limit and most quality, from the game's base data as Path of Building ships it
+/// (`data/base-stats.json`, see `tools/gen_base_stats.py`). Zero where the base has none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct BaseStats {
+    pub armour: f64,
+    pub evasion: f64,
+    pub es: f64,
+    /// Runic Ward (Runeforged bases, 1.0).
+    pub ward: f64,
+    /// A shield's block chance, in percent.
+    pub block: f64,
+    pub sockets: u32,
+    pub quality: u32,
+}
+
+#[derive(Deserialize)]
+struct RawBaseStats {
+    bases: HashMap<String, BaseStats>,
+}
+
+static BASE_STATS: LazyLock<HashMap<String, BaseStats>> =
+    LazyLock::new(|| match serde_json::from_str::<RawBaseStats>(BASE_STATS_JSON) {
+        Ok(raw) => raw.bases,
+        Err(err) => {
+            log::error!("data/base-stats.json: {err}");
+            HashMap::new()
+        }
+    });
+
+/// A base's stats (all zero for a base the data doesn't list).
+pub fn base_stats(base: &str) -> BaseStats {
+    BASE_STATS.get(base).copied().unwrap_or_default()
+}
+
+/// A defence of the item itself, as its tooltip shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Defence {
+    Armour,
+    Evasion,
+    EnergyShield,
+    Ward,
+    Block,
+}
+
+impl Defence {
+    pub const ALL: [Defence; 5] =
+        [Defence::Armour, Defence::Evasion, Defence::EnergyShield, Defence::Ward, Defence::Block];
+
+    /// Its key among the game words (`i18n::game_word`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Defence::Armour => "armour",
+            Defence::Evasion => "evasion_rating",
+            Defence::EnergyShield => "energy_shield",
+            Defence::Ward => "runic_ward",
+            Defence::Block => "block_chance",
+        }
+    }
+
+    fn of(self, s: &BaseStats) -> f64 {
+        match self {
+            Defence::Armour => s.armour,
+            Defence::Evasion => s.evasion,
+            Defence::EnergyShield => s.es,
+            Defence::Ward => s.ward,
+            Defence::Block => s.block,
+        }
+    }
+}
+
+/// One defence of the item: the base's value and the item's, with its modifiers, augments and quality.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DefenceValue {
+    pub defence: Defence,
+    pub base: f64,
+    pub value: f64,
+}
+
+/// What adds to the item's defences: a modifier, an enchantment or a socketed augment (by position), or the quality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DefenceSource {
+    Mod(usize),
+    Enchant(usize),
+    Socket(usize),
+    Quality,
+}
+
+static FLAT_DEFENCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\+(\d+(?:\.\d+)?) to (Armour|Evasion Rating|maximum Energy Shield|maximum Runic Ward)$").unwrap()
+});
+static MORE_DEFENCE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(\d+(?:\.\d+)?)% (increased|reduced) (Armour|Evasion Rating|Energy Shield|Runic Ward|Block chance|Armour and Evasion(?: Rating)?|Armour and Energy Shield|Evasion and Energy Shield|Armour, Evasion and Energy Shield)$",
+    )
+    .unwrap()
+});
+static FLAT_BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\+(\d+(?:\.\d+)?)% to Block chance$").unwrap());
+
+/// What a line of the item adds to its own defences: (defence, flat, increased %) for each one it changes. On armour
+/// these are local: "+40 to Armour", "30% increased Armour and Evasion", a rune's "16% increased Armour, Evasion and
+/// Energy Shield". Global ones ("increased Global Evasion Rating") don't change the item's own.
+fn local_defence(line: &str) -> Vec<(Defence, f64, f64)> {
+    use Defence::*;
+    if let Some(c) = FLAT_DEFENCE.captures(line) {
+        let v: f64 = c[1].parse().unwrap_or(0.0);
+        let d = match &c[2] {
+            "Armour" => Armour,
+            "Evasion Rating" => Evasion,
+            "maximum Energy Shield" => EnergyShield,
+            _ => Ward,
+        };
+        return vec![(d, v, 0.0)];
+    }
+    if let Some(c) = FLAT_BLOCK.captures(line) {
+        return vec![(Block, c[1].parse().unwrap_or(0.0), 0.0)];
+    }
+    let Some(c) = MORE_DEFENCE.captures(line) else { return Vec::new() };
+    let v: f64 = c[1].parse::<f64>().unwrap_or(0.0) * if &c[2] == "reduced" { -1.0 } else { 1.0 };
+    let what: &[Defence] = match &c[3] {
+        "Armour" => &[Armour],
+        "Evasion Rating" => &[Evasion],
+        "Energy Shield" => &[EnergyShield],
+        "Runic Ward" => &[Ward],
+        "Block chance" => &[Block],
+        "Armour and Energy Shield" => &[Armour, EnergyShield],
+        "Evasion and Energy Shield" => &[Evasion, EnergyShield],
+        "Armour, Evasion and Energy Shield" => &[Armour, Evasion, EnergyShield],
+        _ => &[Armour, Evasion],
+    };
+    what.iter().map(|&d| (d, 0.0, v)).collect()
+}
+
+/// Rounded as Path of Building rounds the item's defences (half up).
+fn round_half_up(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
 fn build_groups(mods: &[ModDef], kind: &mut KindDef) {
     let mut index: HashMap<(bool, u8, String), usize> = HashMap::new();
     let mut groups: Vec<ModGroup> = Vec::new();
@@ -416,8 +556,8 @@ fn decimals(s: &str) -> usize {
     s.split('.').nth(1).map_or(0, str::len)
 }
 
-/// The ranges of the lines, in order: (low, high, decimals).
-fn ranges(text: &[String]) -> Vec<(f64, f64, usize)> {
+/// The roll ranges of a modifier's lines, in order: (lowest, highest, decimals) for each.
+pub fn ranges(text: &[String]) -> Vec<(f64, f64, usize)> {
     text.iter()
         .flat_map(|l| {
             RANGE.captures_iter(l).map(|c| {
@@ -429,7 +569,8 @@ fn ranges(text: &[String]) -> Vec<(f64, f64, usize)> {
         .collect()
 }
 
-fn roll(text: &[String], rng: &mut Rng) -> Vec<f64> {
+/// Values rolled within the lines' ranges, each as likely.
+pub fn roll(text: &[String], rng: &mut Rng) -> Vec<f64> {
     ranges(text)
         .into_iter()
         .map(|(lo, hi, d)| {
@@ -1195,8 +1336,11 @@ pub struct CraftItem {
     pub enchants: Vec<CraftMod>,
     /// Catalyst quality: its type and how much.
     pub quality: Option<(Catalyst, u32)>,
-    /// Runes in its augment sockets that change the crafting rules.
-    pub runes: BTreeSet<MetaRune>,
+    /// Quality of armour and weapons, in percent: it raises their defences.
+    pub item_quality: u32,
+    /// Its augment sockets, each with the augment in it (an index into `augment::all()`), if any. Serle's Triumph
+    /// and Astrid's Creativity in a socket change the crafting rules.
+    pub sockets: Vec<Option<usize>>,
     /// What the Vaal Orb did.
     pub vaal: Option<Vaal>,
     /// Hinekora's Lock: the seed of the results it foresees.
@@ -1338,7 +1482,8 @@ impl CraftItem {
             destroyed: false,
             enchants: Vec::new(),
             quality: None,
-            runes: BTreeSet::new(),
+            item_quality: 0,
+            sockets: Vec::new(),
             vaal: None,
             locked: None,
         }
@@ -1368,7 +1513,7 @@ impl CraftItem {
             Rarity::Magic => 1,
             Rarity::Rare => {
                 let base = usize::from(if affix == PREFIX { self.kind().prefixes } else { self.kind().suffixes });
-                let rune = affix == SUFFIX && self.runes.contains(&MetaRune::SerlesTriumph);
+                let rune = affix == SUFFIX && self.has_rune(MetaRune::SerlesTriumph);
                 let line = if affix == PREFIX { "+1 Prefix Modifier allowed" } else { "+1 Suffix Modifier allowed" };
                 let allowed =
                     self.mods.iter().filter(|m| m.def().is_some_and(|d| d.text.iter().any(|t| t == line))).count();
@@ -1389,7 +1534,108 @@ impl CraftItem {
 
     /// Crafted modifiers (essences, alloys, Liquid Emotions) the item can have: one, two with Astrid's Creativity.
     pub fn crafted_max(&self) -> usize {
-        1 + usize::from(self.runes.contains(&MetaRune::AstridsCreativity))
+        1 + usize::from(self.has_rune(MetaRune::AstridsCreativity))
+    }
+
+    /// Whether this rune is in one of the item's sockets.
+    pub fn has_rune(&self, rune: MetaRune) -> bool {
+        self.sockets.iter().flatten().any(|&a| augment::all().get(a).is_some_and(|a| a.name == rune.name()))
+    }
+
+    /// How many augment sockets the item can have: its base's limit, on armour, weapons and off-hands.
+    pub fn socket_limit(&self) -> usize {
+        if self.kind().takes_runes() { base_stats(&self.base).sockets as usize } else { 0 }
+    }
+
+    /// The most quality currency gives the item (armour and weapons): 0 when it takes none.
+    pub fn quality_limit(&self) -> u32 {
+        if self.kind().takes_runes() { base_stats(&self.base).quality } else { 0 }
+    }
+
+    /// The augments that do something in the item's sockets, as indexes into `augment::all()`.
+    pub fn augment_choices(&self) -> Vec<usize> {
+        if self.socket_limit() == 0 { Vec::new() } else { augment::choices(&self.kind().cls) }
+    }
+
+    /// The lines the socketed augments add, each socket's own (without hidden lines).
+    pub fn socket_lines(&self, socket: usize) -> Vec<String> {
+        let Some(Some(a)) = self.sockets.get(socket) else { return Vec::new() };
+        let Some(a) = augment::all().get(*a) else { return Vec::new() };
+        augment::lines_on(a, &self.kind().cls).into_iter().filter(|l| !l.contains('[')).map(str::to_string).collect()
+    }
+
+    /// The augments' lines as the item shows them: the same stat added together.
+    pub fn augment_lines(&self) -> Vec<String> {
+        let lines: Vec<String> = (0..self.sockets.len()).flat_map(|s| self.socket_lines(s)).collect();
+        augment::merge(&lines)
+    }
+
+    /// The item's own defences (those its base has), with its modifiers, enchantments, augments and quality:
+    /// (base + flat) × (1 + increased %) × (1 + quality %), rounded, as Path of Building works them out; block
+    /// chance without the quality, rounded down.
+    pub fn defences(&self) -> Vec<DefenceValue> {
+        let stats = base_stats(&self.base);
+        let values = self.defence_values(None);
+        Defence::ALL
+            .into_iter()
+            .filter(|d| d.of(&stats) > 0.0)
+            .map(|d| DefenceValue { defence: d, base: d.of(&stats), value: values[d as usize] })
+            .collect()
+    }
+
+    /// How much one source adds to each of the item's defences: the defences with it, less those without it.
+    pub fn defence_gain(&self, source: DefenceSource) -> Vec<(Defence, f64)> {
+        let stats = base_stats(&self.base);
+        let with = self.defence_values(None);
+        let without = self.defence_values(Some(source));
+        Defence::ALL
+            .into_iter()
+            .filter(|d| d.of(&stats) > 0.0)
+            .map(|d| (d, with[d as usize] - without[d as usize]))
+            .filter(|(_, v)| v.abs() >= 0.5)
+            .collect()
+    }
+
+    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
+        let stats = base_stats(&self.base);
+        let mut flat = [0.0; 5];
+        let mut inc = [0.0; 5];
+        let mut lines: Vec<String> = Vec::new();
+        for (i, m) in self.mods.iter().enumerate() {
+            if skip != Some(DefenceSource::Mod(i)) && m.unrevealed.is_none() {
+                lines.extend(self.lines_of(m));
+            }
+        }
+        for (i, m) in self.enchants.iter().enumerate() {
+            if skip != Some(DefenceSource::Enchant(i)) {
+                lines.extend(m.lines());
+            }
+        }
+        for s in 0..self.sockets.len() {
+            if skip != Some(DefenceSource::Socket(s)) {
+                lines.extend(self.socket_lines(s));
+            }
+        }
+        for line in &lines {
+            for (d, f, p) in local_defence(line) {
+                flat[d as usize] += f;
+                inc[d as usize] += p;
+            }
+        }
+        let quality = if skip == Some(DefenceSource::Quality) { 0 } else { self.item_quality };
+        let mut out = [0.0; 5];
+        for d in Defence::ALL {
+            let base = d.of(&stats);
+            if base <= 0.0 {
+                continue;
+            }
+            let i = d as usize;
+            let raw = (base + flat[i]) * (1.0 + inc[i] / 100.0);
+            out[i] =
+                if d == Defence::Block { raw.floor() } else { round_half_up(raw * (1.0 + f64::from(quality) / 100.0)) }
+                    .max(0.0);
+        }
+        out
     }
 
     pub fn crafted_count(&self) -> usize {
@@ -1684,11 +1930,17 @@ impl CraftItem {
                 if !kind.takes_runes() {
                     return Err(tr!("This item has no augment sockets."));
                 }
-                if self.runes.contains(r) {
+                if self.has_rune(*r) {
                     return Err(tr!("The item already has this rune: one per item."));
                 }
+                let Some(slot) = self.sockets.iter().position(Option::is_none) else {
+                    return Err(tr!("The item has no empty augment socket: add one under Sockets."));
+                };
+                let Some(a) = augment::all().iter().position(|a| a.name == r.name()) else {
+                    return Err(tr!("This rune does nothing on this item."));
+                };
                 let mut it = self.clone();
-                it.runes.insert(*r);
+                it.sockets[slot] = Some(a);
                 it
             }
             Action::Mark(mark, at) => self.mark(*mark, *at)?,
@@ -1759,7 +2011,12 @@ impl CraftItem {
             }
             2 => Vaal::Nothing,
             _ => match kind.vaal_special() {
-                VaalSpecial::Socket => Vaal::Socket,
+                // Past the usual limit.
+                VaalSpecial::Socket => {
+                    it.sockets.push(None);
+                    Vaal::Socket
+                }
+                // How much isn't known: the quality stays as it was (set it by hand).
                 VaalSpecial::Quality => Vaal::Quality,
                 VaalSpecial::Affix if rng.below(2) == 0 => {
                     // Past the usual limits.
@@ -2633,7 +2890,274 @@ impl CraftItem {
             cm.desecrated = m.desecrated;
             out.mods.push(cm);
         }
+        // Armour and weapons: their quality, sockets and the augments in them (as far as their lines tell).
+        if out.quality_limit() > 0 {
+            out.item_quality = item.quality.unwrap_or(0);
+        }
+        if out.kind().takes_runes() && item.sockets > 0 {
+            let n = item.sockets as usize;
+            let mut sockets = augment::guess(item).unwrap_or_default();
+            sockets.resize(n, None);
+            out.sockets = sockets;
+        }
         Ok(out)
+    }
+}
+
+// ------------------------------------------------------------------ editing by hand
+
+/// Values kept within their ranges, at the ranges' decimals.
+fn clamp_values(text: &[String], values: &[f64]) -> Vec<f64> {
+    ranges(text)
+        .into_iter()
+        .zip(values)
+        .map(|((lo, hi, d), &v)| {
+            let scale = 10f64.powi(d as i32);
+            (v.clamp(lo, hi) * scale).round() / scale
+        })
+        .collect()
+}
+
+/// Values moved from one tier's ranges to another's, each at the same place within its range.
+fn rescale(from: &[String], to: &[String], values: &[f64]) -> Vec<f64> {
+    let old = ranges(from);
+    let new = ranges(to);
+    let moved: Vec<f64> = new
+        .iter()
+        .enumerate()
+        .map(|(i, &(lo, hi, _))| match (old.get(i), values.get(i)) {
+            (Some(&(a, b, _)), Some(&v)) if b > a => lo + (v - a) / (b - a) * (hi - lo),
+            _ => hi,
+        })
+        .collect();
+    clamp_values(to, &moved)
+}
+
+impl CraftItem {
+    /// Every modifier that can be put on the item by hand: its pool's, the Abyssal Lords' own, the Bloodforged ones
+    /// and the crafted ones its essences, alloys and Liquid Emotions add.
+    pub fn hand_pool(&self) -> Vec<usize> {
+        let k = self.kind();
+        let mut seen = HashSet::new();
+        k.mods
+            .iter()
+            .map(|&(id, _)| id)
+            .chain(k.desecrated.iter().copied())
+            .chain(k.bloodmarks.iter().copied())
+            .chain(k.essences.iter().map(|e| e.id))
+            .filter(|id| seen.insert(*id))
+            .collect()
+    }
+
+    /// The crafted modifiers of the item's essences, alloys and Liquid Emotions, each with the names of those that
+    /// add it, prefixes first. Modifiers with the same text are one (the data has a copy of Essence of Enhancement's
+    /// for each kind of defence, and one of Essence of the Infinite's for each attribute).
+    pub fn crafted_pool(&self) -> Vec<(usize, Vec<&'static str>)> {
+        let mods = &data().mods;
+        let mut out: Vec<(usize, Vec<&'static str>)> = Vec::new();
+        for e in &self.kind().essences {
+            let same = |id: &usize| mods[*id].affix == mods[e.id].affix && mods[*id].text == mods[e.id].text;
+            match out.iter_mut().find(|(id, _)| same(id)) {
+                Some((_, names)) if !names.contains(&e.name.as_str()) => names.push(&e.name),
+                Some(_) => {}
+                None => out.push((e.id, vec![&e.name])),
+            }
+        }
+        out.sort_by_key(|(id, _)| data().mods[*id].affix);
+        out
+    }
+
+    /// Whether a modifier can be desecrated on this item: on items abyssal bones work on, but crafted and
+    /// Bloodforged ones (the Abyssal Lords' own always are).
+    pub fn can_desecrate(&self, id: usize) -> bool {
+        let d = &data().mods[id];
+        self.kind().bone().is_some() && !d.essence && d.blood.is_empty()
+    }
+
+    /// A modifier's marks as the item allows them: the Abyssal Lords' own are always desecrated, Bloodforged ones
+    /// always fractured (the Reforging Bench makes them so).
+    fn marked_as(&self, m: &mut CraftMod, fractured: bool, desecrated: bool) {
+        let Some(id) = m.def else { return };
+        m.fractured = fractured || !data().mods[id].blood.is_empty();
+        m.desecrated = self.kind().desecrated.contains(&id) || (desecrated && self.can_desecrate(id));
+    }
+
+    /// The item with `m` in place of the modifier at `at`, or added (`None`). The rarity goes up when the item needs
+    /// it (a first modifier makes a normal item magic, a second prefix a magic one rare); the item's limits still hold:
+    /// room for prefixes and suffixes, one modifier of a family, its crafted modifiers.
+    fn placed(&self, m: CraftMod, at: Option<usize>) -> Result<CraftItem, &'static str> {
+        let Some(id) = m.def else { return Err(tr!("This modifier can't roll on this item.")) };
+        if !self.hand_pool().contains(&id) {
+            return Err(tr!("This modifier can't roll on this item."));
+        }
+        let d = &data().mods[id];
+        let others: HashSet<&str> = self
+            .mods
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| Some(i) != at)
+            .filter_map(|(_, m)| m.def())
+            .flat_map(|d| d.fam.iter().map(String::as_str))
+            .collect();
+        if d.fam.iter().any(|f| others.contains(f.as_str())) {
+            return Err(tr!("The item already has a modifier of this kind."));
+        }
+        let mut it = self.clone();
+        match at {
+            Some(i) if i < it.mods.len() => it.mods[i] = m,
+            Some(_) => return Err(tr!("This modifier can't roll on this item.")),
+            None => it.mods.push(m),
+        }
+        if d.essence && it.crafted_count() > it.crafted_max() {
+            return Err(tr!("The item can't have another crafted modifier."));
+        }
+        if it.rarity == Rarity::Normal {
+            it.rarity = Rarity::Magic;
+        }
+        let over = |it: &CraftItem| [PREFIX, SUFFIX].into_iter().find(|&g| it.count(g) > it.max(g));
+        if it.rarity == Rarity::Magic && over(&it).is_some() {
+            it.rarity = Rarity::Rare;
+        }
+        if let Some(g) = over(&it) {
+            return Err(Self::no_room(gens(g == PREFIX, g == SUFFIX)));
+        }
+        it.locked = None;
+        Ok(it)
+    }
+
+    /// The item with this modifier of its pool added by hand, its values rolled.
+    pub fn with_mod(
+        &self,
+        id: usize,
+        fractured: bool,
+        desecrated: bool,
+        rng: &mut Rng,
+    ) -> Result<CraftItem, &'static str> {
+        let Some(d) = data().mods.get(id) else { return Err(tr!("This modifier can't roll on this item.")) };
+        let mut m = CraftMod::new(id, roll(&d.text, rng));
+        self.marked_as(&mut m, fractured, desecrated);
+        self.placed(m, None)
+    }
+
+    /// The modifier at `at` as another tier of its group, its values at the same place within the new ranges.
+    pub fn with_tier(&self, at: usize, id: usize) -> Result<CraftItem, &'static str> {
+        let Some(old) = self.mods.get(at).filter(|m| m.unrevealed.is_none()) else {
+            return Err(tr!("This modifier can't roll on this item."));
+        };
+        let (Some(from), Some(to)) = (old.def(), data().mods.get(id)) else {
+            return Err(tr!("This modifier can't roll on this item."));
+        };
+        let mut m = CraftMod::new(id, rescale(&from.text, &to.text, &old.values));
+        m.mark = old.mark;
+        self.marked_as(&mut m, old.fractured, old.desecrated);
+        self.placed(m, Some(at))
+    }
+
+    /// The modifier at `at` with these values, each kept within its range.
+    pub fn with_values(&self, at: usize, values: &[f64]) -> Result<CraftItem, &'static str> {
+        let Some(m) = self.mods.get(at).filter(|m| m.unrevealed.is_none()) else {
+            return Err(tr!("This modifier can't roll on this item."));
+        };
+        let Some(d) = m.def() else { return Err(tr!("This modifier can't roll on this item.")) };
+        let mut values: Vec<f64> = values.to_vec();
+        values.resize(m.values.len(), 0.0);
+        let mut it = self.clone();
+        it.mods[at].values = clamp_values(&d.text, &values);
+        it.locked = None;
+        Ok(it)
+    }
+
+    /// The modifier at `at` fractured or not, desecrated or not (as far as the item allows).
+    pub fn with_marks(&self, at: usize, fractured: bool, desecrated: bool) -> Result<CraftItem, &'static str> {
+        let Some(m) = self.mods.get(at).filter(|m| m.def.is_some() && m.unrevealed.is_none()) else {
+            return Err(tr!("This modifier can't roll on this item."));
+        };
+        let mut m = m.clone();
+        self.marked_as(&mut m, fractured, desecrated);
+        self.placed(m, Some(at))
+    }
+
+    /// The item without the modifier at `at`.
+    pub fn without_mod(&self, at: usize) -> Result<CraftItem, &'static str> {
+        if at >= self.mods.len() {
+            return Err(tr!("There is no modifier it can remove."));
+        }
+        let mut it = self.clone();
+        it.mods.remove(at);
+        it.locked = None;
+        Ok(it)
+    }
+
+    /// The item at another rarity: a normal item has no modifiers, a magic one a prefix and a suffix at most.
+    pub fn with_rarity(&self, rarity: Rarity) -> Result<CraftItem, &'static str> {
+        let mut it = self.clone();
+        it.rarity = rarity;
+        if rarity == Rarity::Normal && !it.mods.is_empty() {
+            return Err(tr!("A normal item has no modifiers: remove them first."));
+        }
+        if [PREFIX, SUFFIX].into_iter().any(|g| it.count(g) > it.max(g)) {
+            return Err(match rarity {
+                Rarity::Magic => tr!("A magic item has one prefix and one suffix at most."),
+                _ => tr!("The item has no room for another modifier."),
+            });
+        }
+        it.locked = None;
+        Ok(it)
+    }
+
+    /// The item with this much quality (armour and weapons).
+    pub fn with_quality(&self, quality: u32) -> Result<CraftItem, &'static str> {
+        let limit = self.quality_limit().max(self.item_quality);
+        if limit == 0 {
+            return Err(tr!("This item has no quality."));
+        }
+        let mut it = self.clone();
+        it.item_quality = quality.min(limit);
+        Ok(it)
+    }
+
+    /// The item with this many augment sockets: those beyond lose their augments.
+    pub fn with_socket_count(&self, count: usize) -> Result<CraftItem, &'static str> {
+        let limit = self.socket_limit().max(self.sockets.len());
+        if limit == 0 {
+            return Err(tr!("This item has no augment sockets."));
+        }
+        let mut it = self.clone();
+        it.sockets.resize(count.min(limit), None);
+        Ok(it)
+    }
+
+    /// The item with this augment in a socket (`None`: emptied). Serle's Triumph and Astrid's Creativity go in one
+    /// socket of an item at most; a rune that takes away room the item's modifiers use can't come out.
+    pub fn with_augment(&self, socket: usize, augment: Option<usize>) -> Result<CraftItem, &'static str> {
+        if socket >= self.sockets.len() {
+            return Err(tr!("This item has no augment sockets."));
+        }
+        if let Some(a) = augment {
+            if !self.augment_choices().contains(&a) {
+                return Err(tr!("This rune does nothing on this item."));
+            }
+            let name = augment::all()[a].name.as_str();
+            let meta = MetaRune::ALL.iter().any(|r| r.name() == name);
+            let elsewhere = self
+                .sockets
+                .iter()
+                .enumerate()
+                .any(|(i, s)| i != socket && s.is_some_and(|b| augment::all()[b].name == name));
+            if meta && elsewhere {
+                return Err(tr!("The item already has this rune: one per item."));
+            }
+        }
+        let mut it = self.clone();
+        it.sockets[socket] = augment;
+        if [PREFIX, SUFFIX].into_iter().any(|g| it.count(g) > it.max(g)) {
+            return Err(tr!("The item's modifiers need the room this rune gives."));
+        }
+        if it.crafted_count() > it.crafted_max() {
+            return Err(tr!("The item's crafted modifiers need this rune."));
+        }
+        it.locked = None;
+        Ok(it)
     }
 }
 
@@ -2736,6 +3260,17 @@ impl Session {
         self.undone.clear();
         self.version += 1;
         Ok(tries)
+    }
+
+    /// The item changed by hand: one step to undo, nothing used up.
+    pub fn edit(&mut self, item: CraftItem) {
+        if item == self.item {
+            return;
+        }
+        let before = std::mem::replace(&mut self.item, item);
+        self.history.push(Step { item: before, spent: self.spent.clone(), omens: Vec::new() });
+        self.undone.clear();
+        self.version += 1;
     }
 
     pub fn can_undo(&self) -> bool {
@@ -3557,7 +4092,11 @@ Twice Corrupted";
         let Ok(o) = magic.apply(&body, &none(), &mut rng) else { return };
         let perfect = Action::Essence(k.essence_names(Rarity::Rare, Crafted::Essence)[0].to_string());
         assert_eq!(o.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
-        let astrid = o.item.apply(&Action::Rune(MetaRune::AstridsCreativity), &none(), &mut rng).unwrap();
+        // A rune needs an empty socket.
+        let rune = Action::Rune(MetaRune::AstridsCreativity);
+        assert_eq!(o.item.check(&rune, &none()), Err("The item has no empty augment socket: add one under Sockets."));
+        let socketed = o.item.with_socket_count(1).unwrap();
+        let astrid = socketed.apply(&rune, &none(), &mut rng).unwrap();
         assert_eq!(astrid.used, ["Astrid's Creativity"]);
         assert!(astrid.item.check(&Action::Rune(MetaRune::AstridsCreativity), &none()).is_err(), "one per item");
         assert_ne!(astrid.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
@@ -3565,12 +4104,163 @@ Twice Corrupted";
         assert!(!alloys.is_empty() && alloys.iter().all(|n| n.ends_with(" Alloy")));
         assert!(k.essence_names(Rarity::Rare, Crafted::Essence).iter().all(|n| !n.ends_with(" Alloy")));
         // Serle's Triumph: a fourth suffix.
-        let mut it = rare("body_armours_str", 6, &mut rng);
+        let mut it = rare("body_armours_str", 6, &mut rng).with_socket_count(2).unwrap();
         assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err());
         it = it.apply(&Action::Rune(MetaRune::SerlesTriumph), &none(), &mut rng).unwrap().item;
         let more = it.apply(&Action::Exalted(Grade::Normal), &none(), &mut rng).unwrap().item;
         assert_eq!((more.count(PREFIX), more.count(SUFFIX)), (3, 4));
         assert!(item("rings", 82).check(&Action::Rune(MetaRune::SerlesTriumph), &none()).is_err());
+    }
+
+    /// The highest tier of a kind's pool modifier with exactly these lines ("#" for each roll range).
+    fn top_tier(kind_id: &str, lines: &str) -> usize {
+        let k = &data().kinds[kind(kind_id)];
+        k.groups
+            .iter()
+            .find(|g| g.label == lines && !g.desecrated && !g.blood)
+            .map(|g| g.tiers[0].0)
+            .unwrap_or_else(|| panic!("no {lines:?} on {kind_id}"))
+    }
+
+    fn augment_named(name: &str) -> usize {
+        augment::all().iter().position(|a| a.name == name).unwrap()
+    }
+
+    #[test]
+    fn base_defences_with_mods_quality_and_runes() {
+        let body = item("body_armours_str", 82);
+        assert_eq!(body.base, "Rusted Cuirass");
+        assert_eq!(base_stats("Rusted Cuirass").armour, 45.0);
+        assert_eq!((body.socket_limit(), body.quality_limit()), (4, 20));
+        let d = body.defences();
+        assert_eq!(d, vec![DefenceValue { defence: Defence::Armour, base: 45.0, value: 45.0 }]);
+        let mut rng = Rng::new(40);
+        let flat = top_tier("body_armours_str", "+# to Armour");
+        let more = top_tier("body_armours_str", "#% increased Armour");
+        let it = body.with_mod(flat, false, false, &mut rng).unwrap().with_values(0, &[300.0]).unwrap();
+        let it = it.with_mod(more, false, false, &mut rng).unwrap().with_values(1, &[101.0]).unwrap();
+        let it = it.with_quality(20).unwrap().with_socket_count(1).unwrap();
+        let it = it.with_augment(0, Some(augment_named("Iron Rune"))).unwrap();
+        assert_eq!(it.augment_lines(), ["16% increased Armour, Evasion and Energy Shield"]);
+        // (45 + 300) × (1 + (101 + 16) / 100) × 1.2 = 898.38 (the top tier is 101-110%).
+        assert_eq!(it.defences()[0].value, 898.0);
+        // Without the quality: 748.65; without the flat armour: 45 × 2.17 × 1.2 = 117.18.
+        assert_eq!(it.defence_gain(DefenceSource::Quality), vec![(Defence::Armour, 149.0)]);
+        assert_eq!(it.defence_gain(DefenceSource::Mod(0)), vec![(Defence::Armour, 781.0)]);
+        assert_eq!(it.defence_gain(DefenceSource::Socket(0)).len(), 1);
+        // Lines that don't change the item's own defences, and the rings that have none.
+        assert!(local_defence("20% increased Global Evasion Rating").is_empty());
+        assert_eq!(
+            local_defence("30% increased Evasion and Energy Shield"),
+            vec![(Defence::Evasion, 0.0, 30.0), (Defence::EnergyShield, 0.0, 30.0)]
+        );
+        assert!(item("rings", 82).defences().is_empty());
+        assert_eq!(item("rings", 82).socket_limit(), 0);
+    }
+
+    #[test]
+    fn editing_by_hand() {
+        let mut rng = Rng::new(41);
+        let body = item("body_armours_str", 82);
+        let life = top_tier("body_armours_str", "+# to maximum Life");
+        let flat = top_tier("body_armours_str", "+# to Armour");
+        let more = top_tier("body_armours_str", "#% increased Armour");
+        // A first modifier makes it magic, a second prefix rare.
+        let magic = body.with_mod(life, false, false, &mut rng).unwrap();
+        assert_eq!((magic.rarity, magic.count(PREFIX)), (Rarity::Magic, 1));
+        let rare = magic.with_mod(flat, true, false, &mut rng).unwrap();
+        assert_eq!(rare.rarity, Rarity::Rare);
+        assert!(rare.mods[1].fractured);
+        // One modifier of a family: a second "+# to maximum Life" can't join.
+        let lower =
+            data().kinds[kind("body_armours_str")].groups.iter().find(|g| g.tiers[0].0 == life).unwrap().tiers[1].0;
+        assert_eq!(
+            rare.with_mod(lower, false, false, &mut rng).err(),
+            Some("The item already has a modifier of this kind.")
+        );
+        // Room: a fourth prefix can't.
+        let full = rare.with_mod(more, false, false, &mut rng).unwrap();
+        let fams = full.families();
+        let fourth = full
+            .hand_pool()
+            .into_iter()
+            .find(|&id| {
+                let d = &data().mods[id];
+                d.affix == PREFIX
+                    && !d.essence
+                    && d.blood.is_empty()
+                    && !full.kind().desecrated.contains(&id)
+                    && !d.fam.iter().any(|f| fams.contains(f.as_str()))
+            })
+            .unwrap();
+        assert_eq!(full.with_mod(fourth, false, false, &mut rng).err(), Some("The item has no room for a prefix."));
+        // Another tier keeps the values' place within the range; values stay within it.
+        let lower_tier = full.with_tier(0, lower).unwrap();
+        assert_eq!(lower_tier.mods[0].def, Some(lower));
+        let (lo, hi, _) = ranges(&data().mods[lower].text)[0];
+        assert!((lo..=hi).contains(&lower_tier.mods[0].values[0]));
+        let clamped = full.with_values(0, &[100000.0]).unwrap();
+        assert_eq!(clamped.mods[0].values[0], ranges(&data().mods[life].text)[0].1);
+        // Desecrated on items abyssal bones work on; an Abyssal Lord's own always.
+        let marked = full.with_marks(0, false, true).unwrap();
+        assert!(marked.mods[0].desecrated && !marked.mods[0].fractured);
+        let ring = item("rings", 82);
+        let k = ring.kind();
+        {
+            let lord = *k.desecrated.first().expect("the Abyssal Lords' own ring modifiers");
+            let it = ring.with_mod(lord, false, false, &mut rng).unwrap();
+            assert!(it.mods[0].desecrated);
+        }
+        // Rarity by hand: a normal item has no modifiers, a magic one a prefix and a suffix at most.
+        assert!(full.with_rarity(Rarity::Normal).is_err());
+        assert!(full.with_rarity(Rarity::Magic).is_err());
+        assert_eq!(magic.with_rarity(Rarity::Rare).unwrap().rarity, Rarity::Rare);
+        assert_eq!(full.without_mod(2).unwrap().mods.len(), 2);
+        // Crafted modifiers: one, two with Astrid's Creativity in a socket. Those with the same text are listed once.
+        let crafted: Vec<usize> = body.crafted_pool().into_iter().map(|(id, _)| id).collect();
+        let texts: HashSet<(u8, &Vec<String>)> =
+            crafted.iter().map(|&id| (data().mods[id].affix, &data().mods[id].text)).collect();
+        assert_eq!(texts.len(), crafted.len());
+        let fits = |it: &CraftItem, id: usize| {
+            let fams = it.families();
+            !data().mods[id].fam.iter().any(|f| fams.contains(f.as_str()))
+        };
+        let mut it = body.with_mod(more, false, false, &mut rng).unwrap().with_rarity(Rarity::Rare).unwrap();
+        let first = crafted.iter().copied().find(|&id| fits(&it, id)).unwrap();
+        it = it.with_mod(first, false, false, &mut rng).unwrap();
+        let second =
+            crafted.iter().copied().find(|&id| fits(&it, id) && data().mods[id].affix != data().mods[first].affix);
+        {
+            let second = second.expect("a crafted modifier of the other side");
+            assert_eq!(
+                it.with_mod(second, false, false, &mut rng).err(),
+                Some("The item can't have another crafted modifier.")
+            );
+            let astrid = augment_named("Astrid's Creativity");
+            let socketed = it.with_socket_count(1).unwrap().with_augment(0, Some(astrid)).unwrap();
+            let two = socketed.with_mod(second, false, false, &mut rng).unwrap();
+            assert_eq!((two.crafted_count(), two.crafted_max()), (2, 2));
+            // The rune can't come out while the item has two.
+            assert!(two.with_augment(0, None).is_err());
+            assert!(two.with_socket_count(2).unwrap().with_augment(1, Some(astrid)).is_err(), "one per item");
+        }
+        // A step to undo.
+        let mut s = Session::new(body.clone());
+        s.edit(magic.clone());
+        assert_eq!((s.steps(), s.spent.len()), (1, 0));
+        s.undo();
+        assert_eq!(s.item, body);
+    }
+
+    #[test]
+    fn copied_quality_sockets_and_runes() {
+        let text = "Item Class: Body Armours\nRarity: Rare\nGale Shell\nRusted Cuirass\n--------\nQuality: +20% (augmented)\nArmour: 104 (augmented)\n--------\nSockets: S S \n--------\nItem Level: 82\n--------\n16% increased Armour, Evasion and Energy Shield (rune)\n--------\n{ Prefix Modifier \"Hale\" (Tier: 11) — Life }\n+17(10-19) to maximum Life\n";
+        let parsed = parse_item(text).unwrap();
+        let it = CraftItem::from_parsed(&parsed).unwrap();
+        assert_eq!(it.item_quality, 20);
+        assert_eq!(it.sockets.len(), 2);
+        assert_eq!(it.sockets.iter().flatten().count(), 1);
+        assert_eq!(it.augment_lines(), ["16% increased Armour, Evasion and Energy Shield"]);
     }
 
     #[test]

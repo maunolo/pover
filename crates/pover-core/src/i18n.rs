@@ -67,6 +67,12 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("currency", "Currency", "Currencies", "Moeda", "Moedas"),
     ("spirit", "Spirit", "Spirit", "Espírito", "Espírito"),
     ("quality", "Quality", "Quality", "Qualidade", "Qualidade"),
+    // An item's own defences, as its tooltip names them (Runic Ward is 1.0's: its Portuguese word is a guess).
+    ("armour", "Armour", "Armour", "Armadura", "Armadura"),
+    ("evasion_rating", "Evasion Rating", "Evasion Rating", "Evasão", "Evasão"),
+    ("energy_shield", "Energy Shield", "Energy Shield", "Escudo de Energia", "Escudo de Energia"),
+    ("runic_ward", "Runic Ward", "Runic Ward", "Proteção Rúnica", "Proteção Rúnica"),
+    ("block_chance", "Block chance", "Block chance", "Chance de Bloqueio", "Chance de Bloqueio"),
     ("item_level", "Item Level", "Item Levels", "Nível do Item", "Níveis do Item"),
     ("unique", "Unique", "Uniques", "Único", "Únicos"),
     ("rare", "Rare", "Rares", "Raro", "Raros"),

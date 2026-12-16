@@ -1070,7 +1070,7 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
 }
 
 /// Text color of an augment kind.
-fn augment_color(kind: &str) -> u32 {
+pub(crate) fn augment_color(kind: &str) -> u32 {
     match kind {
         "Rune" => 0x9fd3e6,
         "Soul Core" => theme::GOLD,
