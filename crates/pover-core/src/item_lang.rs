@@ -15,6 +15,8 @@ use std::sync::{LazyLock, OnceLock};
 use regex::Regex;
 use serde::Deserialize;
 
+use crate::trade_data::has_words;
+
 const NAMES_PT: &str = include_str!("../../../data/names-pt.json");
 
 /// Hangul filler: the game pads some lines with it.
@@ -664,19 +666,12 @@ fn translate_property(line: &str, d: &PtDicts) -> Option<String> {
     Some(format!("{label}: {value}"))
 }
 
-/// The English base of a Portuguese magic item's name: the longest known base found as whole words in it.
-fn magic_base(line: &str, d: &PtDicts) -> Option<String> {
+/// The English base in a Portuguese name line with words around the base (a magic item's affix names, the words for
+/// quality): the longest known base found as whole words in it ("Anel" must not match inside "Anelado").
+fn base_in_name(line: &str, d: &PtDicts) -> Option<String> {
     let mut best = "";
     for pt in d.bases.keys() {
-        if pt.len() <= best.len() {
-            continue;
-        }
-        // Whole words only ("Anel" must not match inside "Anelado").
-        let whole = line.match_indices(pt.as_str()).any(|(at, _)| {
-            (at == 0 || line[..at].ends_with(' '))
-                && (at + pt.len() == line.len() || line[at + pt.len()..].starts_with(' '))
-        });
-        if whole {
+        if pt.len() > best.len() && has_words(line, pt) {
             best = pt;
         }
     }
@@ -700,7 +695,8 @@ pub fn translate(raw: &str, d: &PtDicts) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut section = 0;
     let mut item_rarity = String::new();
-    for raw_line in text.split('\n') {
+    let lines: Vec<&str> = text.split('\n').collect();
+    for (i, &raw_line) in lines.iter().enumerate() {
         let line = raw_line.trim();
         if line == "--------" {
             section += 1;
@@ -721,11 +717,14 @@ pub fn translate(raw: &str, d: &PtDicts) -> String {
                 continue;
             }
             let known = d.name(line);
-            // A magic item's name has its affixes around the base, in Portuguese order: the line becomes the
-            // English base, or the search by base would find nothing.
+            // The base line (the header's last) may have words around the base: a magic item's affix names, in
+            // Portuguese order, or the words for quality ("Elmo Mascarado Excepcional", "Anel de Ouro Superior").
+            // It becomes the English base, or the search by base would find nothing.
+            let base_line = lines.get(i + 1).is_none_or(|next| next.trim() == "--------");
             if known.is_none()
-                && item_rarity == "Magic"
-                && let Some(base) = magic_base(line, d)
+                && base_line
+                && matches!(item_rarity.as_str(), "Normal" | "Magic" | "Rare" | "Unique")
+                && let Some(base) = base_in_name(line, d)
             {
                 out.push(base);
                 continue;
@@ -987,6 +986,15 @@ Corrompido";
         let magic =
             "Classe do Item: Anéis\nRaridade: Mágico\nAnel de Ouro Brilhante da Raposa\n--------\nNível do Item: 50";
         assert!(translate(magic, &d).contains("\nGold Ring\n"));
+        // The words for quality come after the base; an unidentified rare's one name line is its base.
+        let exceptional =
+            "Classe do Item: Anéis\nRaridade: Normal\nAnel de Ouro Excepcional\n--------\nNível do Item: 80";
+        assert!(translate(exceptional, &d).contains("\nGold Ring\n"));
+        let unid = "Classe do Item: Anéis\nRaridade: Raro\nAnel de Ouro Superior\n--------\nNão Identificado";
+        assert!(translate(unid, &d).contains("\nGold Ring\n"), "{}", translate(unid, &d));
+        // A rare's own name stays.
+        let rare = "Classe do Item: Anéis\nRaridade: Raro\nAnel Sombrio\nAnel de Ouro\n--------\nNível do Item: 80";
+        assert!(translate(rare, &d).contains("\nAnel Sombrio\nGold Ring\n"));
     }
 
     #[test]

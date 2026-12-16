@@ -96,7 +96,7 @@ impl ParsedItem {
 
     /// Name used to look the item up: the unique name, or the base.
     pub fn lookup_name(&self) -> &str {
-        if self.rarity == "Unique" || self.base.is_empty() { &self.name } else { &self.base }
+        if (self.rarity == "Unique" && !self.unidentified) || self.base.is_empty() { &self.name } else { &self.base }
     }
 }
 
@@ -342,10 +342,28 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         }
     }
 
-    if item.rarity == "Magic" && item.base.is_empty() {
-        item.base = magic_base(&item);
+    // One name line (a normal or magic item, or one unidentified): the base is in it, after the words for quality
+    // and a magic item's affix names.
+    if item.base.is_empty() && matches!(item.rarity.as_str(), "Normal" | "Magic" | "Rare" | "Unique") {
+        let base = if item.rarity == "Magic" { magic_base(&item) } else { item.name.clone() };
+        item.base = without_name_prefixes(&base).to_string();
     }
     Some(item)
+}
+
+/// Words the game puts before the base type in a name line that shows only the base (a normal item, or one
+/// unidentified): "Superior" for quality, "Exceptional" for a normal item with more quality than usual (over 20%)
+/// or an extra augment socket. The trade site knows the base alone. ("Runeforged" and "Runemastered" are part of
+/// base types the site lists. "Exceptional Verisium" is a currency: currency names stay whole.)
+const NAME_PREFIXES: [&str; 2] = ["Superior ", "Exceptional "];
+
+/// The base type in a name line that shows only the base: "Exceptional Masked Greathelm" → "Masked Greathelm".
+pub fn without_name_prefixes(name: &str) -> &str {
+    let mut rest = name;
+    while let Some(r) = NAME_PREFIXES.iter().find_map(|p| rest.strip_prefix(p)) {
+        rest = r;
+    }
+    rest
 }
 
 /// A magic item has a single name line ("Prefix Base of Suffix"): strip the affix names.
@@ -494,6 +512,42 @@ Corrupted";
         assert!(!it.advanced);
         assert_eq!(it.property("Evasion Rating"), Some("120"));
         assert_eq!(modifiers_page(&it), "Body Armours_dex");
+    }
+
+    #[test]
+    fn the_base_without_the_words_for_quality() {
+        let helm = parse_item(
+            "Item Class: Helmets\nRarity: Normal\nExceptional Masked Greathelm\n--------\nQuality: +25% (augmented)\n\
+             Armour: 210 (augmented)\n--------\nRequires: Level 65, 86 Str\n--------\nSockets: S S S\n--------\n\
+             Item Level: 81",
+        )
+        .unwrap();
+        assert_eq!((helm.name.as_str(), helm.base.as_str()), ("Exceptional Masked Greathelm", "Masked Greathelm"));
+        assert_eq!(helm.lookup_name(), "Masked Greathelm");
+        let belt =
+            parse_item("Item Class: Belts\nRarity: Normal\nSuperior Heavy Belt\n--------\nQuality: +12% (augmented)")
+                .unwrap();
+        assert_eq!(belt.base, "Heavy Belt");
+        let plain = parse_item("Item Class: Belts\nRarity: Normal\nHeavy Belt\n--------\nItem Level: 40").unwrap();
+        assert_eq!(plain.base, "Heavy Belt");
+        // Unidentified: the one name line is the base, a unique's too.
+        let unid = parse_item(
+            "Item Class: Rings\nRarity: Unique\nSuperior Gold Ring\n--------\nQuality: +5%\n--------\nUnidentified",
+        )
+        .unwrap();
+        assert_eq!((unid.base.as_str(), unid.lookup_name()), ("Gold Ring", "Gold Ring"));
+        let magic = parse_item(
+            "Item Class: Rings\nRarity: Magic\nShining Gold Ring of the Fox\n--------\nItem Level: 50\n--------\n\
+             { Prefix Modifier \"Shining\" }\n+10 to Accuracy Rating\n{ Suffix Modifier \"of the Fox\" }\n+8 to Dexterity",
+        )
+        .unwrap();
+        assert_eq!(magic.base, "Gold Ring");
+        // A currency's name stays whole.
+        let verisium = parse_item(
+            "Item Class: Stackable Currency\nRarity: Currency\nExceptional Verisium\n--------\nStack Size: 1/10",
+        )
+        .unwrap();
+        assert_eq!((verisium.base.as_str(), verisium.lookup_name()), ("", "Exceptional Verisium"));
     }
 
     #[test]

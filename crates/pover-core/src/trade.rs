@@ -868,10 +868,15 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     let unique = item.rarity == "Unique";
     let rare = item.rarity == "Rare";
     let gem = cat.starts_with("gem.") || item.rarity == "Gem";
+    let shown = if item.base.is_empty() { &item.name } else { &item.base };
+    // A base read from a single name line is checked against the site's list: words the game adds to a name that
+    // Pover doesn't know yet are left out, and so are a magic item's affix names when it was copied without them.
+    let one_name_line = matches!(item.rarity.as_str(), "Normal" | "Magic") || item.unidentified;
+    let base = if one_name_line { data.base_in(shown).unwrap_or(shown) } else { shown };
 
     let mut q = PriceQuery {
         name: None,
-        base: if item.base.is_empty() { item.name.clone() } else { item.base.clone() },
+        base: base.to_string(),
         by_base: true,
         category: category.clone(),
         rarity: None,
@@ -2203,6 +2208,29 @@ Item Level: 80
         assert_eq!(page, "https://www.pathofexile.com/trade2/exchange/poe2/Runes%20of%20Aldur");
         let q: Value = serde_json::from_str(&decode(q)).unwrap();
         assert_eq!(q, json!({ "exchange": body["query"] }));
+    }
+
+    #[test]
+    fn searches_the_base_without_the_words_around_it() {
+        let d = data();
+        let searched = |text: &str| {
+            let q = build_query(&parse_item(text).unwrap(), &d, 0.1);
+            q.search_body(ListingStatus::Available)["query"]["type"].as_str().map(str::to_string)
+        };
+        let ring =
+            |rarity: &str, name: &str| format!("Item Class: Rings\nRarity: {rarity}\n{name}\n--------\nItem Level: 80");
+        // The words for quality.
+        assert_eq!(searched(&ring("Normal", "Exceptional Gold Ring")).as_deref(), Some("Gold Ring"));
+        assert_eq!(searched(&ring("Normal", "Superior Iron Ring")).as_deref(), Some("Iron Ring"));
+        // Words Pover doesn't know yet, and a magic item copied without its affix names (Ctrl+C).
+        assert_eq!(searched(&ring("Normal", "Gleaming Gold Ring")).as_deref(), Some("Gold Ring"));
+        let magic = format!("{}\n--------\n+10 to Accuracy Rating", ring("Magic", "Shining Iron Ring of the Fox"));
+        assert_eq!(searched(&magic).as_deref(), Some("Iron Ring"));
+        // A name with no base the site lists stays as it is.
+        assert_eq!(searched(&ring("Normal", "Golden Hoop")).as_deref(), Some("Golden Hoop"));
+        // An unidentified unique with quality: its base's uniques.
+        let unid = parse_item("Item Class: Rings\nRarity: Unique\nSuperior Gold Ring\n--------\nUnidentified").unwrap();
+        assert_eq!(build_query(&unid, &d, 0.1).name.as_deref(), Some("Andvarius"));
     }
 
     /// Undoes [`encode`].

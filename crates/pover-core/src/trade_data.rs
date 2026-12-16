@@ -5,7 +5,7 @@
 //! "# to maximum Life". Weapons and armour prefer the "(Local)" stat, and "reduced" falls back to "increased"
 //! with the value negated, as the trade site lists only one of the two.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -118,6 +118,8 @@ pub struct TradeData {
     by_text: HashMap<(String, String), usize>,
     by_id: HashMap<String, usize>,
     pub uniques: Vec<Unique>,
+    /// Every base type of the site's item list ("Masked Greathelm", "Runeforged Abyssal Cuirass").
+    bases: HashSet<String>,
     pub exchange: Vec<ExchangeItem>,
     exchange_by_text: HashMap<String, usize>,
     /// Item categories of the trade site: (id, name), "weapon.onesword" / "One-Handed Sword".
@@ -143,6 +145,15 @@ pub fn numbers(text: &str) -> Vec<f64> {
     NUMBER.find_iter(text).filter_map(|m| m.as_str().parse().ok()).collect()
 }
 
+/// `part` is in `text` as whole words ("Ring" is in "Iron Ring", not in "Ringmail").
+pub fn has_words(text: &str, part: &str) -> bool {
+    !part.is_empty()
+        && text.match_indices(part).any(|(at, _)| {
+            let end = at + part.len();
+            (at == 0 || text[..at].ends_with(' ')) && (end == text.len() || text[end..].starts_with(' '))
+        })
+}
+
 /// "increased" ↔ "reduced", "more" ↔ "less": the trade site often lists only one wording.
 fn flipped(template: &str) -> Option<String> {
     const PAIRS: [(&str, &str); 4] =
@@ -165,6 +176,7 @@ impl TradeData {
             by_text: HashMap::new(),
             by_id: HashMap::new(),
             uniques: Vec::new(),
+            bases: HashSet::new(),
             exchange: Vec::new(),
             exchange_by_text: HashMap::new(),
             categories: Vec::new(),
@@ -181,8 +193,11 @@ impl TradeData {
         }
         for group in items.result {
             let _ = group.id;
-            for e in group.entries.into_iter().filter(|e| e.flags.unique) {
-                if let Some(name) = e.name {
+            for e in group.entries {
+                if !data.bases.contains(&e.base) {
+                    data.bases.insert(e.base.clone());
+                }
+                if let Some(name) = e.name.filter(|_| e.flags.unique) {
                     data.uniques.push(Unique { name, base: e.base, legacy: e.disc.as_deref() == Some("legacy") });
                 }
             }
@@ -301,6 +316,21 @@ impl TradeData {
         out
     }
 
+    /// The base type the site lists in a name: the name itself, or the longest base in it as whole words, for
+    /// words the game writes around a base ("Exceptional Masked Greathelm", or a magic item's affix names when it
+    /// was copied without them). None without the site's list.
+    pub fn base_in(&self, name: &str) -> Option<&str> {
+        if let Some(base) = self.bases.get(name) {
+            return Some(base);
+        }
+        // The longest wins ("Iron Ring" over "Ring"), and the same one every time on a tie.
+        self.bases
+            .iter()
+            .filter(|b| has_words(name, b))
+            .max_by(|a, b| a.len().cmp(&b.len()).then(b.cmp(a)))
+            .map(String::as_str)
+    }
+
     pub fn exchange_by_text(&self, text: &str) -> Option<&ExchangeItem> {
         self.exchange_by_text.get(&text.trim().to_lowercase()).map(|i| &self.exchange[*i])
     }
@@ -395,7 +425,7 @@ pub(crate) mod tests {
         {"id":"rune","label":"Augment","entries":[
             {"id":"rune.stat_3372524247","text":"#% to Fire Resistance","type":"augment"}]}]}"##;
     pub const ITEMS: &str = r##"{"result":[{"id":"accessory","label":"Accessories","entries":[
-        {"type":"Gold Ring"},
+        {"type":"Gold Ring"},{"type":"Ring"},{"type":"Iron Ring"},
         {"type":"Gold Ring","text":"Andvarius Gold Ring","name":"Andvarius","flags":{"unique":true}},
         {"type":"Gold Ring","text":"Old Gold Ring (Legacy)","name":"Old","disc":"legacy","flags":{"unique":true}}]}]}"##;
     pub const STATIC: &str = r##"{"result":[{"id":"Currency","label":"Currency","entries":[
@@ -440,6 +470,18 @@ pub(crate) mod tests {
             assert_eq!(d.category_for(class), id, "{class}");
         }
         assert!(d.set_filters(r#"{"result":[]}"#).is_err());
+    }
+
+    #[test]
+    fn base_types_in_names() {
+        let d = data();
+        assert_eq!(d.base_in("Gold Ring"), Some("Gold Ring"));
+        assert_eq!(d.base_in("Exceptional Iron Ring"), Some("Iron Ring"));
+        // The longest base in it, as whole words.
+        assert_eq!(d.base_in("Shining Iron Ring of the Fox"), Some("Iron Ring"));
+        assert_eq!(d.base_in("Ringmail"), None);
+        assert_eq!(d.base_in("Masked Greathelm"), None);
+        assert!(has_words("Superior Ring", "Ring") && !has_words("Iron Rings", "Ring") && !has_words("Ring", ""));
     }
 
     #[test]
