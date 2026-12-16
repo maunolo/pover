@@ -245,6 +245,8 @@ pub struct PriceCheck {
     pub league: String,
     /// The trade data was loaded again for this check (lines it did not know).
     refreshed: bool,
+    /// Every poe.ninja table was loaded for this bulk check: its item is not in its trade site group's.
+    ninja_everywhere: bool,
     generation: u64,
     /// Its row on the History page (0 before its first search ends): searching again updates it.
     history_id: i64,
@@ -366,6 +368,19 @@ fn ninja_categories_for(group: &str) -> Vec<String> {
         "Misc" => Vec::new(),
         _ => vec![group.to_string()],
     }
+}
+
+/// Whether a bulk item's price is to be looked for in every poe.ninja table: its trade site group's tables are in
+/// (or poe.ninja has none of that name) and no fresh table has it. poe.ninja files some items elsewhere: the trade
+/// site's Ritual group holds fragments and idols, poe.ninja's Fragments and Idols.
+fn ninja_elsewhere(
+    tables: &HashMap<String, (Instant, Vec<NinjaItem>)>,
+    missing: &HashSet<String>,
+    item: &ExchangeItem,
+) -> bool {
+    let found =
+        tables.values().any(|(at, items)| at.elapsed() < NINJA_MAX_AGE && items.iter().any(|i| i.id == item.id));
+    !found && ninja_categories_for(&item.group).iter().all(|c| tables.contains_key(c) || missing.contains(c))
 }
 
 impl Market {
@@ -653,6 +668,7 @@ impl Pover {
             augments: None,
             league: String::new(),
             refreshed: false,
+            ninja_everywhere: false,
             generation: 0,
             history_id: 0,
         });
@@ -769,11 +785,8 @@ impl Pover {
             if p.pay == ex.id {
                 p.pay = if ex.id == "divine" { "exalted".into() } else { "divine".into() };
             }
-            let group = ex.group.clone();
             p.bulk = Some(ex.clone());
-            for cat in ninja_categories_for(&group) {
-                self.ensure_ninja(&cat, cx);
-            }
+            self.ensure_bulk_ninja(cx);
         } else {
             let query = trade::build_query(&p.item, &data, p.spread as f64 / 100.0);
             if !query.unmatched.is_empty() && stale && !p.refreshed {
@@ -1107,6 +1120,7 @@ impl Pover {
                 if ninja::try_group(&category) && !parsed.as_ref().is_ok_and(|o| !o.items.is_empty()) {
                     log::info!("poe.ninja has no prices for {category}");
                     s.market.ninja_missing.insert(category);
+                    s.ensure_bulk_ninja(cx);
                     cx.notify();
                     return;
                 }
@@ -1118,6 +1132,8 @@ impl Pover {
                         }
                         s.market.tables.insert(category, (Instant::now(), o.items));
                         s.market.ninja_error = None;
+                        // Not after a failure: the bulk check would ask for the table again at once.
+                        s.ensure_bulk_ninja(cx);
                     }
                     Err(err) => s.market.ninja_error = Some(err),
                 }
@@ -1165,6 +1181,24 @@ impl Pover {
         }
     }
 
+    /// poe.ninja's price for the open bulk check: the tables of its item's trade site group, then, when they don't
+    /// have it, every table (once per check). Called again as each table arrives.
+    fn ensure_bulk_ninja(&mut self, cx: &mut Context<Self>) {
+        let Some(bulk) = self.price.as_ref().filter(|p| !p.ninja_everywhere).and_then(|p| p.bulk.clone()) else {
+            return;
+        };
+        for cat in ninja_categories_for(&bulk.group) {
+            self.ensure_ninja(&cat, cx);
+        }
+        if ninja_elsewhere(&self.market.tables, &self.market.ninja_missing, &bulk) {
+            log::info!("price check: {} is not in poe.ninja's {}, loading its other tables", bulk.text, bulk.group);
+            if let Some(p) = self.price.as_mut() {
+                p.ninja_everywhere = true;
+            }
+            self.ensure_all_ninja(cx);
+        }
+    }
+
     /// Drops every table and loads them again.
     pub fn refresh_ninja(&mut self, cx: &mut Context<Self>) {
         self.market.tables.clear();
@@ -1208,5 +1242,61 @@ impl Pover {
             favs.push(id.to_string());
         }
         self.config_changed(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(ids: &[&str]) -> (Instant, Vec<NinjaItem>) {
+        let item = |id: &&str| NinjaItem {
+            id: id.to_string(),
+            name: id.to_string(),
+            category: String::new(),
+            details_id: id.to_string(),
+            image: None,
+            divine: 1.0,
+            volume: 0.0,
+            change: None,
+            spark: Vec::new(),
+        };
+        (Instant::now(), ids.iter().map(item).collect())
+    }
+
+    /// The trade site's Ritual group holds An Audience with the King, which poe.ninja lists under Fragments.
+    #[test]
+    fn bulk_item_poe_ninja_files_elsewhere() {
+        let king = ExchangeItem {
+            id: "an-audience-with-the-king".into(),
+            text: "An Audience with the King".into(),
+            group: "Ritual".into(),
+            image: None,
+        };
+        let mut tables = HashMap::new();
+        let mut missing = HashSet::new();
+        tables.insert("Currency".to_string(), table(&["exalted"]));
+        // Its group's table not in yet: wait for it.
+        assert!(!ninja_elsewhere(&tables, &missing, &king));
+        // In, without it: every table.
+        tables.insert("Ritual".to_string(), table(&["omen-of-light"]));
+        assert!(ninja_elsewhere(&tables, &missing, &king));
+        // Found in another one.
+        tables.insert("Fragments".to_string(), table(&["an-audience-with-the-king"]));
+        assert!(!ninja_elsewhere(&tables, &missing, &king));
+        // A group poe.ninja has no table for (normal waystones): every table too.
+        let waystone =
+            ExchangeItem { id: "waystone-1".into(), text: "".into(), group: "Waystones".into(), image: None };
+        assert!(!ninja_elsewhere(&tables, &missing, &waystone));
+        missing.insert("Waystones".to_string());
+        assert!(ninja_elsewhere(&tables, &missing, &waystone));
+        // The trade site's Vaal group is poe.ninja's soul cores and idols: both tables first.
+        let core = ExchangeItem { id: "soul-core-x".into(), text: "".into(), group: "Vaal".into(), image: None };
+        tables.insert("SoulCores".to_string(), table(&["soul-core-x"]));
+        assert!(!ninja_elsewhere(&tables, &missing, &core));
+        let orb = ExchangeItem { id: "architects-orb".into(), ..core };
+        assert!(!ninja_elsewhere(&tables, &missing, &orb));
+        tables.insert("Idols".to_string(), table(&[]));
+        assert!(ninja_elsewhere(&tables, &missing, &orb));
     }
 }
