@@ -245,7 +245,7 @@ impl MainWindow {
             };
             let level_edit = |group, gem, value| GemEdit::Level { group, gem, value };
             let quality_edit = |group, gem, value| GemEdit::Quality { group, gem, value };
-            let can = gems.editable;
+            let can = gems.editable && g.granted.is_none();
             let lv = |v: u32| tr!("{} at level {}", name, v);
             let qu = |v: u32| tr!("{} at {}% quality", name, v);
             out = out.child(
@@ -275,6 +275,10 @@ impl MainWindow {
                                     .text_color(rgb(gem_color(g.color.as_deref())))
                                     .child(name.clone()),
                             )
+                            .when_some(g.granted.as_deref(), |d, by| {
+                                let from = if by == "passive" { tr!("from a passive") } else { tr!("from an item") };
+                                d.child(chip(from, theme::FAINT))
+                            })
                             .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT))),
                     )
                     .when(can, |d| {
@@ -316,10 +320,12 @@ impl MainWindow {
             out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
         }
         if !gems.editable {
-            out = out.child(text(
-                tr!("Path of Building makes this skill from an item: its gems can't be changed."),
-                theme::FAINT,
-            ));
+            let why = if gems.no_supports {
+                tr!("This skill takes no supports.")
+            } else {
+                tr!("Path of Building makes this skill from an item: update Path of Building to change its supports.")
+            };
+            out = out.child(text(why, theme::FAINT));
         } else if count < MAX_SUPPORTS {
             let next = gems.gems.len() as u32 + 1;
             let on = socket == Some((group, next));

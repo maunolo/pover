@@ -404,6 +404,20 @@ end
 -- ---------------------------------------------------------------- gems changed in Pover
 
 -- Keeps the build's own gems (a copy of each, in each group of the skill set in use), once.
+-- A group PoB makes for a skill an item or a passive grants (or a default attack): its first gem is that skill.
+local function grantedGroup(group)
+	return (group.source or group.sourceItem or group.sourceNode) and true or false
+end
+
+-- PoB keeps the gems after the first in a granted skill's group, and saves them with the build (PoB 0.26: the
+-- skill sets that keep removed groups came with it). Before, it made those groups again on every calculation,
+-- with the supports of the item's other groups.
+local function keepsGrantedSupports()
+	local tab = build.skillsTab
+	local set = tab.skillSets and tab.skillSets[tab.activeSkillSetId]
+	return set ~= nil and set.removedSocketGroupList ~= nil
+end
+
 local function keepGems()
 	local list = build.skillsTab.socketGroupList
 	if state.gems and state.gems.list == list then
@@ -411,8 +425,7 @@ local function keepGems()
 	end
 	local kept = { list = list, groups = { } }
 	for _, group in ipairs(list) do
-		-- Skills from items: PoB makes their groups again on every calculation.
-		if not group.source then
+		if not grantedGroup(group) or keepsGrantedSupports() then
 			local gems = { }
 			for i, gem in ipairs(group.gemList) do
 				gems[i] = copyTable(gem, true)
@@ -1057,13 +1070,19 @@ end
 
 -- ---------------------------------------------------------------- gem commands
 
--- A group whose gems Pover can change: not a skill an item grants (PoB makes those again on every calculation).
-local function editGroup(p)
+-- Whether Pover can change a group's gems: not one that takes no supports, nor a granted skill's group where PoB
+-- makes it again on every calculation. In a granted skill's group, all but the first gem (the skill).
+local function groupEditable(group)
+	return not group.noSupports and (not grantedGroup(group) or keepsGrantedSupports())
+end
+
+-- A group whose gem `gem` (from 1) Pover can change.
+local function editGroup(p, gem)
 	local group = build.skillsTab.socketGroupList[tonumber(p.group) or 0]
 	if not group then
 		error("no skill group " .. tostring(p.group))
 	end
-	if group.source or group.noSupports then
+	if not groupEditable(group) or (gem == 1 and grantedGroup(group)) then
 		error("this skill's gems can't be changed")
 	end
 	return group
@@ -1079,9 +1098,9 @@ end
 -- One change: { kind = "support", group, gem, id } puts a support gem (PoB's gem id) in place of gem `gem` (from 1)
 -- or after the last; "remove" takes gem `gem` out; "level" and "quality" set a gem's (`value`).
 local function applyEdit(e)
-	local group = editGroup(e)
-	local list = group.gemList
 	local index = tonumber(e.gem) or 0
+	local group = editGroup(e, index)
+	local list = group.gemList
 	local tab = build.skillsTab
 	if e.kind == "support" then
 		local gemData = build.data.gems[e.id]
@@ -1172,6 +1191,8 @@ function commands.skill(p)
 			quality = num(gem.quality) or 0,
 			color = gemColor(data),
 			lineage = effect and effect.isLineage and true or false,
+			-- The skill of a granted skill's group: PoB sets its level from the item or passive.
+			granted = (i == 1 and grantedGroup(group)) and (group.sourceNode and "passive" or "item") or nil,
 		})
 		if support and gem.enabled ~= false then
 			supports[#supports + 1] = { gem = gem, out = gems[#gems] }
@@ -1194,7 +1215,8 @@ function commands.skill(p)
 	return obj({
 		group = index,
 		label = clean(group.displayLabel or group.label) or "",
-		editable = not group.source and not group.noSupports,
+		editable = groupEditable(group),
+		no_supports = group.noSupports and true or false,
 		gems = gems,
 	})
 end
@@ -1212,6 +1234,7 @@ function commands.supports(p)
 	local group = editGroup(p)
 	local list = group.gemList
 	local index = math.min(math.max(tonumber(p.gem) or (#list + 1), 1), #list + 1)
+	editGroup(p, index)
 	local current = list[index]
 	local skills = group.displaySkillList or { }
 	if not skills[1] then

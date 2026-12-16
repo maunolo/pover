@@ -736,6 +736,9 @@ pub struct Gem {
     pub adds_dps: Option<f64>,
     #[serde(default)]
     pub adds_hit: Option<f64>,
+    /// The skill an item or a passive grants ("item", "passive"): PoB sets its level, so it can't be changed.
+    #[serde(default)]
+    pub granted: Option<String>,
 }
 
 /// One skill group's gems.
@@ -744,9 +747,14 @@ pub struct SkillGems {
     pub group: u32,
     #[serde(default)]
     pub label: String,
-    /// Its supports can be changed (not a skill an item grants).
+    /// Its gems can be changed, but for a granted skill itself. Not when the skill takes no supports, nor in a
+    /// granted skill's group with a Path of Building older than 0.26, which made those groups again on every
+    /// calculation.
     #[serde(default)]
     pub editable: bool,
+    /// The skill takes no supports.
+    #[serde(default)]
+    pub no_supports: bool,
     #[serde(default)]
     pub gems: Vec<Gem>,
 }

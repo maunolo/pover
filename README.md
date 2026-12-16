@@ -227,7 +227,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   calculates with it: the best tier your level allows, only higher tiers of the one there, none of a kind the skill
   already has, and "also in" when another skill has one. Click one to try it in the stats, then Use to keep it;
   "+ Add a support" ranks one more, up to five. "Gems of" shows another skill's gems (an aura or a buff), ranked by
-  what they add to the main skill.
+  what they add to the main skill. A skill an item or a passive grants keeps the level they give it, but its
+  supports change like any other's (with PoB 0.26 or later; older versions made those skills again on every
+  calculation).
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Passives show the game's icons and frames (and sockets
   their jewel) at any zoom, read from your PoB's own files. It follows the weapon set
@@ -497,7 +499,8 @@ the bases added and removed, with their Portuguese names; `--write` saves them.
   `cargo test -p pover reads_remnant -- --ignored --nocapture` with `POVER_OCR_PICTURES=<png>;<png>` prints what
   Windows reads in screenshots of that window. `cargo test -p pover gem_commands -- --ignored --nocapture`, with
   `POVER_WORKER_EXE` set to a built `pover.exe` and `POVER_TEST_BUILD` to a build's XML, runs the gem commands on
-  that build with your PoB and prints the gems and the supports ranked. `cargo test -p pover reads_pobs_pictures --
+  that build with your PoB and prints the gems and the supports ranked; `granted_skill_supports` changes a support of
+  a skill an item or a passive grants, through PoB's calculations. `cargo test -p pover reads_pobs_pictures --
   --ignored --nocapture`, with `POVER_WORKER_EXE` set and `POVER_TREES` to tree versions of your PoB (`0_5,1_0`),
   reads every picture the Passive tree tab draws from; `third_weapon_set` checks weapon set III on a Master at
   Arms.

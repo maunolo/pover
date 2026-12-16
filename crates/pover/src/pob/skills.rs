@@ -333,4 +333,53 @@ mod tests {
             println!("bad change: {:?}", bad.err());
         });
     }
+
+    /// A granted skill's group (an item's or a passive's skill), with the PoB installed (0.26 or later): its
+    /// supports change and stay changed through PoB's calculations, its skill doesn't change. Prints gem names only:
+    /// `POVER_WORKER_EXE=target/debug/pover.exe POVER_TEST_BUILD=<build.xml> cargo test -p pover
+    /// granted_skill_supports -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn granted_skill_supports() {
+        let install = pob::find_install(None).expect("Path of Building installed");
+        let client = Pob::new(install.dir.clone(), crate::win32::shell::documents());
+        let xml = std::fs::read_to_string(std::env::var("POVER_TEST_BUILD").expect("POVER_TEST_BUILD")).unwrap();
+        let names = |gems: &SkillGems| gems.gems.iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+        futures::executor::block_on(async {
+            let own: Summary = client.get(Request::Load { xml, name: "test".into(), boss: None }).await.unwrap();
+            let mut found = None;
+            for group in 1..=80 {
+                let Ok(gems) = client.get::<SkillGems>(Request::Skill { group: Some(group) }).await else { break };
+                if let Some(by) = gems.gems.first().and_then(|g| g.granted.clone()) {
+                    println!("group {group} from {by}: {:?}, editable {}", names(&gems), gems.editable);
+                    if found.is_none() && !gems.no_supports {
+                        found = Some(gems);
+                    }
+                }
+            }
+            let gems = found.expect("a granted skill's group that takes supports");
+            assert!(gems.editable);
+            let level = GemEdit::Level { group: gems.group, gem: 1, value: 1 };
+            assert!(client.get::<Summary>(Request::Gems { edits: vec![level] }).await.is_err());
+
+            // The best support in place of the first one, or after the last.
+            let at = gems.supports().next().map_or(gems.gems.len() as u32 + 1, |g| g.index);
+            let choices: SupportChoices = client.get(Request::Supports { group: gems.group, gem: at }).await.unwrap();
+            let pick = choices.choices.first().expect("a support that fits");
+            println!("in place of {:?}: {} ({:?})", choices.current, pick.name, pick.change);
+            let edit = GemEdit::Support { group: gems.group, gem: at, id: pick.id.clone() };
+            let edited: Summary = client.get(Request::Gems { edits: vec![edit] }).await.unwrap();
+            println!("boss DPS {:?} -> {:?}", own.boss.dps(), edited.boss.dps());
+            let after: SkillGems = client.get(Request::Skill { group: Some(gems.group) }).await.unwrap();
+            println!("after: {:?}", names(&after));
+            assert_eq!(after.gems[0].name, gems.gems[0].name);
+            assert_eq!(after.gems[at as usize - 1].name, pick.name);
+
+            // Back to the build's own gems.
+            let reset: Summary = client.get(Request::Gems { edits: Vec::new() }).await.unwrap();
+            assert_eq!(reset.boss.dps(), own.boss.dps());
+            let back: SkillGems = client.get(Request::Skill { group: Some(gems.group) }).await.unwrap();
+            assert_eq!(names(&back), names(&gems));
+        });
+    }
 }
