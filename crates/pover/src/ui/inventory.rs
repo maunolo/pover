@@ -21,7 +21,7 @@ use crate::ui::build::{BuildView, focus_label};
 use crate::ui::icons;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{choice, icon_button, primary_button};
+use crate::ui::widgets::{button, choice, icon_button, primary_button, tip};
 
 /// The smallest and largest cell of the game's inventory grid, in pixels: as big as the workspace lets it be.
 pub const MIN_CELL: f32 = 34.;
@@ -234,6 +234,22 @@ impl MainWindow {
                         }),
                     )),
             );
+        if crate::ui::build_hand::can_change(item) {
+            let slot = item.slot.clone();
+            card = card.child(
+                div().flex().child(
+                    button(
+                        "pob-hand-open",
+                        tr!("Change by hand"),
+                        cx.listener(move |this, _, _, cx| this.pob_hand_open(slot.clone(), cx)),
+                    )
+                    .tooltip(tip(vec![
+                        tr!("Change its modifiers, tiers and values, quality, sockets and runes as on the Crafting page.").into(),
+                        tr!("The build is calculated with each change; Save in build keeps them.").into(),
+                    ])),
+                ),
+            );
+        }
         if upgradable {
             let mut look = div()
                 .flex()

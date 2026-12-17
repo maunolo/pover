@@ -203,24 +203,35 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Your character**: import a character from pathofexile.com without opening PoB, with the sign-in PoB already has
   (Import/Export Build › Authorize, once). PoB itself imports it (passive tree and jewels, then items and skills,
   with its default options) and Pover saves the build in PoB's builds folder, so PoB opens the same build Pover
-  shows. ↻ (update from character) imports a build's character again, into that build (into the sets and main skill
-  picked in Pover); "Import one of your characters…" (in the build menu) imports any of your characters into its
-  own build. When
+  shows. Sync with character (in the bar, for a build imported from a character) imports its character again, into
+  that build (into the sets and main skill picked in Pover): your latest gear, skills and passive tree. Changes you
+  haven't saved in the build would be lost, so with some it asks for a second click. "Import one of your
+  characters…" (in the build menu) imports any of your characters into its own build. When
   PoB's sign-in has expired, Pover renews it and saves the renewed one back for PoB, so PoB stays signed in too;
   renewing waits until PoB is closed (it would save its old sign-in over the new one when it closes).
 - **Compare an item**: copy an item in game (Ctrl+C) and click Compare copied item: PoB puts it in each slot it
   fits, a card per slot shows what changes on maps and against bosses, and the stats show the best slot (click
-  another slot's card to see it instead), with every stat PoB lists. Items copied on a Portuguese
-  client are read in English first.
+  another slot's card to see it instead), with every stat PoB lists. Put on (on a slot's card) puts the item in that
+  slot as a change: the build is calculated with it from then on, you can change it by hand like any item you wear,
+  and Save in build keeps it. Items copied on a Portuguese client are read in English first.
 - **In the item popup**: once you have picked a build, every piece of equipment you copy in game (omnikey) shows
   what it changes in its best slot: map hit, boss DPS and effective HP. Click it for the whole comparison. Turn it
   off on the Build page.
 - **Your equipment**: the build's items laid out as the game's inventory shows them (the weapon sets, flasks and
   charms; a build with more than three charms gets a second row), with the jewels below: in the tree, and in items' own sockets. Each shows its picture (a unique its own,
-  the others their base's); hover it for its mods, or click it to see them beside it, with what an upgrade should
-  improve and Find upgrades. Click another set's weapon, or Weapon set I / II / III in the bar, to switch weapon
+  the others their base's); hover it for its mods, or click it to see them beside it, with Change by hand, what an
+  upgrade should improve and Find upgrades. Click another set's weapon, or Weapon set I / II / III in the bar, to switch weapon
   sets. The set in use takes the big weapon slots; set III's weapons are listed below the inventory while another
   set is in use.
+- **Change an item by hand**: Change by hand opens an item you wear in the Crafting page's editor, to see what a
+  better (or different) item would do for the build. Click a modifier to pick its tier, type its values (or take the
+  lowest, the highest or a new roll) and make it fractured or desecrated; ✕ takes it off; the pool beside it adds any
+  modifier the base can have (open a group for its tiers), as normal, fractured or desecrated. The rarity, the quality
+  and the augment sockets with their runes, soul cores and idols change too. Each change is calculated in the build at
+  once: the stats compare it with your build's own, and the changes bar undoes it. Pover reads an item's lines as
+  the modifiers of its base (a hybrid one, as the game shows it, when its values fit one of the hybrid's tiers);
+  a line it can't read stays as it is, and its ✕ takes it off. A unique keeps its modifiers: its quality, sockets
+  and runes change.
 - **Upgrades on trade**: click an item you use (weapons, armour, jewellery, or a jewel that isn't unique) and
   search. PoB weighs every mod the slot can roll for your build, as its own trade search does (DPS, and
   half as much effective HP; Time-Lost jewels on their radius mods), then the trade
@@ -253,13 +264,14 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   made meanwhile are kept too); right-click an attribute passive you have to switch its attribute. "Tree points"
   or "Weapon set" picks which points the passives you plan take, and Str / Dex / Int what the attribute passives you
   plan give. The points used show under the tree (red when over), and "Find a passive…" rings the ones that match.
-- **Changes kept**: the gems and passives you keep show in a bar above the stats, which compare them with your
-  build's own: Undo, Reset, Copy build code to import them in PoB (Import/Export Build), or Save in build. Saving
-  adds them to the build's file as a new passive tree and a new skill set, named after yours with "(Pover)", and
-  picks them in Pover; your own tree and skill sets stay as they are, and a copy of the file is kept first (in
-  `%APPDATA%\pover\build-backups`, the last 5 of each build). It only saves into the file Pover loaded, unchanged
-  since; with PoB open, it asks first (if PoB has the build open, open it again there after saving, or PoB's next
-  save drops the new sets). Loading the build again (or PoB saving it) starts from its own gems and passives.
+- **Changes kept**: the gems, passives and items you keep show in a bar above the stats, which compare them with
+  your build's own: Undo, Reset, Copy build code to import them in PoB (Import/Export Build), or Save in build.
+  Saving writes them over the build's own items, passive tree and skill set (the ones in use) in its file, and a copy
+  of the file is kept first (in `%APPDATA%\pover\build-backups`, the last 5 of each build). For a build imported from
+  a character, Sync with character brings back the character as it is in game. It only saves into the file Pover
+  loaded, unchanged since; with PoB open, it asks first (if PoB has the build open, open it again there after saving,
+  or PoB's next save undoes what Pover saved). Loading the build again (or PoB saving it) starts from its own gems,
+  passives and items.
 - PoB runs headless in a second Pover process, at low priority, started when something needs it (the Build page, or
   equipment copied or price-checked once you have picked a build) and stopped after 15 minutes unused. It never writes to PoB's folder, writes to a build only when you click Save in build (or import a character), never updates PoB and never goes online
   (upgrade searches go through Pover's own trade queue, within the site's rate limits; a character import is
@@ -410,7 +422,8 @@ Debug builds only:
   compared with it), `build-missing` (a folder without PoB), `build-upgrades` (its first ring picked for upgrades),
   `build-upgrades-open` (a sample listing compared and tried in the stats, without searching), `build-upgrades-search` (a real
   upgrade search), `build-menu` (the build menu open), `build-skill` (the main skill's menu open), `build-item` (the
-  gloves' card open), `build-skills` (the Skills tab; `build-skills-pick` with the main skill's first support
+  gloves' card open), `build-hand` (the helmet changed by hand; `build-hand-edit` with a modifier taken off and
+  another's editor open), `build-skills` (the Skills tab; `build-skills-pick` with the main skill's first support
   picked, `build-skills-try` its best replacement tried, `build-skills-edited` kept), `build-tree` (the Passive tree
   tab; `build-tree-hover` with the notable nearest the tree hovered, `build-tree-plan` with it planned: Save in build
   then writes the build's file, so point `POVER_DEMO_BUILD` at a copy), `build-characters` (made-up characters to import), `build-update-character` (updates the build

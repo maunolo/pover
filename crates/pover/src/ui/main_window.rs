@@ -199,6 +199,8 @@ pub(crate) struct Pages {
     pub pob_view: BuildView,
     /// The item clicked in the inventory (its PoB slot): its card is open.
     pub pob_item: Option<String>,
+    /// The item changed by hand (Equipment's Change by hand).
+    pub pob_hand: crate::ui::build_hand::BuildHand,
     /// What the stats show as a change: an upgrade found (its listing id), or a slot of the item compared.
     pub pob_preview: Option<String>,
     /// The mods the upgrade search asked for are listed.
@@ -265,6 +267,7 @@ impl Default for Pages {
             pob_characters: false,
             pob_view: BuildView::Equipment,
             pob_item: None,
+            pob_hand: Default::default(),
             pob_preview: None,
             pob_up_mods: false,
             pob_changes: None,
@@ -505,6 +508,8 @@ impl MainWindow {
             | "build-menu"
             | "build-skill"
             | "build-item"
+            | "build-hand"
+            | "build-hand-edit"
             | "build-skills"
             | "build-skills-pick"
             | "build-skills-try"

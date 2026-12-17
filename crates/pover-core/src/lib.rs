@@ -3,6 +3,7 @@
 pub mod atlas;
 pub mod augment;
 pub mod build_guide;
+pub mod build_item;
 pub mod config;
 pub mod craft;
 pub mod data;

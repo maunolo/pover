@@ -56,6 +56,8 @@ pub(crate) enum BuildView {
     Skills,
     /// The passive tree, to plan or refund passives.
     Tree,
+    /// An item worn, changed by hand as on the Crafting page.
+    Hand,
 }
 
 pub(crate) fn small(text: impl Into<SharedString>, color: u32) -> Div {
@@ -298,7 +300,7 @@ impl MainWindow {
         let picked = self.pages.pob_preview.as_deref();
         match self.pages.pob_view {
             // The passive under the mouse shows its change in its card.
-            BuildView::Equipment | BuildView::Tree => None,
+            BuildView::Equipment | BuildView::Tree | BuildView::Hand => None,
             BuildView::Skills => {
                 let edit = s.pob.skills.trying.as_ref()?;
                 let tried = s.pob.skills.tried.as_ref()?.as_ref().ok()?;
@@ -341,8 +343,8 @@ impl MainWindow {
         }
     }
 
-    /// The gem and passive changes kept: how many and the last, with buttons to undo them, to save them in the build
-    /// as new sets, and to copy the build as a code.
+    /// The gem, passive and item changes kept: how many and the last, with buttons to undo them, to save them in the
+    /// build, and to copy the build as a code.
     fn pob_changes_bar(&mut self, cx: &mut Context<Self>) -> Option<gpui::Stateful<Div>> {
         let s = self.state.read(cx);
         let (count, last) = s.pob_changes();
@@ -409,8 +411,8 @@ impl MainWindow {
                     div()
                         .id("pob-changes-save-tip")
                         .tooltip(tip(vec![
-                            tr!("Adds your changes to the build file as a new passive tree and skill set, named after yours with “(Pover)”.").into(),
-                            tr!("Your own tree and skills stay as they are. Pick the new ones in Path of Building's lists.").into(),
+                            tr!("Writes your changes over the build's own items, passive tree and skills in the build file.").into(),
+                            tr!("Pover keeps a copy of the file first (the last 5, in its build-backups folder).").into(),
                         ]))
                         .child(primary_button("pob-changes-save", tr!("Save in build"), save)),
                 )
@@ -429,7 +431,7 @@ impl MainWindow {
                         .flex_1()
                         .min_w(px(200.))
                         .child(small(
-                            tr!("Path of Building is open. If it has this build open, open the build again there after saving: saving it in Path of Building first would drop what Pover adds."),
+                            tr!("Path of Building is open. If it has this build open, open the build again there after saving: saving it in Path of Building first would undo what Pover saves."),
                             theme::WARN,
                         )),
                 )
@@ -453,8 +455,8 @@ impl MainWindow {
         )
     }
 
-    /// Saves the gem and passive changes in the build's file as new sets, after a warning when Path of Building may
-    /// have the build open (unless `anyway`).
+    /// Saves the changes in the build's file, over its own items, tree and skills, after a warning when Path of
+    /// Building may have the build open (unless `anyway`).
     fn pob_save_changes(&mut self, anyway: bool, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
         let (Some(client), Some((path, loaded))) = (s.pob_client(), s.pob_save_target()) else { return };
@@ -472,21 +474,13 @@ impl MainWindow {
         let backups = crate::app::config_dir().join("build-backups");
         let state = self.state.clone();
         cx.spawn(async move |this, cx| {
-            let saved = crate::pob::changes::save_sets(client, path.clone(), loaded, backups).await;
+            let saved = crate::pob::changes::save_build(client, path.clone(), loaded, backups).await;
             let _ = this.update(cx, |this, cx| {
                 this.pages.pob_saving = false;
                 match saved {
-                    Ok(sets) => {
-                        let text = match (&sets.spec_title, &sets.skill_set_title) {
-                            (Some(tree), Some(skills)) => {
-                                tr!("Saved in your build: the passive tree “{}” and the skill set “{}”", tree, skills)
-                            }
-                            (Some(tree), None) => tr!("Saved in your build as the passive tree “{}”", tree),
-                            (None, Some(skills)) => tr!("Saved in your build as the skill set “{}”", skills),
-                            (None, None) => tr!("Saved in your build").to_string(),
-                        };
-                        state.update(cx, |s, cx| s.pob_saved_sets(path, &sets, cx));
-                        this.toast(text, theme::GOOD, cx);
+                    Ok(_) => {
+                        state.update(cx, |s, cx| s.pob_saved_build(path, cx));
+                        this.toast(tr!("Saved in your build"), theme::GOOD, cx);
                     }
                     Err(e) => this.toast(e, theme::DANGER, cx),
                 }
@@ -666,6 +660,18 @@ impl MainWindow {
         let busy = (p.busy && s.pob_changes().0 == 0) || p.comparing;
         let linked = p.character_hash.is_some() && summary.is_some();
         let updating = p.characters.importing.is_some();
+        // Syncing loads the character's build: the changes not saved in it are gone, so a second click does it.
+        let changes = s.pob_changes().0;
+        let armed = changes > 0 && self.armed("pob-sync");
+        let sync_label =
+            if armed { tr!("Sync and drop {} changes", changes) } else { tr!("Sync with character").into() };
+        let mut sync_tip: Vec<SharedString> = vec![
+            tr!("Sync with character").into(),
+            tr!("Imports your character's latest gear, skills and passive tree from pathofexile.com, and saves the build for Path of Building too.").into(),
+        ];
+        if changes > 0 {
+            sync_tip.push(tr!("The changes not saved in the build are dropped: click twice.").into());
+        }
         let right = div().ml_auto().flex().items_center().gap(px(8.));
         let right = right
             .when(busy || updating, |d| {
@@ -687,14 +693,18 @@ impl MainWindow {
                 d.child(
                     button(
                         "pob-update-character",
-                        "↻",
-                        cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_update_character(cx))),
+                        sync_label,
+                        cx.listener(|this, _, _, cx| {
+                            let changes = this.state.read(cx).pob_changes().0;
+                            if changes > 0 && !this.confirmed("pob-sync", cx) {
+                                return;
+                            }
+                            this.pages.confirm = None;
+                            this.state.update(cx, |s, cx| s.pob_update_character(cx));
+                        }),
                     )
-                    .font_family(theme::FONT_SYMBOL)
-                    .tooltip(tip(vec![
-                        tr!("Update from character").into(),
-                        tr!("Imports your character's latest gear, skills and passive tree from pathofexile.com, and saves the build for Path of Building too.").into(),
-                    ])),
+                    .when(armed, |b| b.text_color(rgb(theme::WARN)))
+                    .tooltip(tip(sync_tip)),
                 )
             });
         let mut spacer = div().flex_basis(px(0.));
@@ -1067,11 +1077,11 @@ impl MainWindow {
     /// "build-missing" points Pover at a folder without PoB, "build-upgrades" opens the upgrades of the first ring
     /// ("build-upgrades-weapon" of the first weapon) and "build-upgrades-search" also searches them on trade (one
     /// real search); "build-upgrades-open" shows a made-up listing tried in the stats. "build-menu" opens the build
-    /// menu, "build-skill" the main skill's, "build-item" the gloves' card. "build-skills" shows the Skills tab
+    /// menu, "build-skill" the main skill's, "build-item" the gloves' card, "build-hand" the helmet changed by
+    /// hand ("-edit" with a modifier taken off and another's editor open). "build-skills" shows the Skills tab
     /// ("-pick" with the main skill's first support picked, "-try" its best replacement tried, "-edited" kept).
-    /// "build-characters" shows made-up
-    /// characters; "build-update-character" updates the build from its character (pathofexile.com, with PoB's
-    /// sign-in, and saves the build: point POVER_DEMO_BUILD at a copy).
+    /// "build-characters" shows made-up characters; "build-update-character" updates the build from its character
+    /// (pathofexile.com, with PoB's sign-in, and saves the build: point POVER_DEMO_BUILD at a copy).
     #[cfg(debug_assertions)]
     pub(crate) fn build_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         self.state.update(cx, |s, cx| {
@@ -1144,8 +1154,13 @@ impl MainWindow {
             p if p.starts_with("build-skills") => BuildView::Skills,
             p if p.starts_with("build-tree") => BuildView::Tree,
             "build-compare" => BuildView::Compare,
+            "build-hand" | "build-hand-edit" => BuildView::Hand,
             _ => BuildView::Equipment,
         };
+        if page.starts_with("build-hand") {
+            p.pob_hand.slot = Some("Helmet".into());
+            p.pob_hand.demo_edit = page == "build-hand-edit";
+        }
         if page == "build-upgrades-open" {
             p.pob_preview = Some("demo".into());
         }

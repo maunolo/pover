@@ -8,6 +8,7 @@ pub mod account;
 pub mod art;
 pub mod changes;
 pub mod host;
+pub mod items;
 pub mod session;
 pub mod skills;
 pub mod tree;
@@ -22,7 +23,7 @@ use std::thread;
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use pover_core::pob::{GemEdit, PassiveEdit, Reply, Request, Selection, request_line};
+use pover_core::pob::{GemEdit, ItemEdit, PassiveEdit, Reply, Request, Selection, request_line};
 use pover_core::tr;
 use serde::de::DeserializeOwned;
 
@@ -226,6 +227,7 @@ struct Loaded {
     selection: Selection,
     gems: Vec<GemEdit>,
     passives: Vec<PassiveEdit>,
+    items: Vec<ItemEdit>,
 }
 
 impl Loaded {
@@ -236,6 +238,7 @@ impl Loaded {
                 self.selection = Selection::default();
                 self.gems.clear();
                 self.passives.clear();
+                self.items.clear();
             }
             Request::Set(s) => {
                 // Another skill set or tree: the worker drops the gems or passives changed.
@@ -245,10 +248,14 @@ impl Loaded {
                 if s.loadout.is_some() || s.spec.is_some() {
                     self.passives.clear();
                 }
+                if s.loadout.is_some() || s.item_set.is_some() {
+                    self.items.clear();
+                }
                 self.selection.merge(s);
             }
             Request::Gems { edits } => self.gems = edits.clone(),
             Request::Passives { edits } | Request::PlanPassives { edits } => self.passives = edits.clone(),
+            Request::Items { edits } => self.items = edits.clone(),
             _ => {}
         }
     }
@@ -264,6 +271,9 @@ impl Loaded {
         }
         if !out.is_empty() && !self.passives.is_empty() {
             out.push(Request::Passives { edits: self.passives.clone() });
+        }
+        if !out.is_empty() && !self.items.is_empty() {
+            out.push(Request::Items { edits: self.items.clone() });
         }
         out
     }

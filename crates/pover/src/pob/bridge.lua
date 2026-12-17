@@ -3,8 +3,8 @@
 -- Two enemy contexts: "map" (enemy is not a boss, at the character's level: the hit damage that matters while
 -- mapping) and "boss" (the boss kind the player picked: the DPS that matters against bosses). The build's other
 -- config inputs are kept as the player set them in PoB. Nothing is ever saved: a build loaded from XML has no file.
--- Gem and passive changes tried in Pover are applied to the build's own (kept aside). They leave the worker only as a
--- build code, or as new sets (a tree, a skill set) that Pover adds to the build's file.
+-- Gem, passive and item changes tried in Pover are applied to the build's own (kept aside). They leave the worker only
+-- as a build code, or as the build's own items, tree and skill set that Pover writes over them in the build's file.
 
 local json = require("dkjson")
 
@@ -20,11 +20,13 @@ local DEFENCE = {
 local BOSS_KINDS = { Boss = true, Pinnacle = true, Uber = true }
 
 -- `gems`: the build's own gems, kept the first time Pover changes one; `edited`: Pover's gem changes are in.
--- `tree`, `treeEdited`: the same for the passive tree. `base`: PoB's numbers per context, until the next calculation.
+-- `tree`, `treeEdited`: the same for the passive tree; `items`, `itemsEdited`: for the items worn.
+-- `weaponSets`: each item set's weapon set as the build's file has it (Pover's pick isn't saved).
+-- `base`: PoB's numbers per context, until the next calculation.
 -- `own`: the build's own numbers per context while Pover's changes are in, until another pick or build.
 local state = {
 	boss = "Pinnacle", context = nil, loaded = false, gems = nil, edited = false, tree = nil, treeEdited = false,
-	viewMode = nil, base = nil, own = nil,
+	items = nil, itemsEdited = false, weaponSets = nil, viewMode = nil, base = nil, own = nil,
 }
 
 -- PoB's accelerated calculation for trying one gem after another (as its gem list sorted by DPS does it).
@@ -325,16 +327,19 @@ local function modLines(item)
 				text = clean(ok and text or (not ok and modLine.line) or nil)
 				if text and text ~= "" then
 					local kind = list[2]
+					local explicit = list[2] == "explicit"
 					if modLine.extra then
 						-- PoB doesn't calculate it: without PoB's note, the kind says so.
 						text = text:gsub("%s*%(Not supported in PoB yet%)$", "")
 						kind = "unsupported"
-					elseif list[2] == "explicit" then
+					elseif explicit then
 						kind = (modLine.fractured and "fractured") or (modLine.desecrated and "desecrated")
 							or (modLine.crafted and "crafted") or kind
 					end
+					-- An explicit line's side, when PoB knows it.
+					local affix = explicit and ((modLine.prefix and "prefix") or (modLine.suffix and "suffix")) or nil
 					for line in text:gmatch("[^\n]+") do
-						lines[#lines + 1] = obj({ text = line, kind = kind })
+						lines[#lines + 1] = obj({ text = line, kind = kind, explicit = explicit or nil, affix = affix })
 					end
 				end
 			end
@@ -356,6 +361,11 @@ local function worn()
 		-- Every weapon set; the other slots only when PoB shows them (an allocated socket, a third ring).
 		local wanted = item and not slot.inactive and (shown or (slot.weaponSet and not name:find("Jewel Socket")))
 		if wanted then
+			local runes = arr()
+			for i = 1, item.itemSocketCount or 0 do
+				local rune = item.runes and item.runes[i]
+				runes[i] = (type(rune) == "string" and rune ~= "None") and rune or ""
+			end
 			list[#list + 1] = obj({
 				slot = name,
 				name = clean(item.title or item.name),
@@ -363,6 +373,11 @@ local function worn()
 				rarity = item.rarity,
 				lines = modLines(item),
 				active = slotActive(slot),
+				item_level = num(item.itemLevel),
+				quality = num(item.quality),
+				sockets = num(item.itemSocketCount),
+				runes = runes,
+				corrupted = item.corrupted and true or nil,
 			})
 		end
 	end
@@ -485,8 +500,70 @@ local function restoreTree()
 	end
 end
 
--- `fn(calcFunc)` run on the build without Pover's changes (its own gems and passives), which are put back after.
+-- ---------------------------------------------------------------- items changed in Pover
+
+-- The items as they are: each item by id, their order, and each slot's item (of the item set active).
+local function itemsNow()
+	local tab = build.itemsTab
+	local now = { tab = tab, set = tab.activeItemSetId, items = { }, order = copyTable(tab.itemOrderList), slots = { } }
+	for id, item in pairs(tab.items) do
+		now.items[id] = item
+	end
+	for name, slot in pairs(tab.slots) do
+		now.slots[name] = slot.selItemId
+	end
+	return now
+end
+
+-- Keeps the build's own items, once: what Pover's changes start from.
+local function keepItems()
+	local tab = build.itemsTab
+	if state.items and state.items.tab == tab and state.items.set == tab.activeItemSetId then
+		return
+	end
+	state.items = itemsNow()
+end
+
+-- Puts items back as `kept` has them (without calculating).
+local function putItems(kept)
+	if not kept then
+		return
+	end
+	local tab = build.itemsTab
+	for id in pairs(tab.items) do
+		if not kept.items[id] then
+			tab.items[id] = nil
+		end
+	end
+	for id, item in pairs(kept.items) do
+		tab.items[id] = item
+	end
+	tab.itemOrderList = copyTable(kept.order)
+	for name, id in pairs(kept.slots) do
+		local slot = tab.slots[name]
+		if slot and slot.selItemId ~= id then
+			slot:SetSelItemId(id)
+		end
+	end
+	tab:PopulateSlots()
+end
+
+-- Each item set's weapon set, as the build's file has it.
+local function keepWeaponSets()
+	state.weaponSets = { }
+	for id, set in pairs(build.itemsTab.itemSets or { }) do
+		state.weaponSets[id] = { set.weaponSet, set.useSecondWeaponSet }
+	end
+end
+
+-- `fn(calcFunc)` run on the build without Pover's changes (its own gems, passives and items), which are put back
+-- after.
 local function withOwn(fn)
+	local liveItems
+	if state.itemsEdited and state.items then
+		liveItems = itemsNow()
+		putItems(state.items)
+	end
 	local liveGems = { }
 	if state.edited and state.gems then
 		for i, kept in ipairs(state.gems.groups) do
@@ -510,6 +587,9 @@ local function withOwn(fn)
 			kept.group.gemList = liveGems[i]
 		end
 	end
+	if liveItems then
+		putItems(liveItems)
+	end
 	if not ok then
 		error(result, 0)
 	end
@@ -522,8 +602,9 @@ local function summary()
 		recalc()
 	end
 	local stats = obj()
-	-- With gems or passives changed in Pover: the build's own numbers too.
-	local original = ((state.edited and state.gems) or (state.treeEdited and state.tree)) and obj() or nil
+	-- With gems, passives or items changed in Pover: the build's own numbers too.
+	local original = ((state.edited and state.gems) or (state.treeEdited and state.tree)
+		or (state.itemsEdited and state.items)) and obj() or nil
 	for _, context in ipairs(contexts()) do
 		setContext(context)
 		stats[context] = pick(build.calcsTab.mainOutput)
@@ -617,7 +698,10 @@ function commands.load(p)
 	state.edited = false
 	state.tree = nil
 	state.treeEdited = false
+	state.items = nil
+	state.itemsEdited = false
 	state.own = nil
+	keepWeaponSets()
 	-- The tab PoB opens the build on, for a build code.
 	state.viewMode = p.xml:match('<Build%s[^>]-viewMode="([^"]*)"')
 	-- The boss the player picked in Pover, else the one the build is set up against in PoB.
@@ -655,6 +739,13 @@ local function applySelection(p)
 		restoreTree()
 		state.tree = nil
 		state.treeEdited = false
+	end
+	-- Another item set: the items changed too.
+	if (p.loadout or p.item_set) and state.items then
+		putItems(state.items)
+		state.items = nil
+		state.itemsEdited = false
+		build.buildFlag = true
 	end
 	if p.loadout then
 		local loadout = build:GetLoadoutByName(p.loadout)
@@ -732,6 +823,102 @@ local function parseItem(text)
 		error("Path of Building could not read this item")
 	end
 	return item
+end
+
+-- An item change: { slot, raw?, rarity?, explicits?, quality?, sockets?, runes? }. The item in `slot` (or `raw`, an
+-- item's text, as the game copies it or as PoB keeps it) with its explicit lines ({ text, fractured, desecrated,
+-- crafted }), rarity, quality, socket count and the augments in them (names; "" for none) as given, in its place: the
+-- same item id, so every set with that item has it.
+local function applyItemEdit(e)
+	local tab = build.itemsTab
+	local slot = type(e.slot) == "string" and tab.slots[e.slot]
+	if not slot then
+		error("no slot " .. tostring(e.slot))
+	end
+	local current = tab.items[slot.selItemId]
+	local item
+	if type(e.raw) == "string" and e.raw ~= "" then
+		item = parseItem(e.raw)
+	elseif current then
+		item = newItem(current:BuildRaw())
+	else
+		error("nothing in " .. e.slot)
+	end
+	if type(e.explicits) == "table" then
+		local lines = { }
+		for _, l in ipairs(e.explicits) do
+			if type(l) == "table" and type(l.text) == "string" and l.text ~= "" then
+				lines[#lines + 1] = {
+					line = l.text, fractured = l.fractured or nil, desecrated = l.desecrated or nil, crafted = l.crafted or nil,
+				}
+			end
+		end
+		item.explicitModLines = lines
+		-- A magic item's name comes from its affixes: those may be gone.
+		item.namePrefix, item.nameSuffix = nil, nil
+	end
+	if type(e.rarity) == "string" and e.rarity ~= "" and e.rarity ~= item.rarity then
+		-- A rare item has a name line above its base; a normal or magic one only its base.
+		item.rarity = e.rarity
+		if e.rarity == "RARE" then
+			item.title = item.title or item.baseName
+		else
+			item.title = nil
+		end
+		item.namePrefix, item.nameSuffix = nil, nil
+	end
+	if num(e.quality) then
+		item.quality = math.floor(e.quality)
+	end
+	local runes = num(e.sockets) or type(e.runes) == "table"
+	if num(e.sockets) then
+		item.itemSocketCount = math.floor(e.sockets)
+	end
+	if type(e.runes) == "table" then
+		item.runes = { }
+		for i, name in ipairs(e.runes) do
+			item.runes[i] = (type(name) == "string" and name ~= "") and name or "None"
+		end
+	end
+	if runes then
+		item:UpdateRunes()
+	end
+	item:BuildAndParseRaw()
+	if not tab:IsItemValidForSlot(item, e.slot) then
+		error("this item doesn't go in " .. e.slot)
+	end
+	if current then
+		item.id = current.id
+		tab:AddItem(item, true)
+	elseif slot.nodeId then
+		error("nothing in " .. e.slot)
+	else
+		tab:AddItem(item, true)
+		slot:SetSelItemId(item.id)
+	end
+end
+
+-- The build's own items with these changes, in order (none: as the build has them). Nothing is saved.
+function commands.items(p)
+	needBuild()
+	local edits = type(p.edits) == "table" and p.edits or { }
+	keepItems()
+	putItems(state.items)
+	local ok, err = pcall(function()
+		for _, e in ipairs(edits) do
+			applyItemEdit(e)
+		end
+	end)
+	if not ok then
+		putItems(state.items)
+	end
+	build.itemsTab:PopulateSlots()
+	state.itemsEdited = ok and #edits > 0
+	recalc()
+	if not ok then
+		error(err, 0)
+	end
+	return summary()
 end
 
 -- The item in every slot it fits (or only in `slot`), as PoB's item tooltip does it.
@@ -1019,6 +1206,8 @@ function commands.import(p)
 	state.edited = false
 	state.tree = nil
 	state.treeEdited = false
+	state.items = nil
+	state.itemsEdited = false
 	state.own = nil
 	local xml = type(p.xml) == "string" and p.xml ~= "" and p.xml or nil
 	loadBuildFromXML(xml, p.name or char.name)
@@ -1889,52 +2078,46 @@ local function compose(node)
 	return (text:gsub("^<%?xml[^\n]*\n", ""))
 end
 
--- A title not taken in `titles` (a set of titles): `title`, else "title 2", "title 3"...
-local function freeTitle(title, titles)
-	local name, n = title, 1
-	while titles[name] do
-		n = n + 1
-		name = title .. " " .. n
-	end
-	return name
-end
-
--- Pover's changes as new sets for the build's file, named after the build's own with p.suffix: the passives as a new
--- tree (`spec`, PoB's <Spec>, the tree list's next), the gems as a new skill set (`skill_set`, PoB's <SkillSet>,
--- numbered after the build's own). Only what Pover changed.
-function commands.save_sets(p)
+-- Pover's changes, to write over the build's own in its file: the items (`items`, PoB's <Items>, each item set with
+-- the weapon set the file had), the tree shown (`spec`, PoB's <Spec>, at `spec_index` in the tree list) and the skill
+-- set shown (`skill_set`, PoB's <SkillSet> of id `skill_set_id`). Only what Pover changed.
+function commands.save_build()
 	needBuild()
-	local suffix = type(p.suffix) == "string" and p.suffix or " (Pover)"
 	local out = obj()
-	if state.treeEdited then
-		local titles = { }
-		for _, spec in ipairs(build.treeTab.specList) do
-			titles[spec.title or "Default"] = true
+	if state.itemsEdited then
+		local tab = build.itemsTab
+		local picked = { }
+		for id, set in pairs(tab.itemSets) do
+			picked[id] = { set.weaponSet, set.useSecondWeaponSet }
+			local file = state.weaponSets and state.weaponSets[id]
+			if file then
+				set.weaponSet, set.useSecondWeaponSet = file[1], file[2]
+			end
 		end
+		local node = { elem = "Items" }
+		local ok, err = pcall(tab.Save, tab, node)
+		for id, set in pairs(tab.itemSets) do
+			set.weaponSet, set.useSecondWeaponSet = picked[id][1], picked[id][2]
+		end
+		if not ok then
+			error(err, 0)
+		end
+		out.items = compose(node)
+	end
+	if state.treeEdited then
 		local node = { elem = "Spec" }
 		build.spec:Save(node)
-		node.attrib.title = freeTitle((build.spec.title or "Default") .. suffix, titles)
 		out.spec = compose(node)
-		out.spec_id = #build.treeTab.specList + 1
-		out.spec_title = node.attrib.title
+		out.spec_index = build.treeTab.activeSpec
 	end
 	if state.edited then
 		local tab = build.skillsTab
 		local saved = { elem = "Skills" }
 		tab:Save(saved)
-		local titles, last = { }, 0
-		for id, set in pairs(tab.skillSets) do
-			titles[set.title or "Default"] = true
-			last = math.max(last, id)
-		end
 		for _, child in ipairs(saved) do
 			if child.elem == "SkillSet" and child.attrib.id == tostring(tab.activeSkillSetId) then
-				local own = tab.skillSets[tab.activeSkillSetId].title or "Default"
-				child.attrib.id = tostring(last + 1)
-				child.attrib.title = freeTitle(own .. suffix, titles)
 				out.skill_set = compose(child)
-				out.skill_set_id = last + 1
-				out.skill_set_title = child.attrib.title
+				out.skill_set_id = tab.activeSkillSetId
 			end
 		end
 	end

@@ -216,10 +216,16 @@ pub(crate) fn worn(item: &StepItem) -> WornItem {
         lines: item
             .implicits
             .iter()
-            .map(|t| ItemLine { text: t.clone(), kind: "implicit".into() })
-            .chain(item.mods.iter().map(|t| ItemLine { text: t.clone(), kind: "explicit".into() }))
+            .map(|t| ItemLine { text: t.clone(), kind: "implicit".into(), ..Default::default() })
+            .chain(item.mods.iter().map(|t| ItemLine {
+                text: t.clone(),
+                kind: "explicit".into(),
+                explicit: true,
+                ..Default::default()
+            }))
             .collect(),
         active: true,
+        ..Default::default()
     }
 }
 

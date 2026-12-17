@@ -24,7 +24,7 @@ use crate::ui::icons;
 use crate::ui::inventory::{art, line_color, rarity};
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, link, menu_row, primary_button, segmented, select_box};
+use crate::ui::widgets::{button, chip, link, menu_row, primary_button, segmented, select_box, tip};
 use crate::win32::window::open_external;
 
 type Pics = HashMap<Picture, PathBuf>;
@@ -46,7 +46,7 @@ fn tab(id: &'static str, label: &str, on: bool) -> Stateful<Div> {
 }
 
 /// Where the workspace is, beside its tab: "Upgrades for your Gloves ✕".
-fn crumb(id: &'static str, label: String) -> Stateful<Div> {
+pub(crate) fn crumb(id: &'static str, label: String) -> Stateful<Div> {
     div()
         .id(id)
         .h(px(26.))
@@ -246,6 +246,11 @@ impl MainWindow {
             }
             BuildView::Upgrades => {
                 let (controls, body) = self.pob_upgrades_view(summary, width, cx);
+                head = head.children(controls);
+                body
+            }
+            BuildView::Hand => {
+                let (controls, body) = self.pob_hand_view(summary, width - 26., cx);
                 head = head.children(controls);
                 body
             }
@@ -710,6 +715,19 @@ fn slot_card(
     };
     let key = slot.slot.clone();
     let pick = slot.slot.clone();
+    let (put_slot, put_label) = (slot.slot.clone(), slot.label.clone());
+    let put_on = cx.listener(move |this, _, _, cx| {
+        cx.stop_propagation();
+        let (slot, label) = (put_slot.clone(), put_label.clone());
+        this.pages.pob_view = BuildView::Equipment;
+        this.pages.pob_preview = None;
+        this.pages.pob_changes = None;
+        this.state.update(cx, |s, cx| {
+            let name = s.pob.compare.as_ref().and_then(|c| c.as_ref().ok()).and_then(|c| c.name.clone());
+            let label = tr!("{} put on in {}", name.unwrap_or_default(), label);
+            s.pob_put_on(slot, label, cx);
+        });
+    });
     let changes: Vec<StatChange> = slot.boss_changes.clone();
     let count = changes.len();
     let figure = |label: String, now: Option<f64>, was: Option<f64>| {
@@ -747,7 +765,11 @@ fn slot_card(
                 .items_center()
                 .gap(px(6.))
                 .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(title))
-                .when(best, |d| d.child(chip(tr!("Best slot"), theme::ACCENT))),
+                .when(best, |d| d.child(chip(tr!("Best slot"), theme::ACCENT)))
+                .child(button(("pob-put-on", index), tr!("Put on"), put_on).tooltip(tip(vec![
+                    tr!("Puts the item in this slot, as a change you can undo.").into(),
+                    tr!("Click it then in Equipment to change it by hand; Save in build keeps it.").into(),
+                ]))),
         )
         .child(
             div()

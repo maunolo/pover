@@ -2906,6 +2906,111 @@ impl CraftItem {
     }
 }
 
+// ------------------------------------------------------------------ an item a build wears
+
+/// An explicit line of an item a build wears, as Path of Building has it: one game line, with its side when known.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BuildLine {
+    pub text: String,
+    pub affix: Option<u8>,
+    pub fractured: bool,
+    pub desecrated: bool,
+    pub crafted: bool,
+}
+
+/// A line with its numbers (ranges or values) as `#` and no signs: lines that can be the same modifier look alike.
+fn line_shape(line: &str) -> String {
+    let shape = RANGE.replace_all(line.trim(), "#");
+    NUMBER.replace_all(&shape, "#").replace(['+', '-'], "")
+}
+
+impl CraftItem {
+    /// An item a build wears, read from its explicit lines: each run of lines that one modifier of the item's pool
+    /// reads, the longest first, with its values within its ranges, on its side when known and no family twice. The
+    /// lines no modifier reads are answered by index, to keep as they are. `None` when Pover has no pool for the base.
+    pub fn from_lines(base: &str, ilvl: u32, rarity: Rarity, lines: &[BuildLine]) -> Option<(CraftItem, Vec<usize>)> {
+        let d = data();
+        let kind = d.kinds.iter().position(|k| k.bases.iter().any(|b| b == base))?;
+        let k = &d.kinds[kind];
+        let mut out = CraftItem::new(kind, base, ilvl.max(1));
+        out.rarity = rarity;
+        let essences: Vec<usize> = k.essences.iter().map(|e| e.id).collect();
+        let usual: Vec<usize> = k
+            .mods
+            .iter()
+            .map(|&(id, _)| id)
+            .chain(k.desecrated.iter().copied())
+            .chain(k.bloodmarks.iter().copied())
+            .collect();
+        let shapes: HashMap<usize, Vec<String>> = usual
+            .iter()
+            .chain(&essences)
+            .map(|&id| (id, d.mods[id].text.iter().map(|l| line_shape(l)).collect()))
+            .collect();
+        let longest = shapes.values().map(Vec::len).max().unwrap_or(1);
+        let line_shapes: Vec<String> = lines.iter().map(|l| line_shape(&l.text)).collect();
+        let mut fams: HashSet<&str> = HashSet::new();
+        let mut unread = Vec::new();
+        let mut i = 0;
+        while i < lines.len() {
+            let mut found: Option<(usize, Vec<f64>, usize)> = None;
+            'sizes: for n in (1..=longest.min(lines.len() - i)).rev() {
+                let run = &lines[i..i + n];
+                // A modifier's lines share its state and its side.
+                let first = &run[0];
+                let same = run.iter().all(|l| {
+                    (l.fractured, l.desecrated, l.crafted) == (first.fractured, first.desecrated, first.crafted)
+                });
+                let sides: HashSet<u8> = run.iter().filter_map(|l| l.affix).collect();
+                if !same || sides.len() > 1 {
+                    continue;
+                }
+                let side = sides.into_iter().next();
+                let texts: Vec<String> = run.iter().map(|l| l.text.clone()).collect();
+                let pool: Box<dyn Iterator<Item = &usize>> = if first.crafted {
+                    Box::new(essences.iter().chain(&usual))
+                } else {
+                    Box::new(usual.iter().chain(&essences))
+                };
+                for &id in pool {
+                    let def = &d.mods[id];
+                    let shape = &shapes[&id];
+                    if shape.len() != n || shape.iter().zip(&line_shapes[i..i + n]).any(|(a, b)| a != b) {
+                        continue;
+                    }
+                    if side.is_some_and(|s| s != def.affix) || def.fam.iter().any(|f| fams.contains(f.as_str())) {
+                        continue;
+                    }
+                    let Some(values) = read_values(&def.text, &texts) else { continue };
+                    let within = ranges(&def.text)
+                        .iter()
+                        .zip(&values)
+                        .all(|(&(lo, hi, _), &v)| v >= lo - 1e-9 && v <= hi + 1e-9);
+                    if within {
+                        found = Some((id, values, n));
+                        break 'sizes;
+                    }
+                }
+            }
+            match found {
+                Some((id, values, n)) => {
+                    let mut m = CraftMod::new(id, values);
+                    m.fractured = lines[i].fractured;
+                    m.desecrated = lines[i].desecrated;
+                    fams.extend(d.mods[id].fam.iter().map(String::as_str));
+                    out.mods.push(m);
+                    i += n;
+                }
+                None => {
+                    unread.push(i);
+                    i += 1;
+                }
+            }
+        }
+        Some((out, unread))
+    }
+}
+
 // ------------------------------------------------------------------ editing by hand
 
 /// Values kept within their ranges, at the ranges' decimals.

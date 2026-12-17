@@ -45,7 +45,9 @@ pub struct PobState {
     pub skills: super::skills::Skills,
     /// The Passive tree tab: the tree drawn, the passive changes tried.
     pub tree: super::tree::Tree,
-    /// The order the gem and passive changes were made in (for Undo).
+    /// Item changes: a copied item put on, items changed by hand.
+    pub items: super::items::Items,
+    /// The order the gem, passive and item changes were made in (for Undo).
     pub changes: Vec<super::changes::Change>,
     /// The character the build shown was imported from (PoB's hash of its name), and the account's characters.
     pub character_hash: Option<String>,
@@ -235,9 +237,10 @@ impl Pover {
         self.pob.generation += 1;
         let generation = self.pob.generation;
         self.pob.build_name = Some(name.clone());
-        // The worker loads the build's own gems and passives.
+        // The worker loads the build's own gems, passives and items.
         self.pob_skills_reset();
         self.pob_tree_reset();
+        self.pob_items_reset();
         if again {
             if let Some(text) = self.pob.compare.is_some().then(|| self.pob.compare_item.clone()).flatten() {
                 self.pob.pending_compare = Some((text, Target::Page));
@@ -282,6 +285,9 @@ impl Pover {
         }
         if pick.loadout.is_some() || pick.spec.is_some() {
             self.pob_tree_reset();
+        }
+        if pick.loadout.is_some() || pick.item_set.is_some() {
+            self.pob_items_reset();
         }
         self.pob.generation += 1;
         let generation = self.pob.generation;

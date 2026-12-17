@@ -433,10 +433,48 @@ pub enum Request {
         mode: u8,
         attribute: Attribute,
     },
-    /// Pover's changes as new sets for the build's file, named after the build's own with `suffix` ([`NewSets`]).
-    SaveSets {
-        suffix: String,
+    /// The build's own items with these changes, in order (none: as the build has them), answering the new
+    /// [`Summary`]. Nothing is saved.
+    Items {
+        edits: Vec<ItemEdit>,
     },
+    /// Pover's changes, to write over the build's own items, tree and skill set in its file ([`SavedBuild`]).
+    SaveBuild,
+}
+
+/// A change to an item worn, tried in Pover only: the item in `slot` (PoB's slot name), or `raw` (an item's text, as
+/// the game copies it) in its place, with what is given changed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemEdit {
+    pub slot: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw: Option<String>,
+    /// PoB's rarity ("RARE").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<String>,
+    /// Every explicit line, in order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explicits: Option<Vec<ExplicitLine>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<u32>,
+    /// How many augment sockets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sockets: Option<u32>,
+    /// The augment in each socket (its name; "" for none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runes: Option<Vec<String>>,
+}
+
+/// An explicit line of an item, as PoB keeps it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExplicitLine {
+    pub text: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub fractured: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub desecrated: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub crafted: bool,
 }
 
 /// A change to the build's gems, tried in Pover only. `group` is PoB's skill group, `gem` the gem's place in it
@@ -688,17 +726,17 @@ pub struct PassiveTry {
     pub nodes: Vec<u32>,
 }
 
-/// Pover's changes as new sets for the build's file: a tree (PoB's `<Spec>`, the tree list's next) and a skill set
-/// (`<SkillSet>`), for what was changed.
+/// Pover's changes, to write over the build's own in its file, for what was changed: the items (PoB's `<Items>`), the
+/// tree shown (`<Spec>`, at `spec_index` in the tree list, from 1) and the skill set shown (`<SkillSet>` of id
+/// `skill_set_id`).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
-pub struct NewSets {
+pub struct SavedBuild {
+    pub items: Option<String>,
     pub spec: Option<String>,
-    pub spec_id: Option<u32>,
-    pub spec_title: Option<String>,
+    pub spec_index: Option<u32>,
     pub skill_set: Option<String>,
     pub skill_set_id: Option<u32>,
-    pub skill_set_title: Option<String>,
 }
 
 /// The build as PoB saves it.
@@ -1050,15 +1088,26 @@ pub struct WornItem {
     pub lines: Vec<ItemLine>,
     /// In use: the weapon set active, a socket the build has.
     pub active: bool,
+    pub item_level: Option<u32>,
+    pub quality: Option<u32>,
+    /// How many augment sockets.
+    pub sockets: Option<u32>,
+    /// The augment in each socket (its name; "" for none).
+    pub runes: Vec<String>,
+    pub corrupted: bool,
 }
 
-/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated" or
-/// "crafted".
+/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated",
+/// "crafted" or "unsupported".
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ItemLine {
     pub text: String,
     pub kind: String,
+    /// One of the item's explicit lines (whatever its kind).
+    pub explicit: bool,
+    /// Its side ("prefix", "suffix"), when PoB knows it.
+    pub affix: Option<String>,
 }
 
 /// What each line of an item would add to the build, in the order asked ([`Request::Lines`]).

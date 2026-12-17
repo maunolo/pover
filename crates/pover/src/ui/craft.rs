@@ -48,18 +48,20 @@ const BASE_KEY: &str = "craft-base";
 const MOD_KEY: &str = "craft-mods";
 /// The modifier editor's value fields: "craft-val-0", "craft-val-1"…
 const VALUE_KEY: &str = "craft-val-";
+/// The Build page's, likewise.
+const BUILD_VALUE_KEY: &str = "pob-val-";
 const DEFAULT_ILVL: u32 = 82;
 
-const DESECRATED: u32 = 0xd88a6a;
+pub(crate) const DESECRATED: u32 = 0xd88a6a;
 const FRACTURED: u32 = 0xc9a66b;
-const ESSENCE: u32 = 0xb48ad8;
+pub(crate) const ESSENCE: u32 = 0xb48ad8;
 const ENCHANT: u32 = 0x9fb8e8;
 /// The game's colour for implicit modifiers, as the Build page's item cards draw them.
 const IMPLICIT: u32 = 0x8ea8ff;
-const CORRUPTED: u32 = 0xd25b5b;
+pub(crate) const CORRUPTED: u32 = 0xd25b5b;
 const QUALITY: u32 = 0x8fc7a0;
 /// Forgemarks, Bloodmarks and Bloodforged modifiers.
-const MARK: u32 = 0xe0707a;
+pub(crate) const MARK: u32 = 0xe0707a;
 /// The lines socketed augments add, as the price check draws runes.
 const RUNE: u32 = 0x9fd3e6;
 
@@ -312,6 +314,35 @@ pub(crate) enum AddAs {
     Desecrated,
 }
 
+/// Where the hand editor works: the Crafting page's item, or an item the build wears (the Build page).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Host {
+    Craft,
+    Build,
+}
+
+impl Host {
+    /// The modifier editor's value fields: "craft-val-0", "pob-val-0"…
+    fn value_prefix(self) -> &'static str {
+        match self {
+            Host::Craft => VALUE_KEY,
+            Host::Build => BUILD_VALUE_KEY,
+        }
+    }
+}
+
+/// What is open in a hand editor.
+#[derive(Default)]
+pub(crate) struct HandState {
+    /// The modifier whose editor is open, with the item's version then: any other change closes it.
+    pub editing: Option<(usize, u64)>,
+    /// The socket whose augment list is open, likewise.
+    socket_open: Option<(usize, u64)>,
+    add_as: AddAs,
+    /// Pool groups showing their tiers.
+    pub open: HashSet<usize>,
+}
+
 /// What the page holds while the window lives. Nothing is saved.
 pub(crate) struct CraftState {
     pub kind: usize,
@@ -324,8 +355,8 @@ pub(crate) struct CraftState {
     pub odds_for: Option<OddsFor>,
     /// Modifiers wanted (a tier and the better ones of its group).
     pub targets: BTreeSet<usize>,
-    /// Pool groups showing their tiers.
-    pub open: HashSet<usize>,
+    /// The modifier editor, the socket list open, "Add as" and the pool groups open.
+    pub hand: HandState,
     /// The item picker's menu open.
     pub menu: Option<CraftMenu>,
     /// The menu a click outside just closed, so a click on its box doesn't open it again.
@@ -334,11 +365,6 @@ pub(crate) struct CraftState {
     base_filter: Option<usize>,
     /// Enter picked in a menu's search field: the page takes the keyboard back when it draws next.
     pub refocus: bool,
-    /// The modifier whose editor is open, with the item's `Session::version` then: any other change closes it.
-    editing: Option<(usize, u64)>,
-    /// The socket whose augment list is open, likewise.
-    socket_open: Option<(usize, u64)>,
-    add_as: AddAs,
     rng: Rng,
     odds: Option<(OddsKey, Option<Odds>)>,
 }
@@ -356,26 +382,23 @@ impl Default for CraftState {
             selected: None,
             odds_for: None,
             targets: BTreeSet::new(),
-            open: HashSet::new(),
+            hand: HandState::default(),
             menu: None,
             menu_closed: None,
             base_filter: None,
             refocus: false,
-            editing: None,
-            socket_open: None,
-            add_as: AddAs::Normal,
             rng: Rng::from_time(),
             odds: None,
         }
     }
 }
 
-fn pt_game() -> bool {
+pub(crate) fn pt_game() -> bool {
     i18n::game_lang() == Lang::Pt
 }
 
 /// An item, currency or class name as the game client writes it.
-fn game_name(en: &str) -> String {
+pub(crate) fn game_name(en: &str) -> String {
     if pt_game()
         && let Some(pt) = PtDicts::offline().pt_name(en)
     {
@@ -402,7 +425,7 @@ fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> {
 }
 
 /// Lines with their roll ranges, in the game client's language when its lists are loaded.
-fn game_ranged(text: &[String], pt: Option<&PtDicts>) -> Vec<String> {
+pub(crate) fn game_ranged(text: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
         Some(d) => craft::pt_ranged(text, d),
         None => text.to_vec(),
@@ -434,7 +457,7 @@ fn percent(p: f64) -> String {
     }
 }
 
-fn tier_color(tier: u8) -> u32 {
+pub(crate) fn tier_color(tier: u8) -> u32 {
     match tier {
         1 => theme::GOLD,
         2 | 3 => theme::GOOD,
@@ -442,7 +465,7 @@ fn tier_color(tier: u8) -> u32 {
     }
 }
 
-fn affix_tag(affix: u8) -> &'static str {
+pub(crate) fn affix_tag(affix: u8) -> &'static str {
     if affix == PREFIX { tr!("P") } else { tr!("S") }
 }
 
@@ -456,8 +479,8 @@ fn lord_name(lord: &str) -> &'static str {
 }
 
 /// The key of the modifier editor's field for the value at `j`.
-fn value_key(j: usize) -> String {
-    format!("{VALUE_KEY}{j}")
+fn value_key(host: Host, j: usize) -> String {
+    format!("{}{j}", host.value_prefix())
 }
 
 /// A roll range as a value field's placeholder: "80–89".
@@ -482,7 +505,7 @@ fn gains_text(gains: &[(Defence, f64)]) -> String {
 }
 
 /// A small square button of a stepper: "−", "+", "✕". Dimmed when it does nothing; its click doesn't reach the row.
-fn step_button(
+pub(crate) fn step_button(
     id: impl Into<ElementId>,
     glyph: &'static str,
     enabled: bool,
@@ -811,7 +834,7 @@ impl MainWindow {
         }
         c.kind = kind;
         c.targets.clear();
-        c.open.clear();
+        c.hand.open.clear();
         self.craft_reset(base, cx);
     }
 
@@ -891,7 +914,11 @@ impl MainWindow {
     /// the values typed.
     pub(crate) fn craft_search_submitted(&mut self, key: &str, cx: &mut Context<Self>) {
         if key.starts_with(VALUE_KEY) {
-            self.craft_values_submitted(cx);
+            self.hand_values_submitted(Host::Craft, cx);
+            return;
+        }
+        if key.starts_with(BUILD_VALUE_KEY) {
+            self.hand_values_submitted(Host::Build, cx);
             return;
         }
         let c = &self.pages.craft;
@@ -1008,7 +1035,7 @@ impl MainWindow {
                 let c = &mut self.pages.craft;
                 if c.kind != it.kind {
                     c.targets.clear();
-                    c.open.clear();
+                    c.hand.open.clear();
                 }
                 c.kind = it.kind;
                 c.session = Some(Session::new(it));
@@ -1059,34 +1086,61 @@ impl MainWindow {
 
     // ------------------------------------------------------------ changes by hand
 
+    fn hand(&self, host: Host) -> &HandState {
+        match host {
+            Host::Craft => &self.pages.craft.hand,
+            Host::Build => &self.pages.pob_hand.hand,
+        }
+    }
+
+    fn hand_mut(&mut self, host: Host) -> &mut HandState {
+        match host {
+            Host::Craft => &mut self.pages.craft.hand,
+            Host::Build => &mut self.pages.pob_hand.hand,
+        }
+    }
+
+    /// The item changed by hand, and its version: a number every change to it changes.
+    fn hand_item(&self, host: Host) -> Option<(&CraftItem, u64)> {
+        match host {
+            Host::Craft => self.pages.craft.session.as_ref().map(|s| (&s.item, s.version)),
+            Host::Build => self.pages.pob_hand.current(),
+        }
+    }
+
     /// The modifier whose editor is open, while the item is as it was when it opened.
-    fn craft_editing(&self) -> Option<usize> {
-        let c = &self.pages.craft;
-        let version = c.session.as_ref()?.version;
-        c.editing.filter(|&(_, v)| v == version).map(|(i, _)| i)
+    pub(crate) fn hand_editing(&self, host: Host) -> Option<usize> {
+        let version = self.hand_item(host)?.1;
+        self.hand(host).editing.filter(|&(_, v)| v == version).map(|(i, _)| i)
     }
 
     /// The socket whose augment list is open, likewise.
-    fn craft_socket_open(&self) -> Option<usize> {
-        let c = &self.pages.craft;
-        let version = c.session.as_ref()?.version;
-        c.socket_open.filter(|&(_, v)| v == version).map(|(i, _)| i)
+    fn hand_socket_open(&self, host: Host) -> Option<usize> {
+        let version = self.hand_item(host)?.1;
+        self.hand(host).socket_open.filter(|&(_, v)| v == version).map(|(i, _)| i)
     }
 
-    /// A change made by hand: one step to undo, nothing used up. The modifier editor stays open; a change it can't
-    /// make says why.
-    fn craft_edit(
+    /// A change made by hand: on the Crafting page one step to undo, nothing used up; on the Build page a change
+    /// the build is calculated with. The modifier editor stays open; a change it can't make says why.
+    pub(crate) fn hand_edit(
         &mut self,
+        host: Host,
         change: impl FnOnce(&CraftItem, &mut Rng) -> Result<CraftItem, &'static str>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let editing = self.craft_editing();
-        let c = &mut self.pages.craft;
-        let Some(s) = c.session.as_mut() else { return false };
-        match change(&s.item, &mut c.rng) {
-            Ok(item) => {
-                s.edit(item);
-                c.editing = editing.map(|i| (i, s.version));
+        let editing = self.hand_editing(host);
+        let done = match host {
+            Host::Craft => {
+                let c = &mut self.pages.craft;
+                let Some(s) = c.session.as_mut() else { return false };
+                change(&s.item, &mut c.rng).map(|item| s.edit(item))
+            }
+            Host::Build => self.pob_hand_edit(change, cx),
+        };
+        match done {
+            Ok(()) => {
+                let version = self.hand_item(host).map_or(0, |(_, v)| v);
+                self.hand_mut(host).editing = editing.map(|i| (i, version));
                 cx.notify();
                 true
             }
@@ -1098,12 +1152,11 @@ impl MainWindow {
     }
 
     /// Takes a modifier off the item (its ✕). The editor of another modifier stays open on it.
-    fn craft_remove(&mut self, at: usize, cx: &mut Context<Self>) {
-        let editing = self.craft_editing();
-        if self.craft_edit(|it, _| it.without_mod(at), cx) {
-            let c = &mut self.pages.craft;
-            let version = c.session.as_ref().map_or(0, |s| s.version);
-            c.editing = match editing {
+    pub(crate) fn hand_remove(&mut self, host: Host, at: usize, cx: &mut Context<Self>) {
+        let editing = self.hand_editing(host);
+        if self.hand_edit(host, |it, _| it.without_mod(at), cx) {
+            let version = self.hand_item(host).map_or(0, |(_, v)| v);
+            self.hand_mut(host).editing = match editing {
                 Some(i) if i > at => Some((i - 1, version)),
                 Some(i) if i < at => Some((i, version)),
                 _ => None,
@@ -1112,69 +1165,68 @@ impl MainWindow {
     }
 
     /// Opens the editor of a modifier (its tier, values and state), or closes it.
-    fn craft_toggle_editor(&mut self, at: usize, cx: &mut Context<Self>) {
-        let open = self.craft_editing() == Some(at);
-        let c = &mut self.pages.craft;
-        let Some(version) = c.session.as_ref().map(|s| s.version) else { return };
-        c.editing = (!open).then_some((at, version));
+    pub(crate) fn hand_toggle_editor(&mut self, host: Host, at: usize, cx: &mut Context<Self>) {
+        let open = self.hand_editing(host) == Some(at);
+        let Some(version) = self.hand_item(host).map(|(_, v)| v) else { return };
+        self.hand_mut(host).editing = (!open).then_some((at, version));
         if !open {
-            self.craft_show_values(cx);
+            self.hand_show_values(host, cx);
         }
         cx.notify();
     }
 
     /// The editor's value fields, each with its range as the placeholder.
-    fn craft_value_inputs(&mut self, text: &[String], cx: &mut Context<Self>) -> Vec<Entity<TextInput>> {
+    fn hand_value_inputs(&mut self, host: Host, text: &[String], cx: &mut Context<Self>) -> Vec<Entity<TextInput>> {
         craft::ranges(text)
             .into_iter()
             .enumerate()
-            .map(|(j, r)| self.search_input(&value_key(j), &range_text(r), cx))
+            .map(|(j, r)| self.search_input(&value_key(host, j), &range_text(r), cx))
             .collect()
     }
 
     /// The editor's value fields show the values of its modifier.
-    fn craft_show_values(&mut self, cx: &mut Context<Self>) {
-        let Some(at) = self.craft_editing() else { return };
-        let Some(m) = self.pages.craft.session.as_ref().and_then(|s| s.item.mods.get(at)).cloned() else { return };
+    fn hand_show_values(&mut self, host: Host, cx: &mut Context<Self>) {
+        let Some(at) = self.hand_editing(host) else { return };
+        let Some(m) = self.hand_item(host).and_then(|(it, _)| it.mods.get(at)).cloned() else { return };
         let Some(d) = m.def() else { return };
-        self.craft_value_inputs(&d.text, cx);
+        self.hand_value_inputs(host, &d.text, cx);
         for (j, ((_, _, dec), v)) in craft::ranges(&d.text).into_iter().zip(&m.values).enumerate() {
-            self.set_query(&value_key(j), &craft::format_value(*v, dec), cx);
+            self.set_query(&value_key(host, j), &craft::format_value(*v, dec), cx);
         }
     }
 
     /// Enter in a value field: the modifier takes the values typed (a field left as it was keeps its value).
-    fn craft_values_submitted(&mut self, cx: &mut Context<Self>) {
-        let Some(at) = self.craft_editing() else { return };
-        let Some(old) = self.pages.craft.session.as_ref().and_then(|s| s.item.mods.get(at)).map(|m| m.values.clone())
-        else {
+    fn hand_values_submitted(&mut self, host: Host, cx: &mut Context<Self>) {
+        let Some(at) = self.hand_editing(host) else { return };
+        let Some(old) = self.hand_item(host).and_then(|(it, _)| it.mods.get(at)).map(|m| m.values.clone()) else {
             return;
         };
         let values: Vec<f64> = old
             .iter()
             .enumerate()
-            .map(|(j, &was)| self.query(&value_key(j), cx).trim().replace(',', ".").parse().unwrap_or(was))
+            .map(|(j, &was)| self.query(&value_key(host, j), cx).trim().replace(',', ".").parse().unwrap_or(was))
             .collect();
-        self.craft_set_values(at, values, cx);
+        self.hand_set_values(host, at, values, cx);
     }
 
     /// The modifier at `at` with these values, kept within their ranges; the fields show the values kept.
-    fn craft_set_values(&mut self, at: usize, values: Vec<f64>, cx: &mut Context<Self>) {
-        if self.craft_edit(|it, _| it.with_values(at, &values), cx) {
-            self.craft_show_values(cx);
+    fn hand_set_values(&mut self, host: Host, at: usize, values: Vec<f64>, cx: &mut Context<Self>) {
+        if self.hand_edit(host, |it, _| it.with_values(at, &values), cx) {
+            self.hand_show_values(host, cx);
         }
     }
 
     /// The modifier at `at` as another tier of its group.
-    fn craft_set_tier(&mut self, at: usize, id: usize, cx: &mut Context<Self>) {
-        if self.craft_edit(|it, _| it.with_tier(at, id), cx) {
-            self.craft_show_values(cx);
+    fn hand_set_tier(&mut self, host: Host, at: usize, id: usize, cx: &mut Context<Self>) {
+        if self.hand_edit(host, |it, _| it.with_tier(at, id), cx) {
+            self.hand_show_values(host, cx);
         }
     }
 
     /// The modifier at `at` with new values rolled.
-    fn craft_reroll_values(&mut self, at: usize, cx: &mut Context<Self>) {
-        let ok = self.craft_edit(
+    fn hand_reroll_values(&mut self, host: Host, at: usize, cx: &mut Context<Self>) {
+        let ok = self.hand_edit(
+            host,
             |it, rng| match it.mods.get(at).and_then(CraftMod::def) {
                 Some(d) => it.with_values(at, &craft::roll(&d.text, rng)),
                 None => Err(tr!("This modifier can't roll on this item.")),
@@ -1182,30 +1234,61 @@ impl MainWindow {
             cx,
         );
         if ok {
-            self.craft_show_values(cx);
+            self.hand_show_values(host, cx);
         }
     }
 
     /// Adds a modifier of the pool (its ＋), fractured or desecrated as "Add as" says.
-    fn craft_add(&mut self, id: usize, cx: &mut Context<Self>) {
-        let add = self.pages.craft.add_as;
-        self.craft_edit(|it, rng| it.with_mod(id, add == AddAs::Fractured, add == AddAs::Desecrated, rng), cx);
+    fn hand_add(&mut self, host: Host, id: usize, cx: &mut Context<Self>) {
+        let add = self.hand(host).add_as;
+        self.hand_edit(host, |it, rng| it.with_mod(id, add == AddAs::Fractured, add == AddAs::Desecrated, rng), cx);
     }
 
     /// Opens a socket's augment list, or closes it.
-    fn craft_toggle_socket(&mut self, socket: usize, cx: &mut Context<Self>) {
-        let open = self.craft_socket_open() == Some(socket);
-        let c = &mut self.pages.craft;
-        let Some(version) = c.session.as_ref().map(|s| s.version) else { return };
-        c.socket_open = (!open).then_some((socket, version));
+    fn hand_toggle_socket(&mut self, host: Host, socket: usize, cx: &mut Context<Self>) {
+        let open = self.hand_socket_open(host) == Some(socket);
+        let Some(version) = self.hand_item(host).map(|(_, v)| v) else { return };
+        self.hand_mut(host).socket_open = (!open).then_some((socket, version));
         cx.notify();
     }
 
     /// Puts an augment in a socket (`None`: empties it) and closes its list.
-    fn craft_set_augment(&mut self, socket: usize, augment: Option<usize>, cx: &mut Context<Self>) {
-        if self.craft_edit(|it, _| it.with_augment(socket, augment), cx) {
-            self.pages.craft.socket_open = None;
+    fn hand_set_augment(&mut self, host: Host, socket: usize, augment: Option<usize>, cx: &mut Context<Self>) {
+        if self.hand_edit(host, |it, _| it.with_augment(socket, augment), cx) {
+            self.hand_mut(host).socket_open = None;
         }
+    }
+
+    /// "Add as" in a hand editor's pool: normal, fractured, or desecrated where the item takes abyssal bones.
+    pub(crate) fn hand_add_as_row(&mut self, host: Host, item: &CraftItem, cx: &mut Context<Self>) -> Div {
+        let bones = item.kind().bone().is_some();
+        let add_as = match self.hand(host).add_as {
+            AddAs::Desecrated if !bones => AddAs::Normal,
+            a => a,
+        };
+        let mut ways =
+            vec![(AddAs::Normal, i18n::game_word("normal")), (AddAs::Fractured, i18n::game_word("fractured"))];
+        if bones {
+            ways.push((AddAs::Desecrated, i18n::game_word("desecrated")));
+        }
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(small(tr!("Add as"), theme::FAINT).pr(px(4.)))
+            .children(ways.into_iter().map(|(a, label)| {
+                choice(
+                    ElementId::Name(format!("cr-add-as:{a:?}").into()),
+                    label,
+                    a == add_as,
+                    cx.listener(move |this, _, _, cx| {
+                        this.hand_mut(host).add_as = a;
+                        cx.notify();
+                    }),
+                )
+            }))
+            .child(small(tr!("+ on a tier puts it on the item."), theme::FAINT).pl(px(4.)))
     }
 
     /// Debug demo: a rare item a few steps in, with targets; "craft-reveal" with a desecrated modifier to reveal;
@@ -1294,7 +1377,7 @@ impl MainWindow {
             if page == "craft-edit" {
                 editing = armour.and_then(|id| s.item.mods.iter().position(|m| m.def == Some(id)));
             } else {
-                c.socket_open = Some((2, s.version));
+                c.hand.socket_open = Some((2, s.version));
             }
         }
         // A Vaal Orb that added an enchantment; then an Architect's Orb that didn't destroy the item.
@@ -1326,7 +1409,7 @@ impl MainWindow {
         }
         let k = &kinds[kind];
         c.targets.clear();
-        c.open.clear();
+        c.hand.open.clear();
         if page == "craft-bone" {
             // A suffix of Amanamu's as the target, with the Omen of the Liege on (the ring has room for suffixes).
             if let Some(g) = k
@@ -1335,7 +1418,7 @@ impl MainWindow {
                 .position(|g| g.desecrated && g.affix == SUFFIX && g.label.contains("Fire and Chaos Resistances"))
             {
                 c.targets.extend(k.groups[g].tiers.iter().take(2).map(|t| t.0));
-                c.open.insert(g);
+                c.hand.open.insert(g);
             }
             c.omens = [Omen::Liege].into_iter().collect();
             c.selected = Some(Action::Desecrate(Bone::Preserved));
@@ -1358,7 +1441,7 @@ impl MainWindow {
             for (label, upto) in [("#% increased Movement Speed", 2), ("+# to maximum Life", 3)] {
                 if let Some((g, ids)) = want(label, upto) {
                     c.targets.extend(ids);
-                    c.open.insert(g);
+                    c.hand.open.insert(g);
                 }
             }
             c.omens = if page == "craft-temple" { none } else { [Omen::SinistralExaltation].into_iter().collect() };
@@ -1373,15 +1456,15 @@ impl MainWindow {
         let version = s.version;
         c.session = Some(s);
         c.menu = None;
-        c.editing = editing.map(|i| (i, version));
+        c.hand.editing = editing.map(|i| (i, version));
         if page == "craft-edit" {
-            self.craft_show_values(cx);
+            self.hand_show_values(Host::Craft, cx);
             // The pool filtered to the Armour modifiers, their tiers open.
             self.search_input(MOD_KEY, tr!("Filter modifiers…"), cx);
             self.set_query(MOD_KEY, "armour", cx);
             let k = &craft::data().kinds[kind];
             if let Some(g) = k.groups.iter().position(|g| g.label == "#% increased Armour" && !g.desecrated) {
-                self.pages.craft.open.insert(g);
+                self.pages.craft.hand.open.insert(g);
             }
         }
         if page == "craft-bone" {
@@ -2026,7 +2109,7 @@ impl MainWindow {
         let targets = c.targets.clone();
         let color = rarity_color(item.rarity.name());
         let title = if item.rarity == Rarity::Rare { game_name(&item.base) } else { item.title() };
-        let editing = self.craft_editing();
+        let editing = self.hand_editing(Host::Craft);
         let art = kind.art_of(&item.base).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
         // With Hinekora's Lock on, the currency picked shows its result before it's used.
         let foreseen = item.locked.and(c.selected.clone()).filter(|a| *a != Action::Lock).map(|a| {
@@ -2099,7 +2182,7 @@ impl MainWindow {
                 ),
                 theme::FAINT,
             )));
-        card = card.child(self.craft_props(&item, pt, cx));
+        card = card.child(self.hand_props(Host::Craft, &item, true, pt, cx));
         if let Some(d) = craft_defences(&item) {
             card = card.child(d);
         }
@@ -2168,9 +2251,9 @@ impl MainWindow {
             .chain((0..item.mods.len()).filter(|&i| item.mods[i].affix == SUFFIX))
             .collect();
         for i in order {
-            card = card.child(self.craft_mod_row(&item, i, kind, &targets, pt, cx));
+            card = card.child(self.hand_mod_row(Host::Craft, &item, i, &targets, pt, cx));
             if editing == Some(i) {
-                card = card.children(self.craft_mod_editor(&item, i, pt, cx));
+                card = card.children(self.hand_mod_editor(Host::Craft, &item, i, pt, cx));
             }
         }
         // The Reforging Bench on the card too: its place in the currency list is often below the window's edge.
@@ -2214,32 +2297,38 @@ impl MainWindow {
         ))
     }
 
-    fn craft_mod_row(
+    /// A modifier of the item: its side, tier, lines, range and state, ✕ to remove it; a click opens its editor.
+    pub(crate) fn hand_mod_row(
         &mut self,
+        host: Host,
         item: &CraftItem,
         i: usize,
-        kind: &KindDef,
         targets: &BTreeSet<usize>,
         pt: Option<&PtDicts>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let m: &CraftMod = &item.mods[i];
+        let kind = item.kind();
         // A mark dropped on the row goes on this modifier; other currency goes on the item, as dropped on its card.
+        let drop = (host == Host::Craft).then(|| {
+            cx.listener(move |this: &mut Self, d: &Dragged, _: &mut Window, cx: &mut Context<Self>| {
+                let action = match d.0 {
+                    Action::Mark(mark, _) => Action::Mark(mark, Some(i)),
+                    ref other => other.clone(),
+                };
+                this.craft_apply(action, cx)
+            })
+        });
         let row = div()
             .id(ElementId::Name(format!("cr-mod:{i}").into()))
             .px(px(2.))
             .rounded(px(3.))
             .border_1()
             .border_color(rgba(0x0000_0000))
-            .on_drop(cx.listener(move |this, d: &Dragged, _, cx| {
-                let action = match d.0 {
-                    Action::Mark(mark, _) => Action::Mark(mark, Some(i)),
-                    ref other => other.clone(),
-                };
-                this.craft_apply(action, cx)
-            }))
-            .drag_over::<Dragged>(|s, d, _, _| {
-                if matches!(d.0, Action::Mark(..)) { s.bg(rgba(theme::with_alpha(MARK, 0.18))) } else { s }
+            .when_some(drop, |d, drop| {
+                d.on_drop(drop).drag_over::<Dragged>(|s, d, _, _| {
+                    if matches!(d.0, Action::Mark(..)) { s.bg(rgba(theme::with_alpha(MARK, 0.18))) } else { s }
+                })
             });
         let tag = div()
             .w(px(16.))
@@ -2294,15 +2383,15 @@ impl MainWindow {
                     cx.listener(move |this, _, _, cx| this.craft_apply(Action::Reroll(i), cx)),
                 ));
             }
-            return row.flex().items_start().gap(px(6.)).child(tag).child(col).child(remove_button(i, cx));
+            return row.flex().items_start().gap(px(6.)).child(tag).child(col).child(remove_button(host, i, cx));
         }
         // A mark currency picked: a click puts it on this modifier. Otherwise a click opens its editor.
-        let picked = match &self.pages.craft.selected {
-            Some(Action::Mark(mark, _)) => Some(Action::Mark(*mark, Some(i))),
+        let picked = match (host, &self.pages.craft.selected) {
+            (Host::Craft, Some(Action::Mark(mark, _))) => Some(Action::Mark(*mark, Some(i))),
             _ => None,
         }
         .filter(|a| item.check(a, &self.pages.craft.omens).is_ok());
-        let editing = self.craft_editing() == Some(i);
+        let editing = self.hand_editing(host) == Some(i);
         let row = match picked {
             Some(action) => row
                 .cursor_pointer()
@@ -2315,7 +2404,7 @@ impl MainWindow {
                     d.border_color(rgb(theme::ACCENT_DIM)).bg(rgba(theme::with_alpha(theme::ACCENT, 0.08)))
                 })
                 .hover(|s| s.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.8))))
-                .on_click(cx.listener(move |this, _, _, cx| this.craft_toggle_editor(i, cx))),
+                .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_editor(host, i, cx))),
             None => row,
         };
         let def = m.def();
@@ -2416,12 +2505,13 @@ impl MainWindow {
                         )
                     }),
             )
-            .child(remove_button(i, cx))
+            .child(remove_button(host, i, cx))
     }
 
     /// The editor of the modifier at `at`, under its row: its tier, its values, fractured or desecrated.
-    fn craft_mod_editor(
+    pub(crate) fn hand_mod_editor(
         &mut self,
+        host: Host,
         item: &CraftItem,
         at: usize,
         pt: Option<&PtDicts>,
@@ -2470,7 +2560,7 @@ impl MainWindow {
                     .hover(|d| d.border_color(rgb(theme::BORDER_HI)))
                     .child(format!("T{tier}"))
                     .tooltip(tip(lines))
-                    .on_click(cx.listener(move |this, _, _, cx| this.craft_set_tier(at, tid, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.hand_set_tier(host, at, tid, cx)))
             });
             body = body.child(prop_row(tr!("Tier"), div().flex().flex_wrap().gap(px(3.)).children(chips)));
         }
@@ -2478,7 +2568,7 @@ impl MainWindow {
         // Its values: Enter takes the typed ones.
         let ranges = craft::ranges(&d.text);
         if !ranges.is_empty() {
-            let inputs = self.craft_value_inputs(&d.text, cx);
+            let inputs = self.hand_value_inputs(host, &d.text, cx);
             let (low, high): (Vec<f64>, Vec<f64>) = ranges.iter().map(|&(lo, hi, _)| (lo, hi)).unzip();
             let fields = inputs.into_iter().zip(&ranges).map(|(input, &r)| {
                 div()
@@ -2499,17 +2589,17 @@ impl MainWindow {
                         .child(link(
                             "cr-ed-min",
                             tr!("Lowest"),
-                            cx.listener(move |this, _, _, cx| this.craft_set_values(at, low.clone(), cx)),
+                            cx.listener(move |this, _, _, cx| this.hand_set_values(host, at, low.clone(), cx)),
                         ))
                         .child(link(
                             "cr-ed-max",
                             tr!("Highest"),
-                            cx.listener(move |this, _, _, cx| this.craft_set_values(at, high.clone(), cx)),
+                            cx.listener(move |this, _, _, cx| this.hand_set_values(host, at, high.clone(), cx)),
                         ))
                         .child(link(
                             "cr-ed-roll",
                             tr!("Roll again"),
-                            cx.listener(move |this, _, _, cx| this.craft_reroll_values(at, cx)),
+                            cx.listener(move |this, _, _, cx| this.hand_reroll_values(host, at, cx)),
                         ))
                         .child(small(tr!("Enter takes the values typed."), theme::FAINT)),
                 ),
@@ -2528,7 +2618,7 @@ impl MainWindow {
                 i18n::game_word("fractured"),
                 fractured,
                 cx.listener(move |this, _, _, cx| {
-                    this.craft_edit(|it, _| it.with_marks(at, !fractured, desecrated), cx);
+                    this.hand_edit(host, |it, _| it.with_marks(at, !fractured, desecrated), cx);
                 }),
             ));
         }
@@ -2538,7 +2628,7 @@ impl MainWindow {
                 i18n::game_word("desecrated"),
                 desecrated,
                 cx.listener(move |this, _, _, cx| {
-                    this.craft_edit(|it, _| it.with_marks(at, fractured, !desecrated), cx);
+                    this.hand_edit(host, |it, _| it.with_marks(at, fractured, !desecrated), cx);
                 }),
             ));
         }
@@ -2558,8 +2648,15 @@ impl MainWindow {
         Some(body)
     }
 
-    /// The item's rarity, quality and augment sockets, each changed by hand.
-    fn craft_props(&mut self, item: &CraftItem, pt: Option<&PtDicts>, cx: &mut Context<Self>) -> Div {
+    /// The item's rarity (when `rarity`), quality and augment sockets, each changed by hand.
+    pub(crate) fn hand_props(
+        &mut self,
+        host: Host,
+        item: &CraftItem,
+        rarity: bool,
+        pt: Option<&PtDicts>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut props = div().flex().flex_col().gap(px(4.));
         let rarities = [Rarity::Normal, Rarity::Magic, Rarity::Rare].map(|r| {
             let word = match r {
@@ -2573,12 +2670,14 @@ impl MainWindow {
                 word,
                 on,
                 cx.listener(move |this, _, _, cx| {
-                    this.craft_edit(|it, _| it.with_rarity(r), cx);
+                    this.hand_edit(host, |it, _| it.with_rarity(r), cx);
                 }),
             )
             .when(on, |d| d.text_color(rgb(rarity_color(r.name()))))
         });
-        props = props.child(prop_row(tr!("Rarity"), div().flex().flex_wrap().gap(px(4.)).children(rarities)));
+        if rarity {
+            props = props.child(prop_row(tr!("Rarity"), div().flex().flex_wrap().gap(px(4.)).children(rarities)));
+        }
 
         // Quality, on armour and weapons: what it adds to the defences next to it.
         let q = item.item_quality;
@@ -2586,7 +2685,7 @@ impl MainWindow {
         if limit > 0 {
             let set = |to: u32, cx: &mut Context<Self>| -> OnClick {
                 Box::new(cx.listener(move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
-                    this.craft_edit(|it, _| it.with_quality(to), cx);
+                    this.hand_edit(host, |it, _| it.with_quality(to), cx);
                 }))
             };
             let gains = gains_text(&item.defence_gain(DefenceSource::Quality));
@@ -2622,10 +2721,10 @@ impl MainWindow {
         let n = item.sockets.len();
         let most = item.socket_limit().max(n);
         if most > 0 {
-            let open = self.craft_socket_open();
+            let open = self.hand_socket_open(host);
             let count = |to: usize, cx: &mut Context<Self>| -> OnClick {
                 Box::new(cx.listener(move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
-                    this.craft_edit(|it, _| it.with_socket_count(to), cx);
+                    this.hand_edit(host, |it, _| it.with_socket_count(to), cx);
                 }))
             };
             let mut row = div()
@@ -2668,12 +2767,12 @@ impl MainWindow {
                         .hover(|d| d.border_color(rgb(theme::ACCENT_DIM)))
                         .child(div().truncate().child(name))
                         .tooltip(tip(lines))
-                        .on_click(cx.listener(move |this, _, _, cx| this.craft_toggle_socket(s, cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx))),
                 );
             }
             let mut col = div().flex().flex_col().gap(px(4.)).child(row);
             if let Some(s) = open.filter(|&s| s < n) {
-                col = col.child(self.craft_augment_list(item, s, pt, cx));
+                col = col.child(self.hand_augment_list(host, item, s, pt, cx));
             }
             props = props.child(prop_row(tr!("Sockets"), col));
         }
@@ -2681,8 +2780,9 @@ impl MainWindow {
     }
 
     /// The augments that fit a socket, with what each adds on this item: a click puts it in.
-    fn craft_augment_list(
+    fn hand_augment_list(
         &mut self,
+        host: Host,
         item: &CraftItem,
         socket: usize,
         pt: Option<&PtDicts>,
@@ -2713,7 +2813,7 @@ impl MainWindow {
                 .child(div().w(px(118.)).flex_none().truncate().text_size(px(11.)).text_color(rgb(color)).child(name))
                 .child(small(effect, theme::MUTED).flex_1().min_w(px(0.)).truncate())
                 .tooltip(tip(lines))
-                .on_click(cx.listener(move |this, _, _, cx| this.craft_set_augment(socket, pick, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
         };
         let mut list =
             vec![entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::FAINT, String::new(), None, cx)];
@@ -2828,7 +2928,7 @@ impl MainWindow {
         }
         let odds = c.odds.as_ref().and_then(|(_, o)| o.clone());
         let targets = c.targets.clone();
-        let open = c.open.clone();
+        let open = c.hand.open.clone();
         let grade = c.grade;
         let omens = c.omens.clone();
         let (price, rates) = {
@@ -3005,7 +3105,7 @@ impl MainWindow {
                             .child(percent(chance)),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let open = &mut this.pages.craft.open;
+                        let open = &mut this.pages.craft.hand.open;
                         if !open.remove(&g) {
                             open.insert(g);
                         }
@@ -3069,7 +3169,7 @@ impl MainWindow {
                                         .text_color(rgb(if p > 0.0 { theme::ACCENT_HI } else { theme::FAINT }))
                                         .child(percent(p)),
                                 )
-                                .child(add_button(id, cx)),
+                                .child(add_button(Host::Craft, id, cx)),
                         );
                     }
                 }
@@ -3129,40 +3229,13 @@ impl MainWindow {
                         )
                         .when(on_item, |r| r.child(chip(tr!("on item"), theme::MUTED)))
                         .child(small(from, theme::FAINT).max_w(px(140.)).truncate().flex_none())
-                        .child(add_button(id, cx))
+                        .child(add_button(Host::Craft, id, cx))
                         .tooltip(tip(lines)),
                 );
             }
         }
         // How the + puts a modifier on the item.
-        let bones = kind.bone().is_some();
-        let add_as = match self.pages.craft.add_as {
-            AddAs::Desecrated if !bones => AddAs::Normal,
-            a => a,
-        };
-        let mut ways =
-            vec![(AddAs::Normal, i18n::game_word("normal")), (AddAs::Fractured, i18n::game_word("fractured"))];
-        if bones {
-            ways.push((AddAs::Desecrated, i18n::game_word("desecrated")));
-        }
-        let add_row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(4.))
-            .child(small(tr!("Add as"), theme::FAINT).pr(px(4.)))
-            .children(ways.into_iter().map(|(a, label)| {
-                choice(
-                    ElementId::Name(format!("cr-add-as:{a:?}").into()),
-                    label,
-                    a == add_as,
-                    cx.listener(move |this, _, _, cx| {
-                        this.pages.craft.add_as = a;
-                        cx.notify();
-                    }),
-                )
-            }))
-            .child(small(tr!("+ on a tier puts it on the item."), theme::FAINT).pl(px(4.)));
+        let add_row = self.hand_add_as_row(Host::Craft, &item, cx);
         let note = if bone {
             tr!(
                 "Chance each modifier is among the three choices when it's revealed. The choices are a guess: the game doesn't publish them."
@@ -3198,12 +3271,12 @@ impl MainWindow {
 }
 
 /// A pool modifier's +: puts it on the item, as "Add as" says.
-fn add_button(id: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
+pub(crate) fn add_button(host: Host, id: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
     step_button(
         ElementId::Name(format!("cr-add:{id}").into()),
         "+",
         true,
-        cx.listener(move |this, _, _, cx| this.craft_add(id, cx)),
+        cx.listener(move |this, _, _, cx| this.hand_add(host, id, cx)),
     )
     .size(px(18.))
     .text_color(rgb(theme::ACCENT))
@@ -3211,19 +3284,19 @@ fn add_button(id: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
 }
 
 /// A modifier's ✕: takes it off the item.
-fn remove_button(i: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
+fn remove_button(host: Host, i: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
     step_button(
         ElementId::Name(format!("cr-del:{i}").into()),
         "✕",
         true,
-        cx.listener(move |this, _, _, cx| this.craft_remove(i, cx)),
+        cx.listener(move |this, _, _, cx| this.hand_remove(host, i, cx)),
     )
     .tooltip(tip(vec![tr!("Remove this modifier").into()]))
 }
 
 /// The item's own defences (those its base has): the base's value and the item's, with its modifiers, augments and
 /// quality. `None` for items without any (jewellery).
-fn craft_defences(item: &CraftItem) -> Option<Div> {
+pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
     let values = item.defences();
     if values.is_empty() {
         return None;
