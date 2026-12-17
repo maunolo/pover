@@ -879,6 +879,11 @@ impl MetaRune {
             MetaRune::AstridsCreativity => "Astrid's Creativity",
         }
     }
+
+    /// Socketing it.
+    pub fn action(self) -> Action {
+        Action::Rune(self.name().to_string())
+    }
 }
 
 /// Highest item level an Upgrading Forgemark works on.
@@ -1016,8 +1021,10 @@ pub enum Action {
     Catalyst(Catalyst),
     /// Turns the resistances of the other elements into this one.
     Flux(Element),
-    /// Socketed into an augment socket.
-    Rune(MetaRune),
+    /// An Artificer's Orb: one more augment socket.
+    Artificer,
+    /// An augment (rune, soul core, idol...) socketed into the first empty augment socket, by name.
+    Rune(String),
     /// A Conquerors of Wraeclast currency on the modifier at this position (`None`: not on a modifier yet).
     Mark(Mark, Option<usize>),
     /// The Reforging Bench: every mark becomes a fractured modifier.
@@ -1052,7 +1059,8 @@ impl Action {
             Action::Lock => "Hinekora's Lock".into(),
             Action::Catalyst(c) => c.name(kind.is_jewel()),
             Action::Flux(e) => e.flux_name().into(),
-            Action::Rune(r) => r.name().into(),
+            Action::Artificer => "Artificer's Orb".into(),
+            Action::Rune(name) => name.clone(),
             Action::Mark(m, _) => kind.mark_currency(*m).unwrap_or_default().into(),
             // The bench takes no currency.
             Action::Reforge => String::new(),
@@ -1067,6 +1075,12 @@ impl Action {
     /// Vaal currency from Atziri's Temple, which only works on corrupted items.
     pub fn for_corrupted(&self) -> bool {
         matches!(self, Action::Architect | Action::Sacrifice)
+    }
+
+    /// The game's one change to a corrupted item that isn't Vaal currency: an augment in an empty socket (the Vaal
+    /// Orb can add one).
+    fn socketing(&self) -> bool {
+        matches!(self, Action::Rune(_))
     }
 }
 
@@ -1881,7 +1895,7 @@ impl CraftItem {
         if self.twice && !action.is_reveal() && *action != Action::Sacrifice {
             return Err(tr!("A twice corrupted item can't be changed but by an Orb of Sacrifice."));
         }
-        if self.corrupted && !action.is_reveal() && !action.for_corrupted() {
+        if self.corrupted && !action.is_reveal() && !action.for_corrupted() && !action.socketing() {
             return Err(tr!("A corrupted item can't be changed but by Vaal currency from Atziri's Temple."));
         }
         if !self.corrupted && action.for_corrupted() {
@@ -1926,22 +1940,28 @@ impl CraftItem {
             }
             Action::Catalyst(c) => self.catalyse(*c)?,
             Action::Flux(e) => self.flux(*e, rng)?,
-            Action::Rune(r) => {
+            Action::Artificer => {
+                if self.socket_limit() == 0 {
+                    return Err(tr!("This item has no augment sockets."));
+                }
+                if self.sockets.len() >= self.socket_limit() {
+                    return Err(tr!("The item has all the augment sockets it can have."));
+                }
+                let mut it = self.clone();
+                it.sockets.push(None);
+                it
+            }
+            Action::Rune(name) => {
                 if !kind.takes_runes() {
                     return Err(tr!("This item has no augment sockets."));
                 }
-                if self.has_rune(*r) {
-                    return Err(tr!("The item already has this rune: one per item."));
-                }
-                let Some(slot) = self.sockets.iter().position(Option::is_none) else {
-                    return Err(tr!("The item has no empty augment socket: add one under Sockets."));
-                };
-                let Some(a) = augment::all().iter().position(|a| a.name == r.name()) else {
+                let Some(a) = augment::all().iter().position(|a| a.name == *name) else {
                     return Err(tr!("This rune does nothing on this item."));
                 };
-                let mut it = self.clone();
-                it.sockets[slot] = Some(a);
-                it
+                let Some(slot) = self.sockets.iter().position(Option::is_none) else {
+                    return Err(tr!("The item has no empty augment socket: add one with an Artificer's Orb."));
+                };
+                self.with_augment(slot, Some(a))?
             }
             Action::Mark(mark, at) => self.mark(*mark, *at)?,
             Action::Reforge => self.reforge(rng)?,
@@ -4215,12 +4235,15 @@ Twice Corrupted";
         let perfect = Action::Essence(k.essence_names(Rarity::Rare, Crafted::Essence)[0].to_string());
         assert_eq!(o.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
         // A rune needs an empty socket.
-        let rune = Action::Rune(MetaRune::AstridsCreativity);
-        assert_eq!(o.item.check(&rune, &none()), Err("The item has no empty augment socket: add one under Sockets."));
+        let rune = MetaRune::AstridsCreativity.action();
+        assert_eq!(
+            o.item.check(&rune, &none()),
+            Err("The item has no empty augment socket: add one with an Artificer's Orb.")
+        );
         let socketed = o.item.with_socket_count(1).unwrap();
         let astrid = socketed.apply(&rune, &none(), &mut rng).unwrap();
         assert_eq!(astrid.used, ["Astrid's Creativity"]);
-        assert!(astrid.item.check(&Action::Rune(MetaRune::AstridsCreativity), &none()).is_err(), "one per item");
+        assert!(astrid.item.check(&MetaRune::AstridsCreativity.action(), &none()).is_err(), "one per item");
         assert_ne!(astrid.item.check(&perfect, &none()), Err("The item can't have another crafted modifier."));
         let alloys = k.essence_names(Rarity::Rare, Crafted::Alloy);
         assert!(!alloys.is_empty() && alloys.iter().all(|n| n.ends_with(" Alloy")));
@@ -4228,10 +4251,41 @@ Twice Corrupted";
         // Serle's Triumph: a fourth suffix.
         let mut it = rare("body_armours_str", 6, &mut rng).with_socket_count(2).unwrap();
         assert!(it.check(&Action::Exalted(Grade::Normal), &none()).is_err());
-        it = it.apply(&Action::Rune(MetaRune::SerlesTriumph), &none(), &mut rng).unwrap().item;
+        it = it.apply(&MetaRune::SerlesTriumph.action(), &none(), &mut rng).unwrap().item;
         let more = it.apply(&Action::Exalted(Grade::Normal), &none(), &mut rng).unwrap().item;
         assert_eq!((more.count(PREFIX), more.count(SUFFIX)), (3, 4));
-        assert!(item("rings", 82).check(&Action::Rune(MetaRune::SerlesTriumph), &none()).is_err());
+        assert!(item("rings", 82).check(&MetaRune::SerlesTriumph.action(), &none()).is_err());
+    }
+
+    #[test]
+    fn artificers_orb_and_any_augment() {
+        let mut rng = Rng::new(3);
+        let body = item("body_armours_str", 82);
+        let mut it = body.clone();
+        for _ in 0..body.socket_limit() {
+            it = it.apply(&Action::Artificer, &none(), &mut rng).unwrap().item;
+        }
+        assert_eq!(it.sockets, vec![None; body.socket_limit()]);
+        assert_eq!(it.check(&Action::Artificer, &none()), Err("The item has all the augment sockets it can have."));
+        assert_eq!(item("rings", 82).check(&Action::Artificer, &none()), Err("This item has no augment sockets."));
+        // Any augment, by name, goes in the first empty socket.
+        let iron = Action::Rune("Iron Rune".into());
+        let out = it.apply(&iron, &none(), &mut rng).unwrap();
+        assert_eq!(out.used, ["Iron Rune"]);
+        assert_eq!(out.item.sockets[0], augment::all().iter().position(|a| a.name == "Iron Rune"));
+        assert_eq!(out.item.sockets[1], None);
+        // One that does nothing on body armours.
+        let bow_only = augment::all()
+            .iter()
+            .find(|a| augment::lines_on(a, "Body Armours").is_empty() && !augment::lines_on(a, "Bows").is_empty())
+            .expect("an augment for weapons only");
+        let bow_only = Action::Rune(bow_only.name.clone());
+        assert_eq!(it.check(&bow_only, &none()), Err("This rune does nothing on this item."));
+        // A corrupted item still takes augments in its empty sockets, but no more sockets.
+        let mut corrupted = body.with_socket_count(1).unwrap();
+        corrupted.corrupted = true;
+        assert_eq!(corrupted.check(&iron, &none()), Ok(()));
+        assert!(corrupted.check(&Action::Artificer, &none()).is_err());
     }
 
     /// The highest tier of a kind's pool modifier with exactly these lines ("#" for each roll range).

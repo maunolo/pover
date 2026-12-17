@@ -494,7 +494,7 @@ impl MainWindow {
             "history" | "history-open" => Tab::History,
             "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-temple" | "craft-forge"
             | "craft-empty" | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
-            "craft-edit" | "craft-sockets" => Tab::Craft,
+            "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => Tab::Craft,
             "help" => Tab::Help,
             "settings" => Tab::Settings,
             "build"
@@ -549,6 +549,8 @@ impl MainWindow {
                 | "craft-base-search"
                 | "craft-edit"
                 | "craft-sockets"
+                | "craft-runes"
+                | "craft-try"
         ) {
             self.craft_demo(page, cx);
         }

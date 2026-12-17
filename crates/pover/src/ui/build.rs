@@ -332,8 +332,13 @@ impl MainWindow {
                     Some(p) => c.slots.iter().find(|x| x.slot == p).or(c.best_slot())?,
                     None => c.best_slot()?,
                 };
+                let kind = if s.pob.compare_crafted {
+                    tr!("Crafted item in {}", slot.label)
+                } else {
+                    tr!("Copied item in {}", slot.label)
+                };
                 Some(Preview {
-                    kind: tr!("Copied item in {}", slot.label),
+                    kind,
                     title: c.name.clone().unwrap_or_default(),
                     title_color: crate::ui::item::rarity_color(pob_rarity(c.rarity.as_deref().unwrap_or(""))),
                     map: slot.map.clone(),

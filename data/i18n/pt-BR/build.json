@@ -104,6 +104,8 @@
   "Could not save the build: {}": "Não foi possível salvar a build: {}",
   "Couldn't download the build: {}": "Não foi possível baixar a build: {}",
   "Couldn't read the build: {}": "Não foi possível ler a build: {}",
+  "Crafted item": "Item criado",
+  "Crafted item in {}": "Item criado em {}",
   "Crit": "Crítico",
   "Crit chance": "Chance de crítico",
   "Crit damage bonus": "Bônus de dano crítico",

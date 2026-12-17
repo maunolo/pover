@@ -112,8 +112,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   load the item you copied in game (**Use copied item**, or **Simulate crafting** in the item popup), and use currency on it without spending
   any: Transmutation, Augmentation, Regal, Alchemy, Exalted and Chaos orbs (plain, Greater or Perfect), Annulment,
   Divine, Fracturing and Vaal orbs, Hinekora's Lock, essences (Perfect and corrupted ones too), alloys, Liquid
-  Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Serle's Triumph and Astrid's
-  Creativity runes, the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
+  Emotions (jewels), abyssal bones, catalysts (rings, amulets and jewels), fluxes, the Artificer's Orb and every
+  rune, soul core and idol (Serle's Triumph and Astrid's Creativity have their own icons; the others are in a list
+  by group, each with what it adds on the item, and go in the first empty socket), the Architect's Orb and the Orbs of Sacrifice from Atziri's Temple, and the omens that change
   them (Sinistral, Dextral, Greater and Catalysing Exaltation, Erasure, Whittling, Annulment, Light,
   Crystallisation (on alloys too), Sanctification, Necromancy, the Abyssal Lords, Putrefaction and Abyssal Echoes),
   and the Conquerors of Wraeclast's Forgemarks and Bloodmarks (see below). Only what can
@@ -124,8 +125,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   alloys replace a modifier like Perfect essences; a flux turns one random resistance modifier (never a fractured
   one) and never makes a second of its element; the Fracturing Orb needs 4 modifiers that aren't desecrated and
   never fractures a desecrated one; the Essence of the Breach's modifier comes fractured, and so does the "+1
-  Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels; a corrupted item takes only
-  the Vaal currency from Atziri's Temple, and a sanctified one nothing (only their unrevealed modifiers are
+  Prefix/Suffix Modifier allowed" of the Ancient Contempt emotions on time-lost jewels; the Artificer's Orb adds
+  sockets up to the base's limit; a corrupted item takes only the Vaal currency from Atziri's Temple and augments in
+  its empty sockets, and a sanctified one nothing (only their unrevealed modifiers are
   revealed). A copied corrupted or twice corrupted item loads with its corruption enchantments.
 - **Change the item by hand**, to try a craft from a given step: click a modifier to change its tier, its values
   (Enter takes the ones typed; Lowest, Highest, Roll again) and whether it is fractured or desecrated, and ✕
@@ -138,6 +140,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Defences**: the item shows its armour, evasion, energy shield, Runic Ward or block chance, the base's and with
   its modifiers, runes and quality, worked out as Path of Building does; each modifier, socket and the quality say
   how much they add ("+75 Armour"). **Use copied item** reads the item's quality, sockets and runes too.
+- **Try in build** (equipment): opens the Build page with the item compared in each slot it fits, as Compare copied
+  item does, and Put on puts it in the build. It goes to Path of Building as PoB keeps items: its runes by name, its
+  fractured, desecrated and crafted modifiers marked, its enchantments, and the base's implicits with their roll
+  ranges (PoB picks the value, as the simulator doesn't roll them). A rare one is named "Crafted Item".
 - **Forgemarks and Bloodmarks** (Conquerors of Wraeclast): the treasury currencies that fit the item (Iron and
   Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
   amulets, Raw Bloodstone for jewels, and the Bloodvials whose faction has Bloodforged modifiers for it) go on a
@@ -209,7 +215,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   characters…" (in the build menu) imports any of your characters into its own build. When
   PoB's sign-in has expired, Pover renews it and saves the renewed one back for PoB, so PoB stays signed in too;
   renewing waits until PoB is closed (it would save its old sign-in over the new one when it closes).
-- **Compare an item**: copy an item in game (Ctrl+C) and click Compare copied item: PoB puts it in each slot it
+- **Compare an item**: copy an item in game (Ctrl+C) and click Compare copied item (or Try in build on the Crafting
+  page, for the item made there): PoB puts it in each slot it
   fits, a card per slot shows what changes on maps and against bosses, and the stats show the best slot (click
   another slot's card to see it instead), with every stat PoB lists. Put on (on a slot's card) puts the item in that
   slot as a change: the build is calculated with it from then on, you can change it by hand like any item you wear,

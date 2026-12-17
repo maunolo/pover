@@ -241,4 +241,118 @@ mod tests {
             println!("bad change: {:?}", bad.err());
         });
     }
+
+    /// An item made on the Crafting page, compared and put on, with the PoB installed (prints slots, bases, numbers
+    /// and the crafted item's lines only): `POVER_WORKER_EXE=target/debug/pover.exe POVER_TEST_BUILD=<build.xml>
+    /// cargo test -p pover crafted_item_in_the_build -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn crafted_item_in_the_build() {
+        use pover_core::craft::{self, Action, CraftItem, Grade, Rng};
+        let kinds = &craft::data().kinds;
+        let k = kinds.iter().position(|k| k.id == "boots_str").expect("strength boots");
+        let base = kinds[k].bases.last().expect("a base").clone();
+        let none = std::collections::BTreeSet::new();
+        let mut rng = Rng::new(7);
+        let mut it = CraftItem::new(k, &base, 82);
+        let steps = [
+            Action::Transmutation(Grade::Normal),
+            Action::Augmentation(Grade::Normal),
+            Action::Regal(Grade::Normal),
+            Action::Exalted(Grade::Normal),
+            Action::Exalted(Grade::Normal),
+            Action::Fracturing,
+            Action::Artificer,
+            Action::Artificer,
+            Action::Rune("Iron Rune".into()),
+        ];
+        for a in steps {
+            if let Ok(o) = it.apply(&a, &none, &mut rng) {
+                it = o.item;
+            }
+        }
+        it = it.with_quality(20).unwrap();
+        assert!(it.mods.iter().any(|m| m.fractured) && it.sockets.len() == 2);
+        let text = pover_core::build_item::pob_text(&it);
+        println!(
+            "{text}
+"
+        );
+
+        let install = pob::find_install(None).expect("Path of Building installed");
+        let client = Pob::new(install.dir.clone(), crate::win32::shell::documents());
+        let xml = std::fs::read_to_string(std::env::var("POVER_TEST_BUILD").expect("POVER_TEST_BUILD")).unwrap();
+        futures::executor::block_on(async {
+            let _: Summary = client.get(Request::Load { xml, name: "test".into(), boss: None }).await.unwrap();
+            let compare: pob::Compare = client.get(Request::Compare { item: text.clone(), slot: None }).await.unwrap();
+            println!("compared: {:?} {:?} {:?}", compare.name, compare.base, compare.rarity);
+            for s in &compare.slots {
+                println!("  {} ({} changes)", s.slot, s.boss_changes.len());
+            }
+            assert_eq!(compare.name.as_deref(), Some(pover_core::build_item::CRAFTED_NAME));
+            assert_eq!(compare.base.as_deref(), Some(base.as_str()));
+            assert!(compare.slots.iter().any(|s| s.slot == "Boots"));
+
+            let edit = ItemEdit { slot: "Boots".into(), raw: Some(text), ..Default::default() };
+            let put: Summary = client.get(Request::Items { edits: vec![edit] }).await.unwrap();
+            let w = worn(&put, "Boots");
+            for l in &w.lines {
+                println!("    {} [{}]", l.text, l.kind);
+            }
+            assert_eq!((w.quality, w.sockets, w.item_level), (Some(20), Some(2), Some(82)));
+            assert_eq!(w.runes, vec!["Iron Rune".to_string(), String::new()]);
+            assert!(w.lines.iter().any(|l| l.kind == "rune"), "the Iron Rune's line");
+            assert!(w.lines.iter().any(|l| l.kind == "fractured"));
+            let lines: usize = it.mods.iter().map(|m| it.lines_of(m).len()).sum();
+            assert_eq!(w.lines.iter().filter(|l| l.explicit).count(), lines);
+            // The Build page reads it back as the same modifiers.
+            let back = BuildItem::read(w).expect("the boots' pool");
+            assert_eq!(back.craft.mods.len(), it.mods.len());
+            assert!(back.others.is_empty());
+
+            // A ring: its base's implicit with a roll range, an essence's crafted modifier, corrupted.
+            let k = kinds.iter().position(|k| k.id == "rings").expect("rings");
+            let base = kinds[k]
+                .bases
+                .iter()
+                .find(|b| kinds[k].implicits_of(b).iter().any(|l| l.contains('(')))
+                .expect("a ring with a ranged implicit")
+                .clone();
+            let essence = kinds[k].essence_names(craft::Rarity::Rare, craft::Crafted::Essence)[0].to_string();
+            let steps = [
+                Action::Transmutation(Grade::Normal),
+                Action::Regal(Grade::Normal),
+                Action::Essence(essence),
+                Action::Vaal,
+            ];
+            // The first seed whose Vaal Orb adds an enchantment.
+            let ring = (1..200)
+                .find_map(|seed| {
+                    let mut rng = Rng::new(seed);
+                    let mut ring = CraftItem::new(k, &base, 82);
+                    for a in &steps {
+                        ring = ring.apply(a, &none, &mut rng).ok()?.item;
+                    }
+                    (!ring.enchants.is_empty()).then_some(ring)
+                })
+                .expect("a ring with an essence and an enchantment");
+            let text = pover_core::build_item::pob_text(&ring);
+            println!(
+                "
+{text}
+"
+            );
+            let edit = ItemEdit { slot: "Ring 1".into(), raw: Some(text), ..Default::default() };
+            let put: Summary = client.get(Request::Items { edits: vec![edit] }).await.unwrap();
+            let w = worn(&put, "Ring 1");
+            for l in &w.lines {
+                println!("    {} [{}]", l.text, l.kind);
+            }
+            assert_eq!(w.base.as_deref(), Some(base.as_str()));
+            assert_eq!(w.corrupted, ring.corrupted);
+            assert!(w.lines.iter().any(|l| l.kind == "implicit" && !l.text.contains('(')), "rolled by PoB");
+            assert!(w.lines.iter().any(|l| l.kind == "crafted"), "the essence's modifier");
+            assert!(w.lines.iter().any(|l| l.kind == "enchant"), "the corruption's enchantment");
+        });
+    }
 }

@@ -226,6 +226,62 @@ pub fn change_label(old: &CraftItem, new: &CraftItem, game: &GameWords) -> Strin
     tr!("Changed by hand").to_string()
 }
 
+/// The name a rare item made on the Crafting page has in the build (the game would give it two random words).
+pub const CRAFTED_NAME: &str = "Crafted Item";
+
+/// An item made on the Crafting page, as Path of Building keeps items: its augments by name (PoB adds their lines),
+/// the lines they add too (for one PoB doesn't know), its enchantments, the base's implicits with their roll ranges
+/// (the simulator doesn't roll them) and its modifiers' lines as the item shows them, catalyst quality included.
+/// Unrevealed modifiers and marks add nothing yet: they are left out.
+pub fn pob_text(item: &CraftItem) -> String {
+    let mut out = vec![format!("Rarity: {}", pob_rarity(item.rarity))];
+    if item.rarity == Rarity::Rare {
+        out.extend([CRAFTED_NAME.to_string(), item.base.clone()]);
+    } else {
+        out.push(item.title());
+    }
+    out.push(format!("Item Level: {}", item.ilvl));
+    if item.item_quality > 0 {
+        out.push(format!("Quality: {}", item.item_quality));
+    }
+    if !item.sockets.is_empty() {
+        out.push(format!("Sockets: {}", vec!["S"; item.sockets.len()].join(" ")));
+        let all = augment::all();
+        for a in &item.sockets {
+            out.push(format!("Rune: {}", a.and_then(|a| all.get(a)).map_or("None", |a| a.name.as_str())));
+        }
+    }
+    let runes = item.augment_lines();
+    let enchants: Vec<String> = item.enchants.iter().flat_map(CraftMod::lines).collect();
+    let implicits = item.kind().implicits_of(&item.base);
+    out.push(format!("Implicits: {}", runes.len() + enchants.len() + implicits.len()));
+    out.extend(runes.iter().map(|l| format!("{{rune}}{l}")));
+    out.extend(enchants.iter().map(|l| format!("{{enchant}}{l}")));
+    out.extend(implicits.iter().cloned());
+    for m in item.mods.iter().filter(|m| m.unrevealed.is_none() && m.mark.is_none()) {
+        let mut flags = String::new();
+        if m.def().is_some_and(|d| d.essence) {
+            flags.push_str("{crafted}");
+        }
+        if m.fractured {
+            flags.push_str("{fractured}");
+        }
+        if m.desecrated {
+            flags.push_str("{desecrated}");
+        }
+        out.extend(item.lines_of(m).into_iter().map(|l| format!("{flags}{l}")));
+    }
+    if item.sanctified {
+        out.push("Sanctified".into());
+    }
+    if item.twice {
+        out.push("Twice Corrupted".into());
+    } else if item.corrupted {
+        out.push("Corrupted".into());
+    }
+    out.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,6 +404,50 @@ mod tests {
             change_label(&item.craft, &gone, &GameWords::AS_THEY_ARE),
             "39% increased Energy Shield / +33 to maximum Mana removed"
         );
+    }
+
+    #[test]
+    fn crafted_item_as_path_of_building_keeps_it() {
+        let mut craft = BuildItem::read(&helmet()).expect("a helmet's pool").craft;
+        craft.corrupted = true;
+        let text = pob_text(&craft);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(
+            lines[..8],
+            [
+                "Rarity: RARE",
+                CRAFTED_NAME,
+                "Ancestral Tiara",
+                "Item Level: 82",
+                "Quality: 20",
+                "Sockets: S S",
+                "Rune: None",
+                "Rune: Iron Rune"
+            ]
+        );
+        // The rune's lines, then the base's implicits, count as implicits; the modifiers follow, flagged.
+        let implicits = craft.kind().implicits_of("Ancestral Tiara");
+        let runes = craft.augment_lines();
+        assert_eq!(runes.len(), 1, "{runes:?}");
+        assert_eq!(lines[8], format!("Implicits: {}", 1 + implicits.len()));
+        assert_eq!(lines[9], format!("{{rune}}{}", runes[0]));
+        assert_eq!(lines[10..10 + implicits.len()], implicits[..]);
+        let explicit = &lines[10 + implicits.len()..];
+        assert_eq!(
+            explicit,
+            [
+                "+66 to maximum Energy Shield",
+                "39% increased Energy Shield",
+                "+30 to maximum Mana",
+                "{fractured}+38% to Fire Resistance",
+                "+36% to Cold Resistance",
+                "Corrupted"
+            ]
+        );
+        // A magic item is named by its affixes; a normal one by its base.
+        let mut magic = craft.clone();
+        magic.rarity = Rarity::Magic;
+        assert_eq!(pob_text(&magic).lines().nth(1), Some(magic.title().as_str()));
     }
 
     #[test]

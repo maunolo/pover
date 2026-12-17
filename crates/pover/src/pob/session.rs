@@ -35,6 +35,8 @@ pub struct PobState {
     pub compare_item: Option<String>,
     pub compare: Option<Result<Compare, String>>,
     pub comparing: bool,
+    /// The item compared was made on the Crafting page, not copied in game.
+    pub compare_crafted: bool,
     /// An item to compare once the build is calculated, and where its answer goes.
     pending_compare: Option<(String, Target)>,
     /// The item copied in game (its text, as the popup has it) and PoB's answer for the item popup.
@@ -337,6 +339,7 @@ impl Pover {
 
     /// Compares the item on the clipboard (copied in game with Ctrl+C) with the build.
     pub fn pob_compare_clipboard(&mut self, cx: &mut Context<Self>) {
+        self.pob.compare_crafted = false;
         match crate::win32::clipboard::read_text().filter(|t| pover_core::item::looks_like_item(t)) {
             Some(text) => self.pob_compare_text(text, cx),
             None => {
@@ -351,6 +354,16 @@ impl Pover {
     /// Compares an item's text with the build on the Build page. Items copied on a Portuguese client are read in
     /// English first.
     pub fn pob_compare_text(&mut self, text: String, cx: &mut Context<Self>) {
+        self.pob_compare(text, Target::Page, cx);
+    }
+
+    /// An item made on the Crafting page (its text as PoB keeps items), compared with the build on the Build page:
+    /// PoB is started and the build loaded if need be, and the comparison waits for it.
+    pub fn pob_compare_crafted(&mut self, text: String, cx: &mut Context<Self>) {
+        self.pob_open(cx);
+        self.pob.compare = None;
+        self.pob.compare_item = None;
+        self.pob.compare_crafted = true;
         self.pob_compare(text, Target::Page, cx);
     }
 
@@ -431,6 +444,7 @@ impl Pover {
     /// The item popup's comparison, opened on the Build page.
     pub fn pob_popup_to_page(&mut self) {
         if let Some((raw, Some(result))) = self.pob.popup.clone() {
+            self.pob.compare_crafted = false;
             self.pob.compare_item = Some(raw);
             self.pob.compare = Some(result);
         }

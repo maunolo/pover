@@ -181,7 +181,7 @@
   "{}: {} to make a target": "{}: {} de chance de fazer um alvo",
   "Double-click a currency, or drag it onto the item. Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again.": "Clique duas vezes em uma moeda, ou arraste-a até o item. Clique em um modificador para mudá-lo; ✕ o remove. Ctrl+Z desfaz um passo, Ctrl+Y refaz.",
   "No modifiers yet: add one with a currency, or with + in the pool.": "Nenhum modificador ainda: adicione um com uma moeda, ou com o + dos modificadores possíveis.",
-  "The item has no empty augment socket: add one under Sockets.": "O item não tem soquete vazio: adicione um em Soquetes.",
+  "The item has no empty augment socket: add one with an Artificer's Orb.": "O item não tem soquete vazio: adicione um com um Orbe do Artífice.",
   "This rune does nothing on this item.": "Esta {g:rune:l} não faz nada neste item.",
   "This modifier can't roll on this item.": "Este modificador não pode surgir neste item.",
   "A normal item has no modifiers: remove them first.": "Um item {g:normal:l} não tem modificadores: remova-os antes.",
@@ -210,5 +210,10 @@
   "Put it on the item": "Colocar no item",
   "Every mark becomes a fractured modifier at the {}.": "Cada marca vira um modificador fraturado na {}.",
   "A fractured mark can't be reforged.": "Um modificador {g:fractured:l} com marca não pode ser reforjado.",
-  "Fractured, so the {} can't reforge it": "{g:fractured}: a {} não reforja esta marca"
+  "Fractured, so the {} can't reforge it": "{g:fractured}: a {} não reforja esta marca",
+  "The item has all the augment sockets it can have.": "O item já tem todos os soquetes de aprimoramento que pode ter.",
+  "Adds an augment socket, up to the most the base can have.": "Adiciona um soquete de aprimoramento, até o máximo que a base pode ter.",
+  "Try in build": "Testar na build",
+  "Opens the Build page with this item in each slot it fits, as Path of Building calculates it.": "Abre a página Build com este item em cada espaço em que ele cabe, como o Path of Building o calcula.",
+  "Put on there puts it in your build as a change you can undo.": "Lá, Equipar o coloca na sua build como uma mudança que você pode desfazer."
 }

@@ -281,7 +281,9 @@ impl MainWindow {
                     this.pages.pob_preview = None;
                     cx.notify();
                 });
-                head = head.child(crumb("pob-crumb-compare", tr!("Copied item").to_string()).on_click(close));
+                let what =
+                    if self.state.read(cx).pob.compare_crafted { tr!("Crafted item") } else { tr!("Copied item") };
+                head = head.child(crumb("pob-crumb-compare", what.to_string()).on_click(close));
                 self.pob_compare_view(summary, width, cx)
             }
         };

@@ -239,8 +239,13 @@ fn action_note(action: &Action) -> Option<&'static str> {
     Some(match action {
         Action::Catalyst(c) => c.label(),
         Action::Flux(_) => tr!("Turns one random resistance modifier of another element into this one."),
-        Action::Rune(MetaRune::SerlesTriumph) => tr!("+1 suffix modifier allowed on a rare item."),
-        Action::Rune(MetaRune::AstridsCreativity) => tr!("The item can have 1 more crafted modifier."),
+        Action::Rune(name) if name == MetaRune::SerlesTriumph.name() => {
+            tr!("+1 suffix modifier allowed on a rare item.")
+        }
+        Action::Rune(name) if name == MetaRune::AstridsCreativity.name() => {
+            tr!("The item can have 1 more crafted modifier.")
+        }
+        Action::Artificer => tr!("Adds an augment socket, up to the most the base can have."),
         Action::Vaal => tr!(
             "Corrupts the item: nothing more, 1 to 3 modifiers replaced, an enchantment, or an outcome of the item type. 25% each, a community estimate."
         ),
@@ -343,6 +348,48 @@ pub(crate) struct HandState {
     pub open: HashSet<usize>,
 }
 
+/// The groups of the currency list's rune list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AugmentGroup {
+    Rune,
+    SoulCore,
+    Idol,
+    /// The rest: Abyssal Eyes, the Runes of Aldur and the like.
+    Other,
+}
+
+impl AugmentGroup {
+    const ALL: [AugmentGroup; 4] =
+        [AugmentGroup::Rune, AugmentGroup::SoulCore, AugmentGroup::Idol, AugmentGroup::Other];
+
+    /// The group of an augment kind ("Soul Core").
+    fn of(kind: &str) -> Self {
+        match kind {
+            "Rune" => AugmentGroup::Rune,
+            "Soul Core" => AugmentGroup::SoulCore,
+            "Idol" => AugmentGroup::Idol,
+            _ => AugmentGroup::Other,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            AugmentGroup::Rune => i18n::game_word_plural("rune"),
+            AugmentGroup::SoulCore => i18n::game_word_plural("soul_core"),
+            AugmentGroup::Idol => i18n::game_word_plural("idol"),
+            AugmentGroup::Other => tr!("Other").to_string(),
+        }
+    }
+}
+
+/// What an augment adds on items of this class, in the game client's words ("+14% to Fire Resistance").
+fn augment_effect(name: &str, cls: &str, pt: Option<&PtDicts>) -> Vec<String> {
+    let Some(a) = augment::all().iter().find(|a| a.name == name) else { return Vec::new() };
+    let lines: Vec<String> =
+        augment::lines_on(a, cls).into_iter().filter(|l| !l.contains('[')).map(str::to_string).collect();
+    game_lines(&lines, pt)
+}
+
 /// What the page holds while the window lives. Nothing is saved.
 pub(crate) struct CraftState {
     pub kind: usize,
@@ -357,6 +404,8 @@ pub(crate) struct CraftState {
     pub targets: BTreeSet<usize>,
     /// The modifier editor, the socket list open, "Add as" and the pool groups open.
     pub hand: HandState,
+    /// The group of augments the currency list's rune list shows (`None`: all).
+    rune_group: Option<AugmentGroup>,
     /// The item picker's menu open.
     pub menu: Option<CraftMenu>,
     /// The menu a click outside just closed, so a click on its box doesn't open it again.
@@ -383,6 +432,7 @@ impl Default for CraftState {
             odds_for: None,
             targets: BTreeSet::new(),
             hand: HandState::default(),
+            rune_group: None,
             menu: None,
             menu_closed: None,
             base_filter: None,
@@ -1296,7 +1346,9 @@ impl MainWindow {
     /// foreseeing a Chaos Orb; "craft-vaal" with a rune and a Vaal Orb's enchantment; "craft-temple" twice corrupted by
     /// an Architect's Orb, with an Orb of Sacrifice picked; "craft-forge" with a Forgemark and a Bloodmark to reforge;
     /// "craft-edit" changed by hand (quality, runes with Astrid's Creativity, two crafted modifiers) with a modifier's
-    /// editor open; "craft-sockets" the same with a socket's augment list open.
+    /// editor open; "craft-sockets" the same with a socket's augment list open; "craft-runes" the same with the
+    /// currency list's runes shown and one picked; "craft-try" that item tried in the build on the Build page (the
+    /// build in POVER_DEMO_BUILD, else the one Pover has).
     #[cfg(debug_assertions)]
     pub(crate) fn craft_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         let kinds = &craft::data().kinds;
@@ -1304,7 +1356,7 @@ impl MainWindow {
             "craft-reveal" => ("rings", "Gold Ring"),
             "craft-bone" => ("rings", "Ruby Ring"),
             "craft-lock" => ("rings", "Sapphire Ring"),
-            "craft-vaal" | "craft-edit" | "craft-sockets" => ("body_armours_str", ""),
+            "craft-vaal" | "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => ("body_armours_str", ""),
             "craft-temple" => ("rings", "Ruby Ring"),
             "craft-forge" => ("bows", ""),
             _ => ("boots_dex", "Lizardscale Boots"),
@@ -1320,7 +1372,7 @@ impl MainWindow {
             "craft-reveal" => &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Desecrate(Bone::Preserved)],
             "craft-bone" => &[Action::Alchemy],
             "craft-lock" => &[Action::Alchemy, Action::Catalyst(Catalyst::Flesh), Action::Lock],
-            "craft-vaal" | "craft-edit" | "craft-sockets" => &[Action::Alchemy],
+            "craft-vaal" | "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => &[Action::Alchemy],
             "craft-temple" | "craft-forge" => {
                 &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)]
             }
@@ -1340,12 +1392,12 @@ impl MainWindow {
             && let Ok(it) = s.item.with_socket_count(1)
         {
             s.edit(it);
-            let _ = s.apply(&Action::Rune(MetaRune::SerlesTriumph), &none, &mut c.rng);
+            let _ = s.apply(&MetaRune::SerlesTriumph.action(), &none, &mut c.rng);
         }
         // Changed by hand: 20% quality, an Iron Rune and Astrid's Creativity, the best increased Armour and two
         // crafted modifiers (Astrid's allows the second).
         let mut editing = None;
-        if page == "craft-edit" || page == "craft-sockets" {
+        if matches!(page, "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try") {
             let k = &kinds[kind];
             let find = |name: &str| augment::all().iter().position(|a| a.name == name);
             let (iron, astrid) = (find("Iron Rune"), find(MetaRune::AstridsCreativity.name()));
@@ -1376,8 +1428,10 @@ impl MainWindow {
             }
             if page == "craft-edit" {
                 editing = armour.and_then(|id| s.item.mods.iter().position(|m| m.def == Some(id)));
-            } else {
+            } else if page == "craft-sockets" {
                 c.hand.socket_open = Some((2, s.version));
+            } else {
+                c.rune_group = Some(AugmentGroup::Rune);
             }
         }
         // A Vaal Orb that added an enchantment; then an Architect's Orb that didn't destroy the item.
@@ -1449,6 +1503,7 @@ impl MainWindow {
                 "craft" => Some(Action::Exalted(Grade::Normal)),
                 "craft-lock" => Some(Action::Chaos(Grade::Normal)),
                 "craft-temple" => Some(Action::Sacrifice),
+                "craft-runes" => Some(Action::Rune("Glacial Rune".into())),
                 _ => None,
             };
             c.odds_for = None;
@@ -1490,6 +1545,29 @@ impl MainWindow {
             self.craft_search(menu, cx);
             self.set_query(menu.search().0, typed, cx);
         }
+        if page == "craft-try" {
+            if let Some(file) = std::env::var_os("POVER_DEMO_BUILD") {
+                self.state.update(cx, |s, cx| {
+                    s.pob_open(cx);
+                    s.pob_load_file(file.into(), cx);
+                });
+            }
+            self.craft_try_in_build(cx);
+        }
+        cx.notify();
+    }
+
+    /// The item made here, compared with the build on the Build page: each slot it fits, and Put on.
+    fn craft_try_in_build(&mut self, cx: &mut Context<Self>) {
+        let Some(s) = self.pages.craft.session.as_ref() else { return };
+        let text = pover_core::build_item::pob_text(&s.item);
+        self.tab = Tab::Build;
+        self.pages.pob_view = crate::ui::build::BuildView::Compare;
+        self.pages.pob_preview = None;
+        self.pages.pob_changes = None;
+        self.pages.confirm = None;
+        self.pages.picker = None;
+        self.state.update(cx, |s, cx| s.pob_compare_crafted(text, cx));
         cx.notify();
     }
 
@@ -1509,7 +1587,12 @@ impl MainWindow {
             names.extend(Element::ALL.map(|e| e.flux_name().to_string()));
         }
         if kind.takes_runes() {
+            names.push(Action::Artificer.item_name(kind));
             names.extend(MetaRune::ALL.map(|r| r.name().to_string()));
+            // The rune picked in the list (the list itself shows no pictures).
+            if let Some(Action::Rune(name)) = &c.selected {
+                names.push(name.clone());
+            }
         }
         if kind.bone().is_some() {
             names.extend(Bone::ALL.map(|b| Action::Desecrate(b).item_name(kind)));
@@ -1852,6 +1935,127 @@ impl MainWindow {
             })
     }
 
+    /// The other augments that do something on the item (runes, soul cores, idols...), a group at a time, each
+    /// with what it adds: picked, used and dragged as the currency above (into the first empty socket).
+    fn craft_rune_list(
+        &self,
+        item: &CraftItem,
+        omens: &BTreeSet<Omen>,
+        pt: Option<&PtDicts>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let all = augment::all();
+        let cls = &item.kind().cls;
+        let choices: Vec<usize> = item
+            .augment_choices()
+            .into_iter()
+            .filter(|&a| !MetaRune::ALL.iter().any(|r| r.name() == all[a].name))
+            .collect();
+        if choices.is_empty() {
+            return None;
+        }
+        let count = |g: AugmentGroup| choices.iter().filter(|&&a| AugmentGroup::of(&all[a].kind) == g).count();
+        let group = self.pages.craft.rune_group.filter(|&g| count(g) > 0);
+        let pick = |g: Option<AugmentGroup>, label: String, n: usize, cx: &mut Context<Self>| {
+            let key = match g {
+                Some(g) => format!("cr-runes:{g:?}"),
+                None => "cr-runes:all".into(),
+            };
+            choice(
+                ElementId::Name(key.into()),
+                format!("{label} {n}"),
+                group == g,
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.craft.rune_group = g;
+                    cx.notify();
+                }),
+            )
+            .px(px(6.))
+        };
+        let mut chips = vec![pick(None, tr!("All").to_string(), choices.len(), cx)];
+        for g in AugmentGroup::ALL {
+            let n = count(g);
+            if n > 0 {
+                chips.push(pick(Some(g), g.label(), n, cx));
+            }
+        }
+        let selected = self.pages.craft.selected.clone();
+        let mut rows = Vec::new();
+        for a in choices.into_iter().filter(|&a| group.is_none_or(|g| AugmentGroup::of(&all[a].kind) == g)) {
+            let x = &all[a];
+            let action = Action::Rune(x.name.clone());
+            let why = item.check(&action, omens).err();
+            let name = game_name(&x.name);
+            let effect = augment_effect(&x.name, cls, pt);
+            let mut lines: Vec<SharedString> = vec![name.clone().into()];
+            lines.extend(effect.iter().cloned().map(SharedString::from));
+            lines.push(why.unwrap_or(how_to_use(&action)).into());
+            let on = selected.as_ref() == Some(&action);
+            let (use_it, dragged) = (action.clone(), x.name.clone());
+            rows.push(
+                div()
+                    .id(ElementId::Name(format!("cr-rune:{a}").into()))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(5.))
+                    .py(px(2.))
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(rgb(if on { theme::GOLD } else { theme::PANEL }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::GOLD, 0.12))))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .when(why.is_some(), |d| d.opacity(0.5))
+                    .child(
+                        div()
+                            .w(px(118.))
+                            .flex_none()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(augment_color(&x.kind)))
+                            .child(name),
+                    )
+                    .child(small(effect.join(" · "), theme::MUTED).flex_1().min_w(px(0.)).truncate())
+                    .tooltip(tip(lines))
+                    .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
+                        window.focus(&this.focus);
+                        if e.click_count().is_multiple_of(2) {
+                            this.craft_apply(use_it.clone(), cx);
+                        } else {
+                            this.craft_select(use_it.clone(), cx);
+                        }
+                    }))
+                    .on_drag(Dragged(action), move |_, _, _, cx| {
+                        let name = dragged.clone();
+                        cx.new(|_| DragIcon { file: None, name })
+                    }),
+            );
+        }
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .pt(px(4.))
+                .child(div().flex().flex_wrap().gap(px(4.)).children(chips))
+                .child(
+                    div()
+                        .id("cr-rune-list")
+                        .max_h(px(180.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .p(px(3.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(theme::BORDER))
+                        .bg(rgb(theme::PANEL))
+                        .children(rows),
+                ),
+        )
+    }
+
     fn craft_omen(&self, o: Omen, on: bool, file: Option<PathBuf>, cx: &mut Context<Self>) -> Stateful<Div> {
         let name = game_name(o.name());
         let hint = if on { tr!("On: the next step it changes uses it up.") } else { tr!("Click to switch it on.") };
@@ -1891,6 +2095,7 @@ impl MainWindow {
         let grade = c.grade;
         let selected = c.selected.clone();
         let why = |a: &Action| item.check(a, &omens).err();
+        let pt = if pt_game() { self.state.read(cx).market.pt.clone() } else { None };
 
         let grades =
             div().flex().items_center().gap(px(4.)).child(small(tr!("Orb version"), theme::FAINT).pr(px(4.))).children(
@@ -1968,6 +2173,13 @@ impl MainWindow {
                             .flex_col()
                             .child(div().text_size(px(12.)).text_color(rgb(theme::TEXT)).child(game_name(&en)))
                             .children(action_note(a).map(|n| small(n, theme::MUTED)))
+                            .children(match a {
+                                Action::Rune(name) if action_note(a).is_none() => {
+                                    let effect = augment_effect(name, &kind.cls, pt.as_deref()).join(" · ");
+                                    (!effect.is_empty()).then(|| small(effect, theme::MUTED))
+                                }
+                                _ => None,
+                            })
                             .child(match why(a) {
                                 Some(w) => small(w, theme::WARN),
                                 None => small(how_to_use(a), theme::FAINT),
@@ -2061,8 +2273,11 @@ impl MainWindow {
             p = p.child(section_title(tr!("Fluxes"))).child(list);
         }
         if kind.takes_runes() {
-            let list = slots(MetaRune::ALL.map(Action::Rune).to_vec(), self, cx);
-            p = p.child(section_title(i18n::game_word_plural("rune"))).child(list);
+            let mut list = vec![Action::Artificer];
+            list.extend(MetaRune::ALL.map(MetaRune::action));
+            let list = slots(list, self, cx);
+            let others = self.craft_rune_list(&item, &omens, pt.as_deref(), cx);
+            p = p.child(section_title(i18n::game_word_plural("rune"))).child(list).children(others);
         }
 
         // Omens, by the step they change.
@@ -2118,6 +2333,7 @@ impl MainWindow {
         });
         let marked = item.mods.iter().any(|m| m.mark.is_some());
         let reforge_why = marked.then(|| item.check(&Action::Reforge, &c.omens).err());
+        let wearable = pover_core::pob::is_equipment(&kind.cls) && !item.destroyed;
 
         let tools = div()
             .flex()
@@ -2130,6 +2346,15 @@ impl MainWindow {
             .when(item.sanctified, |d| d.child(chip(tr!("Sanctified"), theme::GOLD)))
             .when(item.locked.is_some(), |d| d.child(chip(game_name("Hinekora's Lock"), theme::ACCENT)))
             .child(div().flex_1())
+            .when(wearable, |d| {
+                d.child(
+                    button("cr-try-build", tr!("Try in build"), cx.listener(|this, _, _, cx| this.craft_try_in_build(cx)))
+                        .tooltip(tip(vec![
+                            tr!("Opens the Build page with this item in each slot it fits, as Path of Building calculates it.").into(),
+                            tr!("Put on there puts it in your build as a change you can undo.").into(),
+                        ])),
+                )
+            })
             .child(div().when(!can_undo, |d| d.opacity(0.45)).child(button(
                 "cr-undo",
                 format!("↶ {}", tr!("Undo")),
