@@ -417,7 +417,7 @@ fn class_name(cls: &str) -> String {
 }
 
 /// Lines with values, in the game client's language when its lists are loaded.
-fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> {
+pub(crate) fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
         Some(d) => lines.iter().map(|l| d.pt_stat(l, None)).collect(),
         None => lines.to_vec(),

@@ -141,7 +141,10 @@ impl MainWindow {
         if edit == (ItemEdit { slot: item.slot.clone(), ..Default::default() }) {
             return Ok(());
         }
-        let label = tr!("{}: {}", item.name, build_item::change_label(&item.craft, &new));
+        let pt = if craft_ui::pt_game() { self.state.read(cx).market.pt.clone() } else { None };
+        let lines = |l: &[String]| craft_ui::game_lines(l, pt.as_deref());
+        let game = build_item::GameWords { lines: &lines, name: &craft_ui::game_name };
+        let label = tr!("{}: {}", craft_ui::game_name(&item.name), build_item::change_label(&item.craft, &new, &game));
         let mut next = item;
         next.craft = new;
         self.pob_hand_send(Edit { edit, label }, next, cx)
@@ -155,7 +158,9 @@ impl MainWindow {
         }
         let Some(item) = self.pages.pob_hand.build_item().cloned() else { return };
         let Some(line) = item.others.get(at) else { return };
-        let label = tr!("{}: {}", item.name, tr!("{} removed", line.text));
+        let pt = if craft_ui::pt_game() { self.state.read(cx).market.pt.clone() } else { None };
+        let text = craft_ui::game_lines(std::slice::from_ref(&line.text), pt.as_deref()).join(" / ");
+        let label = tr!("{}: {}", craft_ui::game_name(&item.name), tr!("{} removed", text));
         let edit = item.without_other(at);
         let mut next = item;
         next.others.remove(at);

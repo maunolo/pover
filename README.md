@@ -498,7 +498,12 @@ per enemy killed" under "Gain # Life per enemy killed", The Taming's three chanc
 them. Those other wordings live in `data/stat-wordings.json`. Rebuild it when a patch changes stats:
 `python tools/gen_stat_wordings.py --trade "%APPDATA%\pover\cache"` reads the game's stat descriptions from Path of
 Building's repository (or `--descriptions` with a PoB install's `Data\StatDescriptions\stat_descriptions.lua`)
-and the trade site's stat list from Pover's cache, then `cargo test -p pover-core trade_data`.
+and the trade site's stat list from Pover's cache, then `cargo test -p pover-core trade_data`. Path of Building has
+no stat descriptions for tablets and maps, so for lines no wording matches the matcher also reads counts in the
+plural as the site's singular ("Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised" under
+"...spawn an additional Rare Monster...", "10 uses remaining" under "# use remaining"), "slower" as "faster" turned
+round, and leaves out a note only the site writes ("#% increased Gold found in Map (Gold Piles)") when only one
+stat has it.
 
 Right after a launch poe2db may not have every item class's page yet (1.0's shields): `gen_item_mods.py` and
 `gen_craft_mods.py` then keep that class's data from the last run and say so, so run them again once poe2db has it.

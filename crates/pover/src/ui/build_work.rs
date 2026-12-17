@@ -724,7 +724,8 @@ fn slot_card(
         this.pages.pob_changes = None;
         this.state.update(cx, |s, cx| {
             let name = s.pob.compare.as_ref().and_then(|c| c.as_ref().ok()).and_then(|c| c.name.clone());
-            let label = tr!("{} put on in {}", name.unwrap_or_default(), label);
+            let name = crate::ui::craft::game_name(&name.unwrap_or_default());
+            let label = tr!("{} put on in {}", name, label);
             s.pob_put_on(slot, label, cx);
         });
     });

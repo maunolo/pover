@@ -2761,4 +2761,33 @@ Item Level: 81
         println!("toggles {:?}", q.toggles);
         println!("{}", q.search_body(ListingStatus::Available));
     }
+
+    /// A Breach Tablet's count of Rare Monsters, which the site lists for one ("an additional Rare Monster"), with
+    /// the real trade data (`POVER_TRADE_DATA`).
+    #[test]
+    #[ignore]
+    fn breach_tablet_real_data() {
+        let dir = std::env::var("POVER_TRADE_DATA").expect("POVER_TRADE_DATA");
+        let read = |f: &str| std::fs::read_to_string(format!("{dir}/trade-{f}.json")).unwrap();
+        let d = TradeData::from_json(&read("leagues"), &read("stats"), &read("items"), &read("static")).unwrap();
+        let text = "Item Class: Tablet\nRarity: Magic\nBreeding Breach Tablet of the Invasion\n--------\n\
+            Item Level: 80\n--------\n{ Implicit Modifier }\nAdds an Otherworldy Breach to a Map\n\
+            10(10-10) uses remaining\n--------\n\
+            { Prefix Modifier \"Breeding\" (Tier: 1) }\n7(5-7)% increased Pack Size in Map\n\
+            { Suffix Modifier \"of the Invasion\" (Tier: 1) }\n\
+            Unstable Breaches in Map spawn 2(1-2) additional Rare Monsters when Stabilised\n";
+        let item = parse_item(text).unwrap();
+        let q = build_query(&item, &d, 0.0);
+        for f in &q.filters {
+            println!("{:5} {:45} {:?} value {:?}", f.enabled, f.text, f.target, f.value);
+        }
+        let f = q.filters.iter().find(|f| f.text.starts_with("Unstable Breaches")).expect("the line");
+        assert_eq!(f.target, Target::Stat("explicit.stat_3762913035".into()));
+        assert_eq!(f.value, Some(2.0));
+        // Its uses: "# use remaining" on the site.
+        let f = q.filters.iter().find(|f| f.text.contains("uses remaining")).expect("the implicit");
+        assert_eq!((&f.target, f.value), (&Target::Stat("implicit.stat_2219129443".into()), Some(10.0)));
+        assert!(!f.enabled);
+        assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
+    }
 }

@@ -4,7 +4,9 @@
 //! A line matches a stat when both read the same once numbers become `#`: "+23 to maximum Life" and
 //! "# to maximum Life". Weapons and armour prefer the "(Local)" stat, and "reduced" falls back to "increased"
 //! with the value negated, as the trade site lists only one of the two. Other wordings the site does not list
-//! ("Loads 2 additional bolts" for "Loads an additional bolt") come from `data/stat-wordings.json`.
+//! ("Loads 2 additional bolts" for "Loads an additional bolt") come from `data/stat-wordings.json`; for the stats it
+//! has none of (tablets' and maps'), a count in the plural is read as the site's singular ("spawn 2 additional Rare
+//! Monsters" for "spawn an additional Rare Monster"), and a note only the site writes ("(Gold Piles)") is left out.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -118,6 +120,11 @@ pub struct TradeData {
     stats: Vec<Stat>,
     /// (domain, template) → stat.
     by_text: HashMap<(String, String), usize>,
+    /// (domain, plural key) → stat: the stats read with their words in the singular (see [`plural_key`]).
+    by_plural: HashMap<(String, String), usize>,
+    /// (domain, plural key without the site's note) → stat, for the stats the site writes with a note in brackets
+    /// ("#% increased Gold found in Map (Gold Piles)"); `None` where two stats have the same.
+    by_note: HashMap<(String, String), Option<usize>>,
     by_id: HashMap<String, usize>,
     pub uniques: Vec<Unique>,
     /// Every base type of the site's item list ("Masked Greathelm", "Runeforged Abyssal Cuirass").
@@ -200,12 +207,76 @@ pub fn has_words(text: &str, part: &str) -> bool {
         })
 }
 
-/// "increased" ↔ "reduced", "more" ↔ "less": the trade site often lists only one wording.
+/// "increased" ↔ "reduced", "more" ↔ "less", "faster" ↔ "slower": the trade site often lists only one wording.
 fn flipped(template: &str) -> Option<String> {
-    const PAIRS: [(&str, &str); 4] =
-        [(" increased ", " reduced "), (" reduced ", " increased "), (" more ", " less "), (" less ", " more ")];
+    const PAIRS: [(&str, &str); 6] = [
+        (" increased ", " reduced "),
+        (" reduced ", " increased "),
+        (" more ", " less "),
+        (" less ", " more "),
+        (" faster ", " slower "),
+        (" slower ", " faster "),
+    ];
     let padded = format!(" {template} ");
     PAIRS.iter().find(|(a, _)| padded.contains(a)).map(|(a, b)| padded.replacen(a, b, 1).trim().to_string())
+}
+
+/// A template as [`plural_key`] reads it.
+#[derive(Debug, PartialEq)]
+struct PluralKey {
+    /// The template with its words in the singular, and a count of something additional as `#`: "spawn 2
+    /// additional Rare Monsters" and "spawn an additional Rare Monster" have the same, "1 buried Strongbox" and
+    /// "2 buried Strongboxes" too.
+    key: String,
+    /// Which `#` of the key the count of something additional is (the first `#` without one).
+    at: usize,
+    /// The count is written as a word ("an additional"): one.
+    word: bool,
+}
+
+/// A word in the singular ("monsters" → "monster", "strongboxes" → "strongbox", "abysses" → "abyss"). Only a key:
+/// other words change the same way on both sides.
+fn singular(word: &str) -> String {
+    if word.len() <= 3 || !word.ends_with('s') || ["ss", "us", "is"].iter().any(|e| word.ends_with(e)) {
+        return word.to_string();
+    }
+    if let Some(stem) = word.strip_suffix("ies") {
+        return format!("{stem}y");
+    }
+    if ["xes", "ches", "shes", "sses", "zes"].iter().any(|e| word.ends_with(e)) {
+        return word[..word.len() - 2].to_string();
+    }
+    word[..word.len() - 1].to_string()
+}
+
+/// The game writes a count of one in the singular, often in words ("Unstable Breaches in Map spawn an additional
+/// Rare Monster when Stabilised"), and other counts with the number and the plural ("spawn 2 additional Rare
+/// Monsters"); the trade site often lists only one of the two, and files the other under it. Tablets' and maps'
+/// stats aren't in the stat descriptions `data/stat-wordings.json` comes from, so this reads both the same instead.
+fn plural_key(template: &str) -> PluralKey {
+    let (mut at, mut word, mut found, mut before) = (0, false, false, 0);
+    let mut lines = Vec::new();
+    for line in template.split('\n') {
+        let mut words: Vec<&str> = line.split(' ').collect();
+        if !found
+            && let Some(i) =
+                (1..words.len()).find(|&i| words[i] == "additional" && matches!(words[i - 1], "#" | "an" | "a"))
+        {
+            found = true;
+            word = words[i - 1] != "#";
+            at = before + words[..i - 1].iter().map(|w| w.matches('#').count()).sum::<usize>();
+            words[i - 1] = "#";
+        }
+        before += line.matches('#').count();
+        lines.push(words.iter().map(|w| singular(w)).collect::<Vec<_>>().join(" "));
+    }
+    PluralKey { key: lines.join("\n"), at, word }
+}
+
+/// A template without the note the site writes some stats with ("(Gold Piles)", "(Jewel)"; not "(Local)").
+fn without_note(template: &str) -> Option<&str> {
+    let (bare, note) = template.strip_suffix(')')?.rsplit_once(" (")?;
+    (note != "local" && !note.contains('\n')).then_some(bare)
 }
 
 impl TradeData {
@@ -220,6 +291,8 @@ impl TradeData {
             leagues: leagues.result.into_iter().filter(|l| l.realm.is_empty() || l.realm == "poe2").collect(),
             stats: Vec::new(),
             by_text: HashMap::new(),
+            by_plural: HashMap::new(),
+            by_note: HashMap::new(),
             by_id: HashMap::new(),
             uniques: Vec::new(),
             bases: HashSet::new(),
@@ -231,9 +304,17 @@ impl TradeData {
         for group in groups.result {
             for e in group.entries {
                 let stat = Stat { has_value: e.text.contains('#'), id: e.id, text: e.text, domain: group.id.clone() };
-                let key = (group.id.clone(), template(&stat.text));
-                data.by_text.entry(key).or_insert(data.stats.len());
-                data.by_id.entry(stat.id.clone()).or_insert(data.stats.len());
+                let (tpl, at) = (template(&stat.text), data.stats.len());
+                data.by_plural.entry((group.id.clone(), plural_key(&tpl).key)).or_insert(at);
+                if let Some(bare) = without_note(&tpl) {
+                    let stats = &data.stats;
+                    data.by_note
+                        .entry((group.id.clone(), plural_key(bare).key))
+                        .and_modify(|i| *i = i.filter(|&i| stats[i].id == stat.id))
+                        .or_insert(Some(at));
+                }
+                data.by_text.entry((group.id.clone(), tpl)).or_insert(at);
+                data.by_id.entry(stat.id.clone()).or_insert(at);
                 data.stats.push(stat);
             }
         }
@@ -308,7 +389,17 @@ impl TradeData {
     }
 
     fn lookup(&self, domain: &str, template: &str, prefer_local: bool) -> Option<&Stat> {
-        let get = |t: &str| self.by_text.get(&(domain.to_string(), t.to_string())).map(|i| &self.stats[*i]);
+        self.lookup_in(&self.by_text, domain, template, prefer_local)
+    }
+
+    fn lookup_in(
+        &self,
+        map: &HashMap<(String, String), usize>,
+        domain: &str,
+        template: &str,
+        prefer_local: bool,
+    ) -> Option<&Stat> {
+        let get = |t: &str| map.get(&(domain.to_string(), t.to_string())).map(|i| &self.stats[*i]);
         let local = format!("{template} (local)");
         if prefer_local { get(&local).or_else(|| get(template)) } else { get(template).or_else(|| get(&local)) }
     }
@@ -353,7 +444,29 @@ impl TradeData {
                 return Some(StatMatch { stat: stat.clone(), value });
             }
         }
-        None
+        // Another count in the other wording ("spawn 2 additional Rare Monsters" for "spawn an additional Rare
+        // Monster", "2 buried Strongboxes" for "1 buried Strongbox"), filed with its count like the others; else the
+        // site's wording with a note in brackets the game doesn't write ("(Gold Piles)"), when only one stat has it.
+        let plural = plural_key(&tpl);
+        let mut numbers = values;
+        if plural.word {
+            numbers.insert(plural.at.min(numbers.len()), 1.0);
+        }
+        let found = |domain: &str| {
+            self.lookup_in(&self.by_plural, domain, &plural.key, prefer_local).or_else(|| {
+                let i = self.by_note.get(&(domain.to_string(), plural.key.clone()))?;
+                i.map(|i| &self.stats[i])
+            })
+        };
+        let stat = domains.iter().find_map(|d| found(d))?;
+        // The site's value is its wording's first number; one without a number is filed by the count.
+        let value = if stat.has_value {
+            let site_word = plural_key(&template(&stat.text)).word;
+            numbers.get(usize::from(site_word && plural.at == 0)).copied()
+        } else {
+            numbers.get(plural.at).copied()
+        };
+        Some(StatMatch { stat: stat.clone(), value })
     }
 
     /// Matches the lines of one modifier: as a whole first (multi-line stats), else line by line.
@@ -478,10 +591,21 @@ pub(crate) mod tests {
             {"id":"explicit.stat_1967051901","text":"Loads an additional bolt","type":"explicit"},
             {"id":"explicit.stat_3","text":"Gain # Life per enemy killed","type":"explicit"},
             {"id":"explicit.stat_4","text":"#% chance to Avoid Chaos Damage from Hits","type":"explicit"},
+            {"id":"explicit.stat_3762913035","text":"Unstable Breaches in Map spawn an additional Rare Monster when Stabilised","type":"explicit"},
+            {"id":"explicit.stat_3240183538","text":"Map contains # additional Strongboxes","type":"explicit"},
+            {"id":"explicit.stat_6","text":"Map contains an additional Shrine with #% more Rewards","type":"explicit"},
+            {"id":"explicit.stat_7","text":"Expeditions contain 1 buried Strongbox in Map","type":"explicit"},
+            {"id":"explicit.stat_8","text":"#% increased Gold found in Map (Gold Piles)","type":"explicit"},
+            {"id":"explicit.stat_2541588185","text":"#% increased Duration (Charm)","type":"explicit"},
+            {"id":"explicit.stat_1256719186","text":"#% increased Duration (Flask)","type":"explicit"},
+            {"id":"explicit.stat_9","text":"Delirium Fog in Map dissipates #% faster","type":"explicit"},
+            {"id":"explicit.stat_554899692","text":"# Charm Slot (Global)","type":"explicit"},
+            {"id":"explicit.stat_2582079000","text":"Has # Charm Slot","type":"explicit"},
             {"id":"explicit.stat_1555892157","text":"Wind Skills which can be boosted by Elemental Ground Surfaces have #% chance\nto count as being boosted by Ignited Ground","type":"explicit"}]},
         {"id":"implicit","label":"Implicit","entries":[
             {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
-            {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"}]},
+            {"id":"implicit.stat_3299347043","text":"# to maximum Life","type":"implicit"},
+            {"id":"implicit.stat_2219129443","text":"Adds an Otherworldy Breach to a Map \n# use remaining","type":"implicit"}]},
         {"id":"fractured","label":"Fractured","entries":[
             {"id":"fractured.stat_3299347043","text":"# to maximum Life","type":"fractured"}]},
         {"id":"desecrated","label":"Desecrated","entries":[
@@ -616,6 +740,65 @@ pub(crate) mod tests {
         let m = hits[0].1.clone().unwrap();
         assert_eq!(m.stat.id, "explicit.stat_1555892157");
         assert!((m.value.unwrap() - 112.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn counts_of_something_additional() {
+        let d = data();
+        let ex = ["explicit"];
+        // A Breach Tablet's: the site lists the wording for one, and files the count under it.
+        let m = d.match_text("Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised", &ex, false);
+        let m = m.unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3762913035", Some(2.0)));
+        // The other way round: "an additional" is one.
+        let m = d.match_text("Map contains an additional Strongbox", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3240183538", Some(1.0)));
+        let m = d.match_text("Map contains 3 additional Strongboxes", &ex, false).unwrap();
+        assert_eq!(m.value, Some(3.0));
+        // Another number on the line: the site's value is its own first number.
+        let m = d.match_text("Map contains 2 additional Shrines with 15% more Rewards", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_6", Some(15.0)));
+        // The rest of the line still has to be the same.
+        assert!(d.match_text("Map contains 2 additional Rare Chests", &ex, false).is_none());
+        // A count the site writes as "1", in the singular.
+        let m = d.match_text("Expeditions contain 2 buried Strongboxes in Map", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_7", Some(2.0)));
+        // A Breach Tablet's implicit: "10 uses remaining" on the item, "# use remaining" on the site.
+        let lines = ["Adds an Otherworldy Breach to a Map", "10 uses remaining"].map(String::from);
+        let hits = d.match_lines(&lines, &["implicit"], false);
+        assert_eq!(hits.len(), 1);
+        let m = hits[0].1.clone().unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("implicit.stat_2219129443", Some(10.0)));
+        // "slower" is "faster" turned round.
+        let m = d.match_text("Delirium Fog in Map dissipates 20% slower", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_9", Some(-20.0)));
+
+        let key = |t: &str| {
+            let k = plural_key(&template(t));
+            (k.key, k.at, k.word)
+        };
+        assert_eq!(key("Contains 2 additional Abysses"), ("contain # additional abyss".into(), 0, false));
+        assert_eq!(key("Contains an additional Abyss"), ("contain # additional abyss".into(), 0, true));
+        assert_eq!(key("10% chance for an additional Ability"), ("#% chance for # additional ability".into(), 1, true));
+        assert_eq!(key("Contains 2 additional Abilities").0, key("Contains an additional Ability").0);
+        assert_eq!(key("+45 to maximum Life"), ("# to maximum life".into(), 0, false));
+    }
+
+    #[test]
+    fn wordings_with_the_sites_note() {
+        let d = data();
+        let ex = ["explicit"];
+        // The site writes "(Gold Piles)" after a tablet's gold, the game doesn't.
+        let m = d.match_text("12% increased Gold found in Map", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_8", Some(12.0)));
+        // In the plural too.
+        let m = d.match_text("+2 Charm Slots", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_554899692", Some(2.0)));
+        // Two stats with the same wording but their notes: neither.
+        assert!(d.match_text("20% increased Duration", &ex, false).is_none());
+        assert_eq!(without_note("#% increased duration (charm)"), Some("#% increased duration"));
+        assert_eq!(without_note("# to armour (local)"), None);
+        assert_eq!(without_note("# to armour"), None);
     }
 
     #[test]

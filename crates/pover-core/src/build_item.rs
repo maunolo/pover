@@ -157,39 +157,55 @@ impl BuildItem {
     }
 }
 
-/// A modifier's first line, for a label.
-fn first_line(item: &CraftItem, m: &CraftMod) -> String {
-    item.lines_of(m).into_iter().next().unwrap_or_default()
+/// How the game client writes the words of a label: a modifier's lines, and an augment's name.
+pub struct GameWords<'a> {
+    pub lines: &'a dyn Fn(&[String]) -> Vec<String>,
+    pub name: &'a dyn Fn(&str) -> String,
 }
 
-/// What a change by hand did, for the changes bar ("+86 to maximum Life removed").
-pub fn change_label(old: &CraftItem, new: &CraftItem) -> String {
+fn same_lines(lines: &[String]) -> Vec<String> {
+    lines.to_vec()
+}
+
+fn same_name(name: &str) -> String {
+    name.to_string()
+}
+
+impl GameWords<'_> {
+    /// As Pover has them (in English).
+    pub const AS_THEY_ARE: GameWords<'static> = GameWords { lines: &same_lines, name: &same_name };
+
+    /// A modifier by all its lines ("39% increased Energy Shield / +33 to maximum Mana").
+    fn modifier(&self, item: &CraftItem, m: &CraftMod) -> String {
+        (self.lines)(&item.lines_of(m)).join(" / ")
+    }
+}
+
+/// What a change by hand did, for the changes bar ("+86 to maximum Life removed"), in the game client's words.
+pub fn change_label(old: &CraftItem, new: &CraftItem, game: &GameWords) -> String {
     if new.mods.len() < old.mods.len() {
         let gone = old.mods.iter().enumerate().find(|&(i, m)| new.mods.get(i) != Some(m));
         if let Some((_, m)) = gone {
-            return tr!("{} removed", first_line(old, m));
+            return tr!("{} removed", game.modifier(old, m));
         }
     }
     if new.mods.len() > old.mods.len() {
         let added = new.mods.iter().find(|m| !old.mods.contains(m));
         if let Some(m) = added {
-            return tr!("{} added", first_line(new, m));
+            return tr!("{} added", game.modifier(new, m));
         }
     }
     if let Some((was, now)) = old.mods.iter().zip(&new.mods).find(|(a, b)| a != b) {
         let kind = new.kind();
+        let text = game.modifier(new, now);
         return match (was.def, now.def) {
             (Some(a), Some(b)) if a != b => match kind.tier(b) {
-                Some((t, _)) => tr!("{} (T{})", first_line(new, now), t),
-                None => first_line(new, now),
+                Some((t, _)) => tr!("{} (T{})", text, t),
+                None => text,
             },
-            _ if now.fractured && !was.fractured => {
-                tr!("{}: {}", first_line(new, now), crate::i18n::game_word("fractured"))
-            }
-            _ if now.desecrated && !was.desecrated => {
-                tr!("{}: {}", first_line(new, now), crate::i18n::game_word("desecrated"))
-            }
-            _ => first_line(new, now),
+            _ if now.fractured && !was.fractured => tr!("{}: {}", text, crate::i18n::game_word("fractured")),
+            _ if now.desecrated && !was.desecrated => tr!("{}: {}", text, crate::i18n::game_word("desecrated")),
+            _ => text,
         };
     }
     if old.rarity != new.rarity {
@@ -203,7 +219,7 @@ pub fn change_label(old: &CraftItem, new: &CraftItem) -> String {
     }
     if let Some(a) = new.sockets.iter().zip(&old.sockets).find(|(a, b)| a != b).map(|(a, _)| *a) {
         return match a {
-            Some(a) => tr!("{} socketed", augment::all()[a].name),
+            Some(a) => tr!("{} socketed", (game.name)(&augment::all()[a].name)),
             None => tr!("Socket emptied").to_string(),
         };
     }
@@ -279,7 +295,7 @@ mod tests {
         );
         assert!(edit.explicits.as_ref().unwrap()[2].fractured);
         assert!(edit.quality.is_none() && edit.runes.is_none());
-        assert_eq!(change_label(&item.craft, &fewer), "+30 to maximum Mana removed");
+        assert_eq!(change_label(&item.craft, &fewer, &GameWords::AS_THEY_ARE), "+30 to maximum Mana removed");
 
         // The second socket emptied: the rune Pover doesn't know stays in the first.
         let emptied = item.craft.with_augment(1, None).unwrap();
@@ -301,7 +317,7 @@ mod tests {
         let pool = item.craft.hand_pool();
         let added =
             pool.iter().find_map(|&id| item.craft.with_mod(id, false, false, &mut rng).ok()).expect("room for one");
-        assert!(change_label(&item.craft, &added).ends_with(" added"));
+        assert!(change_label(&item.craft, &added, &GameWords::AS_THEY_ARE).ends_with(" added"));
     }
 
     #[test]
@@ -326,5 +342,22 @@ mod tests {
         assert_eq!(item.craft.mods.len(), 1);
         assert_eq!(item.craft.lines_of(&item.craft.mods[0]).len(), 2);
         assert!(item.others.is_empty());
+        // The label names it by both lines.
+        let gone = item.craft.without_mod(0).unwrap();
+        assert_eq!(
+            change_label(&item.craft, &gone, &GameWords::AS_THEY_ARE),
+            "39% increased Energy Shield / +33 to maximum Mana removed"
+        );
+    }
+
+    #[test]
+    fn labels_in_the_game_clients_words() {
+        let item = BuildItem::read(&helmet()).unwrap();
+        let game = GameWords { lines: &|l| l.iter().map(|l| format!("<{l}>")).collect(), name: &|n| format!("[{n}]") };
+        let fewer = item.craft.without_mod(0).unwrap();
+        assert_eq!(change_label(&item.craft, &fewer, &game), "<+66 to maximum Energy Shield> removed");
+        let rune = augment::all().iter().position(|a| a.name == "Iron Rune").unwrap();
+        let socketed = item.craft.with_augment(0, Some(rune)).unwrap();
+        assert_eq!(change_label(&item.craft, &socketed, &game), "[Iron Rune] socketed");
     }
 }
