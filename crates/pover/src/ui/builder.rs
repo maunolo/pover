@@ -107,15 +107,15 @@ pub(crate) fn pick_line(
         .size(px(11.))
         .rounded(px(2.))
         .border_1()
-        .border_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+        .border_color(rgb(if on { theme::accent() } else { theme::faint() }))
         .flex()
         .items_center()
         .justify_center()
         .text_size(px(9.))
         .line_height(px(11.))
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(theme::BG))
-        .when(on, |d| d.bg(rgb(theme::ACCENT)).child("✓"));
+        .text_color(rgb(theme::bg()))
+        .when(on, |d| d.bg(rgb(theme::accent())).child("✓"));
     div()
         .id(id.into())
         .flex()
@@ -125,13 +125,13 @@ pub(crate) fn pick_line(
         .rounded(px(3.))
         .cursor_pointer()
         .text_size(px(12.))
-        .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.7))))
+        .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
         .child(boxed)
         .child(
             div()
                 .flex_1()
                 .min_w(px(0.))
-                .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
                 .child(text.into()),
         )
         .on_click(on_click)
@@ -301,7 +301,7 @@ impl MainWindow {
             }
             s.config_changed(cx);
         });
-        self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
+        self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::good(), cx);
     }
 
     /// Minimum typed for a picked modifier (none when empty or 0).
@@ -385,7 +385,7 @@ impl MainWindow {
         });
         let msg =
             if n == 1 { tr!("Saved to the library.").to_string() } else { tr!("Saved {} searches to the library.", n) };
-        self.toast(msg, theme::GOOD, cx);
+        self.toast(msg, theme::good(), cx);
     }
 
     pub(crate) fn builder_view(&mut self, cx: &mut Context<Self>) -> Div {
@@ -394,7 +394,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Pick item types, then the modifiers to look for on each. Every type gets its own search, or join them into one. Copy and paste in the stash or vendor search (Ctrl+F, Ctrl+V), or save them."
             )))
             .child(types_panel);
@@ -403,7 +403,7 @@ impl MainWindow {
                 div()
                     .py(px(12.))
                     .text_size(px(12.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(tr!("Pick one or more item types above.")),
             );
         }
@@ -455,7 +455,7 @@ impl MainWindow {
                             .flex_none()
                             .pt(px(4.))
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(group_name(g)),
                     )
                     .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
@@ -522,7 +522,7 @@ impl MainWindow {
         }
         if shown == 0 {
             list = list.child(
-                div().py(px(8.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!("No modifier matches.")),
+                div().py(px(8.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!("No modifier matches.")),
             );
         }
 
@@ -533,14 +533,14 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(section_title(tr!("Modifiers on {}", t.name)))
-                    .when(t.upcoming, |d| d.child(chip(tr!("next league"), theme::WARN)))
+                    .when(t.upcoming, |d| d.child(chip(tr!("next league"), theme::warn())))
                     .child(div().flex_1())
                     .child(
-                        div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("{} picked", picked.len())),
+                        div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("{} picked", picked.len())),
                     ),
             )
             .when(t.upcoming, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
                     "{} come with the next league. These modifiers are from the game files and may change at launch.",
                     t.name
                 )))
@@ -566,8 +566,8 @@ impl MainWindow {
         let mut row =
             div().flex().items_center().gap(px(6.)).min_h(px(22.)).child(div().flex_1().min_w(px(0.)).child(check));
         row = match m.source {
-            ModSource::Desecrated => row.child(chip(tr!("desecrated"), theme::TAG_TOWN)),
-            ModSource::Essence => row.child(chip(tr!("essence"), theme::INFO)),
+            ModSource::Desecrated => row.child(chip(tr!("desecrated"), theme::tag_town())),
+            ModSource::Essence => row.child(chip(tr!("essence"), theme::info())),
             ModSource::Normal => row,
         };
         if !on {
@@ -597,7 +597,7 @@ impl MainWindow {
                         1 => tr!("Added to 1 more type.").to_string(),
                         n => tr!("Added to {} more types.", n),
                     };
-                    this.toast(msg, if n == 0 { theme::MUTED } else { theme::GOOD }, cx);
+                    this.toast(msg, if n == 0 { theme::muted() } else { theme::good() }, cx);
                     cx.notify();
                 }),
             ));
@@ -609,7 +609,7 @@ impl MainWindow {
                 .truncate()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(10.))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(term),
         )
     }
@@ -625,8 +625,8 @@ impl MainWindow {
             .p(px(8.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(if s.too_long() { theme::DANGER } else { theme::BORDER }))
-            .bg(rgb(theme::PANEL_HI))
+            .border_color(rgb(if s.too_long() { theme::danger() } else { theme::border() }))
+            .bg(rgb(theme::panel_hi()))
             .child(
                 div()
                     .flex()
@@ -645,7 +645,7 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if s.too_long() { theme::DANGER } else { theme::FAINT }))
+                            .text_color(rgb(if s.too_long() { theme::danger() } else { theme::faint() }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
                     .child(button(
@@ -659,18 +659,18 @@ impl MainWindow {
                     .px(px(6.))
                     .py(px(4.))
                     .rounded(px(3.))
-                    .bg(rgb(theme::BG))
+                    .bg(rgb(theme::bg()))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
-                    .text_color(rgb(theme::ACCENT_HI))
+                    .text_color(rgb(theme::accent_hi()))
                     .child(s.text.clone()),
             )
-            .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(none)))
+            .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
             .when(s.too_long(), |d| {
                 d.child(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::DANGER))
+                        .text_color(rgb(theme::danger()))
                         .child(tr!("Too long for the game's search box: pick fewer modifiers or types.")),
                 )
             })
@@ -679,7 +679,7 @@ impl MainWindow {
     /// The search of each picked type (or the joined one), the any/all and per type/joined switches, and saving.
     fn builder_results(&mut self, cx: &mut Context<Self>) -> Div {
         let name_input = self.search_input("builder-name", tr!("Name (optional)"), cx);
-        let label = |text: &'static str| div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(text);
+        let label = |text: &'static str| div().text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         // The two levels share a line, or take one each when their labels are too long for it. The boxes are as
         // wide as the input is at least.
         let level = |text: &'static str, input| {
@@ -765,12 +765,14 @@ impl MainWindow {
                     div()
                         .flex()
                         .items_center()
-                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Item types")))
+                        .child(
+                            div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Item types")),
+                        )
                         .child(join),
                 )
             })
             .child(levels)
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(hint))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
             .children(cards)
             .when_some(editing.as_ref(), |d, old| {
                 d.child(
@@ -781,12 +783,12 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(5.))
                         .rounded(px(4.))
-                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
                         .child(
                             div()
                                 .flex_1()
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::ACCENT_HI))
+                                .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(
@@ -831,7 +833,7 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                             "Save keeps one search with a variant per type. Or save a search for each type:"
                         )))
                         .child(button(

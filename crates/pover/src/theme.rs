@@ -1,41 +1,270 @@
-//! Look of every window: "Slate Compact" (mockup D in docs/mockups). Hex RGB values for `gpui::rgb`;
-//! use [`with_alpha`] for `gpui::rgba`.
+//! Look of every window. The colours come from the palette the player picked in Settings → Appearance (a preset,
+//! optionally with an accent colour of their own); "Slate" is mockup D in docs/mockups. Each colour is a function
+//! returning hex RGB for `gpui::rgb`; use [`with_alpha`] for `gpui::rgba`. A change applies to every window at the
+//! next frame ([`apply`], then refresh the windows).
 
-/// Surfaces.
-pub const BG: u32 = 0x111216;
-pub const SIDE: u32 = 0x0d0e11;
-pub const PANEL: u32 = 0x17191d;
-pub const PANEL_HI: u32 = 0x1f2227;
-pub const RAISED: u32 = 0x2b2e35;
-pub const BORDER: u32 = 0x24262c;
-pub const BORDER_HI: u32 = 0x33363d;
+use std::sync::RwLock;
 
-/// Text.
-pub const TEXT: u32 = 0xeceef1;
-pub const MUTED: u32 = 0x9ba1ac;
-pub const FAINT: u32 = 0x656b76;
+/// Every colour the windows use.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    // Surfaces.
+    pub bg: u32,
+    pub side: u32,
+    pub panel: u32,
+    pub panel_hi: u32,
+    pub raised: u32,
+    pub border: u32,
+    pub border_hi: u32,
+    /// Item cards in the price check (the game's tooltip stand-in).
+    pub card: u32,
+    // Text.
+    pub text: u32,
+    pub muted: u32,
+    pub faint: u32,
+    // Accent: only the current item and the main actions.
+    pub accent: u32,
+    pub accent_hi: u32,
+    pub accent_ink: u32,
+    pub accent_dim: u32,
+    // States. Red is only for danger.
+    pub good: u32,
+    pub warn: u32,
+    pub danger: u32,
+    pub info: u32,
+    pub gold: u32,
+    // Step kind tags.
+    pub tag_boss: u32,
+    pub tag_quest: u32,
+    pub tag_travel: u32,
+    pub tag_town: u32,
+}
 
-/// Teal accent: only the current item and the main actions.
-pub const ACCENT: u32 = 0x2dd4bf;
-pub const ACCENT_HI: u32 = 0x5eead4;
-pub const ACCENT_INK: u32 = 0x03211d;
-pub const ACCENT_DIM: u32 = 0x1f8f81;
+/// A palette the player can pick.
+pub struct Preset {
+    pub id: &'static str,
+    pub palette: Palette,
+}
 
-/// States. Red is only for danger.
-pub const GOOD: u32 = 0x4ade80;
-pub const WARN: u32 = 0xfbbf24;
-pub const DANGER: u32 = 0xf87171;
-pub const INFO: u32 = 0x7cc4ff;
-pub const GOLD: u32 = 0xf5c86a;
+const STATES: (u32, u32, u32, u32, u32) = (0x4ade80, 0xfbbf24, 0xf87171, 0x7cc4ff, 0xf5c86a);
 
-/// Step kind tags.
-pub const TAG_BOSS: u32 = 0xf87171;
-pub const TAG_QUEST: u32 = 0xf5c86a;
-pub const TAG_TRAVEL: u32 = 0x7cc4ff;
-pub const TAG_TOWN: u32 = 0xa78bfa;
+/// The default: cool slate with a teal accent.
+pub const SLATE: Palette = Palette {
+    bg: 0x111216,
+    side: 0x0d0e11,
+    panel: 0x17191d,
+    panel_hi: 0x1f2227,
+    raised: 0x2b2e35,
+    border: 0x24262c,
+    border_hi: 0x33363d,
+    card: 0x141619,
+    text: 0xeceef1,
+    muted: 0x9ba1ac,
+    faint: 0x656b76,
+    accent: 0x2dd4bf,
+    accent_hi: 0x5eead4,
+    accent_ink: 0x03211d,
+    accent_dim: 0x1f8f81,
+    good: STATES.0,
+    warn: STATES.1,
+    danger: STATES.2,
+    info: STATES.3,
+    gold: STATES.4,
+    tag_boss: 0xf87171,
+    tag_quest: 0xf5c86a,
+    tag_travel: 0x7cc4ff,
+    tag_town: 0xa78bfa,
+};
 
-/// Selection behind text in inputs (RGBA).
-pub const SELECTION: u32 = 0x2dd4bf40;
+/// Warm charcoal with an orange accent, like the game's own torchlit menus.
+const EMBER: Palette = Palette {
+    bg: 0x14110e,
+    side: 0x0f0d0b,
+    panel: 0x1b1714,
+    panel_hi: 0x241f1b,
+    raised: 0x342d27,
+    border: 0x2b2520,
+    border_hi: 0x3d352e,
+    card: 0x17140f,
+    text: 0xf2ece5,
+    muted: 0xb0a596,
+    faint: 0x7a6f63,
+    accent: 0xfb923c,
+    accent_hi: 0xfdba74,
+    accent_ink: 0x2b1102,
+    accent_dim: 0xc2410c,
+    ..SLATE
+};
+
+/// Deep violet surfaces with a lavender accent.
+const ABYSS: Palette = Palette {
+    bg: 0x111019,
+    side: 0x0c0b12,
+    panel: 0x17151f,
+    panel_hi: 0x1f1c2a,
+    raised: 0x2c2839,
+    border: 0x252231,
+    border_hi: 0x363145,
+    card: 0x14121c,
+    text: 0xeeedf5,
+    muted: 0xa39fb5,
+    faint: 0x6c677f,
+    accent: 0xa78bfa,
+    accent_hi: 0xc4b5fd,
+    accent_ink: 0x1a1033,
+    accent_dim: 0x6d5bd0,
+    tag_town: 0xf0abfc,
+    ..SLATE
+};
+
+/// Blue-grey surfaces with a sky-blue accent.
+const FROST: Palette = Palette {
+    bg: 0x0f1318,
+    side: 0x0b0e12,
+    panel: 0x151a21,
+    panel_hi: 0x1c232c,
+    raised: 0x28313c,
+    border: 0x212832,
+    border_hi: 0x323c48,
+    card: 0x12171d,
+    text: 0xebf1f7,
+    muted: 0x9aa8b7,
+    faint: 0x616d7b,
+    accent: 0x60a5fa,
+    accent_hi: 0x93c5fd,
+    accent_ink: 0x04162b,
+    accent_dim: 0x2f6fd0,
+    info: 0x67e8f9,
+    tag_travel: 0x67e8f9,
+    ..SLATE
+};
+
+/// Black surfaces, brighter text and borders: the most contrast.
+const CONTRAST: Palette = Palette {
+    bg: 0x000000,
+    side: 0x000000,
+    panel: 0x0c0c0e,
+    panel_hi: 0x17181b,
+    raised: 0x2a2c31,
+    border: 0x3a3d44,
+    border_hi: 0x5c606a,
+    card: 0x08080a,
+    text: 0xffffff,
+    muted: 0xcfd4dc,
+    faint: 0x98a0ad,
+    accent: 0x3ee6d0,
+    accent_hi: 0x7ff3e3,
+    accent_ink: 0x001f1b,
+    accent_dim: 0x22a898,
+    good: 0x5ef08f,
+    warn: 0xffcb3d,
+    danger: 0xff8a8a,
+    info: 0x8fd0ff,
+    gold: 0xffd27a,
+    ..SLATE
+};
+
+pub const PRESETS: &[Preset] = &[
+    Preset { id: "slate", palette: SLATE },
+    Preset { id: "ember", palette: EMBER },
+    Preset { id: "abyss", palette: ABYSS },
+    Preset { id: "frost", palette: FROST },
+    Preset { id: "contrast", palette: CONTRAST },
+];
+
+/// Accent colours offered next to the presets' own.
+pub const ACCENTS: &[(&str, u32)] = &[
+    ("Teal", 0x2dd4bf),
+    ("Orange", 0xfb923c),
+    ("Violet", 0xa78bfa),
+    ("Blue", 0x60a5fa),
+    ("Pink", 0xf472b6),
+    ("Lime", 0xa3e635),
+    ("Yellow", 0xfacc15),
+    ("Silver", 0xcbd5e1),
+];
+
+static CURRENT: RwLock<Palette> = RwLock::new(SLATE);
+
+/// The palette in use.
+pub fn current() -> Palette {
+    *CURRENT.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The palette of a preset (the default for an unknown id), with the accent replaced when one is given.
+pub fn palette(preset: &str, accent: Option<u32>) -> Palette {
+    let mut p = PRESETS.iter().find(|p| p.id == preset).map_or(SLATE, |p| p.palette);
+    if let Some(a) = accent {
+        p.accent = a;
+        p.accent_hi = mix(a, 0xffffff, 0.3);
+        p.accent_dim = mix(a, 0x000000, 0.38);
+        // Text on the accent: near black on a light accent, near white on a dark one.
+        p.accent_ink = if luminance(a) > 0.18 { mix(a, 0x000000, 0.86) } else { mix(a, 0xffffff, 0.92) };
+    }
+    p
+}
+
+/// The palette the settings ask for.
+pub fn from_config(c: &pover_core::config::AppearanceConfig) -> Palette {
+    palette(&c.theme, c.accent.as_deref().and_then(parse_hex))
+}
+
+/// Uses a palette from the next frame on (the caller refreshes the windows).
+pub fn apply(p: Palette) {
+    *CURRENT.write().unwrap_or_else(|e| e.into_inner()) = p;
+}
+
+/// "#2dd4bf", "2DD4BF" or "#2d4" as hex RGB.
+pub fn parse_hex(text: &str) -> Option<u32> {
+    let t = text.trim().trim_start_matches('#');
+    let t: String = match t.len() {
+        3 => t.chars().flat_map(|c| [c, c]).collect(),
+        6 => t.to_string(),
+        _ => return None,
+    };
+    u32::from_str_radix(&t, 16).ok()
+}
+
+pub fn to_hex(c: u32) -> String {
+    format!("#{:06x}", c & 0xffffff)
+}
+
+fn channels(c: u32) -> [f32; 3] {
+    [((c >> 16) & 0xff) as f32, ((c >> 8) & 0xff) as f32, (c & 0xff) as f32]
+}
+
+/// `a` moved toward `b` by `t` (0.0 to 1.0).
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let (a, b) = (channels(a), channels(b));
+    let c: Vec<u32> = (0..3).map(|i| (a[i] + (b[i] - a[i]) * t).round().clamp(0., 255.) as u32).collect();
+    (c[0] << 16) | (c[1] << 8) | c[2]
+}
+
+/// Relative luminance, 0.0 (black) to 1.0 (white).
+pub fn luminance(c: u32) -> f32 {
+    let lin = |v: f32| {
+        let v = v / 255.;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let [r, g, b] = channels(c);
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+macro_rules! colours {
+    ($($(#[$m:meta])* $name:ident),* $(,)?) => {
+        $( $(#[$m])* pub fn $name() -> u32 { current().$name } )*
+    };
+}
+
+colours!(
+    bg, side, panel, panel_hi, raised, border, border_hi, card, text, muted, faint, accent, accent_hi, accent_ink,
+    accent_dim, good, warn, danger, info, gold, tag_boss, tag_quest, tag_travel, tag_town,
+);
+
+/// Selection behind text in inputs (RGBA): the accent, a quarter opaque.
+pub fn selection() -> u32 {
+    with_alpha(accent(), 0.25)
+}
 
 /// Labels: condensed, ships with Windows. Numbers, keys and commands: monospace.
 pub const FONT_UI: &str = "Bahnschrift";
@@ -48,4 +277,30 @@ pub const FONT_CAPTION: &str = "Segoe MDL2 Assets";
 /// `rgb` hex with an alpha from 0.0 to 1.0, for `gpui::rgba`.
 pub fn with_alpha(hex: u32, alpha: f32) -> u32 {
     (hex << 8) | ((alpha.clamp(0.0, 1.0) * 255.0).round() as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_custom_accent_derives_its_shades() {
+        let p = palette("slate", Some(0xf472b6));
+        assert_eq!(p.accent, 0xf472b6);
+        assert!(luminance(p.accent_hi) > luminance(p.accent));
+        assert!(luminance(p.accent_dim) < luminance(p.accent));
+        // A light accent gets dark text.
+        assert!(luminance(p.accent_ink) < 0.05);
+        assert_eq!(palette("nope", None), SLATE);
+        assert_eq!(palette("ember", None).accent, 0xfb923c);
+    }
+
+    #[test]
+    fn hex_colours_parse() {
+        assert_eq!(parse_hex("#2dd4bf"), Some(0x2dd4bf));
+        assert_eq!(parse_hex("2DD4BF"), Some(0x2dd4bf));
+        assert_eq!(parse_hex("#fff"), Some(0xffffff));
+        assert_eq!(parse_hex("#ggg"), None);
+        assert_eq!(to_hex(0x2dd4bf), "#2dd4bf");
+    }
 }

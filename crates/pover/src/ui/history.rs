@@ -43,8 +43,8 @@ fn clock(ms: u64) -> String {
 
 fn confidence_color(c: Confidence) -> u32 {
     match c {
-        Confidence::High => theme::GOOD,
-        Confidence::Medium | Confidence::Low => theme::WARN,
+        Confidence::High => theme::good(),
+        Confidence::Medium | Confidence::Low => theme::warn(),
     }
 }
 
@@ -66,7 +66,7 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Price checks")))
-            .when(total > 0, |d| d.child(chip(total.to_string(), theme::MUTED)))
+            .when(total > 0, |d| d.child(chip(total.to_string(), theme::muted())))
             .child(div().flex_1())
             .when(total > 0, |d| {
                 d.child(button(
@@ -83,7 +83,7 @@ impl MainWindow {
         let page = page.child(header);
         if total == 0 {
             return page.child(panel().child(section_title(tr!("Nothing here yet"))).child(
-                div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(tr!(
+                div().text_size(px(13.)).text_color(rgb(theme::muted())).child(tr!(
                     "Every price check lands here with its estimate, so you can see what an item was worth and open the same search again. Hover an item in game and press {}.",
                     hotkey
                 )),
@@ -92,7 +92,7 @@ impl MainWindow {
         // A long list must not squeeze the filter box.
         let page = page.child(div().flex_none().child(search));
         if records.is_empty() {
-            return page.child(small(tr!("No check matches the filter."), theme::MUTED));
+            return page.child(small(tr!("No check matches the filter."), theme::muted()));
         }
 
         let now = now_ms();
@@ -131,7 +131,7 @@ impl MainWindow {
         about.push(r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
         if let Some(range) = r.range_label() {
-            facts.push(small(range, theme::MUTED));
+            facts.push(small(range, theme::muted()));
         }
         if let Some(c) = r.confidence {
             facts.push(small(c.label(), confidence_color(c)));
@@ -144,16 +144,16 @@ impl MainWindow {
                 (false, 1) => tr!("1 listed").to_string(),
                 (false, n) => tr!("{} listed", n),
             };
-            facts.push(small(text, theme::FAINT));
+            facts.push(small(text, theme::faint()));
         }
         let mut facts_row = div().flex().items_center().justify_end().gap(px(6.));
         for (n, f) in facts.into_iter().enumerate() {
             if n > 0 {
-                facts_row = facts_row.child(small("·", theme::FAINT));
+                facts_row = facts_row.child(small("·", theme::faint()));
             }
             facts_row = facts_row.child(f);
         }
-        let value_color = if r.value.is_some() { theme::GOLD } else { theme::FAINT };
+        let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
         let url = r.url.clone();
         let del = st.clone();
         let summary = div()
@@ -164,14 +164,14 @@ impl MainWindow {
             .px(px(8.))
             .py(px(6.))
             .cursor_pointer()
-            .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.7))))
+            .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
             .child(
                 div()
                     .w(px(38.))
                     .flex_none()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(clock(r.at)),
             )
             .child(
@@ -195,9 +195,9 @@ impl MainWindow {
                                     .text_color(rgb(rarity_color(&r.rarity)))
                                     .child(r.name.clone()),
                             )
-                            .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::ACCENT).text_size(px(9.5)))),
+                            .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::accent()).text_size(px(9.5)))),
                     )
-                    .child(small(about.join(" · "), theme::FAINT).truncate()),
+                    .child(small(about.join(" · "), theme::faint()).truncate()),
             )
             .child(
                 div()
@@ -237,15 +237,15 @@ impl MainWindow {
         let mut row = div()
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if open { theme::BORDER_HI } else { theme::BORDER }))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(if open { theme::border_hi() } else { theme::border() }))
+            .bg(rgb(theme::panel()))
             .overflow_hidden()
             .child(summary);
         if open {
             let lines = if r.lines.is_empty() {
-                vec![small(tr!("Searched by base and rarity only."), theme::MUTED)]
+                vec![small(tr!("Searched by base and rarity only."), theme::muted())]
             } else {
-                r.lines.iter().map(|l| small(l.clone(), theme::TEXT)).collect()
+                r.lines.iter().map(|l| small(l.clone(), theme::text())).collect()
             };
             row = row.child(
                 div()
@@ -255,9 +255,9 @@ impl MainWindow {
                     .pl(px(56.))
                     .pr(px(10.))
                     .pb(px(8.))
-                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::FAINT))
+                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()))
                     .children(lines)
-                    .child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::FAINT)),
+                    .child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::faint())),
             );
         }
         row

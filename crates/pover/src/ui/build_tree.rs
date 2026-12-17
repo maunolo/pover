@@ -29,8 +29,12 @@ use crate::ui::widgets::{segmented, tip};
 pub(crate) const OWN: u32 = 0xc8a75a;
 /// Weapon set passives of the set in use.
 const SET: u32 = 0x6fa8ef;
-pub(crate) const PLANNED: u32 = theme::GOOD;
-pub(crate) const REFUNDED: u32 = theme::DANGER;
+pub(crate) fn planned() -> u32 {
+    theme::good()
+}
+pub(crate) fn refunded() -> u32 {
+    theme::danger()
+}
 const IDLE_FILL: u32 = 0x15171b;
 const IDLE_RING: u32 = 0x4a505a;
 const IDLE_LINE: u32 = 0x2a2e35;
@@ -219,10 +223,10 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     let mark_r = if icon_name.is_some() && icon_r > 0. { icon_r + 1. } else { frame_r * 0.8 };
     let width = (frame_r * 0.08).clamp(1.5, 3.);
     let mark = match l {
-        _ if previewed && scene.refund => Some(theme::with_alpha(REFUNDED, 1.)),
-        _ if previewed => Some(theme::with_alpha(PLANNED, 0.9)),
-        Look::Planned => Some(theme::with_alpha(PLANNED, 1.)),
-        Look::Refunded => Some(theme::with_alpha(REFUNDED, 1.)),
+        _ if previewed && scene.refund => Some(theme::with_alpha(refunded(), 1.)),
+        _ if previewed => Some(theme::with_alpha(planned(), 0.9)),
+        Look::Planned => Some(theme::with_alpha(planned(), 1.)),
+        Look::Refunded => Some(theme::with_alpha(refunded(), 1.)),
         Look::Own(m) if m > 0 => Some(theme::with_alpha(SET, 1.)),
         Look::OtherSet(_) => Some(theme::with_alpha(SET, 0.45)),
         _ => None,
@@ -231,10 +235,10 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
         window.paint_quad(ring(at, mark_r, width, color));
     }
     if scene.found.contains(&n.id) {
-        window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::WARN, 1.)));
+        window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::warn(), 1.)));
     }
     if scene.hover == Some(n.id) {
-        window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+        window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::text(), 0.7)));
     }
     true
 }
@@ -304,12 +308,12 @@ fn change(before: Option<f64>, after: Option<f64>) -> (String, u32) {
         (Some(b), Some(a)) if b > 0. => {
             let v = (a / b - 1.) * 100.;
             if v.abs() < 0.05 {
-                ("—".into(), theme::FAINT)
+                ("—".into(), theme::faint())
             } else {
-                (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER })
+                (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() })
             }
         }
-        _ => ("—".into(), theme::FAINT),
+        _ => ("—".into(), theme::faint()),
     }
 }
 
@@ -358,10 +362,10 @@ impl Wire {
             Wire::Own => (OWN, 1., 14.),
             Wire::Set => (SET, 1., 14.),
             Wire::OtherSet => (SET, 0.35, 12.),
-            Wire::Planned => (PLANNED, 1., 14.),
-            Wire::Refunded => (REFUNDED, 0.8, 12.),
-            Wire::Take => (PLANNED, 0.6, 14.),
-            Wire::GiveBack => (REFUNDED, 0.7, 14.),
+            Wire::Planned => (planned(), 1., 14.),
+            Wire::Refunded => (refunded(), 0.8, 12.),
+            Wire::Take => (planned(), 0.6, 14.),
+            Wire::GiveBack => (refunded(), 0.7, 14.),
         }
     }
 }
@@ -518,13 +522,13 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
     let r = radius_px(n.kind, scene.place.zoom);
     let previewed = scene.preview.contains(&n.id);
     let (fill_color, ring) = match l {
-        _ if previewed && scene.refund => (0x3a1717, REFUNDED),
-        _ if previewed => (0x123a25, PLANNED),
+        _ if previewed && scene.refund => (0x3a1717, refunded()),
+        _ if previewed => (0x123a25, planned()),
         Look::Own(0) | Look::Granted => (0x3b3220, OWN),
         Look::Own(_) => (0x1d2b3d, SET),
         Look::OtherSet(_) => (IDLE_FILL, 0x34506f),
-        Look::Planned => (0x123a25, PLANNED),
-        Look::Refunded => (0x3a1717, REFUNDED),
+        Look::Planned => (0x123a25, planned()),
+        Look::Refunded => (0x3a1717, refunded()),
         Look::Idle if n.kind == NodeKind::Notable || n.kind == NodeKind::Keystone => (IDLE_FILL, 0x6b6250),
         // Small ones far away: a plain dot.
         Look::Idle if r < 4. => (0x3a3f48, 0x3a3f48),
@@ -555,10 +559,10 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         }
     }
     if scene.found.contains(&n.id) {
-        window.paint_quad(ring_at(r + 4., 2., theme::with_alpha(theme::WARN, 1.)));
+        window.paint_quad(ring_at(r + 4., 2., theme::with_alpha(theme::warn(), 1.)));
     }
     if scene.hover == Some(n.id) {
-        window.paint_quad(ring_at(r + 3., 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+        window.paint_quad(ring_at(r + 3., 1.5, theme::with_alpha(theme::text(), 0.7)));
     }
 }
 
@@ -642,8 +646,8 @@ impl MainWindow {
         let options = shield(options, cx);
         let (Some(drawing), Some(now)) = (drawing, now) else {
             let note = match &error {
-                Some(e) => text(e.clone(), theme::DANGER),
-                None => text(tr!("Drawing the passive tree…"), theme::MUTED),
+                Some(e) => text(e.clone(), theme::danger()),
+                None => text(tr!("Drawing the passive tree…"), theme::muted()),
             };
             return (controls, div().p(px(12.)).child(note));
         };
@@ -662,7 +666,7 @@ impl MainWindow {
             view.set_place(view.place());
         }
         let Some(place) = view.place else {
-            return (controls, div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::MUTED)));
+            return (controls, div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::muted())));
         };
         let found: HashSet<u32> = if query.chars().count() >= 2 {
             drawing
@@ -760,15 +764,15 @@ impl MainWindow {
             .flex_wrap()
             .gap(px(10.))
             .text_size(px(11.))
-            .text_color(rgb(theme::FAINT))
+            .text_color(rgb(theme::faint()))
             .child(dot_label(OWN, tr!("Allocated").into()))
             .child(dot_label(SET, tr!("Weapon set {}", roman(set))))
             .child(dot_label(
-                PLANNED,
+                planned(),
                 if added.is_empty() { tr!("Planned").into() } else { tr!("Planned: {}", added.len()) },
             ))
             .child(dot_label(
-                REFUNDED,
+                refunded(),
                 if removed.is_empty() { tr!("Refunded").into() } else { tr!("Refunded: {}", removed.len()) },
             ));
         // Bottom left, over a backdrop: the points used, then what the colours mean.
@@ -793,10 +797,10 @@ impl MainWindow {
                         div()
                             .text_size(px(11.))
                             .font_family(theme::FONT_MONO)
-                            .text_color(rgb(if over { theme::DANGER } else { theme::MUTED }))
+                            .text_color(rgb(if over { theme::danger() } else { theme::muted() }))
                             .child(tally),
                     )
-                    .children(found_note.map(|n| small(n, theme::WARN))),
+                    .children(found_note.map(|n| small(n, theme::warn()))),
             )
             .child(legend);
         let zoom =
@@ -809,12 +813,12 @@ impl MainWindow {
                     .justify_center()
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(theme::BORDER_HI))
-                    .bg(rgb(theme::PANEL))
+                    .border_color(rgb(theme::border_hi()))
+                    .bg(rgb(theme::panel()))
                     .text_size(px(13.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .tooltip(tip(vec![hint.into()]))
                     .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
                     .child(glyph)
@@ -1018,16 +1022,16 @@ impl MainWindow {
             lines = lines.child(div().text_size(px(12.)).text_color(rgb(0x8fb3ff)).child(line.clone()));
         }
         if n.attribute && !allocated {
-            lines = lines.child(small(tr!("Planned, it gives {}", attribute_name(attribute)), theme::FAINT));
+            lines = lines.child(small(tr!("Planned, it gives {}", attribute_name(attribute)), theme::faint()));
         }
         if let Some(jewel) = now.sockets.get(&n.id) {
-            lines = lines.child(small(jewel.clone(), theme::MUTED));
+            lines = lines.child(small(jewel.clone(), theme::muted()));
         }
         let gains = match tried {
             None if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
             None if !allocated && path.is_empty() && l != Look::Granted => None,
-            None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::WARN))),
-            Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::DANGER))),
+            None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::warn()))),
+            Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::danger()))),
             Some(Ok(t)) => {
                 let c = &t.compare;
                 let cell = |label: String, (v, color): (String, u32), first: bool| {
@@ -1037,7 +1041,7 @@ impl MainWindow {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .when(!first, |d| d.border_l_1().border_color(rgb(theme::BORDER)))
+                        .when(!first, |d| d.border_l_1().border_color(rgb(theme::border())))
                         .child(
                             div()
                                 .text_size(px(13.))
@@ -1046,13 +1050,13 @@ impl MainWindow {
                                 .text_color(rgb(color))
                                 .child(v),
                         )
-                        .child(small(label, theme::FAINT))
+                        .child(small(label, theme::faint()))
                 };
                 Some(
                     div()
                         .flex()
                         .border_t_1()
-                        .border_color(rgb(theme::BORDER))
+                        .border_color(rgb(theme::border()))
                         .child(cell(tr!("Boss DPS").into(), change(c.boss.before.dps(), c.boss.after.dps()), true))
                         .child(cell(tr!("Map hit").into(), change(c.map.before.hit(), c.map.after.hit()), false))
                         .child(cell(
@@ -1088,8 +1092,8 @@ impl MainWindow {
             .w(px(WIDTH))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::panel()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -1098,7 +1102,7 @@ impl MainWindow {
                     .px(px(10.))
                     .py(px(6.))
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .bg(rgba(theme::with_alpha(0xc8a75a, 0.1)))
                     .child(
                         div()
@@ -1107,12 +1111,17 @@ impl MainWindow {
                             .text_color(rgb(name_color))
                             .child(name),
                     )
-                    .child(small(format!("{kind} · {status}"), theme::MUTED)),
+                    .child(small(format!("{kind} · {status}"), theme::muted())),
             )
             .child(lines)
             .children(gains)
             .children(hint.map(|h| {
-                div().px(px(10.)).py(px(5.)).border_t_1().border_color(rgb(theme::BORDER)).child(small(h, theme::FAINT))
+                div()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .child(small(h, theme::faint()))
             }))
     }
 }
@@ -1134,7 +1143,7 @@ fn name_color(n: &TreeNode) -> u32 {
     match n.kind {
         NodeKind::Keystone => 0xe8b04a,
         NodeKind::Notable => 0xe8cf8a,
-        _ => theme::TEXT,
+        _ => theme::text(),
     }
 }
 
@@ -1212,10 +1221,10 @@ impl StillView {
 fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) -> Div {
     const WIDTH: f32 = 250.;
     let (status, color) = match look(now, n.id, 1) {
-        Look::Planned => (tr!("Taken at this step"), PLANNED),
+        Look::Planned => (tr!("Taken at this step"), planned()),
         Look::Own(_) | Look::OtherSet(_) | Look::Granted => (tr!("Taken at an earlier step"), OWN),
-        Look::Refunded => (tr!("Refunded at this step"), REFUNDED),
-        Look::Idle => (tr!("Not taken"), theme::FAINT),
+        Look::Refunded => (tr!("Refunded at this step"), refunded()),
+        Look::Idle => (tr!("Not taken"), theme::faint()),
     };
     let mut lines = div().flex().flex_col().gap(px(2.)).px(px(10.)).py(px(6.));
     for line in &n.stats {
@@ -1230,8 +1239,8 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
         .w(px(WIDTH))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::panel()))
         .shadow_lg()
         .flex()
         .flex_col()
@@ -1240,7 +1249,7 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
                 .px(px(10.))
                 .py(px(6.))
                 .border_b_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .bg(rgba(theme::with_alpha(0xc8a75a, 0.1)))
                 .child(
                     div()
@@ -1249,7 +1258,7 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
                         .text_color(rgb(name_color(n)))
                         .child(n.name.clone()),
                 )
-                .child(div().flex().gap(px(6.)).child(small(kind_name(n), theme::MUTED)).child(small(status, color))),
+                .child(div().flex().gap(px(6.)).child(small(kind_name(n), theme::muted())).child(small(status, color))),
         )
         .when(!n.stats.is_empty(), |d| d.child(lines))
 }
@@ -1283,7 +1292,7 @@ impl MainWindow {
             v.dragged = false;
         }
         let Some(place) = v.place else {
-            return div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::MUTED));
+            return div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::muted()));
         };
         let (hover, dragged) = (v.hover, v.dragged);
         let scene = Scene {
@@ -1318,12 +1327,12 @@ impl MainWindow {
                 .justify_center()
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::PANEL))
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::panel()))
                 .text_size(px(12.))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .cursor_pointer()
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .tooltip(tip(vec![hint.into()]))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     f(&mut this.pages.guide.tree);

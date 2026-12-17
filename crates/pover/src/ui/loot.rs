@@ -56,13 +56,13 @@ fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
 fn extras(style: &Style) -> Vec<Div> {
     let mut out = Vec::new();
     if let Some((id, _)) = style.sound.as_ref().filter(|_| style.plays()) {
-        out.push(chip(format!("♪ {id}"), theme::INFO));
+        out.push(chip(format!("♪ {id}"), theme::info()));
     }
     if let Some((_, c, shape)) = style.shown_icon() {
-        out.push(chip(format!("◆ {c} {shape}"), theme::MUTED));
+        out.push(chip(format!("◆ {c} {shape}"), theme::muted()));
     }
     if let Some((c, _)) = style.shown_effect() {
-        out.push(chip(tr!("beam {}", c), theme::MUTED));
+        out.push(chip(tr!("beam {}", c), theme::muted()));
     }
     out
 }
@@ -229,7 +229,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(header);
         if let Some(err) = &v.error {
-            page = page.child(note(err.clone(), theme::DANGER));
+            page = page.child(note(err.clone(), theme::danger()));
         }
         if !v.has_filter {
             return page.child(self.loot_files(&v, true, cx));
@@ -248,16 +248,16 @@ impl MainWindow {
         let saved = v.files.iter().any(|f| !f.online && f.name == stem);
         let in_use = v.active.as_deref() == Some(stem.as_str());
         let (hint, hint_color) = if in_use {
-            (tr!("The game uses it. After saving, pick it again in Options → Game → Item Filter so the game reads the changes.").to_string(), theme::GOOD)
+            (tr!("The game uses it. After saving, pick it again in Options → Game → Item Filter so the game reads the changes.").to_string(), theme::good())
         } else if saved {
-            (tr!("In game, pick \"{}\" in Options → Game → Item Filter.", stem), theme::WARN)
+            (tr!("In game, pick \"{}\" in Options → Game → Item Filter.", stem), theme::warn())
         } else {
             (
                 tr!(
                     "Save puts \"{}\" in the game's filter folder; then pick it in Options → Game → Item Filter.",
                     file
                 ),
-                theme::MUTED,
+                theme::muted(),
             )
         };
         let mut about = vec![tr!("Imported {}", date_time(v.imported))];
@@ -283,7 +283,7 @@ impl MainWindow {
                             .child(
                                 div().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(v.name.clone()),
                             )
-                            .child(small(about.join(" · "), theme::FAINT)),
+                            .child(small(about.join(" · "), theme::faint())),
                     )
                     .child(
                         div()
@@ -291,7 +291,7 @@ impl MainWindow {
                             .cursor_pointer()
                             .child(chip(
                                 if edits == 1 { tr!("1 edit").to_string() } else { tr!("{} edits", edits) },
-                                if edits == 0 { theme::MUTED } else { theme::ACCENT },
+                                if edits == 0 { theme::muted() } else { theme::accent() },
                             ))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.pages.loot_edits = !this.pages.loot_edits;
@@ -310,15 +310,15 @@ impl MainWindow {
                         tr!("Save for the game"),
                         cx.listener(|this, _, _, cx| {
                             if let Some(file) = this.state.update(cx, |s, cx| s.loot_save(cx)) {
-                                this.toast(tr!("Saved {}", file), theme::GOOD, cx);
+                                this.toast(tr!("Saved {}", file), theme::good(), cx);
                             }
                         }),
                     ))
                     .when(saved, |d| {
                         d.child(if v.unsaved {
-                            chip(tr!("edits not saved yet"), theme::WARN)
+                            chip(tr!("edits not saved yet"), theme::warn())
                         } else {
-                            chip(tr!("saved"), theme::GOOD)
+                            chip(tr!("saved"), theme::good())
                         })
                     })
                     .child(button(
@@ -342,7 +342,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(note(tr!("A newer copy of this filter is in the game's folder."), theme::INFO).flex_1())
+                    .child(note(tr!("A newer copy of this filter is in the game's folder."), theme::info()).flex_1())
                     .child(button(
                         "loot-update",
                         tr!("Update, keeping my edits"),
@@ -358,7 +358,7 @@ impl MainWindow {
                     "{} edits no longer fit this copy of the filter (a tier is gone): they are skipped.",
                     v.failed.len()
                 ),
-                theme::WARN,
+                theme::warn(),
             ));
         }
         if self.pages.loot_edits && edits > 0 {
@@ -371,8 +371,8 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(note(describe(c, &lists), if skipped { theme::FAINT } else { theme::TEXT }).flex_1())
-                        .when(skipped, |d| d.child(chip(tr!("skipped"), theme::WARN)))
+                        .child(note(describe(c, &lists), if skipped { theme::faint() } else { theme::text() }).flex_1())
+                        .when(skipped, |d| d.child(chip(tr!("skipped"), theme::warn())))
                         .child(icon_button(
                             ("loot-undo", i),
                             "✕",
@@ -389,7 +389,7 @@ impl MainWindow {
                     .gap(px(4.))
                     .pt(px(4.))
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .child(rows)
                     .child(div().flex().child(button(
                         "loot-reset",
@@ -411,19 +411,19 @@ impl MainWindow {
         if first {
             box_ = box_.child(note(
                 tr!("Pover edits a copy of a filter you already use: NeverSink's, made on FilterBlade, or any other. Import it, change its tiers here, then save it for the game. The filter you imported stays as it is."),
-                theme::MUTED,
+                theme::muted(),
             ));
         }
         box_ = box_.child(note(
             tr!("FilterBlade: \"Save & Sync\" puts the filter in your account, and the game downloads it once it starts; \"Download\" saves a file, to put in the game's filter folder."),
-            theme::FAINT,
+            theme::faint(),
         ));
         let files: Vec<FilterFile> = v.files.iter().filter(|f| !f.name.starts_with("Pover - ")).cloned().collect();
         if v.folder.is_none() {
-            return box_.child(note(tr!("Windows didn't say where your Documents folder is."), theme::DANGER));
+            return box_.child(note(tr!("Windows didn't say where your Documents folder is."), theme::danger()));
         }
         if files.is_empty() {
-            return box_.child(note(tr!("No filter in the game's folder yet."), theme::WARN));
+            return box_.child(note(tr!("No filter in the game's folder yet."), theme::warn()));
         }
         let mut rows = div().flex().flex_col().gap(px(2.));
         for (i, f) in files.into_iter().enumerate() {
@@ -442,7 +442,7 @@ impl MainWindow {
                     .px(px(6.))
                     .py(px(4.))
                     .rounded(px(4.))
-                    .bg(rgb(theme::PANEL_HI))
+                    .bg(rgb(theme::panel_hi()))
                     .child(
                         div()
                             .flex_1()
@@ -455,10 +455,10 @@ impl MainWindow {
                                     "{} · {when}",
                                     if f.online { tr!("downloaded from your account") } else { tr!("file") }
                                 ),
-                                theme::FAINT,
+                                theme::faint(),
                             )),
                     )
-                    .when(in_use, |d| d.child(chip(tr!("in use"), theme::GOOD)))
+                    .when(in_use, |d| d.child(chip(tr!("in use"), theme::good())))
                     .child(button(
                         ("loot-import-file", i),
                         tr!("Import"),
@@ -480,7 +480,7 @@ impl MainWindow {
         let Some(c) = &v.check else {
             return box_.child(note(
                 tr!("Copy an item in game (Ctrl+C over it, or a price check) and this shows what the filter does with it."),
-                theme::MUTED,
+                theme::muted(),
             ));
         };
         let hidden = c.visibility == Visibility::Hide;
@@ -492,12 +492,12 @@ impl MainWindow {
             .child(label(c.name.clone(), &c.style, hidden))
             .child(chip(
                 if hidden { tr!("hidden") } else { tr!("shown") },
-                if hidden { theme::WARN } else { theme::GOOD },
+                if hidden { theme::warn() } else { theme::good() },
             ))
             .children(extras(&c.style));
         let mut lines = Vec::new();
         if c.none {
-            lines.push(note(tr!("No rule of the filter picks it: the game shows it as it is."), theme::MUTED));
+            lines.push(note(tr!("No rule of the filter picks it: the game shows it as it is."), theme::muted()));
         } else if let Some((list, tier)) = &c.tier {
             let l = list.clone();
             row = row.child(link(
@@ -510,7 +510,7 @@ impl MainWindow {
                 }),
             ));
         } else {
-            lines.push(note(tr!("A rule outside the tier lists picks it."), theme::MUTED));
+            lines.push(note(tr!("A rule outside the tier lists picks it."), theme::muted()));
         }
         if !c.unsure.is_empty() {
             lines.push(note(
@@ -518,11 +518,11 @@ impl MainWindow {
                     "Rules before it also hang on what a copy doesn't tell ({}): in game it may look different.",
                     c.unsure.join(", ")
                 ),
-                theme::FAINT,
+                theme::faint(),
             ));
         }
         if c.area_level.is_none() {
-            lines.push(note(tr!("Outside an area: rules about the area's level are left out."), theme::FAINT));
+            lines.push(note(tr!("Outside an area: rules about the area's level are left out."), theme::faint()));
         }
         box_ = box_.child(row).children(lines);
         // The base straight to another tier of its list.
@@ -536,7 +536,7 @@ impl MainWindow {
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .child(note(tr!("Move {} to:", c.base), theme::MUTED));
+                    .child(note(tr!("Move {} to:", c.base), theme::muted()));
                 for (i, t) in l.tiers.iter().enumerate().filter(|(_, t)| t.name != tier.name && !t.bases.is_empty()) {
                     let change = Change::Move {
                         list: list.clone(),
@@ -602,11 +602,11 @@ impl MainWindow {
         if v.lists.is_empty() {
             return box_.child(note(
                 tr!("This filter has no tier lists Pover knows: they come with NeverSink's filters (FilterBlade)."),
-                theme::MUTED,
+                theme::muted(),
             ));
         }
         if !any {
-            return box_.child(note(tr!("No base or tier list matches."), theme::MUTED));
+            return box_.child(note(tr!("No base or tier list matches."), theme::muted()));
         }
         let Some(list) = &v.list else { return box_ };
         let mut tiers = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.));
@@ -621,8 +621,8 @@ impl MainWindow {
                     .px(px(8.))
                     .py(px(4.))
                     .rounded(px(4.))
-                    .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
-                    .child(note(tr!("Moving {}: pick its new tier.", base), theme::ACCENT_HI).flex_1())
+                    .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
+                    .child(note(tr!("Moving {}: pick its new tier.", base), theme::accent_hi()).flex_1())
                     .child(link(
                         "loot-pick-cancel",
                         tr!("Cancel"),
@@ -663,7 +663,7 @@ impl MainWindow {
             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
             .child(small(
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
-                theme::FAINT,
+                theme::faint(),
             ))
             .children(extras(&t.style))
             .child(div().flex_1());
@@ -683,7 +683,7 @@ impl MainWindow {
             ));
         }
         if t.visibility == Visibility::Minimal {
-            head = head.child(chip(tr!("minimal"), theme::MUTED));
+            head = head.child(chip(tr!("minimal"), theme::muted()));
         } else {
             let change = Change::Show { list: list.list.clone(), tier: t.name.clone(), show: hidden };
             head = head.child(toggle(
@@ -713,8 +713,8 @@ impl MainWindow {
             .p(px(8.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if look_open { theme::BORDER_HI } else { theme::BORDER }))
-            .bg(rgb(theme::BG))
+            .border_color(rgb(if look_open { theme::border_hi() } else { theme::border() }))
+            .bg(rgb(theme::bg()))
             .flex()
             .flex_col()
             .gap(px(6.))
@@ -740,12 +740,16 @@ impl MainWindow {
                         .gap(px(4.))
                         .rounded(px(3.))
                         .border_1()
-                        .border_color(rgb(if picked || found { theme::ACCENT } else { theme::BORDER }))
-                        .bg(if picked { rgba(theme::with_alpha(theme::ACCENT, 0.18)) } else { rgb(theme::PANEL_HI) })
+                        .border_color(rgb(if picked || found { theme::accent() } else { theme::border() }))
+                        .bg(if picked {
+                            rgba(theme::with_alpha(theme::accent(), 0.18))
+                        } else {
+                            rgb(theme::panel_hi())
+                        })
                         .text_size(px(12.))
-                        .text_color(rgb(if hidden { theme::FAINT } else { theme::TEXT }))
+                        .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
                         .cursor_pointer()
-                        .hover(|d| d.border_color(rgb(theme::BORDER_HI)))
+                        .hover(|d| d.border_color(rgb(theme::border_hi())))
                         .child(match file {
                             Some(f) => {
                                 img(f).size(px(18.)).flex_none().object_fit(ObjectFit::Contain).into_any_element()
@@ -768,7 +772,8 @@ impl MainWindow {
     /// A tier's look: another tier's, or its sound, icon or beam taken away.
     fn loot_look(&mut self, list: &TierList, i: usize, t: &Tier, cx: &mut Context<Self>) -> Div {
         let change = |style: Style| Change::Style { list: list.list.clone(), tier: t.name.clone(), style };
-        let mut like = div().flex().flex_wrap().items_center().gap(px(4.)).child(note(tr!("Look like:"), theme::MUTED));
+        let mut like =
+            div().flex().flex_wrap().items_center().gap(px(4.)).child(note(tr!("Look like:"), theme::muted()));
         for (j, other) in list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name) {
             let c = change(Style::whole(&other.style));
             like = like.child(

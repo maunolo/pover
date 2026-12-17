@@ -189,6 +189,11 @@ impl Pover {
         if matches!(self.update.status, UpdateStatus::Checking | UpdateStatus::Installing) {
             return;
         }
+        // The benchmark never reaches the network.
+        #[cfg(debug_assertions)]
+        if crate::bench::offline() {
+            return;
+        }
         self.update.status = UpdateStatus::Checking;
         self.update.checked = Some(Instant::now());
         let (tx, rx) = oneshot::channel();

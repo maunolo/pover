@@ -95,7 +95,7 @@ pub(crate) fn delta(before: Option<f64>, after: Option<f64>) -> Option<(String, 
     if pc.abs() < 0.05 {
         return None;
     }
-    Some((format!("{pc:+.1}%"), if pc > 0. { theme::GOOD } else { theme::DANGER }))
+    Some((format!("{pc:+.1}%"), if pc > 0. { theme::good() } else { theme::danger() }))
 }
 
 /// What the skill's speed is counted in: attacks, casts, or uses.
@@ -162,19 +162,19 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                         .w(px(16.))
                         .flex_none()
                         .text_size(px(12.))
-                        .text_color(rgb(if ok { theme::GOOD } else { theme::ACCENT }))
+                        .text_color(rgb(if ok { theme::good() } else { theme::accent() }))
                         .child(if ok { "✓".to_string() } else { format!("{}.", i + 1) }),
                 )
                 .child(
                     div()
                         .flex_1()
                         .text_size(px(12.))
-                        .text_color(rgb(if ok { theme::MUTED } else { theme::TEXT }))
+                        .text_color(rgb(if ok { theme::muted() } else { theme::text() }))
                         .child(step),
                 ),
         );
     }
-    list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+    list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
         "Then price checks start with the lines your build uses, and an item copied with Ctrl+C shows what it would change. Path of Building runs hidden only while Pover needs it and stops when unused; without it, everything else works the same."
     )))
 }
@@ -195,7 +195,7 @@ pub(crate) fn dropdown(trigger: Stateful<Div>, menu: Option<Div>) -> Div {
 
 /// A thin line between the parts of a menu.
 fn separator() -> Div {
-    div().h(px(1.)).my(px(4.)).bg(rgb(theme::BORDER))
+    div().h(px(1.)).my(px(4.)).bg(rgb(theme::border()))
 }
 
 impl MainWindow {
@@ -228,11 +228,11 @@ impl MainWindow {
         let s = self.state.read(cx);
         let page = page
             .child(toolbar)
-            .children(s.pob.error.clone().map(|e| text(e, theme::DANGER)))
+            .children(s.pob.error.clone().map(|e| text(e, theme::danger())))
             .children(character_status(&s.pob.characters));
         let Some(summary) = s.pob.summary.clone() else {
             if s.pob.busy {
-                return page.child(text(tr!("Calculating…"), theme::WARN)).into_any_element();
+                return page.child(text(tr!("Calculating…"), theme::warn())).into_any_element();
             }
             let steps = pob_steps(s, true);
             let none = s.pob.builds.is_empty();
@@ -288,7 +288,7 @@ impl MainWindow {
             Some(Preview {
                 kind: String::new(),
                 title: String::new(),
-                title_color: theme::TEXT,
+                title_color: theme::text(),
                 map: BeforeAfter { before: own.map.clone(), after: summary.map.clone() },
                 boss: BeforeAfter { before: own.boss.clone(), after: summary.boss.clone() },
             })
@@ -307,7 +307,7 @@ impl MainWindow {
                 Some(Preview {
                     kind: tr!("Trying in {}", tried.label),
                     title: edit.label.clone(),
-                    title_color: theme::TEXT,
+                    title_color: theme::text(),
                     map: tried.map.clone(),
                     boss: tried.boss.clone(),
                 })
@@ -368,9 +368,9 @@ impl MainWindow {
                 let _ = this.update(cx, |this, cx| match code {
                     Ok(code) => {
                         state.update(cx, |s, _| s.copy_text(code));
-                        this.toast(tr!("Build code copied: import it in Path of Building"), theme::GOOD, cx);
+                        this.toast(tr!("Build code copied: import it in Path of Building"), theme::good(), cx);
                     }
-                    Err(e) => this.toast(e, theme::DANGER, cx),
+                    Err(e) => this.toast(e, theme::danger(), cx),
                 });
             })
             .detach();
@@ -390,11 +390,11 @@ impl MainWindow {
                 div()
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::ACCENT_HI))
+                    .text_color(rgb(theme::accent_hi()))
                     .child(crate::ui::build_skills::changes_label(count)),
             )
-            .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::MUTED)))
-            .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
+            .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::muted())))
+            .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
             .child(button(
                 "pob-changes-undo",
                 tr!("Undo"),
@@ -425,14 +425,14 @@ impl MainWindow {
                 .gap(px(8.))
                 .pt(px(6.))
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(200.))
                         .child(small(
                             tr!("Path of Building is open. If it has this build open, open the build again there after saving: saving it in Path of Building first would undo what Pover saves."),
-                            theme::WARN,
+                            theme::warn(),
                         )),
                 )
                 .child(button("pob-changes-cancel", tr!("Cancel"), cancel))
@@ -448,8 +448,8 @@ impl MainWindow {
                 .py(px(6.))
                 .rounded(px(6.))
                 .border_1()
-                .border_color(rgb(theme::ACCENT_DIM))
-                .bg(gpui::rgba(theme::with_alpha(theme::ACCENT, 0.07)))
+                .border_color(rgb(theme::accent_dim()))
+                .bg(gpui::rgba(theme::with_alpha(theme::accent(), 0.07)))
                 .child(bar)
                 .children(warning),
         )
@@ -480,9 +480,9 @@ impl MainWindow {
                 match saved {
                     Ok(_) => {
                         state.update(cx, |s, cx| s.pob_saved_build(path, cx));
-                        this.toast(tr!("Saved in your build"), theme::GOOD, cx);
+                        this.toast(tr!("Saved in your build"), theme::good(), cx);
                     }
-                    Err(e) => this.toast(e, theme::DANGER, cx),
+                    Err(e) => this.toast(e, theme::danger(), cx),
                 }
                 cx.notify();
             });
@@ -524,9 +524,9 @@ impl MainWindow {
                 tr!(
                     "Pover calculates your build with your own Path of Building (PoE2): the hit damage of your main skill on maps, its DPS against bosses, and what an item would change. Install it, or tell Pover where it is."
                 ),
-                theme::MUTED,
+                theme::muted(),
             ))
-            .children(error.map(|e| text(e, theme::WARN)))
+            .children(error.map(|e| text(e, theme::warn())))
             .child(
                 div()
                     .flex()
@@ -641,7 +641,7 @@ impl MainWindow {
                         )
                     })
                     .collect();
-                bar = bar.child(small(tr!("Weapon set"), theme::FAINT)).child(segmented("pob-weapon-set", sets));
+                bar = bar.child(small(tr!("Weapon set"), theme::faint())).child(segmented("pob-weapon-set", sets));
             }
             let bosses: Vec<Segment> = BossKind::ALL
                 .iter()
@@ -653,7 +653,7 @@ impl MainWindow {
                     )
                 })
                 .collect();
-            bar = bar.child(small(tr!("Boss"), theme::FAINT)).child(segmented("pob-boss", bosses));
+            bar = bar.child(small(tr!("Boss"), theme::faint())).child(segmented("pob-boss", bosses));
         }
 
         // With changes kept, their bar says it (once is enough: here it would wrap the bar on narrow windows).
@@ -675,7 +675,7 @@ impl MainWindow {
         let right = div().ml_auto().flex().items_center().gap(px(8.));
         let right = right
             .when(busy || updating, |d| {
-                d.child(chip(if updating { tr!("Importing…") } else { tr!("Calculating…") }, theme::WARN))
+                d.child(chip(if updating { tr!("Importing…") } else { tr!("Calculating…") }, theme::warn()))
             })
             .when(summary.is_some(), |d| {
                 d.child(button(
@@ -703,7 +703,7 @@ impl MainWindow {
                             this.state.update(cx, |s, cx| s.pob_update_character(cx));
                         }),
                     )
-                    .when(armed, |b| b.text_color(rgb(theme::WARN)))
+                    .when(armed, |b| b.text_color(rgb(theme::warn())))
                     .tooltip(tip(sync_tip)),
                 )
             });
@@ -760,7 +760,7 @@ impl MainWindow {
             )))
             .children(
                 version
-                    .map(|v| div().px(px(8.)).pt(px(2.)).child(small(format!("Path of Building {v}"), theme::FAINT))),
+                    .map(|v| div().px(px(8.)).pt(px(2.)).child(small(format!("Path of Building {v}"), theme::faint()))),
             )
     }
 
@@ -832,7 +832,7 @@ impl MainWindow {
             )
             .when(builds.is_empty(), |d| {
                 d.child(
-                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::MUTED)),
+                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::muted())),
                 )
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
@@ -917,7 +917,7 @@ impl MainWindow {
                     .gap(px(6.))
                     .child(small(
                         tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
-                        theme::FAINT,
+                        theme::faint(),
                     ))
                     .child(div().flex_1())
                     .child(link(
@@ -994,7 +994,7 @@ impl MainWindow {
             }
         }
         if groups.is_empty() {
-            list = list.child(div().p(px(6.)).child(text(tr!("No skill to calculate in this build."), theme::MUTED)));
+            list = list.child(div().p(px(6.)).child(text(tr!("No skill to calculate in this build."), theme::muted())));
         }
         self.pob_menu_box(320., cx)
             .when(many, |d| d.child(filter_input))
@@ -1017,7 +1017,7 @@ fn build_sets(summary: &Summary, state: &gpui::Entity<crate::state::Pover>) -> O
             .items_start()
             .gap(px(6.))
             .px(px(4.))
-            .child(div().w(px(70.)).pt(px(4.)).flex_none().child(small(label.to_string(), theme::FAINT)))
+            .child(div().w(px(70.)).pt(px(4.)).flex_none().child(small(label.to_string(), theme::faint())))
             .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
     };
     let mut out = div().flex().flex_col().gap(px(4.));
@@ -1216,20 +1216,20 @@ fn character_status(c: &Characters) -> Vec<Div> {
             } else {
                 tr!("Importing {} from pathofexile.com…", name)
             },
-            theme::WARN,
+            theme::warn(),
         ));
     }
     if let Some(e) = &c.error {
-        out.push(text(e.clone(), theme::DANGER));
+        out.push(text(e.clone(), theme::danger()));
     }
     if let Some((file, pob_open)) = &c.saved {
-        out.push(text(tr!("Imported and saved in Path of Building's builds as {}", file), theme::GOOD));
+        out.push(text(tr!("Imported and saved in Path of Building's builds as {}", file), theme::good()));
         if *pob_open {
             out.push(text(
                 tr!(
                     "Path of Building is open: open the build again there before saving it, or it saves its old copy over the import"
                 ),
-                theme::WARN,
+                theme::warn(),
             ));
         }
     }

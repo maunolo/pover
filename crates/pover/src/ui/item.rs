@@ -40,16 +40,16 @@ pub fn rarity_color(rarity: &str) -> u32 {
         "Rare" => 0xf2d675,
         "Unique" => 0xe8a15a,
         "Currency" | "Gem" => 0x7cd6c8,
-        _ => theme::TEXT,
+        _ => theme::text(),
     }
 }
 
 fn risk_color(risk: RiskLevel) -> u32 {
     match risk {
-        RiskLevel::Good => theme::GOOD,
-        RiskLevel::Low => theme::INFO,
-        RiskLevel::Medium => theme::WARN,
-        RiskLevel::High => theme::DANGER,
+        RiskLevel::Good => theme::good(),
+        RiskLevel::Low => theme::info(),
+        RiskLevel::Medium => theme::warn(),
+        RiskLevel::High => theme::danger(),
     }
 }
 
@@ -88,16 +88,16 @@ fn tile(
         .gap(px(8.))
         .rounded(px(4.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
-        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::border()))
+        .bg(rgb(theme::panel()))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(if enabled { theme::TEXT } else { theme::FAINT }))
-        .child(div().text_color(rgb(theme::MUTED)).child(glyph))
+        .text_color(rgb(if enabled { theme::text() } else { theme::faint() }))
+        .child(div().text_color(rgb(theme::muted())).child(glyph))
         .child(label)
         .when(enabled, |d| {
             d.cursor_pointer()
-                .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
+                .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
                 .on_click(move |_, _, _| on_click())
         })
 }
@@ -114,14 +114,14 @@ fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
         .gap(px(8.))
         .rounded(px(4.))
         .border_1()
-        .border_color(rgb(theme::ACCENT_DIM))
-        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.10)))
+        .border_color(rgb(theme::accent_dim()))
+        .bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme::ACCENT_HI))
+        .text_color(rgb(theme::accent_hi()))
         .cursor_pointer()
-        .hover(|s| s.border_color(rgb(theme::ACCENT)).bg(rgba(theme::with_alpha(theme::ACCENT, 0.18))))
-        .child(div().text_color(rgb(theme::ACCENT)).child("¤"))
+        .hover(|s| s.border_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.18))))
+        .child(div().text_color(rgb(theme::accent())).child("¤"))
         .child(div().flex_1().child(tr!("Price check")))
         .when(!hotkey.is_empty(), |d| {
             d.child(
@@ -129,7 +129,7 @@ fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(10.))
                     .font_weight(FontWeight::NORMAL)
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(SharedString::from(hotkey.to_string())),
             )
         })
@@ -148,14 +148,14 @@ fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
         .gap(px(8.))
         .rounded(px(4.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
-        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::border()))
+        .bg(rgb(theme::panel()))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme::TEXT))
+        .text_color(rgb(theme::text()))
         .cursor_pointer()
-        .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
-        .child(div().text_color(rgb(theme::MUTED)).child("⚒"))
+        .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
+        .child(div().text_color(rgb(theme::muted())).child("⚒"))
         .child(tr!("Simulate crafting"))
         .on_click(move |_, _, cx| {
             let (item, main) = {
@@ -177,13 +177,13 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
         return None;
     }
     let boss = s.pob.summary.as_ref().map(|x| x.boss_kind).unwrap_or_default();
-    let faint = |t: String| div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(t);
+    let faint = |t: String| div().text_size(px(11.)).text_color(rgb(theme::faint())).child(t);
     let change = |label: String, before: Option<f64>, after: Option<f64>| {
-        let (text, color) = delta(before, after).unwrap_or(("=".into(), theme::FAINT));
+        let (text, color) = delta(before, after).unwrap_or(("=".into(), theme::faint()));
         div()
             .flex()
             .flex_col()
-            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(label))
+            .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(label))
             .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(text))
     };
     let body = match result {
@@ -224,11 +224,11 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
             .gap(px(8.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .cursor_pointer()
-            .hover(|s| s.border_color(rgb(theme::ACCENT_DIM)).bg(rgb(theme::PANEL_HI)))
-            .child(div().text_color(rgb(theme::MUTED)).text_size(px(12.)).child("⚔"))
+            .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
+            .child(div().text_color(rgb(theme::muted())).text_size(px(12.)).child("⚔"))
             .child(div().flex_1().min_w(px(0.)).child(body))
             .on_click(move |_, _, cx| {
                 let main = state.read(cx).windows.main;
@@ -257,9 +257,9 @@ fn craftable(item: &ParsedItem) -> bool {
 
 fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
     let color = match ok {
-        Some(true) => theme::GOOD,
-        Some(false) => theme::MUTED,
-        None => theme::TEXT,
+        Some(true) => theme::good(),
+        Some(false) => theme::muted(),
+        None => theme::text(),
     };
     div()
         .flex_1()
@@ -268,7 +268,7 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
         .px(px(8.))
         .py(px(5.))
         .rounded(px(4.))
-        .bg(rgb(theme::PANEL_HI))
+        .bg(rgb(theme::panel_hi()))
         .flex()
         .flex_col()
         .child(
@@ -279,7 +279,7 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
                 .text_color(rgb(color))
                 .child(value),
         )
-        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(label))
+        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(label))
 }
 
 /// Short label for a waystone property (the popup is narrow).
@@ -305,7 +305,7 @@ fn mod_line(hit: &MapModHit, color: u32) -> Div {
         .text_size(px(12.))
         .line_height(px(16.))
         .when(!marks.is_empty(), |d| {
-            d.child(div().flex_none().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::DANGER)).child(marks))
+            d.child(div().flex_none().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::danger())).child(marks))
         })
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
@@ -329,14 +329,14 @@ fn profile_pill(
         .h(px(20.))
         .rounded(px(3.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::border()))
         .text_size(px(11.))
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
-        .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::TEXT)).child(name.to_string()))
+        .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
         .when(others, |d| {
             d.cursor_pointer()
-                .hover(|s| s.bg(rgb(theme::PANEL_HI)))
-                .child(div().text_color(rgb(theme::FAINT)).child("⇄"))
+                .hover(|s| s.bg(rgb(theme::panel_hi())))
+                .child(div().text_color(rgb(theme::faint())).child("⇄"))
                 .on_click(on_click)
         })
 }
@@ -365,7 +365,7 @@ fn waystone(
                     .items_center()
                     .rounded(px(3.))
                     .bg(rgb(risk_color(v.risk)))
-                    .text_color(rgb(theme::BG))
+                    .text_color(rgb(theme::bg()))
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(v.risk.title()),
@@ -380,8 +380,8 @@ fn waystone(
                         .items_center()
                         .rounded(px(3.))
                         .border_1()
-                        .border_color(rgba(theme::with_alpha(theme::DANGER, 0.6)))
-                        .text_color(rgb(theme::DANGER))
+                        .border_color(rgba(theme::with_alpha(theme::danger(), 0.6)))
+                        .text_color(rgb(theme::danger()))
                         .text_size(px(10.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(tr!("Corrupted")),
@@ -402,7 +402,7 @@ fn waystone(
                     .gap(px(4.))
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::DANGER))
+                    .text_color(rgb(theme::danger()))
                     .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
                     .child(if v.key.len() == 1 {
                         tr!("1 dangerous modifier").to_string()
@@ -410,7 +410,7 @@ fn waystone(
                         tr!("{} dangerous modifiers", v.key.len())
                     }),
             )
-            .children(v.key.iter().map(|h| mod_line(h, theme::TEXT)));
+            .children(v.key.iter().map(|h| mod_line(h, theme::text())));
     }
     if v.farm_hits > 0 || !v.wanted.is_empty() {
         card = card
@@ -418,18 +418,18 @@ fn waystone(
                 div()
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::GOLD))
+                    .text_color(rgb(theme::gold()))
                     .child(tr!("★ {} farm criteria met", v.farm_hits)),
             )
-            .children(v.wanted.iter().map(|h| mod_line(h, theme::GOLD)));
+            .children(v.wanted.iter().map(|h| mod_line(h, theme::gold())));
     }
     let more = v.rest.len() + info.unknown.len();
     if more > 0 {
         if expanded {
-            card = card.children(v.rest.iter().map(|h| mod_line(h, theme::MUTED))).children(
+            card = card.children(v.rest.iter().map(|h| mod_line(h, theme::muted()))).children(
                 info.unknown
                     .iter()
-                    .map(|l| div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(format!("? {l}"))),
+                    .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
             );
         }
         card = card.child(
@@ -441,12 +441,12 @@ fn waystone(
                 .justify_center()
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::BORDER))
-                .bg(rgb(theme::PANEL))
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel()))
                 .text_size(px(11.))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .cursor_pointer()
-                .hover(|s| s.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+                .hover(|s| s.bg(rgb(theme::panel_hi())).text_color(rgb(theme::text())))
                 .child(if expanded {
                     tr!("Hide modifiers ⌃").to_string()
                 } else {
@@ -545,7 +545,7 @@ impl Render for ItemPopup {
                         d.child(
                             div()
                                 .text_size(px(12.))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(SharedString::from(named(&item.base))),
                         )
                     }),
@@ -555,11 +555,11 @@ impl Render for ItemPopup {
                     .flex()
                     .gap(px(6.))
                     .text_size(px(11.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(sub.join(" · "))
-                    .when(item.unidentified, |d| d.child(chip(tr!("Unidentified"), theme::WARN)))
-                    .when(item.corrupted && !item.is_waystone(), |d| d.child(chip(tr!("Corrupted"), theme::DANGER)))
-                    .when(item.mirrored, |d| d.child(chip(tr!("Mirrored"), theme::INFO))),
+                    .when(item.unidentified, |d| d.child(chip(tr!("Unidentified"), theme::warn())))
+                    .when(item.corrupted && !item.is_waystone(), |d| d.child(chip(tr!("Corrupted"), theme::danger())))
+                    .when(item.mirrored, |d| d.child(chip(tr!("Mirrored"), theme::info()))),
             );
 
         let content = div()
@@ -567,10 +567,10 @@ impl Render for ItemPopup {
             .p(px(10.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgba(theme::with_alpha(theme::BG, 0.96)))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgba(theme::with_alpha(theme::bg(), 0.96)))
             .font_family(theme::FONT_UI)
-            .text_color(rgb(theme::TEXT))
+            .text_color(rgb(theme::text()))
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -584,20 +584,25 @@ impl Render for ItemPopup {
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .child(profile_pill("ws-risk", "☠", theme::DANGER, &m.profile, risks > 1, move |_, _, cx| {
-                            st1.update(cx, |s, cx| s.next_map_profile(true, cx))
-                        }))
+                        .child(profile_pill(
+                            "ws-risk",
+                            "☠",
+                            theme::danger(),
+                            &m.profile,
+                            risks > 1,
+                            move |_, _, cx| st1.update(cx, |s, cx| s.next_map_profile(true, cx)),
+                        ))
                         .child(profile_pill(
                             "ws-farm",
                             "★",
-                            theme::GOLD,
+                            theme::gold(),
                             &m.farm_profile,
                             farms > 1,
                             move |_, _, cx| st2.update(cx, |s, cx| s.next_map_profile(false, cx)),
                         ))
                         .when(risks > 1 || farms > 1, |d| {
                             d.child(
-                                div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("click to switch")),
+                                div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("click to switch")),
                             )
                         });
                     d.child(waystone(info, v, expanded, row, toggle))

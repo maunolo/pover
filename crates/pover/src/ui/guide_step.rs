@@ -25,7 +25,7 @@ use crate::images::Picture;
 use crate::pob::tree::{Drawing, Now};
 use crate::theme;
 use crate::ui::build::{BuildView, small, text};
-use crate::ui::build_tree::{OWN, PLANNED, REFUNDED, dot_label};
+use crate::ui::build_tree::{self, OWN, dot_label, planned};
 use crate::ui::guide::{count, new_tag};
 use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
 use crate::ui::main_window::{MainWindow, Tab};
@@ -51,8 +51,8 @@ pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
         .flex_none()
         .rounded(px(size * 0.22))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::BG));
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::bg()));
     match file {
         Some(f) => frame.child(img(f).size_full().rounded(px(size * 0.22)).object_fit(ObjectFit::Cover)),
         None => frame,
@@ -60,7 +60,7 @@ pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
 }
 
 fn level_chip(level: u32) -> Div {
-    small(tr!("lv {}", level), theme::FAINT).flex_none().font_family(theme::FONT_MONO)
+    small(tr!("lv {}", level), theme::faint()).flex_none().font_family(theme::FONT_MONO)
 }
 
 /// A column of the step: its title (and a note on the right), its body, and a bar of actions under it.
@@ -83,7 +83,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .pt(px(10.))
                 .pb(px(8.))
                 .child(section_title(title))
-                .children(right.map(|r| small(r, theme::FAINT).font_family(theme::FONT_MONO))),
+                .children(right.map(|r| small(r, theme::faint()).font_family(theme::FONT_MONO))),
         )
         .child(div().flex_1().px(px(12.)).pb(px(10.)).child(body))
         .children(footer.map(|f| {
@@ -94,7 +94,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .px(px(12.))
                 .py(px(7.))
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .child(f.flex_1().min_w(px(0.)))
         }))
 }
@@ -269,7 +269,7 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElemen
         highlights.push((
             range.clone(),
             HighlightStyle {
-                color: Some(rgb(theme::ACCENT).into()),
+                color: Some(rgb(theme::accent()).into()),
                 underline: Some(gpui::UnderlineStyle { thickness: px(1.), ..Default::default() }),
                 ..Default::default()
             },
@@ -293,7 +293,7 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElemen
     div()
         .text_size(px(12.5))
         .line_height(px(19.))
-        .text_color(rgb(theme::TEXT))
+        .text_color(rgb(theme::text()))
         .when(line.heading, |d| d.pt(px(4.)).font_weight(FontWeight::BOLD).text_color(rgb(0xe8cf8a)))
         .child(body)
         .into_any_element()
@@ -349,7 +349,7 @@ impl MainWindow {
         let note = self.guide_note(g, i, cx);
         let level = self.state.read(cx).game.char_level;
         let next = self.guide_next(g, i, level, &pics, cx);
-        let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::BORDER));
+        let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::border()));
         let mut row = div().flex().w_full();
         let mut first = true;
         for col in [gems, tree, gear].into_iter().flatten() {
@@ -363,9 +363,9 @@ impl MainWindow {
             .flex()
             .flex_col()
             .child(row)
-            .children(below.map(|b| div().border_t_1().border_color(rgb(theme::BORDER)).child(b)))
-            .children(note.map(|n| div().border_t_1().border_color(rgb(theme::BORDER)).child(n)))
-            .child(div().border_t_1().border_color(rgb(theme::BORDER)).child(next))
+            .children(below.map(|b| div().border_t_1().border_color(rgb(theme::border())).child(b)))
+            .children(note.map(|n| div().border_t_1().border_color(rgb(theme::border())).child(n)))
+            .child(div().border_t_1().border_color(rgb(theme::border())).child(next))
     }
 
     /// The gems: each skill with its supports, the new ones marked; those the step leaves; a stash search for the new
@@ -389,11 +389,11 @@ impl MainWindow {
                 .rounded(px(5.))
                 .border_1()
                 .border_color(rgba(if fresh {
-                    theme::with_alpha(theme::GOOD, 0.45)
+                    theme::with_alpha(theme::good(), 0.45)
                 } else {
-                    theme::with_alpha(theme::BORDER_HI, 1.)
+                    theme::with_alpha(theme::border_hi(), 1.)
                 }))
-                .bg(rgb(theme::PANEL_HI))
+                .bg(rgb(theme::panel_hi()))
                 .when(!group.enabled, |d| d.opacity(0.55));
             for gem in gems.iter().filter(|x| !x.support) {
                 card = card.child(
@@ -433,7 +433,7 @@ impl MainWindow {
                     .pl(px(if only { 8. } else { 22. }))
                     .pr(px(8.))
                     .py(px(6.))
-                    .when(!only, |d| d.border_t_1().border_color(rgb(theme::BORDER)));
+                    .when(!only, |d| d.border_t_1().border_color(rgb(theme::border())));
                 for gem in supports {
                     list = list.child(
                         div()
@@ -447,7 +447,7 @@ impl MainWindow {
                                     .min_w(px(0.))
                                     .truncate()
                                     .text_size(px(12.))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(gem.name.clone()),
                             )
                             .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
@@ -469,10 +469,10 @@ impl MainWindow {
                         .py(px(2.))
                         .rounded(px(4.))
                         .border_1()
-                        .border_color(rgb(theme::BORDER))
+                        .border_color(rgb(theme::border()))
                         .child(gem_icon(name, 14., pics).opacity(0.5))
                         .child(
-                            div().text_size(px(11.)).text_color(rgb(theme::FAINT)).line_through().child(name.clone()),
+                            div().text_size(px(11.)).text_color(rgb(theme::faint())).line_through().child(name.clone()),
                         ),
                 );
             }
@@ -487,7 +487,7 @@ impl MainWindow {
             );
         }
         if step.skills.iter().all(|g| g.gems.iter().all(|x| !x.enabled)) {
-            list = list.child(text(tr!("This step has no gems."), theme::MUTED));
+            list = list.child(text(tr!("This step has no gems."), theme::muted()));
         }
         // The gems to pick up: the new ones (the first step's all).
         let names: Vec<String> = if before.is_some() {
@@ -512,7 +512,7 @@ impl MainWindow {
                     tr!("Copy a stash search"),
                     cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
                 ))
-                .child(small(label, theme::FAINT).flex_1().min_w(px(0.)))
+                .child(small(label, theme::faint()).flex_1().min_w(px(0.)))
         });
         column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
     }
@@ -525,7 +525,7 @@ impl MainWindow {
             return column(
                 tr!("Passive tree").into(),
                 None,
-                text(tr!("This step has no passive tree."), theme::MUTED),
+                text(tr!("This step has no passive tree."), theme::muted()),
                 None,
                 w,
             );
@@ -548,7 +548,7 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(text(tr!("Path of Building is drawing the passive tree…"), theme::MUTED)),
+                .child(text(tr!("Path of Building is drawing the passive tree…"), theme::muted())),
             Err(Some(e)) => {
                 let v = version.clone();
                 div()
@@ -559,7 +559,7 @@ impl MainWindow {
                     .justify_center()
                     .gap(px(8.))
                     .px(px(10.))
-                    .child(text(e, theme::WARN).text_center())
+                    .child(text(e, theme::warn()).text_center())
                     .child(button(
                         "guide-tree-retry",
                         tr!("Try again"),
@@ -582,7 +582,7 @@ impl MainWindow {
                 let mut chips = div().flex().flex_wrap().gap(px(5.));
                 for (id, name, asc) in picks {
                     let (label, color) =
-                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, PLANNED) };
+                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, planned()) };
                     chips = chips.child(
                         div()
                             .id(("guide-tree-pick", id as usize))
@@ -620,10 +620,10 @@ impl MainWindow {
                     .flex_wrap()
                     .gap(px(10.))
                     .text_size(px(11.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(dot_label(OWN, tr!("earlier steps").into()))
-                    .child(dot_label(PLANNED, tr!("this step").into()))
-                    .when(refunded, |d| d.child(dot_label(REFUNDED, tr!("refunded").into()))),
+                    .child(dot_label(planned(), tr!("this step").into()))
+                    .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into()))),
             )
             .when(open, |d| {
                 d.child(
@@ -686,11 +686,17 @@ impl MainWindow {
             let fresh = changed.contains(slot);
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
-                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::GOOD, 0.8))))
+                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
                 .when(fresh, |d| {
-                    d.child(div().absolute().bottom(px(1.)).right(px(1.)).child(
-                        chip("NEW", theme::GOOD).font_family(theme::FONT_MONO).text_size(px(7.5)).px(px(2.)).py(px(0.)),
-                    ))
+                    d.child(
+                        div().absolute().bottom(px(1.)).right(px(1.)).child(
+                            chip("NEW", theme::good())
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(7.5))
+                                .px(px(2.))
+                                .py(px(0.)),
+                        ),
+                    )
                 });
             match found {
                 Some(item) => {
@@ -721,9 +727,9 @@ impl MainWindow {
             .flex()
             .gap(px(12.))
             .text_size(px(11.))
-            .text_color(rgb(theme::FAINT))
-            .child(dot_label(theme::GOOD, tr!("new at this step").into()))
-            .child(dot_label(theme::ACCENT_DIM, tr!("kept").into()));
+            .text_color(rgb(theme::faint()))
+            .child(dot_label(theme::good(), tr!("new at this step").into()))
+            .child(dot_label(theme::accent_dim(), tr!("kept").into()));
         let inventory = div()
             .flex()
             .flex_col()
@@ -776,7 +782,7 @@ impl MainWindow {
                     tr!("Copy item"),
                     cx.listener(move |this, _, _, cx| {
                         this.state.update(cx, |s, _| s.copy_text(text.clone()));
-                        this.toast(tr!("Item copied."), theme::GOOD, cx);
+                        this.toast(tr!("Item copied."), theme::good(), cx);
                     }),
                 ))
         });
@@ -793,8 +799,8 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
         .p(px(10.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::RAISED))
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::raised()))
         .flex()
         .flex_col()
         .gap(px(6.))
@@ -806,7 +812,7 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
                 .child(div().flex_1().min_w(px(0.)).child(item_card(&worn(item))))
                 .when(fresh, |d| d.child(new_tag())),
         )
-        .child(small(item.slot.clone(), theme::FAINT))
+        .child(small(item.slot.clone(), theme::faint()))
 }
 
 impl MainWindow {
@@ -820,13 +826,13 @@ impl MainWindow {
         let more = lines.len() > NOTE_LINES;
         let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
         if lines.is_empty() {
-            body = body.child(small(tr!("No note for this step."), theme::FAINT));
+            body = body.child(small(tr!("No note for this step."), theme::faint()));
         }
         for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
             body = body.child(note_line(("guide-note", k), line));
         }
         if more {
-            body = body.child(small(tr!("More in All notes."), theme::FAINT));
+            body = body.child(small(tr!("More in All notes."), theme::faint()));
         }
         Some(
             div()
@@ -835,7 +841,7 @@ impl MainWindow {
                 .gap(px(14.))
                 .px(px(14.))
                 .py(px(10.))
-                .bg(rgba(theme::with_alpha(theme::ACCENT, 0.04)))
+                .bg(rgba(theme::with_alpha(theme::accent(), 0.04)))
                 .child(div().w(px(96.)).flex_none().pt(px(2.)).child(section_title(tr!("Author's note"))))
                 .child(body)
                 .when(all, |d| {
@@ -890,12 +896,12 @@ impl MainWindow {
                     .py(px(2.))
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT_DIM } else { theme::BORDER_HI }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+                    .border_color(rgb(if on { theme::accent_dim() } else { theme::border_hi() }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                     .text_size(px(11.5))
-                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .child(title)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.notes_scroll.scroll_to_top_of_item(at);
@@ -921,8 +927,8 @@ impl MainWindow {
                     .when(inside, |d| {
                         d.px(px(10.))
                             .border_l_2()
-                            .border_color(rgb(theme::ACCENT_DIM))
-                            .bg(rgba(theme::with_alpha(theme::ACCENT, 0.05)))
+                            .border_color(rgb(theme::accent_dim()))
+                            .bg(rgba(theme::with_alpha(theme::accent(), 0.05)))
                     })
                     .child(note_line(("guide-notes-line", k), line)),
             );
@@ -939,8 +945,8 @@ impl MainWindow {
                 .flex_col()
                 .rounded_r(px(6.))
                 .border_l_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::PANEL))
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::panel()))
                 .shadow_lg()
                 .occlude()
                 .child(
@@ -951,9 +957,9 @@ impl MainWindow {
                         .px(px(14.))
                         .py(px(10.))
                         .border_b_1()
-                        .border_color(rgb(theme::BORDER))
+                        .border_color(rgb(theme::border()))
                         .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
-                        .child(div().flex_1().child(small(from, theme::FAINT)))
+                        .child(div().flex_1().child(small(from, theme::faint())))
                         .child(icon_button(
                             "guide-notes-close",
                             "✕",
@@ -963,7 +969,7 @@ impl MainWindow {
                             }),
                         )),
                 )
-                .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::BORDER)).child(chips))
+                .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::border())).child(chips))
                 .child(body),
         )
     }
@@ -972,10 +978,10 @@ impl MainWindow {
     fn guide_next(&mut self, g: &Guide, i: usize, level: Option<u32>, pics: &Pics, cx: &mut Context<Self>) -> Div {
         let bar = div().flex().items_center().gap(px(6.)).px(px(14.)).py(px(9.)).text_size(px(12.));
         let Some(next) = g.steps.get(i + 1) else {
-            return bar.child(small(tr!("This is the guide's last step."), theme::FAINT));
+            return bar.child(small(tr!("This is the guide's last step."), theme::faint()));
         };
         let ch = bg::changes(g.steps.get(i), next);
-        let dot = || small("·", theme::FAINT);
+        let dot = || small("·", theme::faint());
         let mut row = div()
             .flex_1()
             .min_w(px(0.))
@@ -983,9 +989,9 @@ impl MainWindow {
             .flex_wrap()
             .items_center()
             .gap(px(6.))
-            .child(small(tr!("Next:"), theme::MUTED))
+            .child(small(tr!("Next:"), theme::muted()))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(next.title.clone()))
-            .children(next.start().map(|l| small(tr!("at level {}", l), theme::MUTED)));
+            .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
         let shown = 3;
         for (k, name) in ch.new_gems.iter().take(shown).enumerate() {
             row = row.when(k == 0, |d| d.child(dot())).child(
@@ -994,22 +1000,22 @@ impl MainWindow {
                     .items_center()
                     .gap(px(4.))
                     .child(gem_icon(name, 16., pics))
-                    .child(div().text_color(rgb(theme::TEXT)).child(name.clone())),
+                    .child(div().text_color(rgb(theme::text())).child(name.clone())),
             );
         }
         if ch.new_gems.len() > shown {
-            row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::FAINT));
+            row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::faint()));
         }
         if !ch.new_nodes.is_empty() {
             row = row.child(dot()).child(small(
                 count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())),
-                theme::MUTED,
+                theme::muted(),
             ));
         }
         if !ch.items.is_empty() {
             row = row
                 .child(dot())
-                .child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::MUTED));
+                .child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
@@ -1019,13 +1025,13 @@ impl MainWindow {
         };
         bar.id("guide-next")
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.pages.guide.step = Some(i + 1);
                 cx.notify();
             }))
             .child(row)
-            .children(to_go.map(|t| small(t, theme::FAINT).flex_none()))
+            .children(to_go.map(|t| small(t, theme::faint()).flex_none()))
             .map(|d| div().child(d))
     }
 }

@@ -17,11 +17,11 @@ use crate::win32::{shell, window::open_external};
 /// Green when faster than the record, red when slower.
 fn diff_color(diff: f64) -> u32 {
     if diff < 0.0 {
-        theme::GOOD
+        theme::good()
     } else if diff > 0.0 {
-        theme::DANGER
+        theme::danger()
     } else {
-        theme::MUTED
+        theme::muted()
     }
 }
 
@@ -86,15 +86,15 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format_seconds(total), tr!("Total time"), theme::TEXT))
+            .child(stat_card(format_seconds(total), tr!("Total time"), theme::text()))
             .child(stat_card(
                 if run.is_some() { tr!("Act {}", current_act) } else { "—".into() },
                 tr!("Current act"),
-                theme::TEXT,
+                theme::text(),
             ))
             .child(match &best {
-                Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::GOLD),
-                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::TEXT),
+                Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
+                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::text()),
             })
             .when_some(comparison, |d, c| {
                 d.child(stat_card(format_signed(c), tr!("Against the record"), diff_color(c)))
@@ -118,10 +118,10 @@ impl MainWindow {
                     .flex_1()
                     .text_size(px(12.))
                     .text_color(rgb(match status {
-                        TimerStatus::Running => theme::GOOD,
-                        TimerStatus::Paused => theme::WARN,
-                        TimerStatus::Finished => theme::ACCENT,
-                        TimerStatus::Idle => theme::MUTED,
+                        TimerStatus::Running => theme::good(),
+                        TimerStatus::Paused => theme::warn(),
+                        TimerStatus::Finished => theme::accent(),
+                        TimerStatus::Idle => theme::muted(),
                     }))
                     .child(status_text),
             )
@@ -149,8 +149,8 @@ impl MainWindow {
                 "runs-csv",
                 tr!("Export CSV"),
                 cx.listener(move |this, _, _, cx| match export_state.read(cx).export_runs_csv() {
-                    Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::GOOD, cx),
-                    Err(err) => this.toast(err, theme::DANGER, cx),
+                    Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::good(), cx),
+                    Err(err) => this.toast(err, theme::danger(), cx),
                 }),
             ))
             .child(button("runs-folder", tr!("Open folder"), |_, _, _| {
@@ -167,7 +167,7 @@ impl MainWindow {
             .gap(px(8.))
             .px(px(6.))
             .text_size(px(11.))
-            .text_color(rgb(theme::FAINT))
+            .text_color(rgb(theme::faint()))
             .child(div().w(px(50.)).child(tr!("Act")))
             .child(div().flex_1().child(tr!("Progress")))
             .child(div().w(px(70.)).child(tr!("Current")))
@@ -187,14 +187,14 @@ impl MainWindow {
                 .py(px(5.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
-                .when(on, |d| d.border_l_2().border_color(rgb(theme::ACCENT)))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
+                .when(on, |d| d.border_l_2().border_color(rgb(theme::accent())))
                 .child(
                     div()
                         .w(px(50.))
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if on { theme::ACCENT } else { theme::TEXT }))
+                        .text_color(rgb(if on { theme::accent() } else { theme::text() }))
                         .child(tr!("Act {}", r.act)),
                 )
                 .child(
@@ -204,8 +204,8 @@ impl MainWindow {
                         .flex_col()
                         .gap(px(3.))
                         .when(r.total > 0, |d| {
-                            d.child(progress_bar(pct, if r.done == r.total { theme::GOOD } else { theme::ACCENT }))
-                                .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!(
+                            d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
+                                .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!(
                                     "{} of {} steps",
                                     r.done,
                                     r.total
@@ -213,16 +213,19 @@ impl MainWindow {
                         })
                         .when(r.total == 0, |d| {
                             d.child(
-                                div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("No guide steps yet")),
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(tr!("No guide steps yet")),
                             )
                         }),
                 )
-                .child(cell(if r.secs > 0.0 { format_seconds(r.secs) } else { "—".into() }, 70., theme::TEXT))
-                .child(cell(if r.rec > 0.0 { format_seconds(r.rec) } else { "—".into() }, 70., theme::MUTED))
+                .child(cell(if r.secs > 0.0 { format_seconds(r.secs) } else { "—".into() }, 70., theme::text()))
+                .child(cell(if r.rec > 0.0 { format_seconds(r.rec) } else { "—".into() }, 70., theme::muted()))
                 .child(cell(
                     diff.map(format_signed).unwrap_or_else(|| "—".into()),
                     80.,
-                    diff.map(diff_color).unwrap_or(theme::FAINT),
+                    diff.map(diff_color).unwrap_or(theme::faint()),
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(id) = &first {
@@ -248,10 +251,10 @@ impl MainWindow {
                         .gap(px(10.))
                         .child(section_title(tr!("Time per act")))
                         .child(div().flex_1())
-                        .child(div().size(px(8.)).bg(rgb(theme::ACCENT)))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!("Current")))
-                        .child(div().size(px(8.)).bg(rgb(theme::RAISED)))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!("Record"))),
+                        .child(div().size(px(8.)).bg(rgb(theme::accent())))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Current")))
+                        .child(div().size(px(8.)).bg(rgb(theme::raised())))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Record"))),
                 )
                 .child(div().h(px(130.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
                     div()
@@ -264,10 +267,10 @@ impl MainWindow {
                                 .flex()
                                 .items_end()
                                 .gap(px(3.))
-                                .child(bar(r.secs, theme::ACCENT))
-                                .child(bar(r.rec, theme::RAISED)),
+                                .child(bar(r.secs, theme::accent()))
+                                .child(bar(r.rec, theme::raised())),
                         )
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Act {}", r.act)))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", r.act)))
                 })))
         });
 
@@ -290,8 +293,8 @@ impl MainWindow {
                 .px(px(6.))
                 .py(px(4.))
                 .rounded(px(4.))
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
-                .child(cell(shell::date_time(r.started_at), 120., theme::MUTED))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
+                .child(cell(shell::date_time(r.started_at), 120., theme::muted()))
                 .child(
                     div()
                         .w(px(110.))
@@ -300,13 +303,13 @@ impl MainWindow {
                         .text_size(px(12.))
                         .child(r.character.clone().unwrap_or_else(|| "—".into())),
                 )
-                .child(cell(format_seconds(r.total()), 70., if r.finished { theme::TEXT } else { theme::MUTED }))
+                .child(cell(format_seconds(r.total()), 70., if r.finished { theme::text() } else { theme::muted() }))
                 .child(div().w(px(70.)).flex_none().child(if best_id.as_deref() == Some(id.as_str()) {
-                    chip(tr!("Record"), theme::GOLD)
+                    chip(tr!("Record"), theme::gold())
                 } else if r.finished {
-                    chip(tr!("Finished"), theme::GOOD)
+                    chip(tr!("Finished"), theme::good())
                 } else {
-                    chip(tr!("Unfinished"), theme::FAINT)
+                    chip(tr!("Unfinished"), theme::faint())
                 }))
                 .child(
                     div()
@@ -315,7 +318,7 @@ impl MainWindow {
                         .truncate()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(splits.join(" · ")),
                 )
                 .child(button(
@@ -335,7 +338,7 @@ impl MainWindow {
                 d.child(
                     div()
                         .text_size(px(12.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(tr!("Finished runs show up here, and the fastest becomes your record.")),
                 )
             })

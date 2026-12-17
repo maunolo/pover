@@ -94,11 +94,11 @@ fn keycap(key: &str) -> Div {
         .py(px(1.))
         .rounded(px(3.))
         .border_1()
-        .border_color(rgb(if off { theme::BORDER } else { theme::BORDER_HI }))
-        .bg(rgb(if off { theme::PANEL } else { theme::PANEL_HI }))
+        .border_color(rgb(if off { theme::border() } else { theme::border_hi() }))
+        .bg(rgb(if off { theme::panel() } else { theme::panel_hi() }))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(if off { theme::FAINT } else { theme::TEXT }))
+        .text_color(rgb(if off { theme::faint() } else { theme::text() }))
         .child(if off { tr!("off").to_string() } else { key.to_string() })
 }
 
@@ -113,7 +113,7 @@ fn key_row(key: Div, name: Option<&str>, text: &str) -> Div {
             .when_some(name, |d, name| {
                 d.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name.to_string()))
             })
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(text.to_string())),
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(text.to_string())),
     )
 }
 
@@ -136,7 +136,7 @@ impl MainWindow {
                 }),
             )))
             .children(hotkey_rows().iter().map(|(name, key, text)| key_row(keycap(key(&hotkeys)), Some(*name), text)))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                 "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
             )));
 
@@ -175,7 +175,7 @@ impl MainWindow {
                                 div()
                                     .font_family(theme::FONT_MONO)
                                     .text_size(px(11.))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(dir),
                             ),
                     )
@@ -200,7 +200,7 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(concat!("Pover v", env!("CARGO_PKG_VERSION"))),
                     ),
             )

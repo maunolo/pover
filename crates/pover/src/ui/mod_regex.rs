@@ -85,7 +85,7 @@ fn max_text(max: f64) -> String {
 }
 
 fn small_label(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(text.into())
+    div().text_size(px(11.)).text_color(rgb(theme::faint())).child(text.into())
 }
 
 /// Name of a base in the lists: the full name, or the short type name of tablets and relics.
@@ -199,7 +199,7 @@ impl MainWindow {
                 }
                 s.config_changed(cx);
             });
-            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
+            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::good(), cx);
             return;
         }
         let mut new = saved_search(&name, vec![search.text]);
@@ -208,7 +208,7 @@ impl MainWindow {
             s.config.regex.saved.insert(0, new);
             s.config_changed(cx);
         });
-        self.toast(tr!("Saved to the library."), theme::GOOD, cx);
+        self.toast(tr!("Saved to the library."), theme::good(), cx);
     }
 
     /// Back to nothing picked (the item class stays).
@@ -252,7 +252,7 @@ impl MainWindow {
         let view = div().flex().flex_col().gap(px(8.)).child(
             div()
                 .text_size(px(12.))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(tr!("{} Copy and paste in the stash search (Ctrl+F, Ctrl+V), or save it.", intro)),
         );
         let sel = self.mr_selection(kind, cx);
@@ -261,7 +261,7 @@ impl MainWindow {
                 div()
                     .py(px(12.))
                     .text_size(px(12.))
-                    .text_color(rgb(theme::DANGER))
+                    .text_color(rgb(theme::danger()))
                     .child(tr!("Couldn't read the modifiers.")),
             );
         }
@@ -318,7 +318,7 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(section_title(title))
-            .when(!sel.bases.is_empty(), |d| d.child(chip(sel.bases.len().to_string(), theme::ACCENT)));
+            .when(!sel.bases.is_empty(), |d| d.child(chip(sel.bases.len().to_string(), theme::accent())));
         let mut p = panel().child(header);
         let mut query = String::new();
         if kind == ModKind::Base {
@@ -508,21 +508,21 @@ impl MainWindow {
         // Picks as chips; a click takes one out.
         let mut chips: Vec<(String, String, u32)> = Vec::new();
         for b in sel.chosen_bases() {
-            chips.push((format!("b:{}", b.en), base_label(kind, b), theme::ACCENT));
+            chips.push((format!("b:{}", b.en), base_label(kind, b), theme::accent()));
         }
         for r in kind.rarities().iter().filter(|r| sel.rarity.iter().any(|x| x == r.id)) {
-            chips.push((format!("r:{}", r.id), r.name(lang()).into(), theme::INFO));
+            chips.push((format!("r:{}", r.id), r.name(lang()).into(), theme::info()));
         }
         if sel.min_uses > 0 {
-            chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::INFO));
+            chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::info()));
         }
         if sel.min_item_level > 0 {
-            chips.push(("ilvl".into(), tr!("Item level ≥ {}", sel.min_item_level), theme::INFO));
+            chips.push(("ilvl".into(), tr!("Item level ≥ {}", sel.min_item_level), theme::info()));
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
             let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
-            chips.push((format!("m:{}", l.key), text, theme::MUTED));
+            chips.push((format!("m:{}", l.key), text, theme::muted()));
         }
         let chips = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().map(|(id, text, color)| {
             // A long modifier wraps inside the panel.
@@ -530,7 +530,7 @@ impl MainWindow {
                 .max_w_full()
                 .id(ElementId::Name(format!("mrx:{id}").into()))
                 .cursor_pointer()
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .on_click(cx.listener(move |this, _, _, cx| this.mr_remove(kind, &id, cx)))
         }));
 
@@ -549,10 +549,10 @@ impl MainWindow {
                 .p(px(8.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(if sel.need_both() { theme::WARN } else { theme::BORDER }))
-                .bg(rgb(theme::PANEL_HI))
+                .border_color(rgb(if sel.need_both() { theme::warn() } else { theme::border() }))
+                .bg(rgb(theme::panel_hi()))
                 .text_size(px(12.))
-                .text_color(rgb(if sel.need_both() { theme::WARN } else { theme::FAINT }))
+                .text_color(rgb(if sel.need_both() { theme::warn() } else { theme::faint() }))
                 .child(why)
         } else {
             let text = search.text.clone();
@@ -564,8 +564,8 @@ impl MainWindow {
                 .p(px(8.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(if over { theme::DANGER } else { theme::BORDER }))
-                .bg(rgb(theme::PANEL_HI))
+                .border_color(rgb(if over { theme::danger() } else { theme::border() }))
+                .bg(rgb(theme::panel_hi()))
                 .child(
                     div()
                         .flex()
@@ -584,7 +584,7 @@ impl MainWindow {
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(10.))
-                                .text_color(rgb(if over { theme::DANGER } else { theme::FAINT }))
+                                .text_color(rgb(if over { theme::danger() } else { theme::faint() }))
                                 .child(format!("{}/{SEARCH_LIMIT}", search.len())),
                         )
                         .when(!over, |d| {
@@ -600,17 +600,17 @@ impl MainWindow {
                         .px(px(6.))
                         .py(px(4.))
                         .rounded(px(3.))
-                        .bg(rgb(theme::BG))
+                        .bg(rgb(theme::bg()))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::ACCENT_HI))
+                        .text_color(rgb(theme::accent_hi()))
                         .child(search.text.clone()),
                 )
                 .when(over, |d| {
                     d.child(
                         div()
                             .text_size(px(11.))
-                            .text_color(rgb(theme::DANGER))
+                            .text_color(rgb(theme::danger()))
                             .child(tr!("Too long for the game's search box: pick fewer modifiers or bases.")),
                     )
                 })
@@ -647,13 +647,13 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(5.))
                         .rounded(px(4.))
-                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::ACCENT_HI))
+                                .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(

@@ -52,9 +52,9 @@ pub(crate) struct GuidePage {
 
 fn site_color(site: Site) -> u32 {
     match site {
-        Site::Maxroll | Site::Mobalytics => theme::DANGER,
-        Site::Code | Site::PobFile => theme::GOOD,
-        _ => theme::INFO,
+        Site::Maxroll | Site::Mobalytics => theme::danger(),
+        Site::Code | Site::PobFile => theme::good(),
+        _ => theme::info(),
     }
 }
 
@@ -79,11 +79,11 @@ pub(crate) fn class_badge(g: &Guide, size: f32) -> Div {
         .justify_center()
         .rounded_full()
         .border_1()
-        .border_color(rgb(theme::ACCENT_DIM))
-        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+        .border_color(rgb(theme::accent_dim()))
+        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
         .text_size(px(size * 0.4))
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(theme::ACCENT_HI))
+        .text_color(rgb(theme::accent_hi()))
         .child(letters)
 }
 
@@ -207,9 +207,9 @@ fn message_text(m: &GuideMessage) -> (String, u32) {
                     t.push_str(&tr!("{} steps have no level: set them in their steps.", n));
                 }
             }
-            (t, if *missing > 0 { theme::WARN } else { theme::GOOD })
+            (t, if *missing > 0 { theme::warn() } else { theme::good() })
         }
-        GuideMessage::Failed(e) => (e.clone(), theme::WARN),
+        GuideMessage::Failed(e) => (e.clone(), theme::warn()),
     }
 }
 
@@ -262,7 +262,7 @@ fn hint_box(target: &Target) -> Option<Div> {
                     "{} asks for a browser check, so Pover can't read the page. Open it in your browser, use its Path of Building export and paste that code here.",
                     site.label()
                 ),
-                theme::WARN,
+                theme::warn(),
             ));
         }
         Target::Unknown => return None,
@@ -276,8 +276,8 @@ fn hint_box(target: &Target) -> Option<Div> {
             .py(px(8.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(theme::ACCENT_DIM))
-            .bg(rgba(theme::with_alpha(theme::ACCENT, 0.05)))
+            .border_color(rgb(theme::accent_dim()))
+            .bg(rgba(theme::with_alpha(theme::accent(), 0.05)))
             .child(site_tag(site).mt(px(1.)))
             .child(
                 div()
@@ -287,7 +287,7 @@ fn hint_box(target: &Target) -> Option<Div> {
                     .flex_col()
                     .gap(px(2.))
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(small(body, theme::MUTED)),
+                    .child(small(body, theme::muted())),
             ),
     )
 }
@@ -308,24 +308,24 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Div {
         .gap(px(8.))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(theme::FAINT))
+        .text_color(rgb(theme::faint()))
         .child(start.to_string())
-        .child(div().w(px(150.)).h(px(4.)).rounded(px(2.)).bg(rgb(theme::RAISED)).children(pct.map(|p| {
+        .child(div().w(px(150.)).h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(pct.map(|p| {
             div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgb(if inside {
-                theme::ACCENT
+                theme::accent()
             } else {
-                theme::FAINT
+                theme::faint()
             }))
         })))
         .child(end.to_string())
 }
 
 pub(crate) fn you_badge(level: u32) -> Div {
-    chip(tr!("YOU · {}", level), theme::ACCENT).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
+    chip(tr!("YOU · {}", level), theme::accent()).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
 }
 
 pub(crate) fn new_tag() -> Div {
-    chip(tr!("NEW"), theme::GOOD).flex_none().font_family(theme::FONT_MONO).text_size(px(9.5))
+    chip(tr!("NEW"), theme::good()).flex_none().font_family(theme::FONT_MONO).text_size(px(9.5))
 }
 
 impl MainWindow {
@@ -399,7 +399,7 @@ impl MainWindow {
             .filter(|(t, _)| !typed.is_empty() && *t == typed)
             .and_then(|(_, t)| hint_box(t));
         let button: gpui::AnyElement = if importing.is_some() {
-            button("guide-import", tr!("Importing…"), |_, _, _| {}).text_color(rgb(theme::FAINT)).into_any_element()
+            button("guide-import", tr!("Importing…"), |_, _, _| {}).text_color(rgb(theme::faint())).into_any_element()
         } else {
             primary_button("guide-import", tr!("Import"), cx.listener(|this, _, _, cx| this.guide_import_typed(cx)))
                 .into_any_element()
@@ -411,7 +411,7 @@ impl MainWindow {
                 } else {
                     tr!("Downloading the build from {}…", site)
                 },
-                theme::INFO,
+                theme::info(),
             )),
             (None, Some((t, color))) => Some(note_box(t, color)),
             (None, None) => hint,
@@ -445,7 +445,7 @@ impl MainWindow {
                         .font_weight(FontWeight::BOLD)
                         .child(tr!("Follow a build while you level")),
                 )
-                .child(div().w_full().text_center().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                .child(div().w_full().text_center().text_size(px(12.)).text_color(rgb(theme::muted())).child(
                     tr!(
                         "Paste a link to a build guide or a Path of Building code. Pover reads the build's steps: the gems, passive tree and gear for each level range, and the author's notes. Your step follows your character's level."
                     ),
@@ -453,20 +453,20 @@ impl MainWindow {
                 .child(import)
                 .child(section_title(tr!("Links it takes")))
                 .child(div().flex().flex_wrap().justify_center().gap(px(6.)).children(
-                    sites.into_iter().map(|s| chip(s, theme::MUTED).border_1().border_color(rgb(theme::BORDER_HI))),
+                    sites.into_iter().map(|s| chip(s, theme::muted()).border_1().border_color(rgb(theme::border_hi()))),
                 ))
                 .child(div().w_full().text_center().child(small(
                     tr!("Mobalytics, and poe.ninja's character pages: use their Path of Building export and paste the code."),
-                    theme::FAINT,
+                    theme::faint(),
                 )))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER)))
-                        .child(small(tr!("or"), theme::FAINT))
-                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER))),
+                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
+                        .child(small(tr!("or"), theme::faint()))
+                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::border()))),
                 )
                 .child(div().flex().child(button(
                     "guide-files-open",
@@ -535,15 +535,15 @@ impl MainWindow {
             .p(px(6.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(div().px(px(4.)).child(small(
                 tr!("A build with more than one skill set, passive tree or item set gives a step for each."),
-                theme::FAINT,
+                theme::faint(),
             )))
             .when(builds.is_empty(), |d| {
                 d.child(
-                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::MUTED)),
+                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::muted())),
                 )
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
@@ -600,8 +600,8 @@ impl MainWindow {
                     .py(px(5.))
                     .rounded(px(4.))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(class_badge(g, 24.))
                     .child(
                         div()
@@ -614,10 +614,10 @@ impl MainWindow {
                                     .truncate()
                                     .text_size(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                                    .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
                                     .child(g.name.clone()),
                             )
-                            .child(small(sub, theme::FAINT).truncate()),
+                            .child(small(sub, theme::faint()).truncate()),
                     )
                     .child(site_tag(g.source.site))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -638,7 +638,7 @@ impl MainWindow {
             Some((g.id.clone(), label, checked))
         });
         let remove_id = current.map(|g| g.id.clone()).unwrap_or_default();
-        let separator = || div().h(px(1.)).my(px(4.)).bg(rgb(theme::BORDER));
+        let separator = || div().h(px(1.)).my(px(4.)).bg(rgb(theme::border()));
         let mut menu = menu_panel()
             .w(px(480.))
             .occlude()
@@ -679,9 +679,9 @@ impl MainWindow {
                 .items_center()
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .text_size(px(12.))
-                .text_color(rgb(theme::DANGER))
+                .text_color(rgb(theme::danger()))
                 .when(armed, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(if armed { tr!("Click again to remove it") } else { tr!("Remove this guide") })
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -721,7 +721,7 @@ impl MainWindow {
             .py(px(8.))
             .rounded_t(px(6.))
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .child(class_badge(g, 28.))
             .child(
                 div()
@@ -737,7 +737,7 @@ impl MainWindow {
                             .items_center()
                             .gap(px(6.))
                             .child(site_tag(g.source.site))
-                            .child(small(imported_when(g.imported_ms), theme::FAINT)),
+                            .child(small(imported_when(g.imported_ms), theme::faint())),
                     ),
             )
             .when_some(check.clone(), |d, (id, label)| {
@@ -756,7 +756,7 @@ impl MainWindow {
                     ),
                 ))
             })
-            .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::MUTED)).child(if open {
+            .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::muted())).child(if open {
                 "▲"
             } else {
                 "▼"
@@ -772,7 +772,7 @@ impl MainWindow {
                 } else {
                     tr!("Downloading the build from {}…", site)
                 },
-                theme::INFO,
+                theme::info(),
             ))
         } else if let Some(m) = s.guides.message.as_ref() {
             let (t, c) = message_text(m);
@@ -780,7 +780,7 @@ impl MainWindow {
         } else if crate::state::Pover::guide_file_newer(g) {
             let id = g.id.clone();
             Some(
-                note_box(tr!("Path of Building saved this build after Pover read it."), theme::INFO).child(
+                note_box(tr!("Path of Building saved this build after Pover read it."), theme::info()).child(
                     crate::ui::widgets::link(
                         "guide-file-again",
                         tr!("Read it again"),
@@ -800,12 +800,12 @@ impl MainWindow {
             .px(px(12.))
             .py(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .when(s.new_character.is_some(), |d| {
                 d.child(
                     note_box(
                         tr!("Waiting for a new character: the guide is at step 1 and follows the next character to level up."),
-                        theme::INFO,
+                        theme::info(),
                     )
                     .child(
                         crate::ui::widgets::link(
@@ -846,7 +846,7 @@ impl MainWindow {
             .px(px(12.))
             .py(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(crate::ui::widgets::toggle(
                 "guide-notices",
                 tr!("Notices in game"),
@@ -864,13 +864,13 @@ impl MainWindow {
                                 .px(px(5.))
                                 .rounded(px(3.))
                                 .border_1()
-                                .border_color(rgb(theme::BORDER_HI))
+                                .border_color(rgb(theme::border_hi()))
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(10.5))
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child(key),
                         )
-                        .child(small(tr!("shows the step in game"), theme::FAINT)),
+                        .child(small(tr!("shows the step in game"), theme::faint())),
                 )
             });
         let mut list = div().flex().flex_col().pb(px(6.));
@@ -896,16 +896,16 @@ impl MainWindow {
                     .py(px(7.))
                     .cursor_pointer()
                     .border_l_2()
-                    .border_color(rgba(if on { theme::with_alpha(theme::ACCENT, 1.) } else { 0 }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .border_color(rgba(if on { theme::with_alpha(theme::accent(), 1.) } else { 0 }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(
                         div()
                             .w(px(14.))
                             .flex_none()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(if done { theme::GOOD } else { theme::FAINT }))
+                            .text_color(rgb(if done { theme::good() } else { theme::faint() }))
                             .child(if done { "✓".to_string() } else { (i + 1).to_string() }),
                     )
                     .child(
@@ -925,27 +925,27 @@ impl MainWindow {
                                             .truncate()
                                             .text_size(px(13.))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(if done && !on { theme::MUTED } else { theme::TEXT }))
+                                            .text_color(rgb(if done && !on { theme::muted() } else { theme::text() }))
                                             .child(st.title.clone()),
                                     )
                                     .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
                                     .when(updated.contains(&st.title.as_str()), |d| {
                                         d.child(
-                                            chip(tr!("UPDATED"), theme::INFO)
+                                            chip(tr!("UPDATED"), theme::info())
                                                 .flex_none()
                                                 .font_family(theme::FONT_MONO)
                                                 .text_size(px(9.5)),
                                         )
                                     }),
                             )
-                            .child(small(summary, if missing { theme::WARN } else { theme::FAINT }).truncate()),
+                            .child(small(summary, if missing { theme::warn() } else { theme::faint() }).truncate()),
                     )
                     .child(
                         div()
                             .flex_none()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(if missing { theme::WARN } else { theme::MUTED }))
+                            .text_color(rgb(if missing { theme::warn() } else { theme::muted() }))
                             .child(level_range(&g.steps, i)),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -961,11 +961,11 @@ impl MainWindow {
             .flex_col()
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(dropdown(header, menu))
             .children(status.map(|b| div().px(px(8.)).pb(px(6.)).child(b)))
-            .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
+            .child(div().h(px(1.)).bg(rgb(theme::border())))
             .child(list)
             .child(start_over)
             .child(in_game)
@@ -1005,10 +1005,10 @@ impl MainWindow {
             cx,
         );
         let from = match (own, theirs) {
-            (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::FAINT),
-            (Some(_), None) => small(tr!("yours"), theme::FAINT),
-            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::FAINT),
-            (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::WARN),
+            (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::faint()),
+            (Some(_), None) => small(tr!("yours"), theme::faint()),
+            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::faint()),
+            (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()),
         };
         let reset_id = id.clone();
         let reset = own.is_some().then(|| {
@@ -1037,7 +1037,7 @@ impl MainWindow {
             );
             div()
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
+                .border_color(rgb(theme::border_hi()))
                 .rounded(px(4.))
                 .when(to.is_none(), |d| d.opacity(0.4))
                 .child(b)
@@ -1056,7 +1056,7 @@ impl MainWindow {
                     .flex_col()
                     .gap(px(2.))
                     .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::BOLD).child(title))
-                    .child(small(sub, theme::MUTED)),
+                    .child(small(sub, theme::muted())),
             )
             .children(start.map(|st| level_bar(st, end, level)))
             .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
@@ -1065,7 +1065,7 @@ impl MainWindow {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(small(tr!("Starts at level"), theme::MUTED))
+            .child(small(tr!("Starts at level"), theme::muted()))
             .child(div().w(px(56.)).child(input))
             .child(from)
             .children(reset);
@@ -1079,8 +1079,8 @@ impl MainWindow {
             .flex_col()
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(
                 div()
                     .flex()
@@ -1090,7 +1090,7 @@ impl MainWindow {
                     .pt(px(12.))
                     .pb(px(10.))
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .child(header)
                     .child(level_line),
             )

@@ -32,7 +32,7 @@ fn gem_color(color: Option<&str>) -> u32 {
         Some("str") => 0xe8775d,
         Some("dex") => 0x7bc96f,
         Some("int") => 0x6fa8ef,
-        _ => theme::MUTED,
+        _ => theme::muted(),
     }
 }
 
@@ -76,8 +76,8 @@ fn gem_icon(name: &str, color: Option<&str>, size: f32, pics: &Pictures) -> Div 
 /// "+12.3%" in green, "-4.0%" in red, a dash when it doesn't change.
 fn percent(v: Option<f64>) -> (String, u32) {
     match v {
-        Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER }),
-        _ => ("—".into(), theme::FAINT),
+        Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() }),
+        _ => ("—".into(), theme::faint()),
     }
 }
 
@@ -96,18 +96,18 @@ fn step(id: impl Into<gpui::ElementId>, glyph: &'static str, on: Option<OnClick>
         .justify_center()
         .rounded(px(4.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::border()))
         .text_size(px(12.))
         .child(glyph);
     match on {
         Some(f) => b
-            .bg(rgb(theme::PANEL_HI))
-            .text_color(rgb(theme::TEXT))
+            .bg(rgb(theme::panel_hi()))
+            .text_color(rgb(theme::text()))
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::RAISED)))
+            .hover(|d| d.bg(rgb(theme::raised())))
             .on_click(move |e, w, cx| f(e, w, cx))
             .into_any_element(),
-        None => b.text_color(rgb(theme::FAINT)).into_any_element(),
+        None => b.text_color(rgb(theme::faint())).into_any_element(),
     }
 }
 
@@ -123,7 +123,7 @@ fn stepper(
         .flex()
         .items_center()
         .gap(px(5.))
-        .child(small(label.to_string(), theme::FAINT))
+        .child(small(label.to_string(), theme::faint()))
         .child(step((id.0, id.1 * 2), "−", minus))
         .child(
             div().min_w(px(30.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value),
@@ -166,15 +166,15 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
-                .child(small(tr!("Gems of"), theme::FAINT))
+                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
+                .child(small(tr!("Gems of"), theme::faint()))
                 .child(div().w(px(220.)).child(dropdown(gem_box, menu)))
                 .into_any_element(),
         ];
 
         let gems = match gems {
-            None => return (controls, div().child(text(tr!("Calculating…"), theme::WARN))),
-            Some(Err(e)) => return (controls, div().child(text(e, theme::DANGER))),
+            None => return (controls, div().child(text(tr!("Calculating…"), theme::warn()))),
+            Some(Err(e)) => return (controls, div().child(text(e, theme::danger()))),
             Some(Ok(g)) => g,
         };
         // Pictures for the gems, and for the supports the list shows (not the hundreds behind "Show all").
@@ -187,7 +187,7 @@ impl MainWindow {
         let right = match socket {
             None => div().p(px(4.)).child(text(
                 tr!("Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it."),
-                theme::FAINT,
+                theme::faint(),
             )),
             Some((group, gem)) => {
                 let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
@@ -253,9 +253,9 @@ impl MainWindow {
                     .px(px(10.))
                     .py(px(8.))
                     .rounded(px(6.))
-                    .bg(rgb(theme::PANEL_HI))
+                    .bg(rgb(theme::panel_hi()))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
@@ -277,9 +277,9 @@ impl MainWindow {
                             )
                             .when_some(g.granted.as_deref(), |d, by| {
                                 let from = if by == "passive" { tr!("from a passive") } else { tr!("from an item") };
-                                d.child(chip(from, theme::FAINT))
+                                d.child(chip(from, theme::faint()))
                             })
-                            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT))),
+                            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint()))),
                     )
                     .when(can, |d| {
                         d.child(
@@ -311,8 +311,8 @@ impl MainWindow {
                 .pt(px(4.))
                 .flex()
                 .items_center()
-                .child(div().flex_1().child(small(tr!("Supports"), theme::FAINT)))
-                .child(small(tr!("adds to boss DPS"), theme::FAINT)),
+                .child(div().flex_1().child(small(tr!("Supports"), theme::faint())))
+                .child(small(tr!("adds to boss DPS"), theme::faint())),
         );
         let count = gems.supports().count();
         for g in gems.supports() {
@@ -325,7 +325,7 @@ impl MainWindow {
             } else {
                 tr!("Path of Building makes this skill from an item: update Path of Building to change its supports.")
             };
-            out = out.child(text(why, theme::FAINT));
+            out = out.child(text(why, theme::faint()));
         } else if count < MAX_SUPPORTS {
             let next = gems.gems.len() as u32 + 1;
             let on = socket == Some((group, next));
@@ -339,12 +339,12 @@ impl MainWindow {
                     .gap(px(7.))
                     .rounded(px(5.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER_HI }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
+                    .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.08))))
                     .text_size(px(12.))
-                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .child(tr!("+ Add a support"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
@@ -385,12 +385,12 @@ impl MainWindow {
             .gap(px(7.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
-            .bg(if on { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+            .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .when(!g.enabled, |d| d.opacity(0.5))
             .when(editable, |d| {
                 d.cursor_pointer()
-                    .hover(|d| d.border_color(rgb(if on { theme::ACCENT } else { theme::MUTED })))
+                    .hover(|d| d.border_color(rgb(if on { theme::accent() } else { theme::muted() })))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
@@ -408,11 +408,11 @@ impl MainWindow {
                     .min_w(px(0.))
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child(g.name.clone()),
             )
-            .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
-            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT)))
+            .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
+            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint())))
             .child(
                 div()
                     .w(px(56.))
@@ -433,9 +433,9 @@ impl MainWindow {
                         .justify_center()
                         .rounded(px(4.))
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(theme::RAISED)).text_color(rgb(theme::TEXT)))
+                        .hover(|d| d.bg(rgb(theme::raised())).text_color(rgb(theme::text())))
                         .child("✕")
                         .tooltip(tip(vec![tr!("Take it out").into()]))
                         .on_click(remove),
@@ -467,14 +467,14 @@ impl MainWindow {
             .child(div().w(px(170.)).child(filter_input));
         let mut out = div().flex().flex_col().gap(px(6.)).child(head);
         let list = match choices {
-            None if ranking => return out.child(text(tr!("Path of Building is trying every support…"), theme::WARN)),
+            None if ranking => return out.child(text(tr!("Path of Building is trying every support…"), theme::warn())),
             None => return out,
-            Some(Err(e)) => return out.child(text(e, theme::DANGER)),
+            Some(Err(e)) => return out.child(text(e, theme::danger())),
             Some(Ok(c)) => c,
         };
         out = out.child(small(
             tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
-            theme::FAINT,
+            theme::faint(),
         ));
         let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();
         let all = self.pages.pob_skill_all || !filter.is_empty();
@@ -492,7 +492,7 @@ impl MainWindow {
             rows = rows.child(self.pob_choice_row(c, edit, lit, tried.clone().filter(|_| lit), pics, cx));
         }
         if shown.is_empty() {
-            rows = rows.child(text(tr!("No support fits this skill."), theme::MUTED));
+            rows = rows.child(text(tr!("No support fits this skill."), theme::muted()));
         }
         out = out.child(rows);
         if !all && total > FIRST_CHOICES {
@@ -541,10 +541,10 @@ impl MainWindow {
             .gap(px(7.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if lit { theme::ACCENT } else { theme::BORDER }))
-            .bg(if lit { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .border_color(rgb(if lit { theme::accent() } else { theme::border() }))
+            .bg(if lit { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .cursor_pointer()
-            .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
+            .hover(|d| d.border_color(rgb(if lit { theme::accent() } else { theme::muted() })))
             .on_click(try_it)
             .child(gem_icon(&c.name, c.color.as_deref(), 22., pics))
             .child(
@@ -554,17 +554,17 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().truncate().text_size(px(12.)).text_color(rgb(theme::TEXT)).child(c.name.clone()))
-                    .when(c.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
+                    .child(div().truncate().text_size(px(12.)).text_color(rgb(theme::text())).child(c.name.clone()))
+                    .when(c.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
                     .children(
                         c.elsewhere
                             .clone()
-                            .map(|other| div().truncate().child(small(tr!("also in {}", other), theme::FAINT))),
+                            .map(|other| div().truncate().child(small(tr!("also in {}", other), theme::faint()))),
                     ),
             )
             .when(lit, |d| match &tried {
-                None => d.child(small(tr!("Calculating…"), theme::WARN)),
-                Some(Err(e)) => d.child(small(e.clone(), theme::DANGER)),
+                None => d.child(small(tr!("Calculating…"), theme::warn())),
+                Some(Err(e)) => d.child(small(e.clone(), theme::danger())),
                 Some(Ok(())) => d.child(primary_button(("pob-choice-keep", 0usize), tr!("Use"), keep)),
             })
             .child(

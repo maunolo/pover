@@ -34,7 +34,7 @@ impl StashLayer {
 
 /// One price, at the bottom right of its stash box (where Exile-UI puts it).
 fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
-    let color = if best { theme::GOLD } else { theme::TEXT };
+    let color = if best { theme::gold() } else { theme::text() };
     div()
         .flex()
         .items_baseline()
@@ -42,7 +42,7 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .px(px(2.))
         .rounded(px(3.))
         .border_1()
-        .border_color(rgba(theme::with_alpha(if best { theme::GOLD } else { theme::ACCENT_DIM }, 0.8)))
+        .border_color(rgba(theme::with_alpha(if best { theme::gold() } else { theme::accent_dim() }, 0.8)))
         .bg(rgba(if best { 0x3c2c0cee } else { 0x0e0c0ae0 }))
         .text_size(px(font))
         .line_height(px(font * 1.25))
@@ -50,7 +50,11 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .text_color(rgb(color))
         .child(text)
         .child(
-            div().text_size(px(font * 0.85)).font_weight(FontWeight::NORMAL).text_color(rgb(theme::MUTED)).child(unit),
+            div()
+                .text_size(px(font * 0.85))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(rgb(theme::muted()))
+                .child(unit),
         )
 }
 
@@ -129,7 +133,7 @@ fn remnant_tags(lines: &[RewardLine], h: i32, k: f32, s: &Pover) -> Div {
                 .px(px(3.))
                 .text_size(px(font))
                 .line_height(px(font * 1.25))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(tr!("no price")),
         };
         root = root.child(
@@ -163,8 +167,8 @@ fn strip_button(id: (&'static str, usize), label: impl Into<gpui::SharedString>,
         .rounded(px(4.))
         .cursor_pointer()
         .text_size(px(12.))
-        .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.18))).text_color(rgb(theme::ACCENT_HI)))
-        .when(!on, |d| d.text_color(rgb(theme::TEXT)).hover(|d| d.bg(rgb(theme::PANEL_HI))))
+        .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.18))).text_color(rgb(theme::accent_hi())))
+        .when(!on, |d| d.text_color(rgb(theme::text())).hover(|d| d.bg(rgb(theme::panel_hi()))))
         .child(label.into())
 }
 
@@ -194,7 +198,7 @@ impl Render for StashStrip {
         let state = self.state.clone();
         let folder = strip_button(("stash-folder", 0), tr!("In a folder"), in_folder)
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
+            .border_color(rgb(theme::border_hi()))
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_folder(cx)));
         let bottom = div()
             .flex()
@@ -202,7 +206,9 @@ impl Render for StashStrip {
             .gap(px(8.))
             .px(px(6.))
             .child(folder)
-            .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(league)))
+            .when(!league.is_empty(), |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(league))
+            })
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }
@@ -217,13 +223,13 @@ fn strip_frame() -> Div {
         .gap(px(4.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgba(theme::with_alpha(theme::PANEL, 0.96)))
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgba(theme::with_alpha(theme::panel(), 0.96)))
         .font_family(theme::FONT_UI)
 }
 
 fn strip_label(text: &'static str) -> Div {
-    div().px(px(6.)).text_size(px(11.)).text_color(rgb(theme::MUTED)).font_weight(FontWeight::SEMIBOLD).child(text)
+    div().px(px(6.)).text_size(px(11.)).text_color(rgb(theme::muted())).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
 /// Loading, poe.ninja's error, or no prices for these categories.
@@ -231,11 +237,11 @@ fn prices_status(s: &Pover, kinds: &[String], none: &'static str) -> Option<(Str
     let loading = kinds.iter().any(|k| s.market.tables_loading.contains(k));
     let loaded = kinds.iter().any(|k| s.market.tables.contains_key(k));
     if loading {
-        Some((tr!("Loading poe.ninja prices…").to_string(), theme::WARN))
+        Some((tr!("Loading poe.ninja prices…").to_string(), theme::warn()))
     } else if let Some(e) = &s.market.ninja_error {
-        Some((tr!("poe.ninja: {}", e), theme::DANGER))
+        Some((tr!("poe.ninja: {}", e), theme::danger()))
     } else if !loaded {
-        Some((none.to_string(), theme::MUTED))
+        Some((none.to_string(), theme::muted()))
     } else {
         None
     }
@@ -256,10 +262,10 @@ fn remnant_strip(s: &Pover) -> Div {
         .child(
             div()
                 .text_size(px(12.))
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .child(tr!("each line: its quantity × the poe.ninja price")),
         )
-        .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(league)))
+        .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(league)))
         .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
     strip_frame().child(row)
 }

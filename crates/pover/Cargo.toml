@@ -25,7 +25,7 @@ flate2 = "1"
 # handed to GPUI as its image crate's frames.
 ruzstd = "0.8"
 texture2ddecoder = "0.1"
-image = { version = "0.25", default-features = false, features = ["webp"] }
+image = { version = "0.25", default-features = false, features = ["webp", "png"] }
 smallvec = "1"
 
 [dependencies.windows]
@@ -49,6 +49,7 @@ features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_SystemInformation",
+    "Win32_Storage_Xps",
     "Win32_System_Threading",
     "Win32_System_Time",
     "Win32_UI_Input_KeyboardAndMouse",

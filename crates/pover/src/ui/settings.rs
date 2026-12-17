@@ -68,6 +68,33 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w(px(0.)).child(control))
 }
 
+/// A theme preset's name, in Pover's language.
+fn preset_name(id: &str) -> String {
+    match id {
+        "ember" => tr!("Ember"),
+        "abyss" => tr!("Twilight"),
+        "frost" => tr!("Frost"),
+        "contrast" => tr!("High contrast"),
+        _ => tr!("Slate"),
+    }
+    .to_string()
+}
+
+/// An accent colour's name, in Pover's language.
+fn accent_name(name: &str) -> String {
+    match name {
+        "Teal" => tr!("Teal"),
+        "Orange" => tr!("Orange"),
+        "Violet" => tr!("Violet"),
+        "Blue" => tr!("Blue"),
+        "Pink" => tr!("Pink"),
+        "Lime" => tr!("Lime"),
+        "Yellow" => tr!("Yellow"),
+        _ => tr!("Silver"),
+    }
+    .to_string()
+}
+
 /// How far the stash prices can be moved, in game pixels (more means the wrong tab or resolution).
 const STASH_OFFSET: i32 = 40;
 
@@ -248,10 +275,10 @@ impl MainWindow {
             })
             .unwrap_or_default();
         let data_note = match (&s.market.data, &s.market.data_load) {
-            (_, Load::Loading) => Some((tr!("Loading the trade site's data…").to_string(), theme::MUTED)),
-            (_, Load::Failed(e)) => Some((tr!("Could not load the trade site's data: {}", e), theme::DANGER)),
+            (_, Load::Loading) => Some((tr!("Loading the trade site's data…").to_string(), theme::muted())),
+            (_, Load::Failed(e)) => Some((tr!("Could not load the trade site's data: {}", e), theme::danger())),
             (None, Load::Idle) => {
-                Some((tr!("Leagues show once the trade site's data is loaded.").to_string(), theme::FAINT))
+                Some((tr!("Leagues show once the trade site's data is loaded.").to_string(), theme::faint()))
             }
             (Some(_), Load::Idle) => None,
         };
@@ -293,10 +320,10 @@ impl MainWindow {
                         .py(px(4.))
                         .rounded(px(4.))
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                        .hover(|d| d.bg(rgb(theme::panel_hi())))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format!("{shown}  ({} KB)", cand.size / 1024))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let p = path.clone();
@@ -315,9 +342,9 @@ impl MainWindow {
             Vec::new()
         };
         let log_status = match (&log_file, &log_error) {
-            (_, Some(e)) => div().text_color(rgb(theme::DANGER)).child(e.clone()),
-            (Some(f), None) => div().text_color(rgb(theme::GOOD)).child(tr!("Following {}", f.display())),
-            (None, None) => div().text_color(rgb(theme::WARN)).child(tr!("Looking for Client.txt…")),
+            (_, Some(e)) => div().text_color(rgb(theme::danger())).child(e.clone()),
+            (Some(f), None) => div().text_color(rgb(theme::good())).child(tr!("Following {}", f.display())),
+            (None, None) => div().text_color(rgb(theme::warn())).child(tr!("Looking for Client.txt…")),
         };
         let log_panel = panel()
             .child(section_title(tr!("Game log")))
@@ -334,7 +361,7 @@ impl MainWindow {
                 d.child(if picks.is_empty() {
                     div()
                         .text_size(px(12.))
-                        .text_color(rgb(theme::WARN))
+                        .text_color(rgb(theme::warn()))
                         .child(tr!("No Client.txt found in the usual Steam / standalone / Epic folders."))
                         .into_any_element()
                 } else {
@@ -377,11 +404,11 @@ impl MainWindow {
                             parts.push(name);
                         }
                     }
-                    (format!("{}+…", parts.join("+")), theme::ACCENT)
+                    (format!("{}+…", parts.join("+")), theme::accent())
                 }
-                Some(_) => (tr!("Press a key…").to_string(), theme::ACCENT),
-                None if value.is_empty() => (tr!("Not set").to_string(), theme::FAINT),
-                None => (value.clone(), theme::TEXT),
+                Some(_) => (tr!("Press a key…").to_string(), theme::accent()),
+                None if value.is_empty() => (tr!("Not set").to_string(), theme::faint()),
+                None => (value.clone(), theme::text()),
             };
             let key_box = div()
                 .id(ElementId::Name(format!("hk-box-{id}").into()))
@@ -392,13 +419,13 @@ impl MainWindow {
                 .items_center()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(if held.is_some() { theme::ACCENT } else { theme::BORDER }))
-                .bg(rgb(theme::BG))
+                .border_color(rgb(if held.is_some() { theme::accent() } else { theme::border() }))
+                .bg(rgb(theme::bg()))
                 .font_family(theme::FONT_MONO)
                 .text_size(px(13.))
                 .text_color(rgb(shown.1))
                 .cursor_pointer()
-                .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::BORDER_HI))))
+                .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::border_hi()))))
                 .child(shown.0)
                 .on_click(cx.listener(move |this, _, window, cx| this.hk_record(id, window, cx)))
                 .when(held.is_some(), |d| {
@@ -432,7 +459,7 @@ impl MainWindow {
         }
         let hotkeys = panel()
             .child(section_title(tr!("Hotkeys")))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Active only while the game is in front. Click a hotkey and press the keys you want (Esc cancels, Backspace clears it). Hold ESC to open this window over the game."
             )))
             .children(hk_rows);
@@ -480,7 +507,7 @@ impl MainWindow {
                         div()
                             .flex_1()
                             .text_size(px(12.))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(tr!("Drag the HUD by its top bar to move it.")),
                     )
                     .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
@@ -656,13 +683,13 @@ impl MainWindow {
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
-                    .children(ended.map(|text| div().text_size(px(12.)).text_color(rgb(theme::WARN)).child(text)))
+                    .children(ended.map(|text| div().text_size(px(12.)).text_color(rgb(theme::warn())).child(text)))
                     .child(row(tr!("Private league"), private))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above."
                     )))
                     .child(row(tr!("Your account"), account))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it."
                     )))
                     .child(row(tr!("Listings"), div().flex().flex_wrap().gap(px(4.)).children(statuses)))
@@ -682,11 +709,11 @@ impl MainWindow {
                         c.trade.build_lines,
                         flip(&st, |c| &mut c.trade.build_lines),
                     ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
                     )))
                     .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Stash prices")))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(if stash_key.is_empty() {
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
                         tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
                     } else {
                         tr!(
@@ -703,7 +730,7 @@ impl MainWindow {
                         c.stash.read_remnant,
                         flip(&st, |c| &mut c.stash.read_remnant),
                     ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen."
                     )))
                     .child(
@@ -711,7 +738,7 @@ impl MainWindow {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                                 "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
                             )))
                             .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
@@ -755,7 +782,7 @@ impl MainWindow {
                             .flex_1()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(dir),
                     )
                     .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
@@ -772,7 +799,7 @@ impl MainWindow {
                         div()
                             .flex_1()
                             .text_size(px(12.))
-                            .text_color(rgb(if update_error { theme::DANGER } else { theme::TEXT }))
+                            .text_color(rgb(if update_error { theme::danger() } else { theme::text() }))
                             .child(update_text),
                     )
                     .when_some(update_to, |d, v| {
@@ -795,6 +822,122 @@ impl MainWindow {
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
             ));
+
+        // ---- appearance
+        let preset = c.appearance.theme.clone();
+        let accent = c.appearance.accent.as_deref().and_then(theme::parse_hex);
+        let preset_cards = div().flex().flex_wrap().gap(px(8.)).children(theme::PRESETS.iter().map(|p| {
+            let on = p.id == preset || (p.id == "slate" && !theme::PRESETS.iter().any(|q| q.id == preset));
+            let pal = theme::palette(p.id, accent);
+            let (st, id) = (st.clone(), p.id);
+            let dot = |c: u32| div().size(px(12.)).rounded(px(6.)).bg(rgb(c));
+            div()
+                .id(ElementId::Name(format!("theme-{}", p.id).into()))
+                .w(px(132.))
+                .p(px(8.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .rounded(px(6.))
+                .border_2()
+                .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                .bg(rgb(pal.bg))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::border_hi())))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .p(px(6.))
+                        .rounded(px(4.))
+                        .bg(rgb(pal.panel))
+                        .border_1()
+                        .border_color(rgb(pal.border))
+                        .child(dot(pal.accent))
+                        .child(dot(pal.text))
+                        .child(dot(pal.muted))
+                        .child(dot(pal.good))
+                        .child(dot(pal.gold)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(pal.text))
+                                .child(preset_name(p.id)),
+                        )
+                        .when(on, |d| d.child(div().text_size(px(11.)).text_color(rgb(pal.accent)).child("✓"))),
+                )
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(id, accent, cx)))
+        }));
+        let own = theme::palette(&preset, None).accent;
+        let swatch = |id: String, colour: u32, on: bool, label: String, pick: Option<u32>| {
+            let (st, preset) = (st.clone(), preset.clone());
+            div()
+                .id(ElementId::Name(id.into()))
+                .size(px(22.))
+                .rounded(px(11.))
+                .border_2()
+                .border_color(rgb(if on { theme::text() } else { theme::bg() }))
+                .bg(rgb(colour))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::muted())))
+                .tooltip(crate::ui::widgets::tip(vec![label.into()]))
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(&preset, pick, cx)))
+        };
+        let mut swatches = div().flex().flex_wrap().items_center().gap(px(6.)).child(swatch(
+            "accent-own".into(),
+            own,
+            accent.is_none(),
+            tr!("The theme's own").into(),
+            None,
+        ));
+        for (name, colour) in theme::ACCENTS.iter().filter(|(_, c)| *c != own) {
+            swatches = swatches.child(swatch(
+                format!("accent-{name}"),
+                *colour,
+                accent == Some(*colour),
+                accent_name(name),
+                Some(*colour),
+            ));
+        }
+        let hex_field = self.field(
+            "theme:accent",
+            tr!("#rrggbb"),
+            &c.appearance.accent.clone().unwrap_or_default(),
+            Box::new(|s, t| {
+                let t = t.trim();
+                if t.is_empty() {
+                    s.config.appearance.accent = None;
+                } else if let Some(c) = theme::parse_hex(t) {
+                    s.config.appearance.accent = Some(theme::to_hex(c));
+                } else {
+                    return;
+                }
+                theme::apply(theme::from_config(&s.config.appearance));
+            }),
+            cx,
+        );
+        let appearance = panel()
+            .child(section_title(tr!("Appearance")))
+            .child(div().flex().flex_col().gap(px(10.)).child(preset_cards).child(row(
+                tr!("Accent colour"),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(swatches)
+                    .child(div().w(px(96.)).child(hex_field)),
+            )))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "Colours change at once, in this window and the in-game overlays. Item rarities keep the game's colours."
+            )));
 
         // ---- languages
         let lang_choice = |id: &'static str, lang: Lang, on: bool, game: bool| {
@@ -826,12 +969,12 @@ impl MainWindow {
                             div()
                                 .ml(px(4.))
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(tr!("set from the items you copy")),
                         )
                     }),
             ))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "The game client's language decides how copied items are read and the language of the regex searches."
             )));
 
@@ -845,6 +988,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
             .child(updates)
+            .child(appearance)
             .child(languages)
             .child(log_panel)
             .child(hotkeys)

@@ -29,6 +29,23 @@ pub struct Config {
     pub stash: StashConfig,
     pub loot: LootConfig,
     pub build_guide: BuildGuideConfig,
+    pub appearance: AppearanceConfig,
+}
+
+/// The interface's colours: a preset palette, and an accent colour of the player's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppearanceConfig {
+    /// The preset's id ("slate", "ember", "abyss", "frost", "contrast"); an unknown one means the default.
+    pub theme: String,
+    /// "#rrggbb" in place of the preset's accent; `None` = the preset's own.
+    pub accent: Option<String>,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self { theme: "slate".into(), accent: None }
+    }
 }
 
 /// Pover's language, and the game client's.
@@ -63,6 +80,7 @@ impl Default for Config {
             stash: StashConfig::default(),
             loot: LootConfig::default(),
             build_guide: BuildGuideConfig::default(),
+            appearance: AppearanceConfig::default(),
         }
     }
 }

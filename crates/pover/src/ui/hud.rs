@@ -34,11 +34,11 @@ impl Hud {
 
 pub fn bonus_color(cat: &BonusCategory) -> u32 {
     match cat {
-        BonusCategory::Resist => theme::INFO,
-        BonusCategory::Spirit => theme::TAG_TOWN,
-        BonusCategory::Passive => theme::GOLD,
-        BonusCategory::Vitals => theme::GOOD,
-        BonusCategory::Choice | BonusCategory::Other => theme::TEXT,
+        BonusCategory::Resist => theme::info(),
+        BonusCategory::Spirit => theme::tag_town(),
+        BonusCategory::Passive => theme::gold(),
+        BonusCategory::Vitals => theme::good(),
+        BonusCategory::Choice | BonusCategory::Other => theme::text(),
     }
 }
 
@@ -69,7 +69,7 @@ impl Render for Hud {
             .items_center()
             .gap(sz(6.))
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(
                 div()
                     .id("hud-drag")
@@ -80,25 +80,27 @@ impl Render for Hud {
                     .gap(sz(6.))
                     .overflow_hidden()
                     .window_control_area(WindowControlArea::Drag)
-                    .child(div().text_color(rgb(theme::FAINT)).text_size(sz(11.)).child("⋮⋮"))
+                    .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
                     .children(act.map(|a| {
                         div()
                             .text_size(sz(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(tr!("Act {}", a))
                     }))
-                    .child(div().text_size(sz(12.)).text_color(rgb(theme::MUTED)).child(if act.is_some() {
+                    .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
                         format!("· {area_name}")
                     } else {
                         area_name
                     })),
             )
-            .child(div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::FAINT)).child(format!(
-                "{}/{}",
-                (view.index + 1).min(view.total),
-                view.total
-            )))
+            .child(
+                div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child(format!(
+                    "{}/{}",
+                    (view.index + 1).min(view.total),
+                    view.total
+                )),
+            )
             .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
             .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
             .child(icon_button("hud-hide", "×", move |_, _, cx| {
@@ -119,7 +121,7 @@ impl Render for Hud {
                             .text_size(sz(14.))
                             .line_height(sz(18.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(highlighted(&step.title, range)),
                     ),
                 );
@@ -138,7 +140,7 @@ impl Render for Hud {
                     body = body.child(check(("hud-bonus", i), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
                 }
                 for n in step.notes.iter().take(4) {
-                    body = body.child(line(format!("· {n}"), theme::MUTED));
+                    body = body.child(line(format!("· {n}"), theme::muted()));
                 }
                 if s.config.guide.show_optionals {
                     for (i, o) in step.optionals.iter().enumerate().take(3) {
@@ -146,7 +148,7 @@ impl Render for Hud {
                             ("hud-opt", i),
                             optional_key(&step.id, i),
                             tr!("(optional) {}", o.text),
-                            theme::MUTED,
+                            theme::muted(),
                         ));
                     }
                 }
@@ -164,11 +166,11 @@ impl Render for Hud {
                             .px(sz(6.))
                             .py(sz(4.))
                             .rounded(px(4.))
-                            .bg(rgba(theme::with_alpha(theme::GOLD, 0.10)))
+                            .bg(rgba(theme::with_alpha(theme::gold(), 0.10)))
                             .flex()
                             .items_center()
                             .gap(sz(6.))
-                            .child(div().text_size(sz(12.)).text_color(rgb(theme::GOLD)).child("◆"))
+                            .child(div().text_size(sz(12.)).text_color(rgb(theme::gold())).child("◆"))
                             .child(
                                 div()
                                     .flex_1()
@@ -178,10 +180,10 @@ impl Render for Hud {
                                         div()
                                             .text_size(sz(12.))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::GOLD))
+                                            .text_color(rgb(theme::gold()))
                                             .child(tr!("Make the most of the vendor visit")),
                                     )
-                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::MUTED)).child(if n == 1 {
+                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::muted())).child(if n == 1 {
                                         tr!("1 favorite search available").to_string()
                                     } else {
                                         tr!("{} favorite searches available", n)
@@ -193,10 +195,10 @@ impl Render for Hud {
                                         .px(sz(5.))
                                         .rounded(px(3.))
                                         .border_1()
-                                        .border_color(rgb(theme::BORDER_HI))
+                                        .border_color(rgb(theme::border_hi()))
                                         .font_family(theme::FONT_MONO)
                                         .text_size(sz(11.))
-                                        .text_color(rgb(theme::TEXT))
+                                        .text_color(rgb(theme::text()))
                                         .child(key),
                                 )
                             }),
@@ -204,7 +206,7 @@ impl Render for Hud {
                 }
             }
             _ => {
-                body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::GOOD)).child(if view.finished {
+                body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::good())).child(if view.finished {
                     tr!("Campaign complete")
                 } else {
                     tr!("No guide step for this area")
@@ -226,7 +228,7 @@ impl Render for Hud {
             .items_center()
             .gap(sz(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .font_family(theme::FONT_MONO)
             .text_size(sz(12.))
             .when(show_timer, |d| {
@@ -234,7 +236,7 @@ impl Render for Hud {
                 d.child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if running { theme::TEXT } else { theme::MUTED }))
+                        .text_color(rgb(if running { theme::text() } else { theme::muted() }))
                         .child(format!("⏱ {}", format_seconds(s.timer.total_seconds()))),
                 )
                 .when(s.timer.state.run.is_some(), |d| {
@@ -242,10 +244,10 @@ impl Render for Hud {
                         div()
                             .flex()
                             .gap(sz(4.))
-                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::FAINT)).child(tr!("Act")))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::faint())).child(tr!("Act")))
                             .child(
                                 div()
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(format_seconds(s.timer.act_seconds(s.data.last_act()))),
                             ),
                     )
@@ -262,10 +264,10 @@ impl Render for Hud {
             .when(show_timer, |d| {
                 let label = match (status, reason) {
                     (TimerStatus::Running, _) => None,
-                    (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::WARN)),
-                    (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::WARN)),
-                    (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::ACCENT)),
-                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::FAINT)),
+                    (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::warn())),
+                    (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::warn())),
+                    (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
+                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::faint())),
                 };
                 d.children(label.map(|(t, c)| chip(t, c).font_family(theme::FONT_UI)))
             });
@@ -274,8 +276,8 @@ impl Render for Hud {
             .w(sz(364.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgba(theme::with_alpha(theme::BORDER_HI, alpha)))
-            .bg(rgba(theme::with_alpha(theme::BG, alpha)))
+            .border_color(rgba(theme::with_alpha(theme::border_hi(), alpha)))
+            .bg(rgba(theme::with_alpha(theme::bg(), alpha)))
             .font_family(theme::FONT_UI)
             .flex()
             .flex_col()

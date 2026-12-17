@@ -57,7 +57,7 @@ fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> Stri
     }
     match how {
         Change::Ratio => delta(was, now),
-        Change::Plain(diff) => Some((diff(n - w), if n > w { theme::GOOD } else { theme::DANGER })),
+        Change::Plain(diff) => Some((diff(n - w), if n > w { theme::good() } else { theme::danger() })),
     }
 }
 
@@ -66,7 +66,7 @@ fn small(text: impl Into<SharedString>, color: u32) -> Div {
 }
 
 fn struck(text: String) -> Div {
-    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::FAINT)).line_through().child(text)
+    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::faint())).line_through().child(text)
 }
 
 fn whole(v: f64) -> String {
@@ -89,8 +89,8 @@ fn card(title: impl Into<SharedString>, note: Option<&str>) -> Div {
         .py(px(8.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
-        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::border()))
+        .bg(rgb(theme::panel()))
         .flex()
         .flex_col()
         .gap(px(5.))
@@ -100,7 +100,7 @@ fn card(title: impl Into<SharedString>, note: Option<&str>) -> Div {
                 .items_center()
                 .child(section_title(title))
                 .child(div().flex_1())
-                .children(note.map(|n| small(n.to_string(), theme::FAINT))),
+                .children(note.map(|n| small(n.to_string(), theme::faint()))),
         )
 }
 
@@ -112,13 +112,13 @@ fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
         .flex()
         .flex_col()
         .min_w(px(0.))
-        .child(small(label.to_string(), theme::FAINT))
+        .child(small(label.to_string(), theme::faint()))
         .child(
             div()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(if big { 22. } else { 15. }))
                 .font_weight(if big { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .child(now.map(whole).unwrap_or_else(|| "—".into())),
         )
         .when_some(moved.filter(|_| n.trying()), |d, (t, c)| {
@@ -155,7 +155,7 @@ fn line(
                     .min_w(px(0.))
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(label.to_string()),
             )
             .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(show(now)))
@@ -178,11 +178,11 @@ fn line(
 
 fn resist_color(v: f64) -> u32 {
     if v >= 75. {
-        theme::TEXT
+        theme::text()
     } else if v >= 0. {
-        theme::WARN
+        theme::warn()
     } else {
-        theme::DANGER
+        theme::danger()
     }
 }
 
@@ -203,7 +203,7 @@ fn resists(n: Numbers) -> Div {
                 .min_w(px(0.))
                 .py(px(4.))
                 .rounded(px(4.))
-                .bg(rgb(theme::PANEL_HI))
+                .bg(rgb(theme::panel_hi()))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -212,7 +212,7 @@ fn resists(n: Numbers) -> Div {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(now.map_or(theme::FAINT, resist_color)))
+                        .text_color(rgb(now.map_or(theme::faint(), resist_color)))
                         .child(now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())),
                 )
                 .child(div().text_size(px(10.)).text_color(rgb(color)).child(label))
@@ -240,13 +240,13 @@ pub(crate) fn stats_column(
                 .py(px(7.))
                 .rounded(px(6.))
                 .border_1()
-                .border_color(rgb(theme::ACCENT_DIM))
-                .bg(rgba(theme::with_alpha(theme::ACCENT, 0.07)))
+                .border_color(rgb(theme::accent_dim()))
+                .bg(rgba(theme::with_alpha(theme::accent(), 0.07)))
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .child(
-                    div().flex_1().min_w(px(0.)).flex().flex_col().child(small(p.kind.clone(), theme::MUTED)).child(
+                    div().flex_1().min_w(px(0.)).flex().flex_col().child(small(p.kind.clone(), theme::muted())).child(
                         div()
                             .truncate()
                             .text_size(px(12.))
@@ -294,7 +294,7 @@ pub(crate) fn stats_column(
                 boss,
                 speed,
                 |v| format!("{v:.2}"),
-                theme::TEXT,
+                theme::text(),
                 Change::Ratio,
             )
         }))
@@ -350,7 +350,7 @@ pub(crate) fn stats_column(
                 boss,
                 (w.map(pc), n.map(pc)),
                 |v| format!("{:+}%", v.round() as i64),
-                theme::TEXT,
+                theme::text(),
                 Change::Plain(points),
             )
         });
@@ -361,13 +361,13 @@ pub(crate) fn stats_column(
         .children(plain(tr!("Life"), "Life", 0xe05d5d))
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
-        .children(plain(tr!("Spirit"), "Spirit", theme::TEXT))
-        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::TEXT, Change::Ratio))
+        .children(plain(tr!("Spirit"), "Spirit", theme::text()))
+        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::Ratio))
         .children(
-            plain(tr!("Armour"), "Armour", theme::TEXT).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
+            plain(tr!("Armour"), "Armour", theme::text()).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
         )
         .children(
-            plain(tr!("Evasion"), "Evasion", theme::TEXT).filter(|_| boss.now.get("Evasion").is_some_and(|v| v > 0.)),
+            plain(tr!("Evasion"), "Evasion", theme::text()).filter(|_| boss.now.get("Evasion").is_some_and(|v| v > 0.)),
         )
         .children(
             line(
@@ -375,7 +375,7 @@ pub(crate) fn stats_column(
                 boss,
                 boss.get("EffectiveBlockChance"),
                 |v| format!("{}%", v.round() as i64),
-                theme::TEXT,
+                theme::text(),
                 Change::Plain(points),
             )
             .filter(|_| boss.now.get("EffectiveBlockChance").is_some_and(|v| v > 0.)),

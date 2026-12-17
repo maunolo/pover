@@ -64,9 +64,9 @@ fn kind_label(kind: MapModType) -> &'static str {
 
 fn skull_color(n: u8) -> u32 {
     match n {
-        1 => theme::WARN,
+        1 => theme::warn(),
         2 => 0xfb923c,
-        _ => theme::DANGER,
+        _ => theme::danger(),
     }
 }
 
@@ -83,7 +83,7 @@ fn skull_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
             .cursor_pointer()
             .text_size(px(13.))
             .font_family(theme::FONT_SYMBOL)
-            .text_color(rgb(if on { skull_color(current) } else { theme::RAISED }))
+            .text_color(rgb(if on { skull_color(current) } else { theme::raised() }))
             .hover(|d| d.text_color(rgb(skull_color(n))))
             .child("☠")
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -104,8 +104,8 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
             .justify_center()
             .cursor_pointer()
             .text_size(px(13.))
-            .text_color(rgb(if on { theme::GOLD } else { theme::RAISED }))
-            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .text_color(rgb(if on { theme::gold() } else { theme::raised() }))
+            .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if on { "★" } else { "☆" })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.edit_maps(cx, |c| profiles::set_stars(c, &mod_id, if current == n { 0 } else { n }));
@@ -192,7 +192,7 @@ impl MainWindow {
             .gap(px(8.))
             .pb(px(30.))
             .child(div().flex().items_start().gap(px(8.)).child(avoid).child(find))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                 "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
             )))
             .child(catalog)
@@ -275,7 +275,7 @@ impl MainWindow {
                     let c = &this.state.read(cx).config.map_info;
                     let text = if risk { export_risk(c) } else { export_farm(c) };
                     this.state.update(cx, |s, _| s.copy_text(text));
-                    this.toast(tr!("Profile copied. Paste it wherever you want to share it."), theme::GOOD, cx);
+                    this.toast(tr!("Profile copied. Paste it wherever you want to share it."), theme::good(), cx);
                 }),
             ))
             .child(link(
@@ -345,7 +345,7 @@ impl MainWindow {
                 div()
                     .p(px(8.))
                     .rounded(px(4.))
-                    .bg(rgb(theme::BG))
+                    .bg(rgb(theme::bg()))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
@@ -428,10 +428,10 @@ impl MainWindow {
                 self.pages.profile_form = None;
                 self.drop_inputs("min:");
                 if !msg.is_empty() {
-                    self.toast(msg, theme::GOOD, cx);
+                    self.toast(msg, theme::good(), cx);
                 }
             }
-            Err(err) => self.toast(err, theme::WARN, cx),
+            Err(err) => self.toast(err, theme::warn(), cx),
         }
         cx.notify();
     }
@@ -477,7 +477,7 @@ impl MainWindow {
 
         let mut list = div().flex().flex_col().gap(px(1.));
         if rows.is_empty() {
-            list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(if risk {
+            list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(if risk {
                 tr!("No modifier to avoid. Use Add.")
             } else {
                 tr!("No modifier to find. Use Add.")
@@ -508,11 +508,11 @@ impl MainWindow {
                     .px(px(4.))
                     .py(px(2.))
                     .rounded(px(3.))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
                     .when_some(min_input, |d, input| {
                         d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
-                            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("min %")))
+                            .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("min %")))
                     })
                     .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                     .child(icon_button(
@@ -543,9 +543,9 @@ impl MainWindow {
                     .py(px(3.))
                     .rounded(px(3.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name))
-                    .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(kind_label(kind)))
+                    .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(kind_label(kind)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_maps(cx, |c| {
                             if risk {
@@ -561,14 +561,14 @@ impl MainWindow {
                 .p(px(6.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::BG))
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::bg()))
                 .flex()
                 .flex_col()
                 .gap(px(4.))
                 .child(input)
                 .child(if rows.is_empty() {
-                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!("Nothing found."))
+                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!("Nothing found."))
                 } else {
                     div().child(
                         div()
@@ -593,7 +593,7 @@ impl MainWindow {
                     .child(
                         div()
                             .font_family(theme::FONT_SYMBOL)
-                            .text_color(rgb(if risk { theme::DANGER } else { theme::GOLD }))
+                            .text_color(rgb(if risk { theme::danger() } else { theme::gold() }))
                             .child(if risk { "☠" } else { "★" }),
                     )
                     .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(if risk {
@@ -623,7 +623,7 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
-            .child(div().text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
+            .child(div().text_color(rgb(theme::faint())).child(if open { "▾" } else { "▸" }))
             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Full modifier catalog")))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.pages.catalog_open = !this.pages.catalog_open;
@@ -663,77 +663,78 @@ impl MainWindow {
             }),
         );
 
-        let rows = all_ids(data)
-            .into_iter()
-            .filter(|id| legacy || is_current_mod(id) || id == "000")
-            .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
-            .map(|id| (label(data, &id), example(data, &id), id))
-            .filter(|(l, ex, _)| {
-                q.is_empty()
-                    || l.to_lowercase().contains(&q)
-                    || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
-            })
-            .map(|(l, ex, id)| {
-                let prop = id.starts_with("p-");
-                let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
-                let st = interest(&cfg, &id);
-                let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
-                let (neutral_id, eye_id) = (id.clone(), id.clone());
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(4.))
-                    .py(px(3.))
-                    .border_b_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(if hidden { theme::FAINT } else { theme::TEXT }))
-                                    .child(l),
-                            )
-                            .children(
-                                ex.map(|e| div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(e)),
-                            ),
-                    )
-                    .child(div().w(px(58.)).flex_none().child(if prop {
-                        div().text_color(rgb(theme::FAINT)).child("—")
-                    } else {
-                        skull_buttons(&id, sk, cx)
-                    }))
-                    .child(div().w(px(52.)).flex_none().child(if id == "000" {
-                        div().text_color(rgb(theme::FAINT)).child("—")
-                    } else {
-                        star_buttons(&id, st, cx)
-                    }))
-                    .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
-                        d.child(link(
-                            ElementId::Name(format!("neutral:{id}").into()),
-                            tr!("Neutral"),
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
-                            }),
-                        ))
-                    }))
-                    .child(div().w(px(56.)).flex_none().when(!prop, |d| {
-                        d.child(link(
-                            ElementId::Name(format!("eye:{id}").into()),
-                            if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
-                            }),
-                        ))
-                    }))
-            })
-            .collect::<Vec<_>>();
+        let rows =
+            all_ids(data)
+                .into_iter()
+                .filter(|id| legacy || is_current_mod(id) || id == "000")
+                .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
+                .map(|id| (label(data, &id), example(data, &id), id))
+                .filter(|(l, ex, _)| {
+                    q.is_empty()
+                        || l.to_lowercase().contains(&q)
+                        || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
+                })
+                .map(|(l, ex, id)| {
+                    let prop = id.starts_with("p-");
+                    let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
+                    let st = interest(&cfg, &id);
+                    let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
+                    let (neutral_id, eye_id) = (id.clone(), id.clone());
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(4.))
+                        .py(px(3.))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
+                                        .child(l),
+                                )
+                                .children(ex.map(|e| {
+                                    div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(e)
+                                })),
+                        )
+                        .child(div().w(px(58.)).flex_none().child(if prop {
+                            div().text_color(rgb(theme::faint())).child("—")
+                        } else {
+                            skull_buttons(&id, sk, cx)
+                        }))
+                        .child(div().w(px(52.)).flex_none().child(if id == "000" {
+                            div().text_color(rgb(theme::faint())).child("—")
+                        } else {
+                            star_buttons(&id, st, cx)
+                        }))
+                        .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
+                            d.child(link(
+                                ElementId::Name(format!("neutral:{id}").into()),
+                                tr!("Neutral"),
+                                cx.listener(move |this, _, _, cx| {
+                                    this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
+                                }),
+                            ))
+                        }))
+                        .child(div().w(px(56.)).flex_none().when(!prop, |d| {
+                            d.child(link(
+                                ElementId::Name(format!("eye:{id}").into()),
+                                if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
+                                cx.listener(move |this, _, _, cx| {
+                                    this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
+                                }),
+                            ))
+                        }))
+                })
+                .collect::<Vec<_>>();
 
         let restore_armed = self.armed("cat-restore");
         panel()
@@ -754,7 +755,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .px(px(4.))
                     .text_size(px(10.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(div().flex_1().child(tr!("MODIFIER")))
                     .child(div().w(px(58.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
@@ -767,7 +768,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                    .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(
                         tr!("Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk."),
                     ))
                     .child(button(
@@ -879,7 +880,7 @@ impl MainWindow {
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("Leaves out waystones with modifiers that hurt your build.")),
             )
             .child(profile_chips(true, cx))
@@ -894,10 +895,10 @@ impl MainWindow {
             .child(if avoid.is_empty() {
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("No modifier with that many skulls. Mark them in Profiles."))
             } else {
-                name_chips(&avoid, theme::DANGER)
+                name_chips(&avoid, theme::danger())
             });
         let find_box = panel()
             .flex_1()
@@ -906,7 +907,7 @@ impl MainWindow {
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("Looks for the modifiers that matter to your farm.")),
             )
             .child(profile_chips(false, cx))
@@ -922,10 +923,10 @@ impl MainWindow {
             .child(if want.is_empty() {
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("No modifier with that many stars. Mark them in Profiles."))
             } else {
-                name_chips(&want, theme::GOLD)
+                name_chips(&want, theme::gold())
             });
 
         let mut summary = Vec::new();
@@ -968,10 +969,10 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(6.))
                         .rounded(px(4.))
-                        .bg(rgb(theme::BG))
+                        .bg(rgb(theme::bg()))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(12.))
-                        .text_color(rgb(if empty { theme::FAINT } else { theme::ACCENT_HI }))
+                        .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
                         .child(if empty { tr!("Nothing to search yet…").to_string() } else { result.text.clone() }),
                 )
                 .child(
@@ -982,12 +983,12 @@ impl MainWindow {
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
-                                .text_color(rgb(if len > SEARCH_LIMIT { theme::DANGER } else { theme::FAINT }))
+                                .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
                                 .child(format!("{len} / {SEARCH_LIMIT}")),
                         )
                         .when(!left_out.is_empty(), |d| {
                             d.child(
-                                div().text_color(rgb(theme::WARN)).child(tr!(
+                                div().text_color(rgb(theme::warn())).child(tr!(
                                     "Left out (no unique text, or over the limit): {}.",
                                     left_out.join(", ")
                                 )),
@@ -997,7 +998,7 @@ impl MainWindow {
                 .child(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(tr!("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up.")),
                 )
             })
@@ -1031,7 +1032,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash or map device search (Ctrl+F, Ctrl+V), or save it."
             )))
             .child(self.waystone_search(Some(save), cx))
@@ -1063,13 +1064,13 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(5.))
                         .rounded(px(4.))
-                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::ACCENT_HI))
+                                .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(
@@ -1116,7 +1117,7 @@ impl MainWindow {
         let cfg = s.config.map_info.clone();
         let text = map_search::build(&cfg, &s.data.map_mods, s.data.map_tokens()).text;
         if text.is_empty() {
-            self.toast(tr!("Nothing to search yet…"), theme::WARN, cx);
+            self.toast(tr!("Nothing to search yet…"), theme::warn(), cx);
             return;
         }
         let typed = self.query(WAYSTONE_NAME_KEY, cx);
@@ -1136,7 +1137,7 @@ impl MainWindow {
                 }
                 s.config_changed(cx);
             });
-            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
+            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::good(), cx);
             return;
         }
         let mut new = saved_search(&name, vec![text]);
@@ -1146,7 +1147,7 @@ impl MainWindow {
             s.config.regex.saved.insert(0, new);
             s.config_changed(cx);
         });
-        self.toast(tr!("Saved to the library."), theme::GOOD, cx);
+        self.toast(tr!("Saved to the library."), theme::good(), cx);
     }
 
     /// Opens a saved waystone search: its profiles (those that still exist) and options come back; Update then
@@ -1205,9 +1206,11 @@ impl MainWindow {
                     .py(px(4.))
                     .rounded(px(4.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .when(on, |d| {
-                        d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                        d.bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
+                            .border_l_2()
+                            .border_color(rgb(theme::accent()))
                     })
                     .child(
                         div()
@@ -1222,17 +1225,17 @@ impl MainWindow {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(m.name.clone()),
                             )
-                            .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(
+                            .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(
                                 m.boss.as_deref().map(boss_label).unwrap_or_else(|| tr!("No fixed boss").into()),
                             )),
                     )
-                    .when(here, |d| d.child(chip(tr!("You are here"), theme::GOOD)))
+                    .when(here, |d| d.child(chip(tr!("You are here"), theme::good())))
                     .when(runs > 0, |d| {
                         d.child(
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(10.))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format!("{runs}")),
                         )
                     })
@@ -1275,7 +1278,7 @@ impl MainWindow {
         let map = selected.as_deref().and_then(|id| data.atlas_map(id));
         let right = match map {
             None => {
-                div().flex_1().text_color(rgb(theme::MUTED)).child(tr!("Pick a map on the left.")).into_any_element()
+                div().flex_1().text_color(rgb(theme::muted())).child(tr!("Pick a map on the left.")).into_any_element()
             }
             Some(m) => {
                 let stats = s.maps.stats(&m.id, level);
@@ -1295,24 +1298,24 @@ impl MainWindow {
                 let cards = div()
                     .flex()
                     .gap(px(6.))
-                    .child(stat_card(format!("{}", stats.runs), tr!("Runs"), theme::TEXT))
+                    .child(stat_card(format!("{}", stats.runs), tr!("Runs"), theme::text()))
                     .child(stat_card(
                         if stats.runs > 0 { format_mss(stats.avg_secs) } else { "—".into() },
                         tr!("Average time"),
-                        theme::TEXT,
+                        theme::text(),
                     ))
                     .child(stat_card(
                         if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
                         tr!("Best time"),
-                        theme::GOOD,
+                        theme::good(),
                     ))
                     .child(stat_card(
                         if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },
                         tr!("Runs with a death"),
-                        if stats.death_runs > 0 { theme::DANGER } else { theme::TEXT },
+                        if stats.death_runs > 0 { theme::danger() } else { theme::text() },
                     ));
                 let recent_list = if recent.is_empty() {
-                    div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                    div().text_size(px(12.)).text_color(rgb(theme::muted())).child(
                         tr!("Nothing recorded on this map yet. Pover notes time and deaths on its own when you enter the map."),
                     )
                 } else {
@@ -1329,16 +1332,16 @@ impl MainWindow {
                                 .child(
                                     div()
                                         .w(px(46.))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(crate::win32::shell::day_month(r.at)),
                                 )
-                                .child(div().w(px(70.)).text_color(rgb(theme::MUTED)).child(tr!("Level {}", r.level)))
+                                .child(div().w(px(70.)).text_color(rgb(theme::muted())).child(tr!("Level {}", r.level)))
                                 .child(div().w(px(56.)).child(format_mss(r.secs)))
                                 .when(r.deaths > 0, |d| {
                                     d.child(
                                         div()
                                             .font_family(theme::FONT_SYMBOL)
-                                            .text_color(rgb(theme::DANGER))
+                                            .text_color(rgb(theme::danger()))
                                             .child(format!("☠ {}", r.deaths)),
                                     )
                                 })
@@ -1355,7 +1358,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .child(section_title(tr!("Map")))
                     .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
-                    .child(div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(match &m.boss {
+                    .child(div().text_size(px(13.)).text_color(rgb(theme::muted())).child(match &m.boss {
                         Some(b) => tr!("Boss: {}", boss_label(b)),
                         None => tr!("No fixed boss").into(),
                     }))
@@ -1367,12 +1370,12 @@ impl MainWindow {
                             .pt(px(6.))
                             .child(section_title(tr!("Your runs")))
                             .child(div().flex_1())
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Area level")))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Area level")))
                             .child(level_chips),
                     )
                     .child(cards)
                     .child(recent_list)
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(
                         tr!("Time only counts inside the map, adding up your portal trips. Deaths count while you are inside."),
                     ))
                     .when(!s.maps.history.runs.is_empty(), |d| {

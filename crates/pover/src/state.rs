@@ -252,6 +252,9 @@ impl Pover {
         let db = Db::open(&dir);
         let market = Market::new(dir.clone());
         let config: Config = db.load_config();
+        #[cfg(debug_assertions)]
+        let config = crate::bench::with_overrides(config);
+        crate::theme::apply(crate::theme::from_config(&config.appearance));
         i18n::set_lang(config.language.app);
         i18n::set_game_lang(config.language.game);
         let data = if config.language.app == Lang::En { data } else { GameData::get(config.language.app) };
@@ -1275,6 +1278,15 @@ impl Pover {
     /// Saves the settings soon (without redrawing).
     pub(crate) fn mark_config_dirty(&mut self) {
         self.config_dirty_at.get_or_insert(Instant::now());
+    }
+
+    /// Picks a preset palette and an accent colour of the player's own (`None`: the preset's), for every window.
+    pub fn set_theme(&mut self, preset: &str, accent: Option<u32>, cx: &mut Context<Self>) {
+        self.config.appearance.theme = preset.to_string();
+        self.config.appearance.accent = accent.map(crate::theme::to_hex);
+        crate::theme::apply(crate::theme::from_config(&self.config.appearance));
+        self.config_changed(cx);
+        cx.refresh_windows();
     }
 
     pub fn config_changed(&mut self, cx: &mut Context<Self>) {

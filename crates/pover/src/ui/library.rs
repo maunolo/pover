@@ -58,11 +58,17 @@ fn kind_label(view: RegexView) -> &'static str {
 
 /// A saved search's tile: the icon of what it looks for, or "</>" for one typed by hand.
 fn search_tile(path: Option<&'static str>) -> Div {
-    let tile =
-        div().size(px(26.)).flex_none().flex().items_center().justify_center().rounded(px(3.)).bg(rgb(theme::PANEL_HI));
+    let tile = div()
+        .size(px(26.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .bg(rgb(theme::panel_hi()));
     match path {
-        Some(p) => tile.child(type_icon(Some(p), 16., theme::MUTED)),
-        None => tile.font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::FAINT)).child("</>"),
+        Some(p) => tile.child(type_icon(Some(p), 16., theme::muted())),
+        None => tile.font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::faint())).child("</>"),
     }
 }
 
@@ -155,7 +161,7 @@ impl MainWindow {
 
         let mut list = panel().gap(px(0.)).p(px(4.));
         if shown.is_empty() {
-            list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+            list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(
                 if saved.is_empty() {
                     tr!("No saved searches yet. Build one in the tabs above, or star a ready-made one below.")
                 } else {
@@ -198,7 +204,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Your saved searches. Star the ones you want in the quick menu: press {} in game with a stash or vendor open and pick one with 1–9. Edit opens the builder a search was made in.",
                 if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
             )))
@@ -224,8 +230,8 @@ impl MainWindow {
             .flex_none()
             .text_size(px(15.))
             .cursor_pointer()
-            .text_color(rgb(if s.fav { theme::GOLD } else { theme::FAINT }))
-            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .text_color(rgb(if s.fav { theme::gold() } else { theme::faint() }))
+            .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if s.fav { "★" } else { "☆" })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state.update(cx, |s, cx| {
@@ -244,8 +250,8 @@ impl MainWindow {
             .px(px(6.))
             .py(px(3.))
             .rounded(px(4.))
-            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.08))))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .child(star)
             .child(search_tile(search_icon(s)))
             .child(
@@ -255,22 +261,24 @@ impl MainWindow {
                     .truncate()
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if first.is_empty() { theme::FAINT } else { theme::TEXT }))
+                    .text_color(rgb(if first.is_empty() { theme::faint() } else { theme::text() }))
                     .child(if s.name.trim().is_empty() { tr!("(no name)").to_string() } else { s.name.clone() }),
             )
             .when(variants > 1, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("{} variants", variants)))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("{} variants", variants)))
             })
-            .when(too_long, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::DANGER)).child(tr!("Too long"))))
+            .when(too_long, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!("Too long")))
+            })
             .child(
-                div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(kind_label(view)),
+                div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(kind_label(view)),
             )
             .child(button(
                 ElementId::Name(format!("rx-copy:{id}").into()),
                 tr!("Copy"),
                 cx.listener(move |this, _, _, cx| {
                     if first.is_empty() {
-                        this.toast(tr!("This search is empty."), theme::WARN, cx);
+                        this.toast(tr!("This search is empty."), theme::warn(), cx);
                     } else {
                         this.copy_search(first.clone(), cx);
                     }
@@ -289,7 +297,7 @@ impl MainWindow {
                 }),
             ))
             .child(if asking {
-                div().text_color(rgb(theme::DANGER)).child(link(
+                div().text_color(rgb(theme::danger())).child(link(
                     ElementId::Name(format!("rx-del:{id}").into()),
                     tr!("Delete? Click again"),
                     cx.listener(move |this, _, _, cx| this.library_delete(&del_id, cx)),
@@ -362,7 +370,7 @@ impl MainWindow {
                             .w(px(16.))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format!("{}", vi + 1)),
                     )
                     .child(div().flex_1().font_family(theme::FONT_MONO).child(input))
@@ -370,7 +378,7 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if ok { theme::FAINT } else { theme::DANGER }))
+                            .text_color(rgb(if ok { theme::faint() } else { theme::danger() }))
                             .child(format!("{}/250", text.chars().count())),
                     ),
             );
@@ -413,7 +421,7 @@ impl MainWindow {
                 .child(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(tr!("Star one to keep it in your library and the quick menu.")),
                 ),
         );
@@ -430,15 +438,15 @@ impl MainWindow {
                     .py(px(2.))
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
-                    .bg(rgb(theme::PANEL_HI))
+                    .border_color(rgb(theme::border()))
+                    .bg(rgb(theme::panel_hi()))
                     .child(
                         div()
                             .id(ElementId::Name(format!("lib-star:{}", e.id).into()))
                             .text_size(px(14.))
                             .cursor_pointer()
-                            .text_color(rgb(if fav { theme::GOLD } else { theme::FAINT }))
-                            .hover(|d| d.text_color(rgb(theme::GOLD)))
+                            .text_color(rgb(if fav { theme::gold() } else { theme::faint() }))
+                            .hover(|d| d.text_color(rgb(theme::gold())))
                             .child(if fav { "★" } else { "☆" })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let added = this.state.update(cx, |s, cx| {
@@ -447,11 +455,11 @@ impl MainWindow {
                                     added
                                 });
                                 if added {
-                                    this.toast(tr!("Added to the library, starred."), theme::GOOD, cx);
+                                    this.toast(tr!("Added to the library, starred."), theme::good(), cx);
                                 }
                             })),
                     )
-                    .child(type_icon(e.class.and_then(icon), 14., theme::MUTED))
+                    .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(e.name.clone()))
                     .child(link(
                         ElementId::Name(format!("lib-copy:{}", e.id).into()),
@@ -460,7 +468,7 @@ impl MainWindow {
                     ))
             });
             p = p
-                .child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(group.label()))
+                .child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(group.label()))
                 .child(div().flex().flex_wrap().gap(px(4.)).children(items));
         }
         p

@@ -53,13 +53,13 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format!("{}/{}", passive.0, passive.1), tr!("Passive points"), theme::GOLD))
-            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), tr!("Spirit"), theme::TAG_TOWN))
-            .child(stat_card(format!("{count}/{}", rows.len()), tr!("Bonuses"), theme::TEXT))
+            .child(stat_card(format!("{}/{}", passive.0, passive.1), tr!("Passive points"), theme::gold()))
+            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), tr!("Spirit"), theme::tag_town()))
+            .child(stat_card(format!("{count}/{}", rows.len()), tr!("Bonuses"), theme::text()))
             .child(stat_card(
                 format!("{missed}"),
                 tr!("Missed so far"),
-                if missed > 0 { theme::WARN } else { theme::FAINT },
+                if missed > 0 { theme::warn() } else { theme::faint() },
             ));
 
         // Filters: "act 3" in the search wins over the act chips.
@@ -123,15 +123,15 @@ impl MainWindow {
                 .py(px(4.))
                 .cursor_pointer()
                 .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(tr!("Act {}", a)))
-                .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER)))
+                .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
                 .child(
                     div()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format!("{got_in_act}/{}", all_in_act.len())),
                 )
-                .child(div().w(px(14.)).text_color(rgb(theme::FAINT)).child(if closed { "▸" } else { "▾" }))
+                .child(div().w(px(14.)).text_color(rgb(theme::faint())).child(if closed { "▸" } else { "▾" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !this.pages.rw_closed.remove(&a) {
                         this.pages.rw_closed.insert(a);
@@ -148,7 +148,7 @@ impl MainWindow {
         }
 
         let list = if groups.is_empty() {
-            div().py(px(20.)).text_color(rgb(theme::MUTED)).child(tr!("Nothing found with this search or filter."))
+            div().py(px(20.)).text_color(rgb(theme::muted())).child(tr!("Nothing found with this search or filter."))
         } else {
             div().flex().flex_col().gap(px(8.)).children(groups)
         };
@@ -177,12 +177,12 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(tr!("{}% done", format!("{pct:.0}"))),
                     ),
             )
             .child(stats)
-            .child(progress_bar(pct, theme::ACCENT))
+            .child(progress_bar(pct, theme::accent()))
             .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(search)).when(searching, |d| {
                 d.child(icon_button("rw-clear", "✕", cx.listener(|this, _, _, cx| this.set_query("rewards", "", cx))))
             }))
@@ -207,9 +207,9 @@ impl MainWindow {
             .py(px(4.))
             .rounded(px(4.))
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .when(r.now, |d| {
-                d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
             })
             .child(div().w(px(18.)).flex_none().child(check_line(
                 ("rw-check", i),
@@ -228,7 +228,7 @@ impl MainWindow {
                     .flex_none()
                     .truncate()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(b.place.clone()),
             )
             .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
@@ -239,11 +239,11 @@ impl MainWindow {
                     .truncate()
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if got { theme::MUTED } else { theme::TEXT }))
+                    .text_color(rgb(if got { theme::muted() } else { theme::text() }))
                     .child(b.title.clone()),
             )
-            .when(missed, |d| d.child(chip(tr!("Missed?"), theme::WARN)))
-            .when(r.now, |d| d.child(chip(tr!("Now"), theme::ACCENT)))
+            .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
+            .when(r.now, |d| d.child(chip(tr!("Now"), theme::accent())))
             .when_some(step_id.clone(), |d, id| {
                 d.child(icon_button(
                     ("rw-go", i),
@@ -254,7 +254,7 @@ impl MainWindow {
                     }),
                 ))
             })
-            .child(div().w(px(14.)).text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
+            .child(div().w(px(14.)).text_color(rgb(theme::faint())).child(if open { "▾" } else { "▸" }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.rw_open.remove(&i) {
                     this.pages.rw_open.insert(i);
@@ -268,17 +268,17 @@ impl MainWindow {
                 .mb(px(4.))
                 .pl(px(10.))
                 .border_l_1()
-                .border_color(rgb(theme::BORDER_HI))
+                .border_color(rgb(theme::border_hi()))
                 .flex()
                 .flex_col()
                 .gap(px(3.))
                 .text_size(px(12.))
-                .child(div().text_color(rgb(theme::MUTED)).child(b.how.clone()));
+                .child(div().text_color(rgb(theme::muted())).child(b.how.clone()));
             for o in &b.options {
-                details = details.child(div().text_color(rgb(theme::TEXT)).child(format!("• {o}")));
+                details = details.child(div().text_color(rgb(theme::text())).child(format!("• {o}")));
             }
             if let Some(w) = &b.warn {
-                details = details.child(div().text_color(rgb(theme::WARN)).child(format!("⚠ {w}")));
+                details = details.child(div().text_color(rgb(theme::warn())).child(format!("⚠ {w}")));
             }
             if let Some(id) = step_id {
                 details = details.child(link(

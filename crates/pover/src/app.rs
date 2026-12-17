@@ -134,6 +134,8 @@ pub fn run(cx: &mut App) {
     if let Ok(what) = std::env::var("POVER_DEMO") {
         crate::demo::run(&state, &what, cx);
     }
+    #[cfg(debug_assertions)]
+    crate::bench::start(&state, cx);
 
     let ticker = state.clone();
     cx.spawn(async move |cx| {

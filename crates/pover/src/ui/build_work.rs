@@ -40,8 +40,8 @@ fn tab(id: &'static str, label: &str, on: bool) -> Stateful<Div> {
         .rounded(px(4.))
         .text_size(px(12.))
         .cursor_pointer()
-        .when(on, |d| d.bg(rgb(theme::RAISED)).text_color(rgb(theme::TEXT)).font_weight(FontWeight::SEMIBOLD))
-        .when(!on, |d| d.text_color(rgb(theme::MUTED)).hover(|d| d.text_color(rgb(theme::TEXT))))
+        .when(on, |d| d.bg(rgb(theme::raised())).text_color(rgb(theme::text())).font_weight(FontWeight::SEMIBOLD))
+        .when(!on, |d| d.text_color(rgb(theme::muted())).hover(|d| d.text_color(rgb(theme::text()))))
         .child(label.to_string())
 }
 
@@ -55,13 +55,17 @@ pub(crate) fn crumb(id: &'static str, label: String) -> Stateful<Div> {
         .items_center()
         .gap(px(8.))
         .rounded(px(4.))
-        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
         .text_size(px(12.))
-        .text_color(rgb(theme::ACCENT_HI))
+        .text_color(rgb(theme::accent_hi()))
         .cursor_pointer()
         .child(label)
         .child(
-            div().text_size(px(11.)).text_color(rgb(theme::MUTED)).hover(|d| d.text_color(rgb(theme::TEXT))).child("✕"),
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(theme::muted()))
+                .hover(|d| d.text_color(rgb(theme::text())))
+                .child("✕"),
         )
 }
 
@@ -95,7 +99,7 @@ fn listed_color(kind: ModKind, origin: Option<&str>) -> u32 {
 
 /// A gain of an upgrade: its change in color, what it is under it.
 fn gain(label: &str, change: Option<(String, u32)>) -> Div {
-    let (value, color) = change.unwrap_or_else(|| ("0%".into(), theme::FAINT));
+    let (value, color) = change.unwrap_or_else(|| ("0%".into(), theme::faint()));
     div()
         .flex_1()
         .min_w(px(0.))
@@ -110,7 +114,7 @@ fn gain(label: &str, change: Option<(String, u32)>) -> Div {
                 .text_color(rgb(color))
                 .child(value),
         )
-        .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).truncate().child(label.to_string()))
+        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).truncate().child(label.to_string()))
 }
 
 /// The three gains a card shows: the change looked for first, then the boss DPS and the effective HP (or the map
@@ -119,7 +123,7 @@ fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
     let boss = |k: &str| delta(slot.boss.before.get(k), slot.boss.after.get(k));
     let dps = gain(tr!("Boss DPS"), delta(slot.boss.before.dps(), slot.boss.after.dps()));
     let ehp = gain(tr!("Effective HP"), boss("TotalEHP"));
-    let row = div().flex().py(px(6.)).border_t_1().border_b_1().border_color(rgb(theme::BORDER));
+    let row = div().flex().py(px(6.)).border_t_1().border_b_1().border_color(rgb(theme::border()));
     match focus {
         UpgradeFocus::Speed => row.child(gain(tr!("Speed"), boss("Speed"))).child(dps).child(ehp),
         UpgradeFocus::Crit => row
@@ -153,13 +157,13 @@ impl Card {
             .min_w(px(0.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(if picked { theme::ACCENT } else { theme::BORDER_HI }))
-            .when(picked, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.06))))
-            .when(!picked, |d| d.bg(rgb(if mine { theme::SIDE } else { theme::PANEL_HI })))
+            .border_color(rgb(if picked { theme::accent() } else { theme::border_hi() }))
+            .when(picked, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.06))))
+            .when(!picked, |d| d.bg(rgb(if mine { theme::side() } else { theme::panel_hi() })))
             .flex()
             .flex_col()
             .when(!mine, |d| {
-                d.cursor_pointer().hover(|d| d.border_color(rgb(if picked { theme::ACCENT } else { theme::MUTED })))
+                d.cursor_pointer().hover(|d| d.border_color(rgb(if picked { theme::accent() } else { theme::muted() })))
             })
             .child(
                 div()
@@ -183,13 +187,13 @@ impl Card {
                                     .text_color(rgb(self.name_color))
                                     .child(self.name),
                             )
-                            .children(self.base.map(|b| div().truncate().child(small(b, theme::MUTED)))),
+                            .children(self.base.map(|b| div().truncate().child(small(b, theme::muted())))),
                     )
                     .children(self.badge.map(|(t, c)| chip(t, c))),
             )
             .children(self.middle)
             .child(div().flex_1().child(lines))
-            .children(self.foot.map(|f| f.px(px(8.)).py(px(6.)).border_t_1().border_color(rgb(theme::BORDER))))
+            .children(self.foot.map(|f| f.px(px(8.)).py(px(6.)).border_t_1().border_color(rgb(theme::border()))))
     }
 }
 
@@ -217,7 +221,7 @@ impl MainWindow {
             .px(px(10.))
             .py(px(7.))
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(tab("pob-tab-equipment", tr!("Equipment"), view == BuildView::Equipment).on_click(back))
             .child(tab("pob-tab-tree", tr!("Passive tree"), view == BuildView::Tree).on_click(cx.listener(
                 |this, _, _, cx| {
@@ -237,9 +241,9 @@ impl MainWindow {
             BuildView::Equipment => {
                 head = head
                     .child(div().flex_1())
-                    .child(small(tr!("Click an item for its mods and upgrades"), theme::FAINT));
+                    .child(small(tr!("Click an item for its mods and upgrades"), theme::faint()));
                 if summary.worn.is_empty() {
-                    div().child(text(tr!("Your build wears nothing."), theme::MUTED))
+                    div().child(text(tr!("Your build wears nothing."), theme::muted()))
                 } else {
                     div().flex().justify_center().child(self.pob_inventory(summary, cell, cx))
                 }
@@ -268,8 +272,8 @@ impl MainWindow {
                     .min_w(px(0.))
                     .rounded(px(6.))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
-                    .bg(rgb(theme::PANEL))
+                    .border_color(rgb(theme::border()))
+                    .bg(rgb(theme::panel()))
                     .flex()
                     .flex_col()
                     .child(head)
@@ -290,8 +294,8 @@ impl MainWindow {
             .min_w(px(0.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .flex()
             .flex_col()
             .child(head)
@@ -315,7 +319,7 @@ impl MainWindow {
         let s = self.state.read(cx);
         let u = &s.pob.upgrades;
         let Some(slot) = u.slot.clone() else {
-            return (Vec::new(), div().child(text(tr!("Click an item, then Find upgrades."), theme::MUTED)));
+            return (Vec::new(), div().child(text(tr!("Click an item, then Find upgrades."), theme::muted())));
         };
         let label = summary.gear.iter().find(|g| g.slot == slot).map_or(slot.clone(), |g| g.label.clone());
         let worn = summary.worn.iter().find(|w| w.slot == slot).cloned();
@@ -334,20 +338,20 @@ impl MainWindow {
         let found = u.search.as_ref().map(|r| r.total);
         let page = s.pob_upgrade_page();
         let problem = match &u.phase {
-            UpgradePhase::Failed(e) => Some(text(e.clone(), theme::WARN)),
+            UpgradePhase::Failed(e) => Some(text(e.clone(), theme::warn())),
             UpgradePhase::Private => Some(text(
                 tr!("The trade site searches a private league only for its members: open the search there, signed in."),
-                theme::MUTED,
+                theme::muted(),
             )),
             _ => None,
         };
         let mods = u.weights.as_ref().filter(|w| w.slot == slot && u.count > 0).map(|w| {
             let g = w.groups(u.count);
             let group = |label: String, mods: &[&pob::ModWeight]| {
-                div().flex().flex_col().gap(px(3.)).child(small(label, theme::FAINT)).child(
+                div().flex().flex_col().gap(px(3.)).child(small(label, theme::faint())).child(
                     div().flex().flex_wrap().gap(px(4.)).children(
                         mods.iter()
-                            .map(|m| chip(format!("{} ≥ {}", m.text, trade::format_number(m.value)), theme::MUTED)),
+                            .map(|m| chip(format!("{} ≥ {}", m.text, trade::format_number(m.value)), theme::muted())),
                     ),
                 )
             };
@@ -407,7 +411,7 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(small(tr!("up to"), theme::FAINT))
+                .child(small(tr!("up to"), theme::faint()))
                 .child(div().w(px(76.)).child(max_input))
                 .child(segmented(
                     "pob-up-currency",
@@ -446,7 +450,7 @@ impl MainWindow {
                     } else {
                         tr!("{} found on trade · best for {} first · click one to see its changes in the stats", n, focus_label(focus, speed_kind.as_deref()).to_lowercase())
                     },
-                    theme::FAINT,
+                    theme::faint(),
                 )
                 .min_w(px(0.))
             }))
@@ -454,7 +458,7 @@ impl MainWindow {
                 d.child(
                     small(
                         tr!("Path of Building weighs every mod this slot can roll for your build, and the trade site finds items with several of the best."),
-                        theme::FAINT,
+                        theme::faint(),
                     )
                     .min_w(px(0.)),
                 )
@@ -492,7 +496,7 @@ impl MainWindow {
                 base: w.base.clone().filter(|b| *b != name),
                 name,
                 name_color: rarity(w),
-                badge: Some((tr!("You wear").to_uppercase(), theme::MUTED)),
+                badge: Some((tr!("You wear").to_uppercase(), theme::muted())),
                 middle: None,
                 lines: w.lines.iter().map(|l| (l.text.clone(), line_color(&l.kind))).collect(),
                 foot: None,
@@ -521,7 +525,7 @@ impl MainWindow {
             .when(none_better, |d| {
                 d.child(text(
                     tr!("None of these beats what you wear: raise the top price, or search again later."),
-                    theme::MUTED,
+                    theme::muted(),
                 ))
             })
             .when(more, |d| {
@@ -572,12 +576,12 @@ impl MainWindow {
         let file = listed_art(&l.item).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
         let icon = inventory::base_class(&l.item.base).and_then(icons::icon);
         let middle = match &up.compare {
-            None => Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Comparing…"), theme::FAINT))),
-            Some(Err(e)) => Some(div().px(px(8.)).py(px(6.)).child(small(e.clone(), theme::WARN))),
+            None => Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Comparing…"), theme::faint()))),
+            Some(Err(e)) => Some(div().px(px(8.)).py(px(6.)).child(small(e.clone(), theme::warn()))),
             Some(Ok(c)) => match c.slots.first() {
-                None => {
-                    Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Your build can't use this item."), theme::WARN)))
-                }
+                None => Some(
+                    div().px(px(8.)).py(px(6.)).child(small(tr!("Your build can't use this item."), theme::warn())),
+                ),
                 Some(s) => Some(gains(s, focus)),
             },
         };
@@ -596,12 +600,12 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::GOLD))
+                    .text_color(rgb(theme::gold()))
                     .child(price.0),
             )
-            .child(small(price.1, theme::FAINT))
+            .child(small(price.1, theme::faint()))
             .child(div().flex_1())
-            .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::MUTED)))
+            .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::muted())))
             .children(whisper.map(|w| {
                 button(("pob-up-whisper", i), tr!("Copy whisper"), move |_, _, cx| {
                     crate::win32::clipboard::write_text(&w);
@@ -613,7 +617,7 @@ impl MainWindow {
             name: l.item.name.clone(),
             name_color: color,
             base: Some(l.item.base.clone()).filter(|b| *b != l.item.name),
-            badge: Some((format!("#{}", i + 1), theme::ACCENT)),
+            badge: Some((format!("#{}", i + 1), theme::accent())),
             middle,
             lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_color(x.kind, x.origin))).collect(),
             foot: Some(foot),
@@ -640,14 +644,14 @@ impl MainWindow {
         let picked = self.pages.pob_preview.clone();
         let body = div().flex().flex_col().gap(px(10.));
         let c = match result {
-            None if comparing => return body.child(text(tr!("Calculating…"), theme::WARN)),
+            None if comparing => return body.child(text(tr!("Calculating…"), theme::warn())),
             None => {
                 return body.child(text(
                     tr!("Hover an item in game and press Ctrl+C, then Compare copied item: Path of Building puts it in each slot it fits."),
-                    theme::MUTED,
+                    theme::muted(),
                 ));
             }
-            Some(Err(e)) => return body.child(text(e, theme::WARN)),
+            Some(Err(e)) => return body.child(text(e, theme::warn())),
             Some(Ok(c)) => c,
         };
         let color = rarity_color(pob_rarity(c.rarity.as_deref().unwrap_or("")));
@@ -657,10 +661,10 @@ impl MainWindow {
             .items_baseline()
             .gap(px(8.))
             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
-            .children(c.base.clone().filter(|b| Some(b) != c.name.as_ref()).map(|b| small(b, theme::MUTED)))
-            .when(comparing, |d| d.child(chip(tr!("Calculating…"), theme::WARN)));
+            .children(c.base.clone().filter(|b| Some(b) != c.name.as_ref()).map(|b| small(b, theme::muted())))
+            .when(comparing, |d| d.child(chip(tr!("Calculating…"), theme::warn())));
         if c.slots.is_empty() {
-            return body.child(head).child(text(tr!("Your build can't use this item."), theme::WARN));
+            return body.child(head).child(text(tr!("Your build can't use this item."), theme::warn()));
         }
         let best = c.best_slot().map(|s| s.slot.clone());
         let shown = match picked.as_deref() {
@@ -683,16 +687,16 @@ impl MainWindow {
 /// Where the upgrade search is at.
 fn upgrade_status(u: &Upgrades) -> Option<Div> {
     if u.waiting {
-        return Some(chip(tr!("Calculating…"), theme::WARN));
+        return Some(chip(tr!("Calculating…"), theme::warn()));
     }
     Some(match &u.phase {
-        UpgradePhase::Weighing => chip(tr!("Weighing the mods…"), theme::WARN),
-        UpgradePhase::Searching => chip(tr!("Searching…"), theme::WARN),
+        UpgradePhase::Weighing => chip(tr!("Weighing the mods…"), theme::warn()),
+        UpgradePhase::Searching => chip(tr!("Searching…"), theme::warn()),
         UpgradePhase::Comparing => {
             let done = u.listings.len() - u.pending();
-            chip(tr!("Comparing {} of {}…", done, u.listings.len()), theme::WARN)
+            chip(tr!("Comparing {} of {}…", done, u.listings.len()), theme::warn())
         }
-        UpgradePhase::Done if u.listings.is_empty() => chip(tr!("Nothing found"), theme::MUTED),
+        UpgradePhase::Done if u.listings.is_empty() => chip(tr!("Nothing found"), theme::muted()),
         _ => return None,
     })
 }
@@ -732,14 +736,18 @@ fn slot_card(
     let changes: Vec<StatChange> = slot.boss_changes.clone();
     let count = changes.len();
     let figure = |label: String, now: Option<f64>, was: Option<f64>| {
-        let (t, c) = delta(was, now).unwrap_or_else(|| ("0%".into(), theme::FAINT));
-        div().flex().flex_col().child(small(label, theme::FAINT)).child(
+        let (t, c) = delta(was, now).unwrap_or_else(|| ("0%".into(), theme::faint()));
+        div().flex().flex_col().child(small(label, theme::faint())).child(
             div()
                 .flex()
                 .items_baseline()
                 .gap(px(5.))
                 .child(
-                    div().font_family(theme::FONT_MONO).text_size(px(13.)).text_color(rgb(theme::TEXT)).child(num(now)),
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(13.))
+                        .text_color(rgb(theme::text()))
+                        .child(num(now)),
                 )
                 .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(c)).child(t)),
         )
@@ -749,14 +757,14 @@ fn slot_card(
         .p(px(10.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(if lit { theme::ACCENT } else { theme::BORDER_HI }))
+        .border_color(rgb(if lit { theme::accent() } else { theme::border_hi() }))
         .bg(if lit {
-            rgba(theme::with_alpha(theme::ACCENT, 0.06))
+            rgba(theme::with_alpha(theme::accent(), 0.06))
         } else {
-            rgba(theme::with_alpha(theme::PANEL_HI, 1.0))
+            rgba(theme::with_alpha(theme::panel_hi(), 1.0))
         })
         .cursor_pointer()
-        .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
+        .hover(|d| d.border_color(rgb(if lit { theme::accent() } else { theme::muted() })))
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -766,7 +774,7 @@ fn slot_card(
                 .items_center()
                 .gap(px(6.))
                 .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(title))
-                .when(best, |d| d.child(chip(tr!("Best slot"), theme::ACCENT)))
+                .when(best, |d| d.child(chip(tr!("Best slot"), theme::accent())))
                 .child(button(("pob-put-on", index), tr!("Put on"), put_on).tooltip(tip(vec![
                     tr!("Puts the item in this slot, as a change you can undo.").into(),
                     tr!("Click it then in Equipment to change it by hand; Save in build keeps it.").into(),
@@ -796,7 +804,7 @@ fn slot_card(
         })
         .when(all, |d| {
             d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(|ch| {
-                let color = if ch.better { theme::GOOD } else { theme::DANGER };
+                let color = if ch.better { theme::good() } else { theme::danger() };
                 div()
                     .flex()
                     .gap(px(6.))
@@ -809,8 +817,8 @@ fn slot_card(
                             .text_color(rgb(color))
                             .child(ch.diff),
                     )
-                    .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::TEXT)).child(ch.label))
-                    .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::FAINT)))
+                    .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::text())).child(ch.label))
+                    .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::faint())))
             })))
         })
         .on_click(cx.listener(move |this, _, _, cx| {

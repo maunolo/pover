@@ -409,7 +409,7 @@ impl MainWindow {
     /// Copies a search for the game and says how to use it.
     pub(crate) fn copy_search(&mut self, text: String, cx: &mut Context<Self>) {
         self.state.update(cx, |s, _| s.copy_text(text));
-        self.toast(tr!("Copied! In game: Ctrl+F then Ctrl+V."), theme::GOOD, cx);
+        self.toast(tr!("Copied! In game: Ctrl+F then Ctrl+V."), theme::good(), cx);
     }
 
     /// Two-click guard for destructive buttons: the first click arms `key`, the second returns true.
@@ -721,18 +721,18 @@ impl Render for MainWindow {
                 .cursor_pointer()
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(if on { theme::TEXT } else { theme::MUTED }))
+                .text_color(rgb(if on { theme::text() } else { theme::muted() }))
                 .when(on, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))).border_l_2().border_color(rgb(theme::ACCENT))
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))).border_l_2().border_color(rgb(theme::accent()))
                 })
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .child(
                     div()
                         .w(px(14.))
                         .flex()
                         .justify_center()
                         .font_family(theme::FONT_SYMBOL)
-                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                         .child(glyph),
                 )
                 .child(label)
@@ -754,25 +754,25 @@ impl Render for MainWindow {
         };
 
         let (log_text, log_color) = match (&s.log_file, &s.log_error) {
-            (_, Some(err)) => (err.clone(), theme::DANGER),
-            (Some(_), None) => (tr!("Client.txt · Following your game").to_string(), theme::GOOD),
-            (None, None) => (tr!("Looking for Client.txt…").to_string(), theme::WARN),
+            (_, Some(err)) => (err.clone(), theme::danger()),
+            (Some(_), None) => (tr!("Client.txt · Following your game").to_string(), theme::good()),
+            (None, None) => (tr!("Looking for Client.txt…").to_string(), theme::warn()),
         };
         let (game_text, game_color) = if s.game.elevated {
-            (tr!("Game runs as administrator: run Pover as administrator too"), theme::DANGER)
+            (tr!("Game runs as administrator: run Pover as administrator too"), theme::danger())
         } else if s.game.raw_focused || s.game.focused {
-            (tr!("Game focused"), theme::GOOD)
+            (tr!("Game focused"), theme::good())
         } else if s.game.missing(s.started) {
-            (tr!("Game not found"), theme::WARN)
+            (tr!("Game not found"), theme::warn())
         } else {
-            (tr!("Game in background"), theme::MUTED)
+            (tr!("Game in background"), theme::muted())
         };
 
         // A newer Pover: one click downloads it and restarts.
         let update = s.update.release.as_ref().map(|r| r.version).and_then(|v| match &s.update.status {
-            UpdateStatus::Available => Some((tr!("Update to {}", v), theme::ACCENT, true)),
-            UpdateStatus::InstallFailed(_) => Some((tr!("Update to {} failed · Retry", v), theme::DANGER, true)),
-            UpdateStatus::Installing => Some((tr!("Updating to {}…", v), theme::FAINT, false)),
+            UpdateStatus::Available => Some((tr!("Update to {}", v), theme::accent(), true)),
+            UpdateStatus::InstallFailed(_) => Some((tr!("Update to {} failed · Retry", v), theme::danger(), true)),
+            UpdateStatus::Installing => Some((tr!("Updating to {}…", v), theme::faint(), false)),
             _ => None,
         });
         let update = update.map(|(label, color, active)| {
@@ -795,7 +795,7 @@ impl Render for MainWindow {
                         .border_color(rgb(color))
                         .bg(rgba(theme::with_alpha(color, 0.14)))
                         .text_size(px(11.))
-                        .text_color(rgb(if active { theme::TEXT } else { theme::FAINT }))
+                        .text_color(rgb(if active { theme::text() } else { theme::faint() }))
                         .child(label),
                 )
                 .when(active, |d| {
@@ -809,8 +809,8 @@ impl Render for MainWindow {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::SIDE))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::side()))
             .child(
                 div()
                     .id("drag")
@@ -828,8 +828,8 @@ impl Render for MainWindow {
                             .items_center()
                             .justify_center()
                             .rounded(px(3.))
-                            .bg(rgb(theme::ACCENT))
-                            .text_color(rgb(theme::ACCENT_INK))
+                            .bg(rgb(theme::accent()))
+                            .text_color(rgb(theme::accent_ink()))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
@@ -840,7 +840,7 @@ impl Render for MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(concat!("v", env!("CARGO_PKG_VERSION"))),
                     ),
             )
@@ -855,8 +855,8 @@ impl Render for MainWindow {
                     .justify_center()
                     .font_family(theme::FONT_CAPTION)
                     .text_size(px(10.))
-                    .text_color(rgb(theme::MUTED))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+                    .text_color(rgb(theme::muted()))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())).text_color(rgb(theme::text())))
                     .child("\u{E921}")
                     .on_click(|_, window, _| window.minimize_window()),
             )
@@ -870,7 +870,7 @@ impl Render for MainWindow {
                     .justify_center()
                     .font_family(theme::FONT_CAPTION)
                     .text_size(px(10.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .hover(|d| d.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff)))
                     .child("\u{E8BB}")
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.hide_main(true, cx))),
@@ -884,9 +884,9 @@ impl Render for MainWindow {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .bg(rgb(theme::SIDE))
+            .bg(rgb(theme::side()))
             .border_r_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(nav(Tab::Campaign, "▦", tr!("Campaign"), cx))
             .child(nav(Tab::Rewards, "◆", tr!("Rewards"), cx))
             .child(nav(Tab::Runs, "◷", tr!("Runs"), cx))
@@ -918,15 +918,15 @@ impl Render for MainWindow {
             .items_center()
             .gap(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::SIDE))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::side()))
             .font_family(theme::FONT_MONO)
             .text_size(px(11.))
             .child(div().size(px(6.)).rounded_full().bg(rgb(log_color)))
-            .child(div().flex_1().overflow_hidden().text_color(rgb(theme::MUTED)).child(log_text))
+            .child(div().flex_1().overflow_hidden().text_color(rgb(theme::muted())).child(log_text))
             .when(!s.hotkey_conflicts.is_empty(), |d| {
                 d.child(
-                    div().text_color(rgb(theme::WARN)).child(tr!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
+                    div().text_color(rgb(theme::warn())).child(tr!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
                 )
             })
             .child(div().text_color(rgb(game_color)).child(format!("◈ {game_text}")));
@@ -939,9 +939,9 @@ impl Render for MainWindow {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::BG))
+            .bg(rgb(theme::bg()))
             .font_family(theme::FONT_UI)
-            .text_color(rgb(theme::TEXT))
+            .text_color(rgb(theme::text()))
             .text_size(px(13.))
             .child(titlebar)
             // Focus is tracked below the title bar only: a focus click marks the mouse press as handled, and on the
@@ -958,7 +958,7 @@ impl Render for MainWindow {
                                     .rounded(px(5.))
                                     .border_1()
                                     .border_color(rgb(color))
-                                    .bg(rgb(theme::PANEL_HI))
+                                    .bg(rgb(theme::panel_hi()))
                                     .text_size(px(12.))
                                     .text_color(rgb(color))
                                     .child(text),
@@ -995,9 +995,9 @@ impl MainWindow {
                     .justify_center()
                     .rounded(px(3.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
-                    .bg(rgb(if on { theme::ACCENT } else { theme::PANEL }))
-                    .text_color(rgb(if on { theme::ACCENT_INK } else { theme::MUTED }))
+                    .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                    .bg(rgb(if on { theme::accent() } else { theme::panel() }))
+                    .text_color(rgb(if on { theme::accent_ink() } else { theme::muted() }))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
@@ -1013,19 +1013,19 @@ impl MainWindow {
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
         let done_in_act = in_act.iter().filter(|(i, _)| *i < view.index || view.finished).count();
-        let counter = div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
-            "{} of {} steps",
-            done_in_act.min(in_act.len()),
-            in_act.len()
-        ));
+        let counter = div()
+            .font_family(theme::FONT_MONO)
+            .text_size(px(11.))
+            .text_color(rgb(theme::muted()))
+            .child(tr!("{} of {} steps", done_in_act.min(in_act.len()), in_act.len()));
 
         let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
             let color = if *i == view.index && !view.finished {
-                theme::ACCENT
+                theme::accent()
             } else if *i < view.index || view.finished {
-                theme::FAINT
+                theme::faint()
             } else {
-                theme::RAISED
+                theme::raised()
             };
             div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgb(color))
         }));
@@ -1048,9 +1048,9 @@ impl MainWindow {
                 .gap(px(8.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::PANEL)))
+                .hover(|d| d.bg(rgb(theme::panel())))
                 .when(current, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx)))
                 .child(
@@ -1060,11 +1060,11 @@ impl MainWindow {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
                         .text_color(rgb(if current {
-                            theme::ACCENT
+                            theme::accent()
                         } else if done {
-                            theme::GOOD
+                            theme::good()
                         } else {
-                            theme::FAINT
+                            theme::faint()
                         }))
                         .child(if done { "✓".to_string() } else { format!("{}", i + 1) }),
                 )
@@ -1080,7 +1080,7 @@ impl MainWindow {
                             .max_w(px(420.))
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if done { theme::MUTED } else { theme::TEXT }))
+                            .text_color(rgb(if done { theme::muted() } else { theme::text() }))
                             .child(if current { highlighted(&st.title, range) } else { highlighted(&st.title, None) }),
                     )
                     .child(
@@ -1089,7 +1089,7 @@ impl MainWindow {
                             .flex_1()
                             .truncate()
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(area),
                     ),
             );
@@ -1106,14 +1106,14 @@ impl MainWindow {
                     text = text.child(check(("bonus", n), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
                 }
                 for n in &st.notes {
-                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!("· {n}")));
+                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(format!("· {n}")));
                 }
                 for (n, o) in st.optionals.iter().enumerate() {
                     text = text.child(check(
                         ("optional", n),
                         optional_key(&st.id, n),
                         tr!("(optional) {}", o.text),
-                        theme::MUTED,
+                        theme::muted(),
                     ));
                 }
                 let rewards: Vec<_> = rewards_of(s.data, st).into_iter().flat_map(|r| r.items).collect();
@@ -1129,8 +1129,8 @@ impl MainWindow {
                             .items_center()
                             .gap(px(8.))
                             .text_size(px(12.))
-                            .child(div().text_color(rgb(theme::GOLD)).child(tr!("◆ Vendor")))
-                            .child(div().text_color(rgb(theme::MUTED)).child(if favs == 1 {
+                            .child(div().text_color(rgb(theme::gold())).child(tr!("◆ Vendor")))
+                            .child(div().text_color(rgb(theme::muted())).child(if favs == 1 {
                                 tr!("1 favorite search").to_string()
                             } else {
                                 tr!("{} favorite searches", favs)
@@ -1172,7 +1172,7 @@ impl MainWindow {
                     div()
                         .px(px(8.))
                         .text_size(px(12.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(tr!("The guide has no steps for this act yet. The timer still times it.")),
                 )
             })
@@ -1213,11 +1213,11 @@ impl MainWindow {
         let status = s.timer.status(&s.config.timer, &env);
         let reason = s.timer.pause_reason(&s.config.timer, &env);
         let (label, color) = match (status, reason) {
-            (TimerStatus::Running, _) => (tr!("● RUNNING").to_string(), theme::GOOD),
-            (TimerStatus::Paused, Some(r)) => (format!("❚❚ {}", r.label().to_uppercase()), theme::WARN),
-            (TimerStatus::Paused, None) => (tr!("❚❚ PAUSED").into(), theme::WARN),
-            (TimerStatus::Finished, _) => (tr!("✓ FINISHED").into(), theme::ACCENT),
-            (TimerStatus::Idle, _) => (tr!("NOT STARTED").into(), theme::FAINT),
+            (TimerStatus::Running, _) => (tr!("● RUNNING").to_string(), theme::good()),
+            (TimerStatus::Paused, Some(r)) => (format!("❚❚ {}", r.label().to_uppercase()), theme::warn()),
+            (TimerStatus::Paused, None) => (tr!("❚❚ PAUSED").into(), theme::warn()),
+            (TimerStatus::Finished, _) => (tr!("✓ FINISHED").into(), theme::accent()),
+            (TimerStatus::Idle, _) => (tr!("NOT STARTED").into(), theme::faint()),
         };
         let last_act = s.data.last_act();
         // The record run's time for each act (the Runs page compares with the same run).
@@ -1240,16 +1240,16 @@ impl MainWindow {
                 .child(
                     div()
                         .w(px(46.))
-                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                         .child(tr!("Act {}", a)),
                 )
                 .child(
                     div()
                         .flex_1()
-                        .text_color(rgb(if t > 0.0 { theme::TEXT } else { theme::FAINT }))
+                        .text_color(rgb(if t > 0.0 { theme::text() } else { theme::faint() }))
                         .child(if t > 0.0 { format_seconds(t) } else { "—".into() }),
                 )
-                .child(div().text_color(rgb(theme::FAINT)).child(b.map(format_seconds).unwrap_or_default()))
+                .child(div().text_color(rgb(theme::faint())).child(b.map(format_seconds).unwrap_or_default()))
         }));
         panel()
             .child(
@@ -1276,7 +1276,7 @@ impl MainWindow {
                     .items_center()
                     .pt(px(4.))
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .child(section_title(tr!("Act")))
                     .child(div().flex_1())
                     .child(
@@ -1302,7 +1302,7 @@ impl MainWindow {
             )
             .child(splits)
             .when(!s.config.timer.enabled, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child(tr!("Timer is off in Settings")))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::warn())).child(tr!("Timer is off in Settings")))
             })
     }
 
@@ -1320,13 +1320,13 @@ impl MainWindow {
                 || (d == -6 && info.diff.is_some_and(|x| x < -6))
                 || (d == 4 && info.diff.is_some_and(|x| x > 4));
             let shade = if d > 0 {
-                if d == 1 { 0xfb923c } else { theme::DANGER }
+                if d == 1 { 0xfb923c } else { theme::danger() }
             } else {
                 let gap = 3 + (info.char_level.unwrap_or(1) / 16) as i32 - d.abs();
                 match gap {
-                    g if g < 0 => theme::DANGER,
-                    0 => theme::WARN,
-                    _ => theme::GOOD,
+                    g if g < 0 => theme::danger(),
+                    0 => theme::warn(),
+                    _ => theme::good(),
                 }
             };
             div()
@@ -1339,7 +1339,7 @@ impl MainWindow {
                 .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
                 .font_family(theme::FONT_MONO)
                 .text_size(px(9.))
-                .text_color(rgb(if on { theme::BG } else { theme::FAINT }))
+                .text_color(rgb(if on { theme::bg() } else { theme::faint() }))
                 .child(if d > 0 { format!("+{d}") } else { d.to_string() })
         }));
         panel()
@@ -1356,12 +1356,12 @@ impl MainWindow {
             .child(
                 div()
                     .text_size(px(13.))
-                    .text_color(rgb(if info.state == LevelState::None { theme::MUTED } else { color }))
+                    .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { color }))
                     .child(line),
             )
             .when(info.diff.is_some(), |d| d.child(scale))
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Recommended: {}", rec)))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Recommended: {}", rec)))
             })
     }
 
@@ -1442,7 +1442,7 @@ impl MainWindow {
     pub(crate) fn export_searches(&mut self, cx: &mut Context<Self>) {
         let saved = &self.state.read(cx).config.regex.saved;
         if saved.is_empty() {
-            self.toast(tr!("No saved search to export."), theme::MUTED, cx);
+            self.toast(tr!("No saved search to export."), theme::muted(), cx);
             return;
         }
         let (n, text) = (saved.len(), search_share::export(saved));
@@ -1452,7 +1452,7 @@ impl MainWindow {
         } else {
             tr!("{} searches copied. Paste them wherever you want to share them.", n)
         };
-        self.toast(msg, theme::GOOD, cx);
+        self.toast(msg, theme::good(), cx);
     }
 
     /// Adds the searches pasted in the import box (those not saved yet) at the top.
@@ -1475,9 +1475,9 @@ impl MainWindow {
                     (1, s) => tr!("1 search imported, {} already saved.", s),
                     (n, s) => tr!("{} searches imported, {} already saved.", n, s),
                 };
-                self.toast(msg, theme::GOOD, cx);
+                self.toast(msg, theme::good(), cx);
             }
-            Err(err) => self.toast(err, theme::WARN, cx),
+            Err(err) => self.toast(err, theme::warn(), cx),
         }
         cx.notify();
     }
@@ -1535,7 +1535,7 @@ impl MainWindow {
                             .w(px(18.))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(if n < 9 { theme::MUTED } else { theme::FAINT }))
+                            .text_color(rgb(if n < 9 { theme::muted() } else { theme::faint() }))
                             .child(if n < 9 { format!("{}", n + 1) } else { "–".into() }),
                     )
                     .child(div().w(px(170.)).child(label))
@@ -1570,7 +1570,7 @@ impl MainWindow {
                         })
                     })),
             )
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",
                 if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey },
                 if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout },
@@ -1580,5 +1580,5 @@ impl MainWindow {
 }
 
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {
-    chip(text.to_string(), if ok { theme::GOOD } else { theme::DANGER })
+    chip(text.to_string(), if ok { theme::good() } else { theme::danger() })
 }

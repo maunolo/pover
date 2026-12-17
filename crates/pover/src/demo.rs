@@ -198,6 +198,17 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
             s.config.hud.enabled = false;
         }
         for part in what.split(',').map(str::trim) {
+            // "theme:<preset>" and "accent:<hex>": the interface in that palette.
+            if let Some(id) = part.strip_prefix("theme:") {
+                let accent = s.config.appearance.accent.as_deref().and_then(crate::theme::parse_hex);
+                s.set_theme(id, accent, cx);
+                continue;
+            }
+            if let Some(hex) = part.strip_prefix("accent:") {
+                let preset = s.config.appearance.theme.clone();
+                s.set_theme(&preset, crate::theme::parse_hex(hex), cx);
+                continue;
+            }
             match part {
                 // Pover in Portuguese.
                 "pt" => {
@@ -212,6 +223,11 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     s.ensure_pt_dicts(cx);
                 }
                 "hud" => {
+                    if offscreen {
+                        s.config.hud.enabled = true;
+                        s.config.hud.hide_outside_campaign = false;
+                        s.config.hud.position = Some(crate::overlay::PARK);
+                    }
                     s.game.area_id = Some("g1_2".into());
                     s.game.area_level = Some(2);
                     s.game.char_level = Some(4);
@@ -387,8 +403,14 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     })
                     .detach();
                 }
-                "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),
-                "macros" if !offscreen => s.open_menu(MenuKind::Macros, cx),
+                "regex" | "macros" => {
+                    s.open_menu(if part == "regex" { MenuKind::Regex } else { MenuKind::Macros }, cx);
+                    // Off screen: parked where it can be captured, in the same frame it opens at the cursor.
+                    if offscreen && let Some(slot) = &s.windows.menu {
+                        let (x, y) = crate::overlay::PARK;
+                        slot.show(crate::overlay::Placement::At { x, y }, cx);
+                    }
+                }
                 _ => {}
             }
         }

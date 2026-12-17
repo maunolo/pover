@@ -54,10 +54,10 @@ fn amount_label(v: f64) -> String {
 
 fn change_label(change: Option<f64>) -> (String, u32) {
     match change {
-        Some(c) if c.abs() < 0.05 => ("0%".into(), theme::MUTED),
-        Some(c) if c > 0.0 => (format!("+{c:.1}%"), theme::GOOD),
-        Some(c) => (format!("{c:.1}%"), theme::DANGER),
-        None => ("—".into(), theme::FAINT),
+        Some(c) if c.abs() < 0.05 => ("0%".into(), theme::muted()),
+        Some(c) if c > 0.0 => (format!("+{c:.1}%"), theme::good()),
+        Some(c) => (format!("{c:.1}%"), theme::danger()),
+        None => ("—".into(), theme::faint()),
     }
 }
 
@@ -70,8 +70,8 @@ fn star(id: ElementId, on: bool, state: &Entity<Pover>, item_id: String) -> impl
         .font_family(theme::FONT_SYMBOL)
         .text_size(px(12.))
         .cursor_pointer()
-        .text_color(rgb(if on { theme::GOLD } else { theme::FAINT }))
-        .hover(|d| d.text_color(rgb(theme::GOLD)))
+        .text_color(rgb(if on { theme::gold() } else { theme::faint() }))
+        .hover(|d| d.text_color(rgb(theme::gold())))
         .child(if on { "★" } else { "☆" })
         .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             cx.stop_propagation();
@@ -89,7 +89,10 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 .flex_col()
                 .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(item.name.clone()))
                 .child(
-                    div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(market.category_label(&item.category)),
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(market.category_label(&item.category)),
                 ),
         )
         .child(
@@ -97,7 +100,7 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 .font_family(theme::FONT_MONO)
                 .text_size(px(20.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(theme::GOLD))
+                .text_color(rgb(theme::gold()))
                 .child(value_label(item.divine, rates)),
         );
     if let Some(r) = rates {
@@ -108,12 +111,12 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
         if r.chaos > 0.0 && item.id != "chaos" {
             worth.push(format!("{} chaos", format_number(item.divine * r.chaos)));
         }
-        card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(worth.join(" · ")));
+        card = card.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(worth.join(" · ")));
         if item.divine > 0.0 && item.divine < 1.0 {
             card = card.child(
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("1 divine buys {}", format_number(1.0 / item.divine))),
             );
         }
@@ -125,7 +128,7 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
             .items_center()
             .gap(px(6.))
             .text_size(px(12.))
-            .child(div().text_color(rgb(theme::FAINT)).child(tr!("Last 7 days")))
+            .child(div().text_color(rgb(theme::faint())).child(tr!("Last 7 days")))
             .child(div().text_color(rgb(color)).child(change)),
     );
 
@@ -138,7 +141,7 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
             let unit = if h.against == "divine" { "div" } else { h.against.as_str() };
             let first = recent.first().map(|p| p.0.clone()).unwrap_or_default();
             let last = recent.last().map(|p| p.0.clone()).unwrap_or_default();
-            let trend = if values.last() >= values.first() { theme::GOOD } else { theme::DANGER };
+            let trend = if values.last() >= values.first() { theme::good() } else { theme::danger() };
             card = card
                 .child(bars(&values, 248., 70., trend))
                 .child(
@@ -146,11 +149,11 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                         .flex()
                         .justify_between()
                         .text_size(px(10.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(first)
                         .child(last),
                 )
-                .child(div().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
+                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
                     "Low {} · high {} {}",
                     format_number(lo),
                     format_number(hi),
@@ -158,11 +161,13 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 )));
         }
         Some(Ok(_)) => {
-            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!("No history yet.")))
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!("No history yet.")))
         }
-        Some(Err(err)) => card = card.child(div().text_size(px(12.)).text_color(rgb(theme::DANGER)).child(err.clone())),
+        Some(Err(err)) => {
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::danger())).child(err.clone()))
+        }
         None if market.history_loading.contains(&item.details_id) => {
-            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!("Loading…")))
+            card = card.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!("Loading…")))
         }
         None => {}
     }
@@ -187,7 +192,7 @@ impl MainWindow {
             return page.child(title).child(
                 div()
                     .text_size(px(13.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("Prices are off. Turn on \"Price check and poe.ninja prices\" in Settings.")),
             );
         }
@@ -213,9 +218,13 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(title)
-            .child(chip(league.clone(), theme::INFO))
+            .child(chip(league.clone(), theme::info()))
             .child(
-                div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(format!("poe.ninja · {updated}")),
+                div()
+                    .flex_1()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(format!("poe.ninja · {updated}")),
             )
             .child(link("eco-ninja", "poe.ninja ↗", |_, _, _| open_external("https://poe.ninja/poe2/economy")))
             .child(button("eco-refresh", tr!("Refresh"), move |_, _, cx| {
@@ -227,11 +236,14 @@ impl MainWindow {
             div()
                 .flex()
                 .gap(px(8.))
-                .child(stat_card(format!("{} ex", format_number(r.exalted)), "1 Divine Orb", theme::GOLD))
+                .child(stat_card(format!("{} ex", format_number(r.exalted)), "1 Divine Orb", theme::gold()))
                 .when(r.chaos > 0.0, |d| {
-                    d.child(stat_card(format!("{} chaos", format_number(r.chaos)), "1 Divine Orb", theme::TEXT)).child(
-                        stat_card(format!("{} ex", format_number(r.exalted / r.chaos)), "1 Chaos Orb", theme::TEXT),
-                    )
+                    d.child(stat_card(format!("{} chaos", format_number(r.chaos)), "1 Divine Orb", theme::text()))
+                        .child(stat_card(
+                            format!("{} ex", format_number(r.exalted / r.chaos)),
+                            "1 Chaos Orb",
+                            theme::text(),
+                        ))
                 })
         });
 
@@ -302,9 +314,9 @@ impl MainWindow {
         let amount =
             if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
-            (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::WARN),
-            (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::MUTED),
-            (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::FAINT),
+            (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::warn()),
+            (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::muted()),
+            (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::faint()),
             (Some(a), Some(from)) => {
                 let parts: Vec<String> = units
                     .iter()
@@ -319,7 +331,7 @@ impl MainWindow {
                         })
                     })
                     .collect();
-                (format!("= {}", parts.join(" · ")), theme::GOLD)
+                (format!("= {}", parts.join(" · ")), theme::gold())
             }
         };
         let unit_chips: Vec<_> = units
@@ -362,7 +374,7 @@ impl MainWindow {
                 d.child(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(tr!("Click an item in the table to convert it too.")),
                 )
             });
@@ -376,8 +388,8 @@ impl MainWindow {
                 .flex()
                 .justify_end()
                 .cursor_pointer()
-                .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .child(if on { format!("{label} ↓") } else { label.to_string() })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.pages.eco_sort = sort;
@@ -392,7 +404,7 @@ impl MainWindow {
             .pb(px(2.))
             .text_size(px(11.))
             .child(div().w(px(18.)))
-            .child(div().flex_1().text_color(rgb(theme::FAINT)).child(tr!("Item")))
+            .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
             .child(div().w(px(60.)).flex_none())
             .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
             .child(sort_head("eco-s-volume", tr!("Volume"), EcoSort::Volume, 70., cx))
@@ -405,7 +417,7 @@ impl MainWindow {
                 let on = picked.is_some_and(|p| p.id == item.id);
                 let fav = favorites.contains(&item.id);
                 let (change, color) = change_label(item.change);
-                let trend = if item.change.unwrap_or(0.0) >= 0.0 { theme::GOOD } else { theme::DANGER };
+                let trend = if item.change.unwrap_or(0.0) >= 0.0 { theme::good() } else { theme::danger() };
                 let (id, category, details) = (item.id.clone(), item.category.clone(), item.details_id.clone());
                 let st = st.clone();
                 div()
@@ -417,8 +429,8 @@ impl MainWindow {
                     .py(px(4.))
                     .rounded(px(3.))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(star(ElementId::Name(format!("eco-star-{}", item.id).into()), fav, &st, item.id.clone()))
                     .child(
                         div()
@@ -431,7 +443,7 @@ impl MainWindow {
                                 d.child(
                                     div()
                                         .text_size(px(10.))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(m.category_label(&item.category)),
                                 )
                             }),
@@ -455,7 +467,7 @@ impl MainWindow {
                             .justify_end()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format!("{} div", format_number(item.volume))),
                     )
                     .child(
@@ -467,7 +479,7 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::GOLD))
+                            .text_color(rgb(theme::gold()))
                             .child(value_label(item.divine, rates)),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -482,22 +494,22 @@ impl MainWindow {
         let empty = if !rows.is_empty() {
             None
         } else if let Some(err) = &m.ninja_error {
-            Some((tr!("poe.ninja did not answer: {}", err), theme::DANGER))
+            Some((tr!("poe.ninja did not answer: {}", err), theme::danger()))
         } else if !query.is_empty() {
-            Some((tr!("Nothing matches. Only loaded categories are searched.").to_string(), theme::FAINT))
+            Some((tr!("Nothing matches. Only loaded categories are searched.").to_string(), theme::faint()))
         } else if cat == FAVORITES {
-            Some((tr!("Star items (☆) to keep them here.").to_string(), theme::FAINT))
+            Some((tr!("Star items (☆) to keep them here.").to_string(), theme::faint()))
         } else if m.tables_loading.contains(cat.as_str()) {
-            Some((tr!("Loading prices…").to_string(), theme::MUTED))
+            Some((tr!("Loading prices…").to_string(), theme::muted()))
         } else {
-            Some((tr!("No prices loaded. Press Refresh.").to_string(), theme::FAINT))
+            Some((tr!("No prices loaded. Press Refresh.").to_string(), theme::faint()))
         };
         let table = panel()
             .flex_1()
             .min_w(px(0.))
             .gap(px(0.))
             .child(head)
-            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::BORDER)))
+            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
             .children(rows)
             .children(
                 empty.map(|(text, color)| div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)),
@@ -515,7 +527,7 @@ impl MainWindow {
                     .child(table)
                     .children(picked.map(|p| detail(p, m, rates, &slug))),
             )
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(SharedString::from(tr!(
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(tr!(
                 "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs."
             ))))
     }

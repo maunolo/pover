@@ -50,8 +50,8 @@ impl Render for QuickMenu {
                 .gap(px(8.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .when(selected, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.14))))
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .when(selected, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .child(
                     div()
                         .size(px(18.))
@@ -60,8 +60,8 @@ impl Render for QuickMenu {
                         .items_center()
                         .justify_center()
                         .rounded(px(3.))
-                        .bg(rgb(if selected { theme::ACCENT } else { theme::RAISED }))
-                        .text_color(rgb(if selected { theme::ACCENT_INK } else { theme::MUTED }))
+                        .bg(rgb(if selected { theme::accent() } else { theme::raised() }))
+                        .text_color(rgb(if selected { theme::accent_ink() } else { theme::muted() }))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -73,18 +73,20 @@ impl Render for QuickMenu {
                         .overflow_hidden()
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(e.label.clone()),
                 )
                 .child(match kind {
                     MenuKind::Macros => div()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(e.detail.clone()),
-                    MenuKind::Regex => {
-                        div().text_size(px(12.)).text_color(rgb(theme::ACCENT)).child(if selected { "↵" } else { "" })
-                    }
+                    MenuKind::Regex => div().text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
+                        "↵"
+                    } else {
+                        ""
+                    }),
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
@@ -97,8 +99,8 @@ impl Render for QuickMenu {
             .p(px(4.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgba(theme::with_alpha(theme::BG, 0.96)))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgba(theme::with_alpha(theme::bg(), 0.96)))
             .font_family(theme::FONT_UI)
             .flex()
             .flex_col()
@@ -114,14 +116,14 @@ impl Render for QuickMenu {
                             .flex_1()
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(title),
                     )
                     .child(
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format!("{}", entries.len())),
                     ),
             )
@@ -133,10 +135,10 @@ impl Render for QuickMenu {
                     .px(px(6.))
                     .pb(px(2.))
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(10.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(hint),
             );
         overlay::fit(&self.slot, content)

@@ -153,7 +153,7 @@ impl MainWindow {
     /// Takes off a line of the item open that Pover's modifier list doesn't have.
     fn pob_hand_remove_other(&mut self, at: usize, cx: &mut Context<Self>) {
         if self.state.read(cx).pob.busy {
-            self.toast(tr!("Path of Building is calculating…"), theme::WARN, cx);
+            self.toast(tr!("Path of Building is calculating…"), theme::warn(), cx);
             return;
         }
         let Some(item) = self.pages.pob_hand.build_item().cloned() else { return };
@@ -165,7 +165,7 @@ impl MainWindow {
         let mut next = item;
         next.others.remove(at);
         if let Err(why) = self.pob_hand_send(Edit { edit, label }, next, cx) {
-            self.toast(why, theme::WARN, cx);
+            self.toast(why, theme::warn(), cx);
         }
         self.pages.pob_hand.hand.editing = None;
         cx.notify();
@@ -208,11 +208,11 @@ impl MainWindow {
         controls.push(crate::ui::build_work::crumb("pob-crumb-hand", name.unwrap_or(slot.clone())).into_any_element());
         controls.push(div().flex_1().into_any_element());
         if busy {
-            controls.push(chip(tr!("Calculating…"), theme::WARN).into_any_element());
+            controls.push(chip(tr!("Calculating…"), theme::warn()).into_any_element());
         }
         let body = div().flex().flex_col().gap(px(10.));
         let Some(worn) = worn else {
-            return (controls, body.child(text(tr!("Nothing is in this slot now."), theme::MUTED)));
+            return (controls, body.child(text(tr!("Nothing is in this slot now."), theme::muted())));
         };
         let Some(item) = self.pages.pob_hand.build_item().cloned() else {
             let note = if self.pages.pob_hand.item.is_none() {
@@ -220,7 +220,7 @@ impl MainWindow {
             } else {
                 tr!("Pover can't change this item by hand.")
             };
-            return (controls, body.child(text(note, theme::MUTED)));
+            return (controls, body.child(text(note, theme::muted())));
         };
         let pt = if crate::ui::craft::pt_game() { self.state.read(cx).market.pt.clone() } else { None };
         let pt = pt.as_deref();
@@ -289,7 +289,7 @@ impl MainWindow {
                         it.count(SUFFIX),
                         it.max(SUFFIX)
                     ),
-                    theme::FAINT,
+                    theme::faint(),
                 ))
             });
         card = card.child(self.hand_props(Host::Build, it, !item.unique, pt, cx));
@@ -312,17 +312,22 @@ impl MainWindow {
                 continue;
             }
             card = card.child(
-                div().flex().items_start().gap(px(6.)).child(small(label, theme::FAINT).w(px(48.)).flex_none()).child(
-                    div()
-                        .flex_1()
-                        .text_size(px(12.))
-                        .text_color(rgb(line_color(kinds[0])))
-                        .children(lines.into_iter().map(str::to_string)),
-                ),
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(small(label, theme::faint()).w(px(48.)).flex_none())
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(line_color(kinds[0])))
+                            .children(lines.into_iter().map(str::to_string)),
+                    ),
             );
         }
         if it.mods.is_empty() && item.others.is_empty() {
-            card = card.child(small(tr!("No modifiers yet: add one with + in the pool."), theme::MUTED).py(px(4.)));
+            card = card.child(small(tr!("No modifiers yet: add one with + in the pool."), theme::muted()).py(px(4.)));
         }
         let order: Vec<usize> = (0..it.mods.len())
             .filter(|&i| it.mods[i].affix == PREFIX)
@@ -352,7 +357,7 @@ impl MainWindow {
                 .gap(px(6.))
                 .px(px(2.))
                 .child(div().w(px(16.)).flex_none())
-                .child(div().w(px(26.)).flex_none().child(chip("·", theme::FAINT)))
+                .child(div().w(px(26.)).flex_none().child(chip("·", theme::faint())))
                 .child(
                     div()
                         .flex_1()
@@ -360,7 +365,7 @@ impl MainWindow {
                         .flex()
                         .flex_col()
                         .child(div().text_size(px(12.)).text_color(rgb(line_color(kind))).child(l.text.clone()))
-                        .when(!item.unique, |d| d.child(small(tr!("Not in the modifier list"), theme::FAINT))),
+                        .when(!item.unique, |d| d.child(small(tr!("Not in the modifier list"), theme::faint()))),
                 );
             card = card.child(if item.unique {
                 row
@@ -385,7 +390,7 @@ impl MainWindow {
                 "Click a modifier to change it, ✕ removes it. Each change is calculated in the build; the changes bar undoes it."
             )
         };
-        card.child(small(hint, theme::FAINT))
+        card.child(small(hint, theme::faint()))
     }
 
     /// The modifiers the item can have, by group with their tiers: + on a tier puts it on the item.
@@ -436,7 +441,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .pt(px(6.))
                     .child(section_title(title))
-                    .child(small(groups.len().to_string(), theme::FAINT)),
+                    .child(small(groups.len().to_string(), theme::faint())),
             );
             for g in groups {
                 let group = &kind.groups[g];
@@ -461,21 +466,25 @@ impl MainWindow {
                         .px(px(4.))
                         .rounded(px(3.))
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::PANEL_HI, 0.8))))
-                        .child(small(if is_open { "▾" } else { "▸" }, theme::FAINT).w(px(10.)).flex_none())
+                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.8))))
+                        .child(small(if is_open { "▾" } else { "▸" }, theme::faint()).w(px(10.)).flex_none())
                         .when(special.is_some(), |d| {
-                            d.child(small(craft_ui::affix_tag(group.affix), theme::FAINT).w(px(10.)).flex_none())
+                            d.child(small(craft_ui::affix_tag(group.affix), theme::faint()).w(px(10.)).flex_none())
                         })
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
                                 .text_size(px(12.))
-                                .text_color(rgb(if on_item { theme::FAINT } else { special.unwrap_or(theme::TEXT) }))
+                                .text_color(rgb(if on_item {
+                                    theme::faint()
+                                } else {
+                                    special.unwrap_or(theme::text())
+                                }))
                                 .child(text),
                         )
-                        .when(on_item, |d| d.child(chip(tr!("on item"), theme::MUTED)))
-                        .child(small(span, theme::FAINT).flex_none())
+                        .when(on_item, |d| d.child(chip(tr!("on item"), theme::muted())))
+                        .child(small(span, theme::faint()).flex_none())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let open = &mut this.pages.pob_hand.hand.open;
                             if !open.remove(&g) {
@@ -496,7 +505,7 @@ impl MainWindow {
                                 .pl(px(16.))
                                 .min_h(px(20.))
                                 .text_size(px(11.))
-                                .text_color(rgb(if can { theme::MUTED } else { theme::FAINT }))
+                                .text_color(rgb(if can { theme::muted() } else { theme::faint() }))
                                 .child(
                                     div()
                                         .w(px(24.))
@@ -509,7 +518,7 @@ impl MainWindow {
                                     div()
                                         .flex_1()
                                         .min_w(px(0.))
-                                        .text_color(rgb(if can { theme::TEXT } else { theme::FAINT }))
+                                        .text_color(rgb(if can { theme::text() } else { theme::faint() }))
                                         .child(craft_ui::game_ranged(&d.text, pt).join(" / ")),
                                 )
                                 .child(craft_ui::add_button(Host::Build, id, cx)),
@@ -536,8 +545,8 @@ impl MainWindow {
                     .gap(px(8.))
                     .pt(px(6.))
                     .child(section_title(tr!("Crafted modifiers")))
-                    .child(small(crafted.len().to_string(), theme::FAINT))
-                    .child(small(tr!("from essences, alloys and Liquid Emotions"), theme::FAINT)),
+                    .child(small(crafted.len().to_string(), theme::faint()))
+                    .child(small(tr!("from essences, alloys and Liquid Emotions"), theme::faint())),
             );
             for (id, names) in crafted {
                 let d = &mods[id];
@@ -550,17 +559,17 @@ impl MainWindow {
                         .gap(px(6.))
                         .min_h(px(22.))
                         .px(px(4.))
-                        .child(small(craft_ui::affix_tag(d.affix), theme::FAINT).w(px(10.)).flex_none())
+                        .child(small(craft_ui::affix_tag(d.affix), theme::faint()).w(px(10.)).flex_none())
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
                                 .text_size(px(12.))
-                                .text_color(rgb(if on_item { theme::FAINT } else { craft_ui::ESSENCE }))
+                                .text_color(rgb(if on_item { theme::faint() } else { craft_ui::ESSENCE }))
                                 .child(craft_ui::game_ranged(&d.text, pt).join(" / ")),
                         )
-                        .when(on_item, |r| r.child(chip(tr!("on item"), theme::MUTED)))
-                        .child(small(from, theme::FAINT).max_w(px(140.)).truncate().flex_none())
+                        .when(on_item, |r| r.child(chip(tr!("on item"), theme::muted())))
+                        .child(small(from, theme::faint()).max_w(px(140.)).truncate().flex_none())
                         .child(craft_ui::add_button(Host::Build, id, cx)),
                 );
             }
@@ -573,11 +582,11 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(section_title(tr!("Modifier pool")))
-                    .child(small(craft_ui::game_name(&item.base), theme::FAINT))
+                    .child(small(craft_ui::game_name(&item.base), theme::faint()))
                     .child(div().flex_1())
                     .child(div().w(px(200.)).child(filter)),
             )
-            .child(small(tr!("Open a group for its tiers."), theme::FAINT))
+            .child(small(tr!("Open a group for its tiers."), theme::faint()))
             .child(add_row)
             .child(list)
     }

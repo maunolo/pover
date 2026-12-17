@@ -60,7 +60,7 @@ pub(crate) fn line_color(kind: &str) -> u32 {
         "fractured" => 0xc9a66b,
         "desecrated" => 0xd88a6a,
         "crafted" => 0xb8c6ff,
-        "unsupported" => theme::FAINT,
+        "unsupported" => theme::faint(),
         _ => 0x8ea8ff,
     }
 }
@@ -89,7 +89,7 @@ pub fn item_card(item: &WornItem) -> Div {
     for line in &item.lines {
         let b = block(&line.kind);
         if last != Some(b) {
-            out = out.child(div().h(px(1.)).mt(px(5.)).mb(px(3.)).bg(rgb(theme::BORDER_HI)));
+            out = out.child(div().h(px(1.)).mt(px(5.)).mb(px(3.)).bg(rgb(theme::border_hi())));
             last = Some(b);
         }
         out = out.child(
@@ -97,7 +97,7 @@ pub fn item_card(item: &WornItem) -> Div {
         );
     }
     if !item.active {
-        out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Not in use")));
+        out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Not in use")));
     }
     out
 }
@@ -113,8 +113,8 @@ impl Render for ItemTip {
             .py(px(7.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::RAISED))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::raised()))
             .font_family(theme::FONT_UI)
             .child(item_card(&self.0))
     }
@@ -138,18 +138,18 @@ pub(crate) fn slot_box(
         (Some(f), _, _) => img(f).size_full().object_fit(ObjectFit::Contain).into_any_element(),
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
         (None, None, Some(p)) => {
-            svg().path(p).size(px(side * 0.5)).text_color(rgb(theme::BORDER_HI)).into_any_element()
+            svg().path(p).size(px(side * 0.5)).text_color(rgb(theme::border_hi())).into_any_element()
         }
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
-            div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(slot.to_string()).into_any_element()
+            div().text_size(px(10.)).text_color(rgb(theme::faint())).child(slot.to_string()).into_any_element()
         }
         (None, None, None) => div().into_any_element(),
     };
     let border = match item {
-        _ if on => rgba(theme::with_alpha(theme::ACCENT, 1.0)),
+        _ if on => rgba(theme::with_alpha(theme::accent(), 1.0)),
         Some(i) => rgba(theme::with_alpha(rarity(i), 0.45)),
-        None => rgba(theme::with_alpha(theme::BORDER_HI, 1.0)),
+        None => rgba(theme::with_alpha(theme::border_hi(), 1.0)),
     };
     div()
         .id(id)
@@ -161,11 +161,11 @@ pub(crate) fn slot_box(
         .justify_center()
         .rounded(px(3.))
         .border_1()
-        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
         .when(!on, |d| d.bg(rgb(SLOT_BG)))
         .border_color(border)
         .when(item.is_some_and(|i| !i.active), |d| d.opacity(0.5))
-        .when(item.is_some(), |d| d.cursor_pointer().hover(|d| d.border_color(rgb(theme::BORDER_HI))))
+        .when(item.is_some(), |d| d.cursor_pointer().hover(|d| d.border_color(rgb(theme::border_hi()))))
         .child(inner)
 }
 
@@ -208,8 +208,8 @@ impl MainWindow {
             .p(px(10.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::RAISED))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::raised()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -256,7 +256,7 @@ impl MainWindow {
                 .flex_wrap()
                 .items_center()
                 .gap(px(4.))
-                .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Look for")));
+                .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Look for")));
             for f in UpgradeFocus::ALL {
                 let slot = item.slot.clone();
                 look = look.child(choice(
@@ -335,17 +335,16 @@ impl MainWindow {
         let unplaced = summary.worn.iter().filter(|w| inventory::place(&w.slot, layout).is_none());
         let (jewels, other): (Vec<&WornItem>, Vec<&WornItem>) = unplaced.partition(|w| inventory::is_jewel(&w.slot));
         let jewel_cell = (cell * 0.8).max(MIN_CELL);
-        let row =
-            |label: &str, id: &'static str, items: &[&WornItem], cx: &mut Context<Self>| {
-                let mut r =
-                    div().flex().flex_wrap().justify_center().items_center().gap(px(5.)).child(
-                        div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(label.to_string()),
-                    );
-                for (i, w) in items.iter().enumerate() {
-                    r = r.child(item((id, i), &w.slot, jewel_cell, jewel_cell, cx));
-                }
-                r
-            };
+        let row = |label: &str, id: &'static str, items: &[&WornItem], cx: &mut Context<Self>| {
+            let mut r =
+                div().flex().flex_wrap().justify_center().items_center().gap(px(5.)).child(
+                    div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(label.to_string()),
+                );
+            for (i, w) in items.iter().enumerate() {
+                r = r.child(item((id, i), &w.slot, jewel_cell, jewel_cell, cx));
+            }
+            r
+        };
         let jewel_row = (!jewels.is_empty()).then(|| row(tr!("Jewels"), "pob-inv-jewel", &jewels, cx));
         let other_row = (!other.is_empty()).then(|| row(tr!("Also worn"), "pob-inv-other", &other, cx));
 

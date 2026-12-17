@@ -41,8 +41,8 @@ fn app_icon() -> Option<Icon> {
 /// 32×32 app icon drawn in code: a teal rounded square with a dark "P".
 pub fn icon_rgba() -> (Vec<u8>, u32) {
     const N: i32 = 32;
-    let teal = theme::ACCENT.to_be_bytes();
-    let ink = theme::ACCENT_INK.to_be_bytes();
+    let teal = theme::accent().to_be_bytes();
+    let ink = theme::accent_ink().to_be_bytes();
     let mut px = vec![0u8; (N * N * 4) as usize];
     let inside = |x: i32, y: i32| {
         let r = 7;
@@ -72,6 +72,11 @@ pub fn icon_rgba() -> (Vec<u8>, u32) {
 }
 
 pub fn install(tx: UnboundedSender<AppEvent>) {
+    // The benchmark's Pover shows no tray icon.
+    #[cfg(debug_assertions)]
+    if crate::bench::capturing() {
+        return;
+    }
     let menu = Menu::new();
     let [open, hud, quit] = item_texts().map(|text| MenuItem::new(text, true, None));
     if let Err(err) = menu.append_items(&[&open, &hud, &PredefinedMenuItem::separator(), &quit]) {
