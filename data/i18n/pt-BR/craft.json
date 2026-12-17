@@ -208,5 +208,6 @@
   "from essences, alloys and Liquid Emotions": "de {g:essence:pl:l}, ligas e Emoções Líquidas",
   "Add as": "Adicionar como",
   "+ on a tier puts it on the item.": "O + de um tier o coloca no item.",
-  "Put it on the item": "Colocar no item"
+  "Put it on the item": "Colocar no item",
+  "Every mark becomes a fractured modifier at the {}.": "Cada marca vira um modificador fraturado na {}."
 }

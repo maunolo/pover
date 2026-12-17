@@ -38,8 +38,8 @@ use crate::ui::main_window::{MainWindow, Tab};
 use crate::ui::price::augment_color;
 use crate::ui::text_input::TextInput;
 use crate::ui::widgets::{
-    OnClick, button, chip, choice, highlighted, link, menu_panel, panel, picture_select_box, section_title, tip,
-    type_icon,
+    OnClick, button, chip, choice, highlighted, link, menu_panel, panel, picture_select_box, primary_button,
+    section_title, tip, type_icon,
 };
 
 const ILVL_KEY: &str = "craft-ilvl";
@@ -2032,6 +2032,7 @@ impl MainWindow {
             let out = item.apply(&a, &c.omens, &mut Rng::new(0));
             (a, out)
         });
+        let reforge_why = has_marks(&item).then(|| item.check(&Action::Reforge, &c.omens).err());
 
         let tools = div()
             .flex()
@@ -2169,6 +2170,25 @@ impl MainWindow {
             if editing == Some(i) {
                 card = card.children(self.craft_mod_editor(&item, i, pt, cx));
             }
+        }
+        // The Reforging Bench on the card too: its place in the currency list is often below the window's edge.
+        if let Some(why_not) = reforge_why {
+            let note = match why_not {
+                Some(why) => why.to_string(),
+                None => tr!("Every mark becomes a fractured modifier at the {}.", i18n::game_word("reforging_bench")),
+            };
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_none().when(why_not.is_some(), |d| d.opacity(0.45)).child(primary_button(
+                        "cr-card-reforge",
+                        tr!("Reforge"),
+                        cx.listener(|this, _, _, cx| this.craft_apply(Action::Reforge, cx)),
+                    )))
+                    .child(small(note, theme::FAINT)),
+            );
         }
         let (have, wanted) = item.targets_met(&targets);
         if wanted > 0 {
