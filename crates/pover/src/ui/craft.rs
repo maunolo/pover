@@ -195,8 +195,9 @@ fn orbs(grade: Grade) -> [Action; 11] {
 /// Vaal currency from Atziri's Temple, for corrupted items.
 const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
 
+/// The item has a mark the Reforging Bench can reforge (not one a Fracturing Orb fractured).
 fn has_marks(item: &CraftItem) -> bool {
-    item.mods.iter().any(|m| m.mark.is_some())
+    item.mods.iter().any(|m| m.mark.is_some() && !m.fractured)
 }
 
 /// A mark's keyword in the game client's language.
@@ -2032,7 +2033,8 @@ impl MainWindow {
             let out = item.apply(&a, &c.omens, &mut Rng::new(0));
             (a, out)
         });
-        let reforge_why = has_marks(&item).then(|| item.check(&Action::Reforge, &c.omens).err());
+        let marked = item.mods.iter().any(|m| m.mark.is_some());
+        let reforge_why = marked.then(|| item.check(&Action::Reforge, &c.omens).err());
 
         let tools = div()
             .flex()
@@ -2348,7 +2350,13 @@ impl MainWindow {
             marks.push((game_name(vial), MARK));
         }
         if let (Some(Mark::Upgrade), Some((t, _))) = (m.mark, tier) {
-            marks.push((format!("{} → T{}", mark_name(Mark::Upgrade), t.saturating_sub(1)), MARK));
+            // Fractured by a Fracturing Orb, the mark is stuck: the bench can't use it.
+            let text = if m.fractured {
+                mark_name(Mark::Upgrade)
+            } else {
+                format!("{} → T{}", mark_name(Mark::Upgrade), t.saturating_sub(1))
+            };
+            marks.push((text, MARK));
         }
         if item.enhanced(m) {
             marks.push((i18n::game_word("quality"), QUALITY));
@@ -2366,6 +2374,7 @@ impl MainWindow {
                 let side = if m.affix == PREFIX { tr!("prefix") } else { tr!("suffix") };
                 let bench = i18n::game_word("reforging_bench");
                 let note = match mark {
+                    _ if m.fractured => tr!("Fractured, so the {} can't reforge it", bench),
                     Mark::Blood(_) => {
                         tr!("Becomes a fractured {} suffix at the {}", i18n::game_word("bloodforged"), bench)
                     }

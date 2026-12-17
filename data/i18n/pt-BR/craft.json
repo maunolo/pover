@@ -179,7 +179,6 @@
   "suffix": "sufixo",
   "{} modifiers": "Modificadores {}",
   "{}: {} to make a target": "{}: {} de chance de fazer um alvo",
-  "Every modifier that could be fractured has a mark.": "Todo modificador que poderia ser {g:fractured:l} tem uma marca.",
   "Double-click a currency, or drag it onto the item. Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again.": "Clique duas vezes em uma moeda, ou arraste-a até o item. Clique em um modificador para mudá-lo; ✕ o remove. Ctrl+Z desfaz um passo, Ctrl+Y refaz.",
   "No modifiers yet: add one with a currency, or with + in the pool.": "Nenhum modificador ainda: adicione um com uma moeda, ou com o + dos modificadores possíveis.",
   "The item has no empty augment socket: add one under Sockets.": "O item não tem soquete vazio: adicione um em Soquetes.",
@@ -209,5 +208,7 @@
   "Add as": "Adicionar como",
   "+ on a tier puts it on the item.": "O + de um tier o coloca no item.",
   "Put it on the item": "Colocar no item",
-  "Every mark becomes a fractured modifier at the {}.": "Cada marca vira um modificador fraturado na {}."
+  "Every mark becomes a fractured modifier at the {}.": "Cada marca vira um modificador fraturado na {}.",
+  "A fractured mark can't be reforged.": "Um modificador {g:fractured:l} com marca não pode ser reforjado.",
+  "Fractured, so the {} can't reforge it": "{g:fractured}: a {} não reforja esta marca"
 }

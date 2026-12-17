@@ -2193,22 +2193,19 @@ impl CraftItem {
     }
 
     /// Fracturing Orb: one random modifier becomes fractured. Since 1.0 a desecrated modifier (revealed or not)
-    /// can't be fractured, and the item needs at least 4 that can. A mark not yet reforged counts toward the 4 but is
-    /// never the one fractured, so the Reforging Bench later adds a fractured modifier of its own; once reforged, the
-    /// item has a fractured modifier and takes no orb (both seen in game).
+    /// can't be fractured, and the item needs at least 4 that can. A mark not yet reforged counts toward the 4 and can
+    /// be the one fractured: it then stays a mark the Reforging Bench can't reforge (seen in game). If another
+    /// modifier is fractured, the bench later adds a fractured modifier of its own; once reforged, the item has a
+    /// fractured modifier and takes no orb.
     fn fracture(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
         self.need(&[Rarity::Rare])?;
-        let fracturable = |m: &CraftMod| !m.desecrated && m.unrevealed.is_none();
-        if self.mods.iter().filter(|m| fracturable(m)).count() < 4 {
+        let pool: Vec<usize> =
+            (0..self.mods.len()).filter(|&i| !self.mods[i].desecrated && self.mods[i].unrevealed.is_none()).collect();
+        if pool.len() < 4 {
             return Err(tr!("Needs a rare item with at least 4 modifiers that can be fractured (not desecrated)."));
         }
         if self.mods.iter().any(|m| m.fractured) {
             return Err(tr!("The item already has a fractured modifier."));
-        }
-        let pool: Vec<usize> =
-            (0..self.mods.len()).filter(|&i| fracturable(&self.mods[i]) && self.mods[i].mark.is_none()).collect();
-        if pool.is_empty() {
-            return Err(tr!("Every modifier that could be fractured has a mark."));
         }
         let mut it = self.clone();
         it.mods[pool[rng.below(pool.len())]].fractured = true;
@@ -2543,14 +2540,18 @@ impl CraftItem {
     }
 
     /// The Reforging Bench: every mark becomes a fractured modifier with new values (`reforge_pool`), in order, each
-    /// taking its families before the next one is drawn.
+    /// taking its families before the next one is drawn. A mark a Fracturing Orb fractured stays as it is.
     fn reforge(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {
-        if !self.mods.iter().any(|m| m.mark.is_some()) {
-            return Err(tr!("No modifier has a mark: put one on with a Conquerors of Wraeclast currency first."));
+        if !self.mods.iter().any(|m| m.mark.is_some() && !m.fractured) {
+            return Err(if self.mods.iter().any(|m| m.mark.is_some()) {
+                tr!("A fractured mark can't be reforged.")
+            } else {
+                tr!("No modifier has a mark: put one on with a Conquerors of Wraeclast currency first.")
+            });
         }
         let mut it = self.clone();
         for at in 0..it.mods.len() {
-            if it.mods[at].mark.is_none() {
+            if it.mods[at].mark.is_none() || it.mods[at].fractured {
                 continue;
             }
             let Some(id) = pick_weighted(&it.reforge_pool(at), rng) else {
@@ -2632,7 +2633,8 @@ impl CraftItem {
     /// `odds` of the Reforging Bench: exact with one mark, counted over samples with more (each mark's draw takes
     /// families from the next).
     fn reforge_odds(&self, targets: &HashSet<usize>) -> Odds {
-        let marks: Vec<usize> = (0..self.mods.len()).filter(|&i| self.mods[i].mark.is_some()).collect();
+        let marks: Vec<usize> =
+            (0..self.mods.len()).filter(|&i| self.mods[i].mark.is_some() && !self.mods[i].fractured).collect();
         let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
         if let [at] = marks[..] {
             let pool = self.reforge_pool(at);
@@ -3987,19 +3989,29 @@ Twice Corrupted";
     }
 
     #[test]
-    fn a_marked_modifier_counts_for_the_fracturing_orb_but_stays_marked() {
+    fn a_marked_modifier_counts_for_the_fracturing_orb_and_once_fractured_cant_be_reforged() {
         let mut rng = Rng::new(32);
         let four = rare("bows", 4, &mut rng);
         let marked = four.apply(&Action::Mark(Mark::Forge(Grade::Normal), Some(0)), &none(), &mut rng).unwrap().item;
         assert!(marked.check(&Action::Fracturing, &none()).is_ok(), "3 modifiers and a Forgemark: 4 in game");
-        for seed in 0..20 {
+        let (mut mark_fractured, mut other_fractured) = (0, 0);
+        for seed in 0..40 {
             let fr = marked.apply(&Action::Fracturing, &none(), &mut Rng::new(seed)).unwrap().item;
-            assert!(!fr.mods[0].fractured && fr.mods[0].mark.is_some(), "the mark isn't fractured");
             assert_eq!(fr.mods.iter().filter(|m| m.fractured).count(), 1);
+            assert!(fr.mods[0].mark.is_some(), "still a mark");
+            if fr.mods[0].fractured {
+                // The mark fractured: the bench can't reforge it (seen in game).
+                mark_fractured += 1;
+                assert_eq!(fr.check(&Action::Reforge, &none()), Err("A fractured mark can't be reforged."));
+                assert!(fr.odds(&Action::Reforge, &none(), &HashSet::new()).is_none());
+                continue;
+            }
+            other_fractured += 1;
             let r = fr.apply(&Action::Reforge, &none(), &mut Rng::new(seed)).unwrap().item;
             assert_eq!(r.mods.iter().filter(|m| m.fractured).count(), 2, "the bench adds the second one");
             assert!(r.mods[0].fractured && r.mods[0].mark.is_none());
         }
+        assert!(mark_fractured > 0 && other_fractured > 0, "{mark_fractured} {other_fractured}");
         // Revealed first, the Forgemark is a fractured modifier: the orb no longer works.
         let revealed = marked.apply(&Action::Reforge, &none(), &mut rng).unwrap().item;
         assert_eq!(revealed.mods.iter().filter(|m| m.fractured).count(), 1);
@@ -4007,11 +4019,16 @@ Twice Corrupted";
             revealed.apply(&Action::Fracturing, &none(), &mut rng).unwrap_err(),
             "The item already has a fractured modifier."
         );
+        // Every modifier a Forgemark: the orb fractures one, the bench reforges the other three.
         let mut all = marked.clone();
-        for m in &mut all.mods {
-            m.mark = Some(Mark::Forge(Grade::Normal));
+        for at in 1..all.mods.len() {
+            all = all.apply(&Action::Mark(Mark::Forge(Grade::Normal), Some(at)), &none(), &mut rng).unwrap().item;
         }
-        assert!(all.check(&Action::Fracturing, &none()).is_err(), "nothing left to fracture");
+        let fr = all.apply(&Action::Fracturing, &none(), &mut rng).unwrap().item;
+        let r = fr.apply(&Action::Reforge, &none(), &mut rng).unwrap().item;
+        assert_eq!(r.mods.iter().filter(|m| m.mark.is_some()).count(), 1, "the fractured mark stays");
+        assert!(r.mods.iter().all(|m| m.fractured));
+        assert_eq!(r.check(&Action::Reforge, &none()), Err("A fractured mark can't be reforged."));
     }
 
     #[test]
