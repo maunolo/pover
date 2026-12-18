@@ -153,6 +153,24 @@ pub struct Windows {
     pub notice: Option<Slot>,
 }
 
+impl Windows {
+    /// Every overlay.
+    pub fn overlays(&self) -> impl Iterator<Item = &Slot> {
+        [
+            &self.hud,
+            &self.item,
+            &self.menu,
+            &self.price,
+            &self.stash,
+            &self.stash_strip,
+            &self.card,
+            &self.notice,
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
 struct ClipWatch {
     last_seq: u32,
     /// Clipboard changes until then are ours (macros, quick regex).

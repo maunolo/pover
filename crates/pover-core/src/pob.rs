@@ -1054,22 +1054,24 @@ impl Compare {
 }
 
 impl SlotCompare {
-    /// How much the item helps in this slot: the boss DPS change in percent, plus half the map hit's and a
+    /// How much the item helps in this slot: the boss DPS change in percent, plus half the map DPS's and a
     /// quarter of the effective HP's.
     pub fn score(&self) -> f64 {
         self.score_for(UpgradeFocus::Balanced)
     }
 
     /// How much the item helps in this slot for what an upgrade should improve, in percent: for damage, the boss
-    /// DPS and half the map hit, plus a quarter of the effective HP's change when balanced; the speed; the crit
+    /// DPS and half the map DPS (the map hit when PoB has no DPS), plus a quarter of the effective HP's change when balanced; the speed; the crit
     /// chance and crit bonus; the effective HP.
     pub fn score_for(&self, focus: UpgradeFocus) -> f64 {
         let boss = |k: &str| change(self.boss.before.get(k), self.boss.after.get(k)).unwrap_or(0.0);
         let dps = change(self.boss.before.dps(), self.boss.after.dps()).unwrap_or(0.0);
-        let hit = change(self.map.before.hit(), self.map.after.hit()).unwrap_or(0.0);
+        let map = change(self.map.before.dps(), self.map.after.dps())
+            .or_else(|| change(self.map.before.hit(), self.map.after.hit()))
+            .unwrap_or(0.0);
         match focus {
-            UpgradeFocus::Balanced => dps + hit * 0.5 + boss("TotalEHP") * 0.25,
-            UpgradeFocus::Damage => dps + hit * 0.5,
+            UpgradeFocus::Balanced => dps + map * 0.5 + boss("TotalEHP") * 0.25,
+            UpgradeFocus::Damage => dps + map * 0.5,
             UpgradeFocus::Speed => boss("Speed"),
             UpgradeFocus::Crit => boss("CritChance") + boss("CritMultiplier"),
             UpgradeFocus::Defence => boss("TotalEHP"),

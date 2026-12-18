@@ -485,5 +485,7 @@
   "None of these beats what you wear overall (gains and losses together): look for something else, or search again later.": "Nenhum destes supera o que você usa no geral (ganhos e perdas juntos): procure outra coisa ou busque de novo mais tarde.",
   "max {}": "máx. {}",
   "max {} each": "máx. {} cada",
-  "Levels {}–{}: no step in this guide": "Níveis {}–{}: nenhuma etapa neste guia"
+  "Levels {}–{}: no step in this guide": "Níveis {}–{}: nenhuma etapa neste guia",
+  "Map DPS": "DPS no mapa",
+  "Hits once per use: DPS if used back to back": "Acerta uma vez por uso: DPS se usada sem parar"
 }

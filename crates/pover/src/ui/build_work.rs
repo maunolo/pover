@@ -123,7 +123,7 @@ fn gain(label: &str, change: Option<(String, u32)>) -> Div {
 fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
     let boss = |k: &str| delta(slot.boss.before.get(k), slot.boss.after.get(k));
     // The boss figure's label is the longest ("Boss damage per use"): its column is wider, so it stays on one
-    // line beside "Map hit" and "Effective HP".
+    // line beside "Map DPS" and "Effective HP".
     let mut dps = gain(crate::ui::build::boss_dps_label(), delta(slot.boss.before.dps(), slot.boss.after.dps()));
     dps.style().flex_grow = Some(1.7);
     let ehp = gain(tr!("Effective HP"), boss("TotalEHP"));
@@ -134,7 +134,7 @@ fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
             .child(gain(tr!("Crit chance"), boss("CritChance")))
             .child(gain(tr!("Crit damage bonus"), boss("CritMultiplier")))
             .child(dps),
-        _ => row.child(dps).child(gain(tr!("Map hit"), delta(slot.map.before.hit(), slot.map.after.hit()))).child(ehp),
+        _ => row.child(dps).child(gain(tr!("Map DPS"), delta(slot.map.before.dps(), slot.map.after.dps()))).child(ehp),
     }
 }
 
@@ -806,7 +806,7 @@ fn slot_card(
                 .flex_wrap()
                 .gap_x(px(16.))
                 .gap_y(px(6.))
-                .child(figure(tr!("Map hit").to_string(), m.after.hit(), m.before.hit()))
+                .child(figure(tr!("Map DPS").to_string(), m.after.dps(), m.before.dps()))
                 .child(figure(crate::ui::build::boss_kind_dps_label(boss), b.after.dps(), b.before.dps()))
                 .child(figure(tr!("Effective HP").to_string(), b.after.get("TotalEHP"), b.before.get("TotalEHP"))),
         )

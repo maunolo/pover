@@ -285,27 +285,31 @@ pub(crate) fn stats_column(
                 .child(button("pob-preview-clear", tr!("Clear"), on_clear)),
         );
     }
-    // A skill that hits once per use has no damage per second: PoB's number is the damage of one use.
-    let dps = if summary.per_use { tr!("Damage per use") } else { tr!("DPS") };
-    col = col
-        .child(card(boss_label(summary.boss_kind), None).child(
-            div().flex().items_end().gap(px(14.)).child(figure(dps, boss, "Dps", true)).child(figure(
-                tr!("Average hit"),
-                boss,
-                "Hit",
-                false,
-            )),
-        ))
-        .child(
-            card(tr!("Maps"), Some(tr!("normal monsters"))).child(
-                div()
-                    .flex()
-                    .gap(px(14.))
-                    // The same order as the boss card above: the damage first, then the average hit.
-                    .child(figure(dps, map, "Dps", false))
-                    .child(figure(tr!("Average hit"), map, "Hit", false)),
-            ),
-        );
+    // A skill that hits once per use (a travel skill): its DPS is the damage of one use times uses per second, and
+    // the damage of one use comes second in place of the average hit.
+    let (second, second_key) =
+        if summary.per_use { (tr!("Damage per use"), "PerUse") } else { (tr!("Average hit"), "Hit") };
+    let mut boss_card = card(boss_label(summary.boss_kind), None).child(
+        div()
+            .flex()
+            .items_end()
+            .gap(px(14.))
+            .child(figure(tr!("DPS"), boss, "Dps", true))
+            .child(figure(second, boss, second_key, false)),
+    );
+    if summary.per_use {
+        boss_card = boss_card.child(small(tr!("Hits once per use: DPS if used back to back"), theme::faint()));
+    }
+    col = col.child(boss_card).child(
+        card(tr!("Maps"), Some(tr!("normal monsters"))).child(
+            div()
+                .flex()
+                .gap(px(14.))
+                // The same order as the boss card above.
+                .child(figure(tr!("DPS"), map, "Dps", false))
+                .child(figure(second, map, second_key, false)),
+        ),
+    );
 
     // The main skill's speed and crits (lucky crits and the like: the chance that counts, too), and the movement
     // speed.

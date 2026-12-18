@@ -205,7 +205,7 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
                     div()
                         .flex()
                         .gap(px(12.))
-                        .child(change(tr!("Map hit").into(), b.map.before.hit(), b.map.after.hit()))
+                        .child(change(tr!("Map DPS").into(), b.map.before.dps(), b.map.after.dps()))
                         .child(change(
                             crate::ui::build::boss_kind_dps_label(boss),
                             b.boss.before.dps(),

@@ -4,9 +4,13 @@
 //! not learn its size. A "hidden" overlay is therefore parked off-screen instead. Each overlay root wraps
 //! its content in [`fit`], which measures the content every frame; the window is then resized to match and
 //! moved to its [`Placement`] (beside the cursor, at a saved spot, ...).
+//!
+//! Each window costs about 25 MB of memory (its Direct3D swap chain, composition and texture atlas), so an overlay's
+//! window opens the first time it is shown and closes once it has been hidden for [`IDLE_CLOSE`].
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, ForegroundExecutor, IntoElement, ParentElement,
@@ -18,6 +22,12 @@ use crate::win32::window as native;
 
 /// Off-screen spot for a hidden overlay.
 pub const PARK: (i32, i32) = (-32000, -32000);
+
+/// A hidden overlay's window closes after this long; the next show opens it again.
+pub const IDLE_CLOSE: Duration = Duration::from_secs(90);
+
+/// Opens the window of a slot: its handle and native handle.
+type Opener = Rc<dyn Fn(Slot, &mut App) -> Option<(AnyWindowHandle, isize)>>;
 
 /// Where a shown overlay goes, in physical screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,6 +75,11 @@ struct SlotState {
     applied: Option<native::Rect>,
     /// A resize/move task is queued.
     queued: bool,
+    opener: Option<Opener>,
+    /// The window is being opened (the next frame).
+    opening: bool,
+    /// When it was last hidden (or opened hidden).
+    hidden_at: Instant,
 }
 
 /// Handle to one overlay window, shared by the app state (shows/hides it) and the root view (measures it).
@@ -81,7 +96,52 @@ impl Slot {
             size: (0, 0),
             applied: None,
             queued: false,
+            opener: None,
+            opening: false,
+            hidden_at: Instant::now(),
         })))
+    }
+
+    /// Opens the window after the current update (its view may read the state being updated).
+    fn ensure_window(&self, cx: &mut App) {
+        {
+            let mut s = self.0.borrow_mut();
+            if s.window.is_some() || s.opening || s.opener.is_none() {
+                return;
+            }
+            s.opening = true;
+        }
+        let slot = self.clone();
+        cx.defer(move |cx| {
+            let opener = slot.0.borrow().opener.clone();
+            let opened = opener.and_then(|open| open(slot.clone(), cx));
+            let mut s = slot.0.borrow_mut();
+            s.opening = false;
+            if let Some((window, hwnd)) = opened {
+                s.window = Some(window);
+                s.hwnd = hwnd;
+                s.executor = Some(cx.foreground_executor().clone());
+            }
+        });
+    }
+
+    /// Closes the window when it has been hidden for [`IDLE_CLOSE`]: it opens again when next shown.
+    pub fn close_if_idle(&self, cx: &mut App) {
+        let window = {
+            let mut s = self.0.borrow_mut();
+            if s.placement != Placement::Hidden || s.opening || s.hidden_at.elapsed() < IDLE_CLOSE {
+                return;
+            }
+            let Some(window) = s.window.take() else { return };
+            s.hwnd = 0;
+            s.applied = None;
+            s.queued = false;
+            window
+        };
+        log::info!("closing an idle overlay window");
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        });
     }
 
     /// Where the window is right now (physical pixels), when shown.
@@ -97,6 +157,7 @@ impl Slot {
 
     /// Shows the overlay at a placement. The window moves on the next frame, once its content is measured.
     pub fn show(&self, placement: Placement, cx: &mut App) {
+        self.ensure_window(cx);
         let window = {
             let mut s = self.0.borrow_mut();
             if s.placement == placement {
@@ -118,6 +179,7 @@ impl Slot {
         }
         s.placement = Placement::Hidden;
         s.applied = None;
+        s.hidden_at = Instant::now();
         if let (hwnd @ 1.., Some(executor)) = (s.hwnd, s.executor.as_ref()) {
             let slot = self.clone();
             executor
@@ -232,53 +294,55 @@ fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect>
     Some(native::Rect { x, y, w, h })
 }
 
-/// Opens an overlay window, parked and never focused. The root view must wrap its content in [`fit`].
+/// An overlay, parked and never focused: its window opens the first time it is shown. The root view must wrap its
+/// content in [`fit`]. `click_through`: the mouse goes through it to the game.
 pub fn open<V: Render + 'static>(
-    cx: &mut App,
     movable: bool,
-    build: impl FnOnce(Slot, &mut Window, &mut Context<V>) -> V,
+    click_through: bool,
+    build: impl Fn(Slot, &mut Window, &mut Context<V>) -> V + 'static,
 ) -> Option<Slot> {
     let slot = Slot::new();
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds {
-            origin: point(px(PARK.0 as f32), px(PARK.1 as f32)),
-            size: size(px(320.), px(200.)),
-        })),
-        titlebar: None,
-        focus: false,
-        show: false,
-        kind: WindowKind::PopUp,
-        is_movable: movable,
-        is_resizable: false,
-        is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Transparent,
-        ..Default::default()
-    };
-    let view_slot = slot.clone();
-    let handle = match cx.open_window(options, move |window, cx| cx.new(|cx| build(view_slot, window, cx))) {
-        Ok(handle) => handle,
-        Err(err) => {
-            log::error!("could not open overlay window: {err:#}");
-            return None;
-        }
-    };
-    let hwnd = handle.update(cx, |_, window, _| native::hwnd_of(window)).ok().flatten()?;
-    let executor = cx.foreground_executor().clone();
-    executor
-        .spawn(async move {
-            native::make_overlay(hwnd);
-            native::remove_frame(hwnd);
-            // Shown (so it paints) but parked off-screen until something places it.
-            native::move_to(hwnd, PARK.0, PARK.1);
-            native::show_no_activate(hwnd);
-        })
-        .detach();
-    {
-        let mut s = slot.0.borrow_mut();
-        s.hwnd = hwnd;
-        s.window = Some(handle.into());
-        s.executor = Some(executor);
-    }
+    let build = Rc::new(build);
+    let opener: Opener = Rc::new(move |slot: Slot, cx: &mut App| {
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: point(px(PARK.0 as f32), px(PARK.1 as f32)),
+                size: size(px(320.), px(200.)),
+            })),
+            titlebar: None,
+            focus: false,
+            show: false,
+            kind: WindowKind::PopUp,
+            is_movable: movable,
+            is_resizable: false,
+            is_minimizable: false,
+            window_background: WindowBackgroundAppearance::Transparent,
+            ..Default::default()
+        };
+        let build = build.clone();
+        let handle = match cx.open_window(options, move |window, cx| cx.new(|cx| build(slot, window, cx))) {
+            Ok(handle) => handle,
+            Err(err) => {
+                log::error!("could not open overlay window: {err:#}");
+                return None;
+            }
+        };
+        let hwnd = handle.update(cx, |_, window, _| native::hwnd_of(window)).ok().flatten()?;
+        cx.foreground_executor()
+            .spawn(async move {
+                native::make_overlay(hwnd);
+                native::remove_frame(hwnd);
+                if click_through {
+                    native::click_through(hwnd);
+                }
+                // Shown (so it paints) but parked off-screen: its first layout places it.
+                native::move_to(hwnd, PARK.0, PARK.1);
+                native::show_no_activate(hwnd);
+            })
+            .detach();
+        Some((handle.into(), hwnd))
+    });
+    slot.0.borrow_mut().opener = Some(opener);
     Some(slot)
 }
 

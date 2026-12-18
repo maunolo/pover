@@ -69,15 +69,16 @@ const RULES: &[BonusRule] = &[
         log: r"increased Global (Armour|Defences)",
         completes: false,
     },
-    // Act 5 (no guide steps yet, so none finishes one). 1.0 logs only the books; the others are ticked by hand
-    // until it logs them too.
+    // Act 5: none finishes a step (handed in at The Hideaway, or on an optional). 1.0 logs only the books; the
+    // others are ticked by hand until it logs them too.
     BonusRule { area: "g5_3_1", cat: BonusCategory::Vitals, log: r"^5% increased maximum Life$", completes: false },
     // Handed in at The Hideaway.
     BonusRule { area: "g5_6", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
     BonusRule { area: "g5_8_2", cat: BonusCategory::Spirit, log: r"^\+40 to Spirit$", completes: false },
     BonusRule { area: "g5_4", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
     // Act 6
-    BonusRule { area: "g6_5", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
+    // Dropped by Oriana in her dream, like Mighty Silverfist's.
+    BonusRule { area: "g6_5", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: true },
     // The Beast's: handed in by Doryani at the endgame town.
     BonusRule { area: "g6_6_2", cat: BonusCategory::Passive, log: PASSIVE_BOOK, completes: false },
 ];
@@ -324,6 +325,9 @@ mod tests {
         assert_eq!(area_of(match_bonus(&d, at(5, Some("g5_town")), book, none)), Some("g5_6"));
         assert_eq!(area_of(match_bonus(&d, at(5, Some("g5_4")), book, none)), Some("g5_4"));
         assert_eq!(area_of(match_bonus(&d, at(6, Some("g6_5")), book, none)), Some("g6_5"));
+        // Oriana's drops in her dream and finishes her step; the others are handed in elsewhere.
+        assert!(match_bonus(&d, at(6, Some("g6_5")), book, none).unwrap().completes);
+        assert!(!match_bonus(&d, at(5, Some("g5_4")), book, none).unwrap().completes);
         let oriana = bonus_key(&d.bonuses[match_bonus(&d, at(6, Some("g6_5")), book, none).unwrap().index]);
         let beast = match_bonus(&d, at(6, Some("g_endgame_town")), book, |k| k == oriana);
         assert_eq!(area_of(beast), Some("g6_6_2"));

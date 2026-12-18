@@ -403,7 +403,7 @@ mod tests {
         assert_eq!(d.act_of("hideoutfelled"), None);
         assert!(GameData::is_town("g1_town"));
         assert_eq!(d.last_act(), 6);
-        assert!((4..=6).contains(&d.last_guide_act()));
+        assert_eq!(d.last_guide_act(), 6);
         assert!(d.map_mods.iter().any(|m| m.id == "048"));
         assert!(d.bonuses.iter().any(|b| b.title == "+10% Cold Resistance" && b.value == Some(10)));
         assert!(d.bonuses.iter().any(|b| b.warn.as_deref() == Some("All three choices are permanent.")));

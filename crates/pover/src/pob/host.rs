@@ -239,16 +239,42 @@ pub fn run(pob_dir: &Path, user_dir: Option<&Path>) -> i32 {
             return 1;
         }
     }
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
+    // Requests come through a reader thread, so a quiet moment can be told apart from a busy one.
+    let (tx, lines) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut garbage = false;
+    loop {
+        let line = match lines.recv_timeout(COLLECT_AFTER) {
+            Ok(line) => line,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Quiet after some work: Lua's collector lets the heap grow to twice what is in use (a support
+                // ranking leaves hundreds of MB of garbage). A full collection gives it back while nothing waits.
+                if std::mem::take(&mut garbage) {
+                    let _ = lua.run("collectgarbage('collect')", "gc");
+                }
+                continue;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         if line.trim().is_empty() {
             continue;
         }
         let answer = lua.call("pover_handle", &line).unwrap_or_else(|e| error_line(&e));
         reply(&mut out, &answer);
+        garbage = true;
     }
     0
 }
+
+/// How long the worker waits with nothing to do before collecting Lua's garbage.
+const COLLECT_AFTER: std::time::Duration = std::time::Duration::from_millis(1500);
 
 fn boot(pob_dir: &Path, user_dir: Option<&Path>) -> Result<Lua, String> {
     // PoB loads its files and DLLs relative to its own folder; relative paths also spare LuaJIT the folder names

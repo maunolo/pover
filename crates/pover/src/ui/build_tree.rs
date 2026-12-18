@@ -1086,7 +1086,7 @@ impl MainWindow {
                             change(c.boss.before.dps(), c.boss.after.dps()),
                             true,
                         ))
-                        .child(cell(tr!("Map hit").into(), change(c.map.before.hit(), c.map.after.hit()), false))
+                        .child(cell(tr!("Map DPS").into(), change(c.map.before.dps(), c.map.after.dps()), false))
                         .child(cell(
                             tr!("Effective HP").into(),
                             change(c.boss.before.get("TotalEHP"), c.boss.after.get("TotalEHP")),

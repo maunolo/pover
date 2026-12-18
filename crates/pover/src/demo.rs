@@ -126,8 +126,11 @@ Coisa totalmente nova que ninguém conhece
 --------
 Corrompido";
 
-/// "history": a few price checks of the last days, for the Price checks page.
+/// "history": a few price checks of the last days, for the Price checks page. The currency check takes its price
+/// from the poe.ninja table the Economy page shows (the bench's recorded one), so the two pages agree.
 fn sample_checks(s: &mut Pover) {
+    let ex_per_div = s.market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v);
+    let perfect = s.market.divine_by_name("Perfect Exalted Orb").zip(ex_per_div).map(|(d, r)| d * r);
     let now = crate::state::now_ms();
     let hour = 3_600_000;
     let check =
@@ -142,7 +145,7 @@ fn sample_checks(s: &mut Pover) {
             value: value.map(|v| v.0),
             low: value.map(|v| v.1),
             high: value.map(|v| v.2),
-            div_rate: Some(260.0),
+            div_rate: ex_per_div.or(Some(260.0)),
             listed: if value.is_some() { 37 } else { 0 },
             confidence: value.map(|_| Confidence::High),
             url: "https://www.pathofexile.com/trade2/search/poe2/Standard".into(),
@@ -156,8 +159,13 @@ fn sample_checks(s: &mut Pover) {
     let mut list = vec![
         check("Andvarius", "Gold Ring", "Unique", "Rings", 4 * 24 * hour, Some((780.0, 520.0, 1300.0))),
         check("Storm Coil", "Snakewood Shortbow", "Rare", "Bows", 26 * hour, None),
-        check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, Some((120.0, 115.0, 128.0))),
-        check("Grim Bane", "Snakewood Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),
+        // Yesterday's price: a little under today's.
+        check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, {
+            let v = perfect.unwrap_or(120.0) * 0.97;
+            Some((v, v * 0.95, v * 1.06))
+        }),
+        // The bow of the price check scenarios, at the price their recorded listings give.
+        check("Grim Bane", "Snakewood Shortbow", "Rare", "Bows", 2 * hour, Some((1.0, 1.0, 2.0))),
         check("Behemoth Bite", "Vicious Talisman", "Rare", "Talismans", hour / 2, Some((3.0, 2.0, 4.0))),
     ];
     list[2].bulk = true;
@@ -176,7 +184,23 @@ fn sample_checks(s: &mut Pover) {
 
 pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
     if what.split(',').any(|p| p.trim() == "history" || p.trim().starts_with("page:history")) {
-        state.update(cx, |s, _| sample_checks(s));
+        // After poe.ninja's currency table (recorded) is in, or failed.
+        state.update(cx, |s, cx| s.ensure_ninja("Currency", cx));
+        let state = state.clone();
+        cx.spawn(async move |cx| {
+            for _ in 0..100 {
+                let loading = state.read_with(cx, |s, _| s.market.tables_loading.contains("Currency")).unwrap_or(false);
+                if !loading {
+                    break;
+                }
+                cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
+            }
+            let _ = state.update(cx, |s, cx| {
+                sample_checks(s);
+                cx.notify();
+            });
+        })
+        .detach();
     }
     let page = what.split(',').find_map(|p| p.trim().strip_prefix("page:").map(str::to_string));
     // The campaign page on its first step: the character in The Riverbank, whatever the game log last said.

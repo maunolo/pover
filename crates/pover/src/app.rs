@@ -35,18 +35,27 @@ pub fn config_dir() -> PathBuf {
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("pover")
 }
 
+/// Debug builds: the heap at this point of start-up, in the log (the benchmark's memory report).
+pub fn checkpoint(_what: &str) {
+    #[cfg(debug_assertions)]
+    crate::memory::checkpoint(_what);
+}
+
 pub fn run(cx: &mut App) {
+    checkpoint("before start-up");
     text_input::bind_keys(cx);
 
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<AppEvent>();
     // English until the settings load (Pover::new switches to the saved language).
     let data: &'static GameData = GameData::get(Lang::En);
+    checkpoint("game data");
     let log_ctl = Arc::new(Mutex::new(LogControl::default()));
     let hotkey_tx = tx.clone();
     let hotkeys = Hotkeys::spawn(move |action| {
         let _ = hotkey_tx.unbounded_send(AppEvent::Hotkey(action));
     });
     let state = state::install(cx, Pover::new(data, config_dir(), hotkeys, log_ctl.clone()));
+    checkpoint("state");
 
     watchers::spawn_log_reader(log_ctl, tx.clone());
     if !instance::separate() {
@@ -56,44 +65,42 @@ pub fn run(cx: &mut App) {
 
     let hud = {
         let st = state.clone();
-        overlay::open(cx, true, move |slot, _, cx| Hud::new(slot, st, cx))
+        overlay::open(true, false, move |slot, _, cx| Hud::new(slot, st.clone(), cx))
     };
     let item = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| ItemPopup::new(slot, st, cx))
+        overlay::open(false, false, move |slot, _, cx| ItemPopup::new(slot, st.clone(), cx))
     };
     let menu = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| QuickMenu::new(slot, st, cx))
+        overlay::open(false, false, move |slot, _, cx| QuickMenu::new(slot, st.clone(), cx))
     };
     let price = {
         let st = state.clone();
-        overlay::open(cx, true, move |slot, _, cx| PricePopup::new(slot, st, cx))
+        overlay::open(true, false, move |slot, _, cx| PricePopup::new(slot, st.clone(), cx))
     };
     let stash = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| StashLayer::new(slot, st, cx))
+        overlay::open(false, true, move |slot, _, cx| StashLayer::new(slot, st.clone(), cx))
     };
-    if let Some(hwnd) = stash.as_ref().map(overlay::Slot::hwnd) {
-        // The tags let the mouse through to the stash.
-        cx.foreground_executor().spawn(async move { native::click_through(hwnd) }).detach();
-    }
     let stash_strip = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| StashStrip::new(slot, st, cx))
+        overlay::open(false, false, move |slot, _, cx| StashStrip::new(slot, st.clone(), cx))
     };
     let card = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| GuideCard::new(slot, st, cx))
+        overlay::open(false, false, move |slot, _, cx| GuideCard::new(slot, st.clone(), cx))
     };
     let notice = {
         let st = state.clone();
-        overlay::open(cx, false, move |slot, _, cx| GuideNotice::new(slot, st, cx))
+        overlay::open(false, false, move |slot, _, cx| GuideNotice::new(slot, st.clone(), cx))
     };
+    checkpoint("overlays");
     // After an update the new Pover comes back where the player clicked Update.
     let updated = std::env::args().any(|a| a == crate::update::UPDATED_ARG);
     let show = !state.read(cx).config.window.start_minimized || updated;
     let main = open_main(cx, &state, show);
+    checkpoint("main window");
     state.update(cx, |s, _| {
         s.windows.hud = hud;
         s.windows.item = item;
@@ -141,9 +148,13 @@ pub fn run(cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(TICK).await;
-            if ticker.update(cx, |s, cx| s.tick(cx)).is_err() {
-                break;
-            }
+            let alive = ticker.update(cx, |s, cx| {
+                s.tick(cx);
+                s.windows.overlays().cloned().collect::<Vec<_>>()
+            });
+            let Ok(overlays) = alive else { break };
+            // Hidden overlays give back their window's memory after a while.
+            let _ = cx.update(|cx| overlays.iter().for_each(|slot| slot.close_if_idle(cx)));
         }
     })
     .detach();

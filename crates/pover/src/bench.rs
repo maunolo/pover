@@ -159,7 +159,9 @@ pub fn start(state: &Entity<Pover>, cx: &mut App) {
         cx.background_executor().timer(Duration::from_millis(min_wait)).await;
         // Quiet for 1.5 s in a row (no request out, no build being calculated), 45 s at most.
         let mut quiet_since: Option<Instant> = None;
+        let mut mem = crate::memory::Tracker::default();
         while started.elapsed() < Duration::from_secs(45) {
+            mem.sample();
             let busy = state.read_with(cx, |s, _| pob_busy(s)).unwrap_or(false) || !crate::net::idle();
             match (busy, quiet_since) {
                 (true, _) => quiet_since = None,
@@ -196,7 +198,14 @@ pub fn start(state: &Entity<Pover>, cx: &mut App) {
                 list
             })
             .unwrap_or_default();
-        let saved = cx.background_executor().spawn(async move { capture_all(&out, &name, &shown) }).await;
+        let saved = cx
+            .background_executor()
+            .spawn(async move {
+                let saved = capture_all(&out, &name, &shown);
+                mem.save(&out, &name);
+                saved
+            })
+            .await;
         log::info!("bench: saved {saved} window(s) after {:.1}s", started.elapsed().as_secs_f32());
         let _ = cx.update(|cx| cx.quit());
     })

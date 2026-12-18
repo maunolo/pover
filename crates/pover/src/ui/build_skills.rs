@@ -314,10 +314,7 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .child(div().flex_1().child(small(tr!("Supports"), theme::faint())))
-                .child(small(
-                    if crate::ui::build::per_use() { tr!("adds to boss damage") } else { tr!("adds to boss DPS") },
-                    theme::faint(),
-                )),
+                .child(small(tr!("adds to boss DPS"), theme::faint())),
         );
         let count = gems.supports().count();
         for g in gems.supports() {
@@ -484,14 +481,7 @@ impl MainWindow {
             Some(Err(e)) => return out.child(text(e, theme::danger())),
             Some(Ok(c)) => c,
         };
-        out = out.child(small(
-            if crate::ui::build::per_use() {
-                tr!("Boss damage per use with each, compared with now · click one to try it in the stats")
-            } else {
-                tr!("Boss DPS with each, compared with now · click one to try it in the stats")
-            },
-            theme::faint(),
-        ));
+        out = out.child(small(tr!("Boss DPS with each, compared with now · click one to try it in the stats"), theme::faint()));
         let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();
         let all = self.pages.pob_skill_all || !filter.is_empty();
         let total = shown.len();

@@ -26,3 +26,18 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[profile.bench-mem]
+# The memory benchmark (bench\run.ps1 -Exe target\bench-mem\pover.exe): release code with the benchmark hooks
+# (they live behind debug_assertions), so the numbers are close to what players run.
+inherits = "release"
+debug-assertions = true
+overflow-checks = false
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+
+[profile.bench-mem.package."*"]
+# Dependencies as in release: GPUI turns on Direct3D's debug layer with debug assertions.
+debug-assertions = false

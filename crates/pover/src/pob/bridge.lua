@@ -92,6 +92,8 @@ local function offenceOutput(output)
 	return output
 end
 
+local perUse
+
 local function pick(output)
 	local out = obj()
 	local off = offenceOutput(output)
@@ -105,6 +107,12 @@ local function pick(output)
 	out.Hit = num(off.AverageHit) or num(off.MainHand and off.MainHand.AverageHit)
 		or num(off.OffHand and off.OffHand.AverageHit) or num(off.AverageDamage)
 	out.Dps = num(off.CombinedDPS) or num(off.TotalDPS)
+	-- A skill that hits once per use: PoB's number is the damage of one use. Its DPS is that times uses per
+	-- second (used back to back), so speed counts as it does for any other skill.
+	if perUse() and out.Dps then
+		out.PerUse = out.Dps
+		out.Dps = num(out.Dps * (num(off.Speed) or 0))
+	end
 	return out
 end
 
@@ -421,7 +429,7 @@ local function speedKind()
 end
 
 -- The main skill hits once per use (a travel skill like Whirling Blades): PoB shows its average damage, not a DPS.
-local function perUse()
+perUse = function()
 	local player = env() and env().player
 	local skill = player and player.mainSkill
 	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags
