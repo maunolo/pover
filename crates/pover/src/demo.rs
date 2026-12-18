@@ -275,6 +275,7 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                 "game-pt" => {
                     s.config.language.game = pover_core::i18n::Lang::Pt;
                     pover_core::i18n::set_game_lang(pover_core::i18n::Lang::Pt);
+                    s.data = pover_core::data::GameData::get(s.config.language.app);
                     s.ensure_pt_dicts(cx);
                 }
                 "hud" => {

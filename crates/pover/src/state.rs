@@ -156,18 +156,9 @@ pub struct Windows {
 impl Windows {
     /// Every overlay.
     pub fn overlays(&self) -> impl Iterator<Item = &Slot> {
-        [
-            &self.hud,
-            &self.item,
-            &self.menu,
-            &self.price,
-            &self.stash,
-            &self.stash_strip,
-            &self.card,
-            &self.notice,
-        ]
-        .into_iter()
-        .flatten()
+        [&self.hud, &self.item, &self.menu, &self.price, &self.stash, &self.stash_strip, &self.card, &self.notice]
+            .into_iter()
+            .flatten()
     }
 }
 
@@ -275,7 +266,9 @@ impl Pover {
         crate::theme::apply(crate::theme::from_config(&config.appearance));
         i18n::set_lang(config.language.app);
         i18n::set_game_lang(config.language.game);
-        let data = if config.language.app == Lang::En { data } else { GameData::get(config.language.app) };
+        // In Pover's language, with the game client's names of areas and bosses.
+        let english = config.language.app == Lang::En && config.language.game == Lang::En;
+        let data = if english { data } else { GameData::get(config.language.app) };
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
         let price_log = db.load_price_checks();
@@ -734,6 +727,7 @@ impl Pover {
         log::info!("game client language: {} (from a copied item)", lang.name());
         l.game = lang;
         i18n::set_game_lang(lang);
+        self.data = GameData::get(self.config.language.app);
         self.config_changed(cx);
         cx.refresh_windows();
     }
@@ -1381,6 +1375,7 @@ impl Pover {
         self.config.language.game = lang;
         self.config.language.game_picked = true;
         i18n::set_game_lang(lang);
+        self.data = GameData::get(self.config.language.app);
         if lang == Lang::Pt {
             self.ensure_pt_dicts(cx);
         }

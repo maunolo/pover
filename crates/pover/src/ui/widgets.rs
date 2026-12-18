@@ -411,6 +411,24 @@ pub fn stat_card(value: impl Into<SharedString>, label: impl Into<SharedString>,
         .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(label.into()))
 }
 
+/// A button that can't be used now: greyed, with why on hover.
+pub fn disabled_button(id: impl Into<ElementId>, label: impl Into<SharedString>, why: SharedString) -> Stateful<Div> {
+    div()
+        .id(id.into())
+        .px_2()
+        .h(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::border()))
+        .text_color(rgb(theme::faint()))
+        .text_size(px(12.))
+        .child(label.into())
+        .tooltip(tip(vec![why]))
+}
+
 /// Text that acts like a link.
 pub fn link(
     id: impl Into<ElementId>,
@@ -434,7 +452,8 @@ pub fn progress_bar(pct: f32, color: u32) -> Div {
         .h(px(6.))
         .w_full()
         .rounded(px(3.))
-        .bg(rgb(theme::raised()))
+        // The empty track stays visible on any panel.
+        .bg(rgba(theme::with_alpha(theme::text(), 0.12)))
         .child(div().h_full().rounded(px(3.)).w(gpui::relative(pct.clamp(0., 100.) / 100.)).bg(rgb(color)))
 }
 
@@ -445,6 +464,7 @@ pub fn chip(text: impl Into<SharedString>, color: u32) -> Div {
         .py(px(1.))
         .rounded(px(3.))
         .bg(rgba(theme::with_alpha(color, 0.14)))
+        .when(theme::outlines(), |d| d.border_1().border_color(rgba(theme::with_alpha(color, 0.8))))
         .text_color(rgb(color))
         .text_size(px(11.))
         .child(text.into())

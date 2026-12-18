@@ -19,27 +19,32 @@ const REPO: &str = "https://github.com/maunolo/pover";
 /// Reads a hotkey from the config.
 type Binding = fn(&Hotkeys) -> &String;
 
-/// (name, binding, what it does), most used first.
-fn hotkey_rows() -> [(&'static str, Binding, &'static str); 11] {
+/// (group, name, binding, what it does), most used first in each group.
+fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 11] {
+    let (prices, menus, campaign) = (tr!("Prices"), tr!("Menus and chat"), tr!("Campaign"));
     [
         (
+            prices,
             tr!("Price check"),
             |h| &h.price_check,
             tr!("Copies the item under the mouse and prices it on the trade site. Closes when the mouse moves away."),
         ),
         (
+            prices,
             tr!("Price check (pinned)"),
             |h| &h.price_check_locked,
             tr!("The same, but the window stays until you close it."),
         ),
         (
+            prices,
             tr!("Stash prices (hold)"),
             |h| &h.stash_prices,
             tr!(
-                "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more)."
+                "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Price check), it also prices the Remnant reward window."
             ),
         ),
         (
+            prices,
             "Omnikey",
             |h| &h.omnikey,
             tr!(
@@ -47,50 +52,69 @@ fn hotkey_rows() -> [(&'static str, Binding, &'static str); 11] {
             ),
         ),
         (
+            menus,
             tr!("Regex menu"),
             |h| &h.regex_menu,
             tr!(
                 "Your saved searches: press 1–9, or the arrows and Enter, to paste one into the stash or vendor search."
             ),
         ),
-        (tr!("Macro menu"), |h| &h.macro_menu, tr!("Your chat macros: press 1–9 to send one.")),
-        (tr!("Go to hideout"), |h| &h.hideout, tr!("Sends /hideout in chat.")),
-        (tr!("Show / hide HUD"), |h| &h.toggle_hud, tr!("Shows or hides the campaign HUD.")),
-        (tr!("Pause timer"), |h| &h.pause, tr!("Pauses or resumes the speedrun timer.")),
-        (tr!("Previous step"), |h| &h.prev, tr!("Moves the campaign guide one step back.")),
-        (tr!("Next step"), |h| &h.next, tr!("Moves the campaign guide one step forward.")),
+        (menus, tr!("Macro menu"), |h| &h.macro_menu, tr!("Your chat macros: press 1–9 to send one.")),
+        (menus, tr!("Go to hideout"), |h| &h.hideout, tr!("Sends /hideout in chat.")),
+        (campaign, tr!("Show / hide HUD"), |h| &h.toggle_hud, tr!("Shows or hides the campaign HUD.")),
+        (campaign, tr!("Pause timer"), |h| &h.pause, tr!("Pauses or resumes the speedrun timer.")),
+        (campaign, tr!("Previous step"), |h| &h.prev, tr!("Moves the campaign guide one step back.")),
+        (campaign, tr!("Next step"), |h| &h.next, tr!("Moves the campaign guide one step forward.")),
     ]
 }
 
+/// A key to press, or something to do with the mouse.
+enum Input {
+    Keys(&'static str),
+    Mouse(&'static str),
+}
+
 /// Keys and clicks that are not settings. Holding ESC says so when it is turned off.
-fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
-    [
+fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
+    vec![
         (
-            tr!("Hold ESC"),
+            Input::Keys(tr!("Hold ESC")),
             if esc_on {
                 tr!("In game: brings Pover's window over the game. A short ESC still reaches the game.")
             } else {
                 tr!("Off: turn it on in Settings → Window.")
             },
         ),
-        ("ESC", tr!("In Pover's window: hides it again.")),
-        ("Ctrl+F  Ctrl+V", tr!("In game: pastes a search Pover copied into the stash or vendor search.")),
-        (tr!("Click a line"), tr!("Price check: searches for that line, or drops it.")),
+        (Input::Keys("ESC"), tr!("In Pover's window: hides it again.")),
+        (Input::Keys("Ctrl+F  Ctrl+V"), tr!("In game: pastes a search Pover copied into the stash or vendor search.")),
+        (Input::Mouse(tr!("Click a line")), tr!("Price check: searches for that line, or drops it.")),
         (
-            tr!("Scroll min / max"),
+            Input::Mouse(tr!("Scroll over min or max")),
             tr!("Price check: changes the bound. A click sets it to the item's value or clears it."),
         ),
-        (tr!("Drag the header"), tr!("Moves the campaign HUD or the price check.")),
-        ("Ctrl+Z / Ctrl+Y", tr!("Crafting: undoes a step, or takes it again.")),
         (
-            tr!("Double-click"),
-            tr!(
-                "Crafting: a currency's icon uses it on the item (or drag it onto the item). One click only shows its odds."
-            ),
+            Input::Mouse(tr!("Double-click min or max")),
+            tr!("Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after."),
         ),
-        (tr!("Right-click"), tr!("Passive tree: an attribute passive switches to the next attribute.")),
-        (tr!("Tray icon"), tr!("Left click opens Pover, right click shows the menu.")),
+        (Input::Mouse(tr!("Drag the header")), tr!("Moves the campaign HUD or the price check.")),
+        (Input::Mouse("‹  ›"), tr!("Campaign HUD and Guide page: the previous or next step, by hand.")),
+        (Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Crafting: undoes a step, or takes it again.")),
+        (
+            Input::Mouse(tr!("Double-click a currency")),
+            tr!("Crafting: uses it on the item (or drag it onto the item). One click only shows its odds."),
+        ),
+        (
+            Input::Mouse(tr!("Drag · wheel")),
+            tr!("Passive tree: moves it, zooms in or out. ◎ your tree, ✦ your ascendancy, ⤢ the whole tree."),
+        ),
+        (Input::Mouse(tr!("Right-click")), tr!("Passive tree: an attribute passive switches to the next attribute.")),
+        (Input::Mouse(tr!("Tray icon")), tr!("Left click opens Pover, right click shows the menu.")),
     ]
+}
+
+/// A mouse action: plain text, not a key cap (it isn't a key to press).
+fn mouse(text: &str) -> Div {
+    div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::text())).child(text.to_string())
 }
 
 /// A cap per key: "Ctrl+F  Ctrl+V" (two spaces) are pressed one after the other ("then"), "Ctrl+Z / Ctrl+Y" are
@@ -129,9 +153,9 @@ fn keycap(key: &str) -> Div {
         .child(if off { tr!("Not set").to_string() } else { key.to_string() })
 }
 
-/// One row: the key in a fixed column, then the name and what it does.
-fn key_row(key: Div, name: Option<&str>, text: &str) -> Div {
-    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(156.)).flex_none().flex().child(key)).child(
+/// One row: the key in a fixed column (`w` wide), then the name and what it does.
+fn key_row(key: Div, w: f32, name: Option<&str>, text: &str) -> Div {
+    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(w)).flex_none().flex().child(key)).child(
         div()
             .flex_1()
             .min_w(px(0.))
@@ -166,23 +190,38 @@ impl MainWindow {
                 tr!("Change them in Settings"),
                 cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
             )))
-            // A key (or "Not set") opens Settings at the hotkeys, to change it.
-            .children(hotkey_rows().iter().enumerate().map(|(k, (name, key, text))| {
+            // Under a small heading per group. A key (or "Not set") opens Settings at the hotkeys, to change it.
+            .children(hotkey_rows().iter().enumerate().flat_map(|(k, (group, name, key, text))| {
+                let first = k == 0 || hotkey_rows()[k - 1].0 != *group;
                 let cap = div()
                     .id(("help-key", k))
                     .cursor_pointer()
                     .hover(|d| d.opacity(0.8))
                     .child(keycap(key(&hotkeys)))
                     .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
-                key_row(div().child(cap), Some(*name), text)
+                let head = first.then(|| {
+                    div()
+                        .pt(px(if k == 0 { 0. } else { 6. }))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::accent()))
+                        .child(group.to_string())
+                });
+                head.into_iter().chain(std::iter::once(key_row(div().child(cap), 104., Some(*name), text)))
             }))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+            .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
                 "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
             )));
 
-        let other = panel()
-            .child(section_title(tr!("Other keys and clicks")))
-            .children(other_keys(esc_on).iter().map(|(key, text)| key_row(key_sequence(key), None, text)));
+        let other = panel().child(section_title(tr!("Other keys and clicks"))).children(
+            other_keys(esc_on).into_iter().map(|(input, text)| {
+                let key = match input {
+                    Input::Keys(k) => key_sequence(k),
+                    Input::Mouse(m) => mouse(m),
+                };
+                key_row(key, 150., None, text)
+            }),
+        );
 
         let links = [
             ("help-repo", tr!("Pover on GitHub"), REPO.to_string()),
@@ -216,7 +255,7 @@ impl MainWindow {
                     .truncate()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .text_color(rgb(theme::muted()))
                     .child(dir),
             );
 

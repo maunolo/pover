@@ -180,6 +180,8 @@ pub struct MapSearch {
     pub text: String,
     pub avoid_used: Vec<String>,
     pub want_used: Vec<String>,
+    /// Each piece of the search and the modifier (or property) it stands for, in the search's order.
+    pub pieces: Vec<(String, String)>,
     /// Modifiers with no unique snippet (cannot be searched).
     pub no_token: Vec<String>,
     /// Modifiers that did not fit in the 250 characters.
@@ -232,7 +234,8 @@ pub fn build(cfg: &MapInfoConfig, defs: &[MapModDef], tokens: &HashMap<String, S
                 res.cut.push(id);
                 continue;
             }
-            parts.push(tok);
+            parts.push(tok.clone());
+            res.pieces.push((id.clone(), tok));
             res.avoid_used.push(id);
         }
         if !parts.is_empty() {
@@ -263,7 +266,8 @@ pub fn build(cfg: &MapInfoConfig, defs: &[MapModDef], tokens: &HashMap<String, S
                 res.cut.push(id);
                 continue;
             }
-            parts.push(tok);
+            parts.push(tok.clone());
+            res.pieces.push((id.clone(), tok));
             res.want_used.push(id);
         }
         terms.extend(shape(&parts));

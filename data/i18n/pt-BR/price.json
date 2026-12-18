@@ -269,5 +269,9 @@
   "Lower the minimums by {}% and search again": "Baixar os mínimos em {}% e buscar de novo",
   "Area level {}": "Nível da área {}",
   "Traded": "Negociado",
-  "{} augments · scroll for more": "{} aprimoramentos · role para ver mais"
+  "{} augments · scroll for more": "{} aprimoramentos · role para ver mais",
+  "Socketables": "Engastáveis",
+  "few trades": "poucas trocas",
+  "How many poe.ninja saw traded on the currency exchange in its last count. Sorting goes by their worth.": "Quantos o poe.ninja viu trocados na troca de moedas na última contagem. A ordem vai pelo valor deles.",
+  "or click an item in the table": "ou clique num item da tabela"
 }

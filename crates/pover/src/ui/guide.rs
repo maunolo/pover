@@ -885,12 +885,11 @@ impl MainWindow {
                 && start > end + 1
             {
                 list = list.child(
-                    div()
-                        .px(px(12.))
-                        .py(px(3.))
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("Levels {}–{}: no step in this guide", end + 1, start - 1)),
+                    div().px(px(12.)).py(px(3.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                        "Levels {}–{}: no step in this guide",
+                        end + 1,
+                        start - 1
+                    )),
                 );
             }
             if !st.group.is_empty() && group != Some(st.group.as_str()) {

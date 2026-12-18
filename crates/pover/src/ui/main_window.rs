@@ -30,8 +30,8 @@ use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, panel,
-    primary_button, reward_chip, section_title, title_target, toggle,
+    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, one_line, panel,
+    primary_button, reward_chip, section_title, tip, title_target, toggle,
 };
 use crate::update::UpdateStatus;
 
@@ -254,7 +254,7 @@ impl Default for Pages {
             rw_closed: HashSet::new(),
             maps_tab: MapsTab::Profiles,
             picker: None,
-            catalog_open: false,
+            catalog_open: true,
             catalog_kind: None,
             catalog_legacy: false,
             profile_form: None,
@@ -724,8 +724,6 @@ pub(crate) fn flip(
     }
 }
 
-const ROMAN: [&str; 8] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
-
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.pages.craft.refocus) {
@@ -917,9 +915,10 @@ impl Render for MainWindow {
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.hide_main(true, cx))),
             );
 
-        // As wide as its longest label needs (the Portuguese ones are longer), never narrower than 150.
+        // One width in every language (the longest label, Portuguese "Checagens de preço", fits): the pages don't
+        // move when the language changes.
         let sidebar = div()
-            .min_w(px(150.))
+            .w(px(172.))
             .flex_none()
             .p(px(6.))
             .flex()
@@ -1023,10 +1022,8 @@ impl MainWindow {
         // Every act, also those the guide has no steps for yet.
         let last_act = s.data.last_act();
         let with_steps: HashSet<u32> = view.steps.iter().map(|st| st.act).collect();
-        let empty_acts: Vec<&str> = (1..=last_act)
-            .filter(|a| !with_steps.contains(a))
-            .filter_map(|a| ROMAN.get(a as usize - 1).copied())
-            .collect();
+        let empty_acts: Vec<String> =
+            (1..=last_act).filter(|a| !with_steps.contains(a)).map(|a| a.to_string()).collect();
 
         let acts = div()
             .flex()
@@ -1060,7 +1057,8 @@ impl MainWindow {
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .cursor_pointer()
-                    .child(ROMAN.get(a as usize - 1).copied().unwrap_or("?"))
+                    // "Act" then 1…6: the acts as the timer, Rewards and Runs write them.
+                    .child(a.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
@@ -1072,7 +1070,7 @@ impl MainWindow {
                         .ml(px(4.))
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
-                        .child(tr!("{}: no guide steps yet (the timer still times them)", empty_acts.join(", "))),
+                        .child(tr!("Act {}: no guide steps yet (the timer still times them)", empty_acts.join(", "))),
                 )
             });
 
@@ -1170,6 +1168,13 @@ impl MainWindow {
                             .child(area),
                     ),
             );
+            // Steps ahead: their first hint on one line, to plan a few steps on.
+            if !current
+                && !done
+                && let Some(n) = st.notes.first()
+            {
+                text = text.child(one_line(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(n.clone())));
+            }
             if !current {
                 let bonuses = bonuses_of(s.data, st);
                 if !bonuses.is_empty() {
@@ -1418,33 +1423,42 @@ impl MainWindow {
             (Some(c), None) => (tr!("Lv. {}", c), None),
             _ => (tr!("Waiting for the game log").to_string(), None),
         };
-        let scale = div().flex().gap(px(2.)).children((-6..=4).map(|d: i32| {
-            let on = info.diff == Some(d)
-                || (d == -6 && info.diff.is_some_and(|x| x < -6))
-                || (d == 4 && info.diff.is_some_and(|x| x > 4));
-            let shade = if d > 0 {
-                if d == 1 { 0xfb923c } else { theme::danger() }
-            } else {
-                let gap = 3 + (info.char_level.unwrap_or(1) / 16) as i32 - d.abs();
-                match gap {
-                    g if g < 0 => theme::danger(),
-                    0 => theme::warn(),
-                    _ => theme::good(),
-                }
-            };
-            div()
-                .flex_1()
-                .h(px(16.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(2.))
-                .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(9.))
-                .text_color(rgb(if on { theme::bg() } else { theme::faint() }))
-                .child(if d > 0 { format!("+{d}") } else { d.to_string() })
-        }));
+        // The area's level against yours, from 4 below to 6 above: each box coloured as the verdict for it.
+        let above = info.diff.map(|d| -d);
+        let scale = div()
+            .id("level-scale")
+            .flex()
+            .gap(px(2.))
+            .children((-4..=6).map(|a: i32| {
+                let on = above == Some(a)
+                    || (a == -4 && above.is_some_and(|x| x < -4))
+                    || (a == 6 && above.is_some_and(|x| x > 6));
+                let shade = level_color(
+                    &pover_core::level::LevelInfo::new(
+                        Some(info.char_level.unwrap_or(1)),
+                        Some((info.char_level.unwrap_or(1) as i32 + a).max(1) as u32),
+                    )
+                    .state,
+                );
+                div()
+                    .flex_1()
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(2.))
+                    .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(9.))
+                    .text_color(rgb(if on { theme::bg() } else { theme::faint() }))
+                    .child(if a > 0 { format!("+{a}") } else { a.to_string() })
+            }))
+            .tooltip(tip(vec![
+                tr!("The area's level against yours.").into(),
+                tr!("Green: full experience, at a good pace.").into(),
+                tr!("Below you (left): you are ahead of the route; move on.").into(),
+                tr!("Far above you (right): less experience and harder monsters.").into(),
+            ]));
         panel()
             .child(
                 div().flex().child(section_title(tr!("Area level"))).child(div().flex_1()).child(
@@ -1496,9 +1510,10 @@ impl MainWindow {
         let c = &s.config;
         let st = &self.state;
         let reset = st.clone();
+        let hint =
+            |text: &'static str| div().pl(px(42.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         panel()
-            .child(section_title(tr!("Overlay")))
-            .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(section_title(tr!("Guide options")))
             .child(toggle(
                 "o-auto",
                 tr!("Auto-advance from log"),
@@ -1511,15 +1526,12 @@ impl MainWindow {
                 c.guide.show_optionals,
                 flip(st, |c| &mut c.guide.show_optionals),
             ))
-            .child(toggle(
-                "o-league",
-                tr!("League start route"),
-                c.guide.league_start,
-                flip(st, |c| &mut c.guide.league_start),
-            ))
             .child(button("o-reset", tr!("Restart the guide"), move |_, _, cx| {
                 reset.update(cx, |s, cx| s.guide_reset(cx))
             }))
+            .child(div().pt(px(6.)).child(section_title(tr!("Over the game"))))
+            .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(hint(tr!("The current step and the timer in a small window over the game.")))
     }
 }
 

@@ -231,15 +231,20 @@ struct AtlasFile {
     maps: Vec<AtlasMap>,
 }
 
+/// Every area's id and English name.
+pub fn area_names() -> Vec<(String, String)> {
+    let areas: AreasFile = serde_json::from_str(AREAS_JSON).expect("data/areas.json");
+    areas.areas.into_iter().map(|a| (a.id, a.name)).collect()
+}
+
 impl GameData {
-    /// The bundled data with the guide in `lang`, loaded once per language.
+    /// The bundled data with the guide in `lang` and the campaign's names in the game client's language
+    /// ([`crate::i18n::game_lang`]), loaded once for each.
     pub fn get(lang: Lang) -> &'static Self {
-        static EN: OnceLock<GameData> = OnceLock::new();
-        static PT: OnceLock<GameData> = OnceLock::new();
-        match lang {
-            Lang::En => EN.get_or_init(|| Self::load_in(Lang::En)),
-            Lang::Pt => PT.get_or_init(|| Self::load_in(Lang::Pt)),
-        }
+        static DATA: [OnceLock<GameData>; 4] = [const { OnceLock::new() }; 4];
+        let game = crate::i18n::game_lang();
+        let at = (lang as usize) * 2 + game as usize;
+        DATA[at].get_or_init(|| Self::load_with(lang, game))
     }
 
     /// Loads the bundled data in English.
@@ -247,9 +252,15 @@ impl GameData {
         Self::load_in(Lang::En)
     }
 
-    /// Loads the bundled data. The guide and the campaign bonuses are written in Portuguese, with an English
-    /// version of their text on top. The JSON is part of the binary, so a parse error is a build bug.
+    /// Loads the bundled data with English names.
     pub fn load_in(lang: Lang) -> Self {
+        Self::load_with(lang, Lang::En)
+    }
+
+    /// Loads the bundled data. The guide and the campaign bonuses are written in Portuguese, with an English
+    /// version of their text on top; with a Portuguese game client (`game`), the areas, bosses and quests take the
+    /// names it shows. The JSON is part of the binary, so a parse error is a build bug.
+    pub fn load_with(lang: Lang, game: Lang) -> Self {
         let english = lang == Lang::En;
         let areas: AreasFile = serde_json::from_str(AREAS_JSON).expect("data/areas.json");
         let guide: GuideFile = serde_json::from_str(GUIDE_JSON).expect("data/guide.json");
@@ -312,6 +323,26 @@ impl GameData {
             }
         }
 
+        let mut areas = areas;
+        let mut steps: Vec<Step> = steps;
+        if game == Lang::Pt {
+            let pt_text = lang == Lang::Pt;
+            let names = |t: &mut String| *t = crate::campaign_names::in_text(t, pt_text);
+            for a in &mut areas.areas {
+                if let Some(pt) = crate::campaign_names::area(&a.id) {
+                    a.name = pt.to_string();
+                }
+            }
+            for s in &mut steps {
+                names(&mut s.title);
+                s.notes.iter_mut().for_each(names);
+                s.optionals.iter_mut().for_each(|o| names(&mut o.text));
+            }
+            for b in &mut bonuses {
+                names(&mut b.place);
+                names(&mut b.how);
+            }
+        }
         let area_index = areas.areas.iter().enumerate().map(|(i, a)| (a.id.clone(), i)).collect();
         Self {
             areas: areas.areas,

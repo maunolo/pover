@@ -335,29 +335,13 @@ pub(crate) fn stats_column(
         }))
         .children(
             crits
-                .then(|| {
-                    line(
-                        tr!("Crit chance"),
-                        boss,
-                        crit,
-                        |v| format!("{v:.1}%"),
-                        GOLD,
-                        Change::Plain(points),
-                    )
-                })
+                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), GOLD, Change::Plain(points)))
                 .flatten(),
         )
         .children(
             lucky
                 .then(|| {
-                    line(
-                        tr!("Effective crit"),
-                        boss,
-                        effective,
-                        |v| format!("{v:.1}%"),
-                        GOLD,
-                        Change::Plain(points),
-                    )
+                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), GOLD, Change::Plain(points))
                 })
                 .flatten(),
         )

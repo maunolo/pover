@@ -176,5 +176,21 @@
   "Always": "Sempre",
   "Risk": "Risco",
   "Farm": "Farm",
-  "◉ Always": "◉ Sempre"
+  "◉ Always": "◉ Sempre",
+  "Avoid waystones": "Evitar {g:waystone:pl:l}",
+  "Find waystones": "Procurar {g:waystone:pl:l}",
+  "✓ Waystones without modifiers of 1 skull or more.": "✓ {g:waystone:pl} sem modificadores de 1 caveira ou mais.",
+  "✓ Waystones without 3-skull modifiers.": "✓ {g:waystone:pl} sem modificadores de 3 caveiras.",
+  "✓ Waystones without modifiers of {} skulls or more.": "✓ {g:waystone:pl} sem modificadores de {} caveiras ou mais.",
+  "✓ With all the 3-star modifiers.": "✓ Com todos os modificadores de 3 estrelas.",
+  "✓ With at least one of the 3-star modifiers.": "✓ Com pelo menos um dos modificadores de 3 estrelas.",
+  "What each piece finds": "O que cada trecho encontra",
+  "Each piece is a bit of text only that modifier has among waystone modifiers.": "Cada trecho é um pedaço de texto que só esse modificador tem entre os modificadores de {g:waystone:l}.",
+  "Waystone properties always show.": "As propriedades da {g:waystone:l} sempre aparecem.",
+  "All maps": "Todos os mapas",
+  "{} runs": "{} corridas",
+  "Slowest maps": "Mapas mais lentos",
+  "Deadliest maps": "Mapas mais mortais",
+  "No death so far.": "Nenhuma morte até agora.",
+  "No map run recorded yet. Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. O Pover anota o tempo e as mortes de cada mapa sozinho quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui."
 }

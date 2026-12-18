@@ -19,7 +19,7 @@ use crate::market::Market;
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, link, panel, section_title, tip};
 use crate::win32::window::open_external;
 
 /// Category chip for the player's starred items.
@@ -83,6 +83,28 @@ fn amount_label(v: f64) -> String {
     }
 }
 
+/// How many of it were traded: poe.ninja counts the volume in divine orbs.
+fn traded(item: &NinjaItem) -> Option<f64> {
+    (item.divine > 0.0 && item.volume > 0.0).then(|| item.volume / item.divine)
+}
+
+/// Too few trades for its change and history to mean much.
+fn few_trades(item: &NinjaItem) -> bool {
+    traded(item).is_some_and(|n| n < 3.0)
+}
+
+/// An amount in the unit [`value_label`] doesn't use: exalted orbs from 1 divine up, divine orbs below.
+fn other_unit(divine: f64, rates: Option<Rates>) -> Option<String> {
+    let r = rates.filter(|r| r.exalted > 0.0)?;
+    if divine >= 1.0 {
+        Some(format!("{} ex", format_amount((divine * r.exalted).round())))
+    } else if divine > 0.0 {
+        Some(format!("{} div", amount_label(divine)))
+    } else {
+        None
+    }
+}
+
 fn change_label(change: Option<f64>) -> (String, u32) {
     match change {
         Some(c) if c.abs() < 0.05 => ("0.0%".into(), theme::muted()),
@@ -97,12 +119,17 @@ fn star(id: ElementId, on: bool, state: &Entity<Pover>, item_id: String) -> impl
     div()
         .id(id)
         .w(px(18.))
+        .h(px(18.))
         .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
         .font_family(theme::FONT_SYMBOL)
-        .text_size(px(12.))
+        .text_size(px(14.))
         .cursor_pointer()
-        .text_color(rgb(if on { theme::gold() } else { theme::faint() }))
-        .hover(|d| d.text_color(rgb(theme::gold())))
+        .text_color(rgb(if on { theme::gold() } else { theme::muted() }))
+        .hover(|d| d.text_color(rgb(theme::gold())).bg(rgb(theme::panel_hi())))
         .child(if on { "★" } else { "☆" })
         .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             cx.stop_propagation();
@@ -319,28 +346,36 @@ impl MainWindow {
             if r.chaos > 0.0 {
                 divine.push(format!("{} chaos", format_number(r.chaos)));
             }
-            panel()
-                .child(section_title(tr!("Exchange rates")))
-                .child(rate_line("Divine Orb", divine))
-                .when(r.chaos > 0.0, |d| {
-                    d.child(rate_line("Chaos Orb", vec![format!("{} ex", format_number(r.exalted / r.chaos))]))
-                })
+            div().flex().flex_col().gap(px(6.)).child(rate_line("Divine Orb", divine)).when(r.chaos > 0.0, |d| {
+                d.child(rate_line("Chaos Orb", vec![format!("{} ex", format_number(r.exalted / r.chaos))]))
+            })
         });
 
-        // ---- categories
-        let mut cats = vec![
-            choice("eco-fav", tr!("★ Favorites ({})", favorites.len()), cat == FAVORITES, {
-                cx.listener(|this, _, _, cx| {
-                    this.pages.eco_cat = FAVORITES.into();
-                    cx.notify();
-                })
+        // ---- categories, in groups (a group wraps to the next line whole); favorites first once there are some
+        let fav_chip = choice("eco-fav", tr!("★ Favorites ({})", favorites.len()), cat == FAVORITES, {
+            cx.listener(|this, _, _, cx| {
+                this.pages.eco_cat = FAVORITES.into();
+                cx.notify();
             })
-            .into_any_element(),
-        ];
+        })
+        .into_any_element();
+        let group_of = |kind: &str| match kind {
+            "Currency" | "Fragments" | "Essences" | "Ritual" => 0,
+            "Runes" | "SoulCores" | "Idols" => 1,
+            "UncutGems" | "LineageSupportGems" => 2,
+            _ => 3,
+        };
+        let group_names = [tr!("Currency"), tr!("Socketables"), tr!("Gems"), tr!("League")];
+        let mut grouped: [Vec<gpui::AnyElement>; 4] = Default::default();
+        let mut fav_chip = Some(fav_chip);
+        if !favorites.is_empty() || cat == FAVORITES {
+            grouped[0].push(fav_chip.take().unwrap_or_else(|| div().into_any_element()));
+        }
         for (kind, label) in m.ninja_categories() {
             let loading = m.tables_loading.contains(&kind);
             let text = if loading { format!("{label} …") } else { label.clone() };
-            cats.push(
+            let g = group_of(&kind);
+            grouped[g].push(
                 choice(ElementId::Name(format!("eco-c-{kind}").into()), text, cat == kind, {
                     let st = st.clone();
                     cx.listener(move |this, _, _, cx| {
@@ -353,6 +388,18 @@ impl MainWindow {
                 .into_any_element(),
             );
         }
+        if let Some(f) = fav_chip {
+            grouped[3].push(f);
+        }
+        let cats = grouped.into_iter().zip(group_names).filter(|(c, _)| !c.is_empty()).map(|(chips, name)| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).mr(px(2.)).child(name.to_uppercase()))
+                .children(chips)
+        });
 
         // ---- rows
         let items = shown_items(m, &query, &cat, favorites, self.pages.eco_sort);
@@ -419,34 +466,52 @@ impl MainWindow {
                 )
             })
             .collect();
-        let converter = panel()
+        let converter = div()
             .w(px(440.))
             .flex_none()
-            .child(section_title(tr!("Convert")))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().w(px(80.)).flex_none().child(amount_input))
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Convert")))
+                    .child(div().w(px(70.)).flex_none().child(amount_input))
                     .child(div().flex().flex_wrap().gap(px(4.)).children(unit_chips)),
             )
             .child(
                 div()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(answer_color))
-                    .child(answer),
-            )
-            .when(picked.is_none(), |d| {
-                d.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("Click an item in the table to convert it too.")),
-                )
-            });
+                    .flex()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(answer_color))
+                            .child(answer),
+                    )
+                    .when(picked.is_none(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::faint()))
+                                .child(tr!("or click an item in the table")),
+                        )
+                    }),
+            );
+        let strip = panel().child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(div().flex_1().min_w(px(0.)).children(rate_cards))
+                .child(div().w(px(1.)).h(px(44.)).bg(rgb(theme::border())))
+                .child(converter),
+        );
 
         let sort_head = |id: &'static str, label: &'static str, sort: EcoSort, width: f32, cx: &Context<Self>| {
             let on = self.pages.eco_sort == sort;
@@ -477,17 +542,30 @@ impl MainWindow {
             .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
             .child(div().w(px(60.)).flex_none())
             .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
-            .child(sort_head("eco-s-volume", tr!("Traded"), EcoSort::Volume, 70., cx))
-            .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx));
+            .child(
+                div()
+                    .id("eco-s-volume-tip")
+                    .tooltip(tip(vec![
+                        tr!("Traded").into(),
+                        tr!("How many poe.ninja saw traded on the currency exchange in its last count. Sorting goes by their worth.").into(),
+                    ]))
+                    .child(sort_head("eco-s-volume", tr!("Traded"), EcoSort::Volume, 70., cx)),
+            )
+            .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx))
+            .child(div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("or")))
+            .child(div().w(px(10.)).flex_none());
         let rows: Vec<_> = items
             .iter()
             .enumerate()
             .map(|(i, item)| {
                 let on = picked.is_some_and(|p| p.id == item.id);
                 let fav = favorites.contains(&item.id);
-                let (change, color) = change_label(item.change);
-                // The line takes the change's colour: grey when flat.
-                let trend = if item.change.is_some() { color } else { theme::muted() };
+                let few = few_trades(item);
+                let (change, color) =
+                    if few { (tr!("few trades").to_string(), theme::faint()) } else { change_label(item.change) };
+                // The line takes the change's colour: grey when flat or too few trades to tell.
+                let trend = if item.change.is_some() && !few { color } else { theme::muted() };
+                let count = traded(item);
                 let (id, category, details) = (item.id.clone(), item.category.clone(), item.details_id.clone());
                 let st = st.clone();
                 div()
@@ -526,7 +604,7 @@ impl MainWindow {
                             .flex_none()
                             .flex()
                             .justify_end()
-                            .text_size(px(12.))
+                            .text_size(px(if few { 11. } else { 12. }))
                             .text_color(rgb(color))
                             .child(change),
                     )
@@ -539,7 +617,10 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(theme::faint()))
-                            .child(format!("{} div", format_amount(item.volume.round()))),
+                            .child(match count {
+                                Some(n) => format_amount(n.round()),
+                                None => "—".to_string(),
+                            }),
                     )
                     .child(
                         div()
@@ -552,6 +633,27 @@ impl MainWindow {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::gold()))
                             .child(value_label(item.divine, rates)),
+                    )
+                    // The same in the other unit, to compare rows across the 1 divine line.
+                    .child(
+                        div()
+                            .w(px(84.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .children(other_unit(item.divine, rates)),
+                    )
+                    // Opens its history (and puts it in the converter).
+                    .child(
+                        div()
+                            .w(px(10.))
+                            .flex_none()
+                            .text_size(px(13.))
+                            .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
+                            .child("›"),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.eco_pick = Some(id.clone());
@@ -587,9 +689,9 @@ impl MainWindow {
             );
 
         page.child(header)
-            .child(div().flex().gap(px(8.)).children(rate_cards.map(|d| d.flex_1().min_w(px(0.)))).child(converter))
+            .child(strip)
             .child(div().w(px(380.)).child(search))
-            .child(div().flex().flex_wrap().gap(px(4.)).children(cats))
+            .child(div().flex().flex_wrap().gap_x(px(14.)).gap_y(px(4.)).children(cats))
             .child(
                 div()
                     .flex()

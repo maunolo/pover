@@ -13,7 +13,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::hud::bonus_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_bar, stat_card};
+use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_bar, stat_card, tip};
 
 fn kind_label(kind: BonusKind) -> &'static str {
     match kind {
@@ -23,7 +23,7 @@ fn kind_label(kind: BonusKind) -> &'static str {
         BonusKind::Life => tr!("Life"),
         BonusKind::Mana => tr!("Mana"),
         BonusKind::Choice => tr!("Choice"),
-        BonusKind::Other => tr!("Other"),
+        BonusKind::Other => tr!("Pickup"),
     }
 }
 
@@ -39,13 +39,23 @@ impl MainWindow {
         let got: Vec<bool> = rows.iter().map(|r| s.is_checked(&bonus_key(r.bonus))).collect();
 
         // Totals over every bonus (filters do not change them).
+        // Per kind: got, all, and what the guide's progress says you should have by now.
         let sum = |kind: BonusKind| {
-            rows.iter().zip(&got).filter(|(r, _)| r.kind == kind).fold((0, 0), |(g, t), (r, ok)| {
+            rows.iter().zip(&got).filter(|(r, _)| r.kind == kind).fold((0, 0, 0), |(g, t, e), (r, ok)| {
                 let v = r.bonus.value.unwrap_or(0);
-                (g + if *ok { v } else { 0 }, t + v)
+                (g + if *ok { v } else { 0 }, t + v, e + if r.behind { v } else { 0 })
             })
         };
         let (passive, spirit) = (sum(BonusKind::Passive), sum(BonusKind::Spirit));
+        let total_label = |name: &str, expected: u32| {
+            if expected > 0 { tr!("{} · {} by now", name, expected) } else { name.to_string() }
+        };
+        let others: Vec<bool> = rows
+            .iter()
+            .zip(&got)
+            .filter(|(r, _)| !matches!(r.kind, BonusKind::Passive | BonusKind::Spirit | BonusKind::Other))
+            .map(|(_, g)| *g)
+            .collect();
         let count = got.iter().filter(|g| **g).count();
         let pct = if rows.is_empty() { 0. } else { count as f32 * 100. / rows.len() as f32 };
         let missed = rows.iter().zip(&got).filter(|(r, ok)| r.behind && !**ok).count();
@@ -53,14 +63,41 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format!("{}/{}", passive.0, passive.1), tr!("Passive points"), theme::gold()))
-            .child(stat_card(format!("{}/{}", spirit.0, spirit.1), tr!("Spirit"), theme::tag_town()))
-            .child(stat_card(format!("{count}/{}", rows.len()), tr!("Bonuses"), theme::text()))
             .child(stat_card(
-                format!("{missed}"),
-                tr!("Missed so far"),
-                if missed > 0 { theme::warn() } else { theme::faint() },
-            ));
+                format!("{}/{}", passive.0, passive.1),
+                total_label(tr!("Passive points"), passive.2),
+                theme::gold(),
+            ))
+            .child(stat_card(
+                format!("{}/{}", spirit.0, spirit.1),
+                total_label(tr!("Spirit"), spirit.2),
+                theme::tag_town(),
+            ))
+            .child(stat_card(
+                format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
+                tr!("Resistances, life, mana and charms"),
+                theme::text(),
+            ))
+            // Opens the list of the missed ones.
+            .child(
+                div()
+                    .id("rw-missed")
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .when(missed > 0, |d| d.cursor_pointer().hover(|d| d.opacity(0.85)))
+                    .child(stat_card(
+                        format!("{missed}"),
+                        if missed > 0 { tr!("Missed so far · click to see them") } else { tr!("Missed so far") },
+                        if missed > 0 { theme::warn() } else { theme::faint() },
+                    ))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if missed > 0 {
+                            this.pages.rw_status = 3;
+                            cx.notify();
+                        }
+                    })),
+            );
 
         // Filters: "act 3" in the search wins over the act chips.
         let (query_act, _) = rows.first().map(|r| search_bonus(data, r, &query)).unwrap_or((None, true));
@@ -81,25 +118,33 @@ impl MainWindow {
             })
         }));
         let status_chips = div().flex().gap(px(4.)).children(
-            [(0u8, tr!("All")), (1, tr!("Should have by now")), (2, tr!("Still to get"))].into_iter().map(
-                |(v, label)| {
-                    choice(("rw-st", v as usize), label, p.rw_status == v, {
-                        cx.listener(move |this, _, _, cx| {
-                            this.pages.rw_status = v;
-                            cx.notify();
-                        })
+            [
+                (0u8, tr!("All").to_string()),
+                (1, tr!("Should have by now").to_string()),
+                (3, tr!("Missed ({})", missed)),
+                (2, tr!("Still to get").to_string()),
+                (4, tr!("Permanent only").to_string()),
+            ]
+            .into_iter()
+            .map(|(v, label)| {
+                choice(("rw-st", v as usize), label, p.rw_status == v, {
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.rw_status = v;
+                        cx.notify();
                     })
-                },
-            ),
+                })
+            }),
         );
 
         let visible: Vec<(usize, &BonusRow)> = rows
             .iter()
             .enumerate()
             .filter(|(_, r)| act == 0 || r.bonus.act == act)
-            .filter(|(_, r)| match p.rw_status {
+            .filter(|(i, r)| match p.rw_status {
                 1 => r.behind,
                 2 => !r.behind,
+                3 => r.behind && !got[*i],
+                4 => r.kind != BonusKind::Other,
                 _ => true,
             })
             .filter(|(_, r)| search_bonus(data, r, &query).1)
@@ -172,14 +217,7 @@ impl MainWindow {
                             .font_weight(FontWeight::BOLD)
                             .child(tr!("Rewards & permanent bonuses")),
                     )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("{}% done", format!("{pct:.0}"))),
-                    ),
+                    .child(div().flex_1()),
             )
             .child(stats)
             .child(progress_bar(pct, theme::accent()))
@@ -219,10 +257,10 @@ impl MainWindow {
         let line = div()
             .id(("rw-row", i))
             .flex()
-            .items_center()
+            .items_start()
             .gap(px(8.))
             .px(px(6.))
-            .py(px(4.))
+            .py(px(5.))
             .rounded(px(4.))
             .cursor_pointer()
             .hover(|d| d.bg(rgb(theme::panel_hi())))
@@ -250,26 +288,54 @@ impl MainWindow {
                     .child(b.place.clone()),
             )
             .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
+            // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
-                    .flex_shrink_0()
-                    .max_w(px(320.))
-                    .truncate()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if got { theme::muted() } else { theme::text() }))
-                    .child(pover_core::i18n::game_text(&b.title)),
-            )
-            // How to get it, in the room the row has: the details hold all of it and the step.
-            .child(
-                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
-                    .text_size(px(12.))
-                    .text_color(rgb(theme::faint()))
-                    .child(b.how.clone()),
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(if got { theme::muted() } else { theme::text() }))
+                            .child(pover_core::i18n::game_text(&b.title)),
+                    )
+                    .when(!open, |d| {
+                        d.child(
+                            div()
+                                .overflow_hidden()
+                                .line_clamp(2)
+                                .text_ellipsis()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::muted()))
+                                .child(b.how.clone()),
+                        )
+                    }),
             )
             .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
             .when(r.now, |d| d.child(chip(tr!("Now"), theme::accent())))
-            // One affordance: the row opens (its details hold "Go to this step").
+            // Straight to the guide's step; the row itself opens the details.
+            .when_some(step_id.clone(), |d, id| {
+                d.child(
+                    div()
+                        .id(("rw-go", i))
+                        .flex_none()
+                        .px(px(6.))
+                        .py(px(1.))
+                        .rounded(px(3.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::accent()))
+                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                        .child(tr!("Step →"))
+                        .tooltip(tip(vec![tr!("Go to this step in the guide").into()]))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.go_to_step(&id, cx);
+                        })),
+                )
+            })
             .child(div().w(px(14.)).text_color(rgb(theme::muted())).child(if open { "▾" } else { "▸" }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.rw_open.remove(&i) {

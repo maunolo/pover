@@ -38,6 +38,8 @@ pub struct Palette {
     pub tag_quest: u32,
     pub tag_travel: u32,
     pub tag_town: u32,
+    /// Chips and tags drawn with an outline too (high contrast).
+    pub outlines: bool,
 }
 
 /// A palette the player can pick.
@@ -74,6 +76,7 @@ pub const SLATE: Palette = Palette {
     tag_quest: 0xf5c86a,
     tag_travel: 0x7cc4ff,
     tag_town: 0xa78bfa,
+    outlines: false,
 };
 
 /// Warm charcoal with an orange accent, like the game's own torchlit menus.
@@ -89,12 +92,12 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // Amber rather than the game's orange: desecrated and unique lines stay apart from it.
-    accent: 0xf5a524,
-    accent_hi: 0xfcd34d,
-    accent_ink: 0x2b1a02,
-    accent_dim: 0xb45309,
-    warn: 0xff8f3f,
+    // A deep ember orange: apart from the gold of prices and the yellow of rare items, and brighter than the
+    // brown-orange of unique items.
+    accent: 0xe8743b,
+    accent_hi: 0xf59e6b,
+    accent_ink: 0x2a0f02,
+    accent_dim: 0xa4481c,
     ..SLATE
 };
 
@@ -121,17 +124,17 @@ const TWILIGHT: Palette = Palette {
 
 /// Blue-grey surfaces with a sky-blue accent.
 const FROST: Palette = Palette {
-    bg: 0x0d131b,
-    side: 0x090e14,
-    panel: 0x131b25,
-    panel_hi: 0x1a2431,
-    raised: 0x253344,
-    border: 0x1f2a37,
-    border_hi: 0x2f3e51,
-    card: 0x101820,
-    text: 0xebf1f7,
-    muted: 0x9aa8b7,
-    faint: 0x7b8898,
+    bg: 0x0d1520,
+    side: 0x080f18,
+    panel: 0x14202e,
+    panel_hi: 0x1c2b3d,
+    raised: 0x283b52,
+    border: 0x2a3b50,
+    border_hi: 0x3e5470,
+    card: 0x101b27,
+    text: 0xe8f2fc,
+    muted: 0xa2b6cc,
+    faint: 0x8196ad,
     accent: 0x60a5fa,
     accent_hi: 0x93c5fd,
     accent_ink: 0x04162b,
@@ -152,8 +155,8 @@ const CONTRAST: Palette = Palette {
     border_hi: 0x9096a2,
     card: 0x08080a,
     text: 0xffffff,
-    muted: 0xe3e7ed,
-    faint: 0xb9c0cb,
+    muted: 0xe6eaf0,
+    faint: 0xcfd5de,
     accent: 0x3ee6d0,
     accent_hi: 0x7ff3e3,
     accent_ink: 0x001f1b,
@@ -163,6 +166,11 @@ const CONTRAST: Palette = Palette {
     danger: 0xff8a8a,
     info: 0x8fd0ff,
     gold: 0xffd27a,
+    tag_boss: 0xff9a9a,
+    tag_quest: 0xffd98a,
+    tag_travel: 0x9fd8ff,
+    tag_town: 0xc9b6ff,
+    outlines: true,
     ..SLATE
 };
 
@@ -264,6 +272,11 @@ colours!(
     accent_dim, good, warn, danger, info, gold, tag_boss, tag_quest, tag_travel, tag_town,
 );
 
+/// Whether chips and tags have an outline (high contrast).
+pub fn outlines() -> bool {
+    current().outlines
+}
+
 /// Selection behind text in inputs (RGBA): the accent, a quarter opaque.
 pub fn selection() -> u32 {
     with_alpha(accent(), 0.25)
@@ -295,7 +308,7 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xf5a524);
+        assert_eq!(palette("ember", None).accent, 0xe8743b);
     }
 
     #[test]

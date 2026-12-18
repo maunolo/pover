@@ -481,7 +481,10 @@ impl MainWindow {
             Some(Err(e)) => return out.child(text(e, theme::danger())),
             Some(Ok(c)) => c,
         };
-        out = out.child(small(tr!("Boss DPS with each, compared with now · click one to try it in the stats"), theme::faint()));
+        out = out.child(small(
+            tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
+            theme::faint(),
+        ));
         let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();
         let all = self.pages.pob_skill_all || !filter.is_empty();
         let total = shown.len();

@@ -11,7 +11,9 @@ use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, panel, primary_button, progress_bar, section_title, stat_card};
+use crate::ui::widgets::{
+    button, chip, disabled_button, panel, primary_button, progress_bar, section_title, stat_card,
+};
 use crate::win32::{shell, window::open_external};
 
 /// Green when faster than the record, red when slower.
@@ -86,14 +88,15 @@ impl MainWindow {
             .flex()
             .gap(px(8.))
             .child(stat_card(format_seconds(total), tr!("Total time"), theme::text()))
-            .child(stat_card(
-                if run.is_some() { tr!("Act {}", current_act) } else { "—".into() },
-                tr!("Current act"),
-                theme::text(),
-            ))
+            .child(if run.is_some() {
+                stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
+            } else {
+                stat_card(tr!("Act {}", 1), tr!("Next act · the timer starts there"), theme::muted())
+            })
             .child(match &best {
                 Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
-                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::text()),
+                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::text())
+                    .child(div().pt(px(4.)).child(progress_bar(progress, theme::accent()))),
             })
             .when_some(comparison, |d, c| {
                 d.child(stat_card(format_signed(c), tr!("Against the record"), diff_color(c)))
@@ -147,10 +150,17 @@ impl MainWindow {
                 ))
             })
             // Only once there is a run to export.
+            .when(!has_runs, |d| {
+                d.child(disabled_button(
+                    "runs-csv-off",
+                    tr!("Export to a spreadsheet (CSV)"),
+                    tr!("No runs to export yet: start the timer first.").into(),
+                ))
+            })
             .when(has_runs, |d| {
                 d.child(button(
                     "runs-csv",
-                    tr!("Export CSV"),
+                    tr!("Export to a spreadsheet (CSV)"),
                     cx.listener(move |this, _, _, cx| {
                         let s = export_state.read(cx);
                         if s.timer.state.history.is_empty() && s.timer.state.run.is_none() {
@@ -164,13 +174,15 @@ impl MainWindow {
                     }),
                 ))
             })
-            .child(button("runs-folder", tr!("Open the export folder"), |_, _, _| {
-                if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
-                    && std::fs::create_dir_all(&dir).is_ok()
-                {
-                    open_external(&dir.to_string_lossy());
-                }
-            }));
+            .when(has_runs, |d| {
+                d.child(button("runs-folder", tr!("Open the export folder"), |_, _, _| {
+                    if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
+                        && std::fs::create_dir_all(&dir).is_ok()
+                    {
+                        open_external(&dir.to_string_lossy());
+                    }
+                }))
+            });
 
         // Act table.
         let head = div()
@@ -181,6 +193,7 @@ impl MainWindow {
             .text_color(rgb(theme::faint()))
             .child(div().w(px(50.)).child(tr!("Act")))
             .child(div().flex_1().child(tr!("Progress")))
+            .child(div().w(px(96.)).flex().justify_end().child(tr!("Steps")))
             .child(div().w(px(70.)).child(tr!("Current")))
             .child(div().w(px(70.)).child(tr!("Record")))
             .child(div().w(px(80.)).child(tr!("Difference")));
@@ -203,36 +216,34 @@ impl MainWindow {
                 // Every row has the bar's room, so the selected one doesn't shift.
                 .border_l_2()
                 .border_color(if on { rgb(theme::accent()).into() } else { gpui::transparent_black() })
+                // The act's name as the timer and the other pages write it.
                 .child(
                     div()
                         .w(px(50.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .flex_none()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
                         .text_color(rgb(if on { theme::accent() } else { theme::text() }))
                         .child(tr!("Act {}", r.act)),
                 )
+                .child(div().flex_1().min_w(px(0.)).map(|d| {
+                    if r.total > 0 {
+                        d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
+                    } else {
+                        d.text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Timed, but the guide has no steps for this act yet"))
+                    }
+                }))
                 .child(
                     div()
-                        .flex_1()
+                        .w(px(96.))
+                        .flex_none()
                         .flex()
-                        .flex_col()
-                        .gap(px(3.))
-                        .when(r.total > 0, |d| {
-                            d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
-                                .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!(
-                                    "{} of {} steps",
-                                    r.done,
-                                    r.total
-                                )))
-                        })
-                        .when(r.total == 0, |d| {
-                            d.child(
-                                div()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::faint()))
-                                    .child(tr!("Timed, but the guide has no steps for this act yet")),
-                            )
-                        }),
+                        .justify_end()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::muted()))
+                        .when(r.total > 0, |d| d.child(tr!("{} of {}", r.done, r.total))),
                 )
                 // An empty value is a faint dash in every column.
                 .child(if r.secs > 0.0 {
@@ -265,23 +276,41 @@ impl MainWindow {
             let h = if v > 0.0 { (v / max * 110.0).max(2.0) } else { 0.0 };
             div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
         };
-        // Before the first timed act: where the chart will be, and what it will show.
-        let chart_empty = (bars.is_empty() && has_runs).then(|| {
+        // Before the first timed act: the chart's empty axis, each act in its place, and what it will show.
+        let chart_empty = bars.is_empty().then(|| {
             panel().child(section_title(tr!("Time per act"))).child(
                 div()
-                    .h(px(60.))
+                    .relative()
+                    .h(px(130.))
                     .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(rgb(theme::border()))
-                    .text_size(px(12.))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!(
-                        "Each act's time against your record shows here once the timer has run through an act."
-                    )),
+                    .items_end()
+                    .justify_around()
+                    .border_b_1()
+                    .border_color(rgb(theme::border_hi()))
+                    .children((1..=last_act).map(|a| {
+                        div().pb(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a))
+                    }))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(28.))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(4.))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("Your time per act charts here, beside your record."))
+                            .when(!has_runs, |d| {
+                                d.child(div().text_color(rgb(theme::faint())).child(tr!(
+                                    "Press Start: finished runs are kept, and the fastest becomes your record."
+                                )))
+                            }),
+                    ),
             )
         });
         let chart = (!bars.is_empty()).then(|| {
@@ -401,23 +430,5 @@ impl MainWindow {
             .children(chart)
             .children(chart_empty)
             .when(has_runs, |d| d.child(past_panel))
-            // Before the first run, one card says what the page will hold.
-            .when(!has_runs, |d| {
-                d.child(
-                    panel().child(section_title(tr!("No runs yet"))).child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("Press Start and the timer times each act."))
-                            .child(tr!(
-                                "Each act's time against your record shows here once the timer has run through an act."
-                            ))
-                            .child(tr!("Finished runs show up here, and the fastest becomes your record.")),
-                    ),
-                )
-            })
     }
 }

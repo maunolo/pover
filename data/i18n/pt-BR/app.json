@@ -3,7 +3,7 @@
   "Pover": "Pover",
   "Game client": "Cliente do jogo",
   "set from the items you copy": "definido pelos itens que você copia",
-  "The game client's language decides how copied items are read and the language of the regex searches.": "O idioma do cliente do jogo define como os itens copiados são lidos e o idioma das buscas regex.",
+  "The game client's language decides how copied items are read, the language of the regex searches, and the names of areas and bosses in the guide (as the game shows them).": "O idioma do cliente do jogo define como os itens copiados são lidos, o idioma das buscas regex e os nomes de áreas e chefes no guia (como o jogo os mostra).",
   "Previous step": "Etapa anterior",
   "Next step": "Próxima etapa",
   "Pause timer": "Pausar cronômetro",
@@ -162,7 +162,7 @@
   "Accent colour": "Cor de destaque",
   "The theme's own": "A do tema",
   "#rrggbb": "#rrggbb",
-  "Colours change at once, in this window and the in-game overlays. Item rarities keep the game's colours.": "As cores mudam na hora, nesta janela e nas sobreposições do jogo. As raridades dos itens mantêm as cores do jogo.",
+  "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours.": "As cores mudam na hora, nesta janela e nas sobreposições do jogo. O ponto marca o destaque do próprio tema. As raridades dos itens mantêm as cores do jogo.",
   "Ember": "Brasa",
   "Frost": "Gelo",
   "High contrast": "Alto contraste",
@@ -212,5 +212,14 @@
   "1-9 paste · ↑↓ Enter · Esc close": "1-9 cola · ↑↓ Enter · Esc fecha",
   "Open the export folder": "Abrir a pasta da exportação",
   "then": "depois",
-  "✓ Changes save on their own.": "✓ As mudanças são salvas sozinhas."
+  "✓ Changes save on their own.": "✓ As mudanças são salvas sozinhas.",
+  "Prices": "Preços",
+  "Menus and chat": "Menus e chat",
+  "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Price check), it also prices the Remnant reward window.": "Enquanto segura, preços do poe.ninja sobre a aba especial do baú que você escolhe no topo ({g:currency:pl:l}, {g:fragment:pl:l}, {g:essence:pl:l}, {g:rune:pl:l} e mais). Com a leitura da janela de recompensas dos Remanescentes ligada (Configurações → Checagem de preço), também mostra os preços dessa janela.",
+  "Scroll over min or max": "Rolar sobre mín ou máx",
+  "Double-click min or max": "Clique duplo em mín ou máx",
+  "Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after.": "Checagem de preço: digite um número; Enter mantém, ESC desiste. Depois o teclado volta para o jogo.",
+  "Campaign HUD and Guide page: the previous or next step, by hand.": "HUD da campanha e página Guia: a etapa anterior ou a próxima, à mão.",
+  "Drag · wheel": "Arrastar · roda",
+  "Passive tree: moves it, zooms in or out. ◎ your tree, ✦ your ascendancy, ⤢ the whole tree.": "Árvore passiva: move, aproxima ou afasta. ◎ sua árvore, ✦ sua ascensão, ⤢ a árvore inteira."
 }

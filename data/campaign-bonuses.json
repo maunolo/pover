@@ -59,7 +59,7 @@
    "title": "+2 Pontos de Habilidade Passiva",
    "where": "Keth",
    "area": "g2_4_1",
-   "how": "Derrote Kabala, Constrictor Queen e use o Book of Specialisation. Aproveite pra pegar o Kabala Clan Relic, que cai dos inimigos da área. Ele também pode cair em The Lost City.",
+   "how": "Derrote Kabala, Constrictor Queen e use o Book of Specialisation. Aproveite pra pegar a Kabala Clan Relic, que cai dos inimigos da área. Ela também pode cair em The Lost City.",
    "value": 2
   },
   {
@@ -76,7 +76,7 @@
    "title": "+1 Charm Slot e bônus de Charm",
    "where": "Valley of the Titans",
    "area": "g2_6",
-   "how": "Coloque o Kabala Clan Relic e o Sun Clan Relic no altar perto do waypoint. Você ganha +1 Charm Slot e escolhe um dos efeitos abaixo. Dá pra trocar o efeito voltando ao altar.",
+   "how": "Coloque a Kabala Clan Relic e a Sun Clan Relic no altar perto do waypoint. Você ganha +1 Charm Slot e escolhe um dos efeitos abaixo. Dá pra trocar o efeito voltando ao altar.",
    "options": [
     "30% increased Charm Charges gained",
     "30% increased Charm Effect Duration"
@@ -106,7 +106,7 @@
    "title": "Lesser Jeweller's Orb",
    "where": "Sandswept Marsh",
    "area": "g3_1",
-   "how": "Encontre o Orok Campfire e abra o Basket pra pegar o Orb garantido."
+   "how": "Encontre a Orok Campfire e abra o Basket pra pegar o Orb garantido."
   },
   {
    "act": 3,
@@ -224,7 +224,7 @@
    "title": "Bônus de defesa à escolha",
    "where": "Whakapanu Island",
    "area": "g4_3_1",
-   "how": "Derrote The Great White One e entregue o Shark Fin pra Kaimana em Ngakanu ou Kingsmarch, conforme seu progresso. Escolha uma Lesson e use-a.",
+   "how": "Derrote The Great White One e entregue a Shark Fin pra Kaimana em Ngakanu ou Kingsmarch, conforme seu progresso. Escolha uma Lesson e use-a.",
    "options": [
     "Kaom's Lesson: 30% increased Global Armour, Evasion and Energy Shield",
     "Rakiata's Lesson: 15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating e 12% faster start of Energy Shield Recharge"
@@ -254,7 +254,7 @@
    "title": "+40 {g:spirit}",
    "where": "Blighted Crypt",
    "area": "g5_8_2",
-   "how": "The Blighted: destrua o Heart of the Blight, derrote o Blighted Revulsion e use o Gemcrust Skull.",
+   "how": "The Blighted: destrua o Heart of the Blight, derrote a Blighted Revulsion e use o Gemcrust Skull.",
    "value": 40
   },
   {

@@ -1015,7 +1015,7 @@ impl MainWindow {
                     }),
             )))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                "Colours change at once, in this window and the in-game overlays. Item rarities keep the game's colours."
+                "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours."
             )));
 
         // ---- languages
@@ -1054,7 +1054,7 @@ impl MainWindow {
                     }),
             ))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                "The game client's language decides how copied items are read and the language of the regex searches."
+                "The game client's language decides how copied items are read, the language of the regex searches, and the names of areas and bosses in the guide (as the game shows them)."
             )));
 
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).

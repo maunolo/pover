@@ -18,7 +18,9 @@ use crate::images::Picture;
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, icon_button, link, menu_row, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{
+    button, chip, icon_button, link, menu_row, panel, primary_button, section_title, tip, toggle,
+};
 use crate::win32::shell::date_time;
 use crate::win32::window::open_external;
 
@@ -58,11 +60,25 @@ fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
         .child(text.into())
 }
 
-/// The sound, minimap icon and beam of a look.
-fn extras(style: &Style) -> Vec<Div> {
+/// The sound, minimap icon and beam of a look. `key` tells apart the sound chips' tooltips.
+fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
     let mut out = Vec::new();
-    if let Some((id, _)) = style.sound.as_ref().filter(|_| style.plays()) {
-        out.push(chip(tr!("♪ sound {}", id), theme::info()));
+    if let Some((id, volume)) = style.sound.as_ref().filter(|_| style.plays()) {
+        let why = if id.chars().all(|c| c.is_ascii_digit()) {
+            tr!(
+                "The game's alert sound {} (of its 16) at volume {} of 300: it plays when such an item drops.",
+                id,
+                volume
+            )
+        } else {
+            tr!("A sound of the game's: {}, at volume {} of 300.", id, volume)
+        };
+        out.push(
+            chip(tr!("♪ sound {}", id), theme::info())
+                .id(ElementId::Name(format!("loot-sound-{key}").into()))
+                .tooltip(tip(vec![why.into()]))
+                .into_any_element(),
+        );
     }
     // The minimap icon and the beam in their colours (and the icon in its shape), as the game draws them.
     let swatch = |glyph: &'static str, color: &str, text: String| {
@@ -74,10 +90,10 @@ fn extras(style: &Style) -> Vec<Div> {
             .child(text)
     };
     if let Some((_, c, shape)) = style.shown_icon() {
-        out.push(swatch(shape_glyph(&shape.to_string()), &c.to_string(), format!("{c} {shape}")));
+        out.push(swatch(shape_glyph(&shape.to_string()), &c.to_string(), format!("{c} {shape}")).into_any_element());
     }
     if let Some((c, _)) = style.shown_effect() {
-        out.push(swatch("┃", &c.to_string(), tr!("beam {}", c)));
+        out.push(swatch("┃", &c.to_string(), tr!("beam {}", c)).into_any_element());
     }
     out
 }
@@ -146,7 +162,11 @@ fn describe(c: &Change, tiers: &[TierList]) -> String {
 /// What the page shows, read from the state at once (the listeners need the window's context free).
 struct View {
     name: String,
+    /// The file it was imported from, without ".filter".
+    file: Option<String>,
     version: String,
+    /// When the filter's maker last changed it (an online filter's header, "2025-04-07").
+    updated: String,
     imported: u64,
     changes: Vec<Change>,
     folder: Option<PathBuf>,
@@ -158,11 +178,22 @@ struct View {
     has_filter: bool,
     /// The edits are not all in the file saved for the game.
     unsaved: bool,
-    /// The tier lists: (its `$type`, its name to show, matches the search).
-    lists: Vec<(String, String, bool)>,
+    /// The tier lists, grouped (by the first word of their `$type`) and sorted.
+    lists: Vec<ListRow>,
     /// The list shown.
     list: Option<TierList>,
     check: Option<Check>,
+}
+
+/// A tier list in the index on the left.
+struct ListRow {
+    /// Its `$type`.
+    list: String,
+    /// Its group's name ("Currency"), empty for the lists alone in theirs (under "Other lists").
+    group: String,
+    /// Its name in the group.
+    name: String,
+    matches: bool,
 }
 
 /// What the filter does with the item copied last.
@@ -191,13 +222,42 @@ impl View {
                 || filter::list_label(&l.list).to_lowercase().contains(query)
                 || l.tiers.iter().any(|t| t.bases.iter().any(|b| b.to_lowercase().contains(query)))
         };
-        let lists: Vec<(String, String, bool)> =
-            all_lists.iter().map(|l| (l.list.clone(), filter::list_label(&l.list), matches(l))).collect();
-        // The list picked, unless the search hides it: then the first it shows.
-        let list = all_lists
+        let head = |list: &str| list.split("->").next().unwrap_or_default().to_string();
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for l in all_lists {
+            *count.entry(head(&l.list)).or_default() += 1;
+        }
+        let mut lists: Vec<ListRow> = all_lists
             .iter()
-            .find(|l| Some(l.list.as_str()) == picked && matches(l))
-            .or_else(|| all_lists.iter().find(|l| matches(l)))
+            .map(|l| {
+                let first = head(&l.list);
+                let (group, name) = if count.get(&first).copied().unwrap_or_default() > 1 {
+                    let name = match l.list.split_once("->") {
+                        Some((_, rest)) => filter::list_label(rest),
+                        None => tr!("General").to_string(),
+                    };
+                    (filter::list_label(&first), name)
+                } else {
+                    (String::new(), filter::list_label(&l.list))
+                };
+                ListRow { list: l.list.clone(), group, name, matches: matches(l) }
+            })
+            .collect();
+        // Groups by name, "Other lists" last; "General" first in its group.
+        lists.sort_by(|a, b| {
+            (a.group.is_empty(), &a.group, a.list.contains("->"), &a.name).cmp(&(
+                b.group.is_empty(),
+                &b.group,
+                b.list.contains("->"),
+                &b.name,
+            ))
+        });
+        // The list picked, unless the search hides it: then the first it shows.
+        let find = |list: &str| all_lists.iter().find(|l| l.list == list);
+        let list = picked
+            .filter(|p| lists.iter().any(|r| r.list == *p && r.matches))
+            .or_else(|| lists.iter().find(|r| r.matches).map(|r| r.list.as_str()))
+            .and_then(find)
             .cloned();
         let check = edited.zip(s.last_copied.as_ref()).map(|(f, item)| {
             let out = f.check(item, s.game.area_level);
@@ -223,7 +283,12 @@ impl View {
         });
         View {
             name: loot.name.clone(),
+            file: loot.from.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().to_string()),
             version: edited.and_then(|f| f.online.as_ref()).map(|h| h.filter_version.clone()).unwrap_or_default(),
+            updated: edited
+                .and_then(|f| f.online.as_ref())
+                .map(|h| h.last_update.chars().take(10).collect())
+                .unwrap_or_default(),
             imported: loot.imported,
             changes: loot.changes.clone(),
             folder: w.and_then(|w| w.folder.clone()),
@@ -260,13 +325,18 @@ impl MainWindow {
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Loot filter")))
             .child(div().flex_1())
-            .child(icon_button(
-                "loot-refresh",
-                "↻",
-                cx.listener(|this, _, _, cx| {
-                    this.state.update(cx, |s, cx| s.loot_open(cx));
-                }),
-            ));
+            .child(
+                div()
+                    .id("loot-refresh-tip")
+                    .tooltip(tip(vec![tr!("Look in the game's filter folder again").into()]))
+                    .child(icon_button(
+                        "loot-refresh",
+                        "↻",
+                        cx.listener(|this, _, _, cx| {
+                            this.state.update(cx, |s, cx| s.loot_open(cx));
+                        }),
+                    )),
+            );
         let mut page = div()
             .id("loot-page")
             .size_full()
@@ -308,10 +378,19 @@ impl MainWindow {
                 theme::muted(),
             )
         };
-        let mut about = vec![tr!("Imported {}", date_time(v.imported))];
-        if !v.version.is_empty() {
-            about.push(tr!("version {}", v.version));
+        // Named after its file: an online filter's own name is often FilterBlade's default ("New").
+        let title = v.file.clone().unwrap_or_else(|| v.name.clone());
+        let mut about = Vec::new();
+        if title != v.name && !v.name.is_empty() {
+            about.push(tr!("\"{}\" in your account", v.name));
         }
+        if !v.version.is_empty() {
+            about.push(tr!("filter version {}", v.version));
+        }
+        if !v.updated.is_empty() {
+            about.push(tr!("updated by its maker {}", v.updated));
+        }
+        about.push(tr!("imported {}", date_time(v.imported)));
         let edits = v.changes.len();
         let folder = v.folder.clone();
         let reset_armed = self.armed("loot-reset");
@@ -328,9 +407,7 @@ impl MainWindow {
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .child(
-                                div().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(v.name.clone()),
-                            )
+                            .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(title))
                             .child(small(about.join(" · "), theme::faint())),
                     )
                     .child(
@@ -355,7 +432,12 @@ impl MainWindow {
                     .gap(px(6.))
                     .child(primary_button(
                         "loot-save",
-                        tr!("Save for the game"),
+                        match edits {
+                            _ if !v.unsaved => tr!("Save for the game").to_string(),
+                            0 => tr!("Save for the game").to_string(),
+                            1 => tr!("Save 1 edit for the game").to_string(),
+                            n => tr!("Save {} edits for the game", n),
+                        },
                         cx.listener(|this, _, _, cx| {
                             if let Some(file) = this.state.update(cx, |s, cx| s.loot_save(cx)) {
                                 this.toast(tr!("Saved {}", file), theme::good(), cx);
@@ -467,11 +549,38 @@ impl MainWindow {
             theme::faint(),
         ));
         let files: Vec<FilterFile> = v.files.iter().filter(|f| !f.name.starts_with("Pover - ")).cloned().collect();
-        if v.folder.is_none() {
+        let Some(folder) = v.folder.clone() else {
             return box_.child(note(tr!("Windows didn't say where your Documents folder is."), theme::danger()));
-        }
+        };
+        // Where Pover looked, and what to do when the filter wanted isn't there.
+        let where_ = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(small(tr!("Looked in {}", folder.display()), theme::faint()))
+            .child(link(if first { "loot-files-open-first" } else { "loot-files-open" }, tr!("Open the folder"), {
+                let folder = folder.clone();
+                move |_, _, _| open_external(&folder.to_string_lossy())
+            }))
+            .child(link(
+                if first { "loot-files-again-first" } else { "loot-files-again" },
+                tr!("Look again"),
+                cx.listener(|this, _, _, cx| {
+                    this.state.update(cx, |s, cx| s.loot_open(cx));
+                }),
+            ));
+        let missing = note(
+            tr!(
+                "Not listed? After \"Save & Sync\" on FilterBlade, start the game once so it downloads the filter; or put a downloaded .filter file in this folder. Then press Look again."
+            ),
+            theme::faint(),
+        );
         if files.is_empty() {
-            return box_.child(note(tr!("No filter in the game's folder yet."), theme::warn()));
+            return box_
+                .child(note(tr!("No filter in the game's folder yet."), theme::warn()))
+                .child(missing)
+                .child(where_);
         }
         let mut rows = div().flex().flex_col().gap(px(2.));
         for (i, f) in files.into_iter().enumerate() {
@@ -519,7 +628,7 @@ impl MainWindow {
                     )),
             );
         }
-        box_.child(rows)
+        box_.child(rows).child(missing).child(where_)
     }
 
     /// What the filter does with the item copied last.
@@ -542,7 +651,7 @@ impl MainWindow {
                 if hidden { tr!("hidden") } else { tr!("shown") },
                 if hidden { theme::warn() } else { theme::good() },
             ))
-            .children(extras(&c.style));
+            .children(extras(&c.style, "check"));
         let mut lines = Vec::new();
         if c.none {
             lines.push(note(tr!("No rule of the filter picks it: the game shows it as it is."), theme::muted()));
@@ -585,7 +694,20 @@ impl MainWindow {
                     .items_center()
                     .gap(px(4.))
                     .child(note(tr!("Move {} to:", c.base), theme::muted()));
-                for (i, t) in l.tiers.iter().enumerate().filter(|(_, t)| t.name != tier.name && !t.bases.is_empty()) {
+                for (i, t) in l.tiers.iter().enumerate().filter(|(_, t)| !t.bases.is_empty()) {
+                    // Where it is now, in its place among the others.
+                    if t.name == tier.name {
+                        moves = moves.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(3.))
+                                .opacity(0.55)
+                                .child(label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
+                                .child(small(tr!("now"), theme::muted())),
+                        );
+                        continue;
+                    }
                     let change = Change::Move {
                         list: list.clone(),
                         base: c.base.clone(),
@@ -619,19 +741,6 @@ impl MainWindow {
     ) -> Div {
         let box_ = panel().child(section_title(tr!("Tiers"))).child(div().flex_none().child(search));
         let shown = v.list.as_ref().map(|l| l.list.clone());
-        // The list shown is in view, even when it is far down (an item checked from its list).
-        if shown != self.pages.loot_scrolled
-            && let Some(at) =
-                v.lists.iter().filter(|(_, _, m)| *m).position(|(l, _, _)| Some(l.as_str()) == shown.as_deref())
-        {
-            // At the top of the column: the column can be taller than the part of it the page shows. GPUI scrolls with
-            // the column's place from the frame before, so the scroll waits for a frame that has placed the rows.
-            if self.pages.loot_scroll.bounds_for_item(at).is_some() {
-                self.pages.loot_scroll.scroll_to_top_of_item(at);
-                self.pages.loot_scrolled = shown.clone();
-            }
-            cx.notify();
-        }
         let mut lists = div()
             .id("loot-lists")
             .track_scroll(&self.pages.loot_scroll)
@@ -643,17 +752,41 @@ impl MainWindow {
             .flex_col()
             .gap(px(1.));
         let mut any = false;
-        for (i, (list, name, matches)) in v.lists.iter().enumerate() {
-            if !matches {
+        // The rows' places among the column's children (the headings are children too), for the scroll below.
+        let mut child = 0;
+        let mut shown_at = None;
+        let mut group: Option<&str> = None;
+        let grouped = v.lists.iter().any(|r| !r.group.is_empty());
+        for (i, r) in v.lists.iter().enumerate() {
+            if !r.matches {
                 continue;
             }
             any = true;
-            let list = list.clone();
+            if grouped && group != Some(r.group.as_str()) {
+                group = Some(r.group.as_str());
+                let heading = if r.group.is_empty() { tr!("Other lists").to_string() } else { r.group.clone() };
+                lists = lists.child(
+                    div()
+                        .px(px(8.))
+                        .pt(px(if child == 0 { 0. } else { 6. }))
+                        .pb(px(1.))
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme::faint()))
+                        .child(heading.to_uppercase()),
+                );
+                child += 1;
+            }
+            let list = r.list.clone();
             let on = shown.as_deref() == Some(list.as_str());
+            if on {
+                shown_at = Some(child);
+            }
+            child += 1;
             lists = lists.child(
                 menu_row(
                     ("loot-list", i),
-                    name.clone(),
+                    r.name.clone(),
                     None,
                     on,
                     cx.listener(move |this, _, _, cx| {
@@ -668,6 +801,18 @@ impl MainWindow {
                 .border_l_2()
                 .border_color(rgb(if on { theme::accent() } else { theme::panel() })),
             );
+        }
+        // The list shown is in view, even when it is far down (an item checked from its list).
+        if shown != self.pages.loot_scrolled
+            && let Some(at) = shown_at
+        {
+            // At the top of the column: the column can be taller than the part of it the page shows. GPUI scrolls with
+            // the column's place from the frame before, so the scroll waits for a frame that has placed the rows.
+            if self.pages.loot_scroll.bounds_for_item(at).is_some() {
+                self.pages.loot_scroll.scroll_to_top_of_item(at.saturating_sub(1));
+                self.pages.loot_scrolled = shown.clone();
+            }
+            cx.notify();
         }
         if v.lists.is_empty() {
             return box_.child(note(
@@ -751,7 +896,7 @@ impl MainWindow {
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
                 theme::faint(),
             ))
-            .children(extras(&t.style))
+            .children(extras(&t.style, &i.to_string()))
             .child(div().flex_1());
         // The base picked goes here.
         if let Some((l, base, from)) = pick.clone()
@@ -768,11 +913,13 @@ impl MainWindow {
                 }),
             ));
         }
+        // Moving a base: "Move here" is the one bright control; the others wait.
+        let mut controls = div().flex().items_center().gap(px(8.)).when(pick.is_some(), |d| d.opacity(0.4));
         if t.visibility == Visibility::Minimal {
-            head = head.child(chip(tr!("minimal"), theme::muted()));
+            controls = controls.child(chip(tr!("minimal"), theme::muted()));
         } else {
             let change = Change::Show { list: list.list.clone(), tier: t.name.clone(), show: hidden };
-            head = head.child(toggle(
+            controls = controls.child(toggle(
                 id("show"),
                 if hidden { tr!("Hidden") } else { tr!("Shown") },
                 !hidden,
@@ -782,7 +929,7 @@ impl MainWindow {
             ));
         }
         let tier_name = t.name.clone();
-        head = head.child(button(
+        controls = controls.child(button(
             id("look"),
             if look_open { tr!("Look ▲") } else { tr!("Look ▼") },
             cx.listener(move |this, _, _, cx| {
@@ -794,6 +941,7 @@ impl MainWindow {
                 cx.notify();
             }),
         ));
+        head = head.child(controls);
 
         let mut row = div()
             .p(px(8.))
