@@ -25,11 +25,11 @@ use crate::images::Picture;
 use crate::pob::tree::{Drawing, Now};
 use crate::theme;
 use crate::ui::build::{BuildView, small, text};
-use crate::ui::build_tree::{OWN, PLANNED, REFUNDED, dot_label};
-use crate::ui::guide::{count, new_tag};
+use crate::ui::build_tree::{self, OWN, dot_label, planned};
+use crate::ui::guide::{TreeRoom, count, new_tag};
 use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
 use crate::ui::main_window::{MainWindow, Tab};
-use crate::ui::widgets::{button, chip, icon_button, section_title};
+use crate::ui::widgets::{button, icon_button, section_title};
 use crate::win32::window::open_external;
 
 pub(crate) type Pics = HashMap<Picture, PathBuf>;
@@ -41,7 +41,7 @@ pub(crate) const TREE_MIN: f32 = 240.;
 /// An ascendancy's passives (their chips).
 pub(crate) const ASCENDANCY: u32 = 0xb79cff;
 /// The most lines of a step's note under its columns (the rest is in All notes).
-const NOTE_LINES: usize = 10;
+const NOTE_LINES: usize = 4;
 
 /// A gem's picture in a small frame (the frame alone until the picture is in).
 pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
@@ -51,16 +51,52 @@ pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
         .flex_none()
         .rounded(px(size * 0.22))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::BG));
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::bg()));
     match file {
         Some(f) => frame.child(img(f).size_full().rounded(px(size * 0.22)).object_fit(ObjectFit::Cover)),
-        None => frame,
+        // No picture for this gem: a gem mark, not an empty box (it read as a checkbox).
+        None => frame
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(size * 0.55))
+            .text_color(rgb(theme::muted()))
+            .child("◆"),
     }
 }
 
-fn level_chip(level: u32) -> Div {
-    small(tr!("lv {}", level), theme::FAINT).flex_none().font_family(theme::FONT_MONO)
+/// The gap between the tree and its notables' chips, and a row of chips.
+const CHIPS_GAP: f32 = 8.;
+const CHIPS_ROW: f32 = 26.;
+
+/// An empty element the size of its parent that keeps that height in the room's field, and draws the window again
+/// when it changed.
+fn measure(room: &std::rc::Rc<std::cell::RefCell<TreeRoom>>, field: fn(&mut TreeRoom) -> &mut f32) -> gpui::Canvas<()> {
+    let room = room.clone();
+    gpui::canvas(
+        move |bounds, window, _| {
+            let v = f32::from(bounds.size.height);
+            let mut r = room.borrow_mut();
+            let at = field(&mut r);
+            if (*at - v).abs() > 1. {
+                *at = v;
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+}
+
+/// A gem's level at the right of its row, in a column of its own width (empty for a support), so the NEW tags
+/// before it line up.
+fn level_slot(level: Option<u32>) -> Div {
+    div()
+        .w(px(34.))
+        .flex_none()
+        .flex()
+        .justify_end()
+        .children(level.map(|l| small(tr!("lv {}", l), theme::faint()).font_family(theme::FONT_MONO)))
 }
 
 /// A column of the step: its title (and a note on the right), its body, and a bar of actions under it.
@@ -83,9 +119,9 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .pt(px(10.))
                 .pb(px(8.))
                 .child(section_title(title))
-                .children(right.map(|r| small(r, theme::FAINT).font_family(theme::FONT_MONO))),
+                .children(right.map(|r| small(r, theme::muted()).font_family(theme::FONT_MONO))),
         )
-        .child(div().flex_1().px(px(12.)).pb(px(10.)).child(body))
+        .child(div().flex_1().flex().flex_col().px(px(12.)).pb(px(10.)).child(body))
         .children(footer.map(|f| {
             div()
                 .min_h(px(42.))
@@ -94,7 +130,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .px(px(12.))
                 .py(px(7.))
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .child(f.flex_1().min_w(px(0.)))
         }))
 }
@@ -247,8 +283,49 @@ fn links(text: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
-/// A line of the author's notes in their colours (a heading bolder), its links opening in the browser.
-pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
+/// The colour gem names are picked out in, in notes the author left plain.
+const GEM_NAME: u32 = 0x7cc4ff;
+
+/// The names of the guide's gems to pick out in its notes, the longest first: each as the guide has it, and without
+/// its tier ("Chain I" is "Chain" in the author's words).
+pub(crate) fn gem_names(g: &Guide) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for gem in g.steps.iter().flat_map(|s| &s.skills).flat_map(|k| &k.gems) {
+        let name = gem.name.trim();
+        let bare = name.trim_end_matches([' ', 'I', 'V', 'X']).trim_end();
+        let bare = if bare.len() < name.len() && name[bare.len()..].starts_with(' ') { bare } else { name };
+        for n in [name, bare] {
+            if n.len() >= 4 && !out.iter().any(|o| o == n) {
+                out.push(n.to_string());
+            }
+        }
+    }
+    out.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    out
+}
+
+/// Where the gem names `gems` stand in `text` as whole words, outside `taken`.
+fn gem_spans(text: &str, gems: &[String], taken: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+    for name in gems {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name.as_str()).map(|a| a + from) {
+            let r = at..at + name.len();
+            from = r.end;
+            let whole = !word(text[..r.start].chars().next_back()) && !word(text[r.end..].chars().next());
+            let clear = taken.iter().chain(out.iter()).all(|t| t.end <= r.start || t.start >= r.end);
+            if whole && clear {
+                out.push(r);
+            }
+        }
+    }
+    out
+}
+
+/// A line of the author's notes in their colours (a heading bolder), its links opening in the browser, and the
+/// guide's gem names (`gems`) picked out where the author left them plain.
+pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[String]) -> AnyElement {
     let text = line.text();
     if text.trim().is_empty() {
         return div().h(px(8.)).into_any_element();
@@ -263,13 +340,20 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElemen
         at = end;
     }
     let found = links(&text);
+    if !line.heading {
+        let taken: Vec<Range<usize>> =
+            highlights.iter().map(|(r, _)| r.clone()).chain(found.iter().map(|(r, _)| r.clone())).collect();
+        for r in gem_spans(&text, gems, &taken) {
+            highlights.push((r, HighlightStyle { color: Some(rgb(GEM_NAME).into()), ..Default::default() }));
+        }
+    }
     for (range, _) in &found {
         // Over the author's colour: a link looks like one.
         highlights.retain(|(r, _)| r.end <= range.start || r.start >= range.end);
         highlights.push((
             range.clone(),
             HighlightStyle {
-                color: Some(rgb(theme::ACCENT).into()),
+                color: Some(rgb(theme::accent()).into()),
                 underline: Some(gpui::UnderlineStyle { thickness: px(1.), ..Default::default() }),
                 ..Default::default()
             },
@@ -293,7 +377,7 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElemen
     div()
         .text_size(px(12.5))
         .line_height(px(19.))
-        .text_color(rgb(theme::TEXT))
+        .text_color(rgb(theme::text()))
         .when(line.heading, |d| d.pt(px(4.)).font_weight(FontWeight::BOLD).text_color(rgb(0xe8cf8a)))
         .child(body)
         .into_any_element()
@@ -343,14 +427,23 @@ impl MainWindow {
         let wanted = gem_pictures(steps, i);
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let gems = has_gems.then(|| self.guide_gems(steps, i, &pics, cx));
+        // The tree takes the room its column has (measured as it is drawn: see `guide_tree`), measured again for
+        // another step, window size or item picked.
+        let key = format!("{}:{i}:{width}:{tree_h}:{:?}", g.id, self.pages.guide.item);
+        {
+            let mut room = self.pages.guide.room.borrow_mut();
+            if room.key != key {
+                *room = TreeRoom { key, ..TreeRoom::default() };
+            }
+        }
         let tree = has_tree.then(|| self.guide_tree(g, i, tree_w.max(TREE_MIN), tree_h, cx));
         let mut gear = has_gear.then(|| self.guide_gear(g, i, if wide { None } else { Some(width) }, cx));
         let below = if wide { None } else { gear.take() };
         let note = self.guide_note(g, i, cx);
         let level = self.state.read(cx).game.char_level;
         let next = self.guide_next(g, i, level, &pics, cx);
-        let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::BORDER));
-        let mut row = div().flex().w_full();
+        let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::border()));
+        let mut row = div().flex().flex_1().w_full();
         let mut first = true;
         for col in [gems, tree, gear].into_iter().flatten() {
             if !first {
@@ -363,9 +456,9 @@ impl MainWindow {
             .flex()
             .flex_col()
             .child(row)
-            .children(below.map(|b| div().border_t_1().border_color(rgb(theme::BORDER)).child(b)))
-            .children(note.map(|n| div().border_t_1().border_color(rgb(theme::BORDER)).child(n)))
-            .child(div().border_t_1().border_color(rgb(theme::BORDER)).child(next))
+            .children(below.map(|b| div().border_t_1().border_color(rgb(theme::border())).child(b)))
+            .children(note.map(|n| div().border_t_1().border_color(rgb(theme::border())).child(n)))
+            .child(div().border_t_1().border_color(rgb(theme::border())).child(next))
     }
 
     /// The gems: each skill with its supports, the new ones marked; those the step leaves; a stash search for the new
@@ -389,11 +482,11 @@ impl MainWindow {
                 .rounded(px(5.))
                 .border_1()
                 .border_color(rgba(if fresh {
-                    theme::with_alpha(theme::GOOD, 0.45)
+                    theme::with_alpha(theme::good(), 0.45)
                 } else {
-                    theme::with_alpha(theme::BORDER_HI, 1.)
+                    theme::with_alpha(theme::border_hi(), 1.)
                 }))
-                .bg(rgb(theme::PANEL_HI))
+                .bg(rgb(theme::panel_hi()))
                 .when(!group.enabled, |d| d.opacity(0.55));
             for gem in gems.iter().filter(|x| !x.support) {
                 card = card.child(
@@ -408,19 +501,14 @@ impl MainWindow {
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(13.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(gem.name.clone()),
-                                )
-                                .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(gem.name.clone()),
                         )
-                        .when(gem.level > 0, |d| d.child(level_chip(gem.level))),
+                        // NEW, then the level, in the same places on every row (a support has no level).
+                        .when(new.contains(gem.name.as_str()), |d| d.child(new_tag()))
+                        .child(level_slot((gem.level > 0).then_some(gem.level))),
                 );
             }
             let supports: Vec<&&StepGem> = gems.iter().filter(|x| x.support).collect();
@@ -433,13 +521,13 @@ impl MainWindow {
                     .pl(px(if only { 8. } else { 22. }))
                     .pr(px(8.))
                     .py(px(6.))
-                    .when(!only, |d| d.border_t_1().border_color(rgb(theme::BORDER)));
+                    .when(!only, |d| d.border_t_1().border_color(rgb(theme::border())));
                 for gem in supports {
                     list = list.child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(7.))
+                            .gap(px(8.))
                             .child(gem_icon(&gem.name, 16., pics))
                             .child(
                                 div()
@@ -447,10 +535,11 @@ impl MainWindow {
                                     .min_w(px(0.))
                                     .truncate()
                                     .text_size(px(12.))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(gem.name.clone()),
                             )
-                            .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                            .when(new.contains(gem.name.as_str()), |d| d.child(new_tag()))
+                            .child(level_slot(None)),
                     );
                 }
                 card = card.child(list);
@@ -469,25 +558,19 @@ impl MainWindow {
                         .py(px(2.))
                         .rounded(px(4.))
                         .border_1()
-                        .border_color(rgb(theme::BORDER))
+                        .border_color(rgb(theme::border()))
                         .child(gem_icon(name, 14., pics).opacity(0.5))
-                        .child(
-                            div().text_size(px(11.)).text_color(rgb(theme::FAINT)).line_through().child(name.clone()),
-                        ),
+                        // Grey with a minus, as "−3 gems" in the list: nothing to click, nothing dangerous.
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child("−"))
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(name.clone())),
                 );
             }
             list = list.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.))
-                    .pt(px(4.))
-                    .child(section_title(tr!("Leaving at this step")))
-                    .child(gone),
+                div().flex().flex_col().gap(px(5.)).pt(px(4.)).child(section_title(tr!("Stop using"))).child(gone),
             );
         }
         if step.skills.iter().all(|g| g.gems.iter().all(|x| !x.enabled)) {
-            list = list.child(text(tr!("This step has no gems."), theme::MUTED));
+            list = list.child(text(tr!("This step has no gems."), theme::muted()));
         }
         // The gems to pick up: the new ones (the first step's all).
         let names: Vec<String> = if before.is_some() {
@@ -497,24 +580,30 @@ impl MainWindow {
             step.gem_names().into_iter().filter(|n| seen.insert(*n)).map(String::from).collect()
         };
         let (search, n) = bg::gem_search(&names);
-        let footer = (n > 0).then(|| {
+        // Right under the gems it finds (not at the column's foot, with room between).
+        if n > 0 {
             let label = if before.is_some() {
                 count(n, tr!("for the new gem"), tr!("for the {} new gems", n))
             } else {
                 count(n, tr!("for the step's gem"), tr!("for the step's {} gems", n))
             };
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(button(
-                    "guide-gem-search",
-                    tr!("Copy a stash search"),
-                    cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
-                ))
-                .child(small(label, theme::FAINT).flex_1().min_w(px(0.)))
-        });
-        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
+            // The button, and what it copies on a line under it (never a word left alone on a wrapped line).
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(3.))
+                    .pt(px(4.))
+                    .child(button(
+                        "guide-gem-search",
+                        tr!("Copy a stash search"),
+                        cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
+                    ))
+                    .child(small(label, theme::muted())),
+            );
+        }
+        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, None, GEMS_W)
     }
 
     /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
@@ -525,7 +614,7 @@ impl MainWindow {
             return column(
                 tr!("Passive tree").into(),
                 None,
-                text(tr!("This step has no passive tree."), theme::MUTED),
+                text(tr!("This step has no passive tree."), theme::muted()),
                 None,
                 w,
             );
@@ -534,21 +623,30 @@ impl MainWindow {
         if !self.state.read(cx).guides.trees.contains_key(&version) {
             self.state.update(cx, |s, cx| s.guide_tree_want(&version, cx));
         }
-        let entry = match self.state.read(cx).guides.trees.get(&version) {
-            Some(GuideTree::Ready { drawing, art }) => Ok((drawing.clone(), art.clone())),
+        let s = self.state.read(cx);
+        let entry = match s.guides.trees.get(&version) {
+            Some(GuideTree::Ready(drawing)) => Ok((drawing.clone(), s.pob.art.get(&version))),
             Some(GuideTree::Failed(e)) => Err(Some(e.clone())),
             _ => Err(None),
         };
         let inner = w - 24.;
         let mut right = None;
         let mut refunded = false;
+        // The tree's height: the room measured in its column less the chips under it, at least `h`.
+        let room = self.pages.guide.room.clone();
+        let base = h;
+        let (h, chips_h) = {
+            let r = room.borrow();
+            let h = if r.body > 0. { (r.body - CHIPS_GAP - r.chips).floor().max(base) } else { base };
+            (h, if r.chips > 0. { r.chips } else { CHIPS_ROW })
+        };
         let body = match entry {
             Err(None) => div()
                 .h(px(h))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(text(tr!("Path of Building is drawing the passive tree…"), theme::MUTED)),
+                .child(text(tr!("Path of Building is drawing the passive tree…"), theme::muted())),
             Err(Some(e)) => {
                 let v = version.clone();
                 div()
@@ -559,7 +657,7 @@ impl MainWindow {
                     .justify_center()
                     .gap(px(8.))
                     .px(px(10.))
-                    .child(text(e, theme::WARN).text_center())
+                    .child(text(e, theme::warn()).text_center())
                     .child(button(
                         "guide-tree-retry",
                         tr!("Try again"),
@@ -577,12 +675,14 @@ impl MainWindow {
                 refunded = passives.refunded;
                 right = Some(points_text(&passives));
                 let picks = passives.picks;
-                let key = format!("{}:{i}:{}", g.id, drawing.data.version);
+                // Framed again when the tree grows into its column.
+                let key = format!("{}:{i}:{}:{}", g.id, drawing.data.version, h.round());
+                self.pages.guide.tree.place_for_step(&key, &drawing, &now, inner, h);
                 let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
                 let mut chips = div().flex().flex_wrap().gap(px(5.));
                 for (id, name, asc) in picks {
                     let (label, color) =
-                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, PLANNED) };
+                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, planned()) };
                     chips = chips.child(
                         div()
                             .id(("guide-tree-pick", id as usize))
@@ -603,9 +703,21 @@ impl MainWindow {
                             })),
                     );
                 }
-                div().flex().flex_col().gap(px(8.)).child(canvas).child(chips)
+                let chips = div()
+                    .relative()
+                    .child(chips)
+                    .child(measure(&room, |r| &mut r.chips).absolute().top(px(0.)).left(px(0.)).size_full());
+                div().flex().flex_col().gap(px(CHIPS_GAP)).child(canvas).child(chips)
             }
         };
+        // The column's body is as tall as the row (the tallest column, or the panel): the tree sits in it out of the
+        // layout's flow, so the room it has is measured without the tree changing it, and the tree takes it next frame.
+        let body = div()
+            .relative()
+            .flex_1()
+            .min_h(px(base + CHIPS_GAP + chips_h))
+            .child(measure(&room, |r| &mut r.body).absolute().top(px(0.)).left(px(0.)).size_full())
+            .child(div().absolute().top(px(0.)).left(px(0.)).right(px(0.)).child(body));
         let open = g.source.code.is_some() || g.source.file.as_ref().is_some_and(|f| std::path::Path::new(f).is_file());
         let id = g.id.clone();
         let footer = div()
@@ -620,10 +732,26 @@ impl MainWindow {
                     .flex_wrap()
                     .gap(px(10.))
                     .text_size(px(11.))
-                    .text_color(rgb(theme::FAINT))
-                    .child(dot_label(OWN, tr!("earlier steps").into()))
-                    .child(dot_label(PLANNED, tr!("this step").into()))
-                    .when(refunded, |d| d.child(dot_label(REFUNDED, tr!("refunded").into()))),
+                    .text_color(rgb(theme::faint()))
+                    // The first step has no earlier steps to tell apart.
+                    .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
+                    .child(dot_label(planned(), tr!("this step").into()))
+                    .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into())))
+                    // The gold ring on the tree: where the class starts.
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .size(px(9.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgba(theme::with_alpha(OWN, 0.8))),
+                            )
+                            .child(tr!("class start (the path begins here)")),
+                    ),
             )
             .when(open, |d| {
                 d.child(
@@ -655,6 +783,7 @@ impl MainWindow {
     fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let before = i.checked_sub(1).map(|p| &g.steps[p]);
+        // The first step marks nothing new, as its gems: nothing came before it.
         let changed: HashSet<String> =
             if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
         let items: Vec<WornItem> = step.items.iter().map(worn).collect();
@@ -662,17 +791,26 @@ impl MainWindow {
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
         let two_charm_rows = items.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
         let layout = Layout { weapon_set: 1, two_charm_rows };
-        // The item picked: the player's, else the first new one.
+        // The item picked: the player's, else the first new one (the first step's first item).
         let picked = match &self.pages.guide.item {
             Some((s, slot)) if *s == i => Some(slot.clone()),
-            _ => step.items.iter().find(|it| changed.contains(&it.slot)).map(|it| it.slot.clone()),
+            _ => step
+                .items
+                .iter()
+                .find(|it| changed.contains(&it.slot))
+                .or_else(|| step.items.first().filter(|_| before.is_none()))
+                .map(|it| it.slot.clone()),
         };
         let cell = match below {
             None => (GEAR_W - 24.) / WIDTH,
             Some(w) => ((w * 0.5 - 24.) / WIDTH).clamp(22., 34.),
         };
         let by_slot: HashMap<&str, &WornItem> = items.iter().map(|w| (w.slot.as_str(), w)).collect();
-        let mut boxes: Vec<(String, Place)> = inventory::always(layout).map(|(s, p)| (s.to_string(), p)).collect();
+        // The other weapon set's small slots only when the step fills them: empty, they read as cut-off boxes.
+        let mut boxes: Vec<(String, Place)> = inventory::always(layout)
+            .filter(|(s, _)| inventory::weapon_set_of(s).is_none_or(|n| n == 1) || by_slot.contains_key(s))
+            .map(|(s, p)| (s.to_string(), p))
+            .collect();
         for w in &items {
             if let Some(p) = inventory::place(&w.slot, layout)
                 && !boxes.iter().any(|(s, _)| *s == w.slot)
@@ -680,17 +818,58 @@ impl MainWindow {
                 boxes.push((w.slot.clone(), p));
             }
         }
+        // The first step has nothing before it: none of its gear is "kept", so none is dimmed.
+        let has_before = before.is_some();
+        // An empty weapon slot says so as the others do: the off hand "two-handed" when the weapon takes both hands.
+        let two_handed =
+            by_slot.get("Weapon 1").and_then(|w| inventory::base_class(w.base.as_deref()?)).is_some_and(|c| {
+                c.starts_with("Two Hand") || matches!(c, "Crossbows" | "Quarterstaves" | "Staves" | "Warstaves")
+            });
+        let empty_weapon = |slot: &str, w: f32, h: f32| {
+            let off = slot.starts_with("Weapon 2");
+            let (icon, word) = if off && two_handed {
+                (None, tr!("two-handed"))
+            } else {
+                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), tr!("empty"))
+            };
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(3.))
+                .children(icon.filter(|_| w.min(h) >= 40.).map(|p| {
+                    gpui::svg()
+                        .path(p)
+                        .size(px(w.min(h) * 0.5))
+                        .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
+                }))
+                .when(w.min(h) >= 40., |d| {
+                    d.child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).text_center().child(word))
+                })
+        };
         let slot_view = |k: usize, id: &'static str, slot: &str, w: f32, h: f32, cx: &mut Context<Self>| {
             let found = by_slot.get(slot).copied();
             let on = picked.as_deref() == Some(slot);
             let fresh = changed.contains(slot);
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
-                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::GOOD, 0.8))))
+                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
+                // Kept gear steps well back, so the new pieces read without the colour (as the legend says).
+                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.32))
+                // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
+                // pictures covered the art or spilled over the next slot).
                 .when(fresh, |d| {
-                    d.child(div().absolute().bottom(px(1.)).right(px(1.)).child(
-                        chip("NEW", theme::GOOD).font_family(theme::FONT_MONO).text_size(px(7.5)).px(px(2.)).py(px(0.)),
-                    ))
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(3.))
+                            .right(px(3.))
+                            .size(px(8.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(rgb(theme::bg()))
+                            .bg(rgb(theme::good())),
+                    )
                 });
             match found {
                 Some(item) => {
@@ -703,6 +882,7 @@ impl MainWindow {
                         }),
                     )
                 }
+                None if slot.starts_with("Weapon") => b.child(empty_weapon(slot, w, h)),
                 None => b,
             }
         };
@@ -717,13 +897,16 @@ impl MainWindow {
         for (k, w) in rest.iter().enumerate() {
             extra = extra.child(slot_view(k, "guide-inv-more", &w.slot, cell * 1.2, cell * 1.2, cx));
         }
-        let legend = div()
-            .flex()
-            .gap(px(12.))
-            .text_size(px(11.))
-            .text_color(rgb(theme::FAINT))
-            .child(dot_label(theme::GOOD, tr!("new at this step").into()))
-            .child(dot_label(theme::ACCENT_DIM, tr!("kept").into()));
+        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step marks nothing: no legend.
+        let legend = has_before.then(|| {
+            div()
+                .flex()
+                .gap(px(12.))
+                .text_size(px(11.))
+                .text_color(rgb(theme::faint()))
+                .child(dot_label(theme::good(), tr!("new at this step").into()))
+                .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()))
+        });
         let inventory = div()
             .flex()
             .flex_col()
@@ -731,7 +914,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(doll)
             .when(!rest.is_empty(), |d| d.child(extra))
-            .when(before.is_some(), |d| d.child(legend));
+            .children(legend);
         let open = picked.as_deref().and_then(|s| step.items.iter().find(|it| it.slot == s));
         let card = open.map(|it| item_box(it, changed.contains(&it.slot)));
         let body = match below {
@@ -743,7 +926,7 @@ impl MainWindow {
                 .child(inventory)
                 .child(div().flex_1().min_w(px(0.)).max_w(px(380.)).children(card)),
         };
-        let right = if before.is_some() {
+        let right = if has_before {
             tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
         } else {
             count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
@@ -752,6 +935,8 @@ impl MainWindow {
             let text = it.to_text();
             let unique =
                 (it.rarity == Rarity::Unique && !it.name.is_empty()).then(|| (it.name.clone(), it.base.clone()));
+            // A rare, magic or normal item: its base on trade, any mods (the guide's are one roll of many).
+            let base = (unique.is_none() && !it.base.is_empty()).then(|| it.base.clone());
             div()
                 .flex()
                 .items_center()
@@ -771,12 +956,33 @@ impl MainWindow {
                         }),
                     ))
                 })
+                .when_some(base, |d, base| {
+                    d.child(
+                        button(
+                            "guide-item-trade",
+                            tr!("Search on trade"),
+                            cx.listener(move |this, _, _, cx| {
+                                let league = this.state.read(cx).league();
+                                let query = serde_json::json!({
+                                    "status": { "option": "online" },
+                                    "type": base,
+                                    "filters": { "type_filters": { "filters": { "rarity": { "option": "nonunique" } } } },
+                                });
+                                let body = serde_json::json!({ "query": query, "sort": { "price": "asc" } });
+                                open_external(&pover_core::trade::search_link(&league, &body));
+                            }),
+                        )
+                        .tooltip(crate::ui::widgets::tip(vec![
+                            tr!("Opens the trade site on this base, any mods: add the stats you want there.").into(),
+                        ])),
+                    )
+                })
                 .child(button(
                     "guide-item-copy",
                     tr!("Copy item"),
                     cx.listener(move |this, _, _, cx| {
                         this.state.update(cx, |s, _| s.copy_text(text.clone()));
-                        this.toast(tr!("Item copied."), theme::GOOD, cx);
+                        this.toast(tr!("Item copied."), theme::good(), cx);
                     }),
                 ))
         });
@@ -793,8 +999,8 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
         .p(px(10.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::RAISED))
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::raised()))
         .flex()
         .flex_col()
         .gap(px(6.))
@@ -806,7 +1012,7 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
                 .child(div().flex_1().min_w(px(0.)).child(item_card(&worn(item))))
                 .when(fresh, |d| d.child(new_tag())),
         )
-        .child(small(item.slot.clone(), theme::FAINT))
+        .child(small(item.slot.clone(), theme::faint()))
 }
 
 impl MainWindow {
@@ -818,15 +1024,16 @@ impl MainWindow {
             return None;
         }
         let more = lines.len() > NOTE_LINES;
+        let gems = gem_names(g);
         let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
         if lines.is_empty() {
-            body = body.child(small(tr!("No note for this step."), theme::FAINT));
+            body = body.child(small(tr!("No note for this step."), theme::faint()));
         }
         for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
-            body = body.child(note_line(("guide-note", k), line));
+            body = body.child(note_line(("guide-note", k), line, &gems));
         }
         if more {
-            body = body.child(small(tr!("More in All notes."), theme::FAINT));
+            body = body.child(small(tr!("More in All notes."), theme::faint()));
         }
         Some(
             div()
@@ -835,7 +1042,7 @@ impl MainWindow {
                 .gap(px(14.))
                 .px(px(14.))
                 .py(px(10.))
-                .bg(rgba(theme::with_alpha(theme::ACCENT, 0.04)))
+                .bg(rgba(theme::with_alpha(theme::accent(), 0.04)))
                 .child(div().w(px(96.)).flex_none().pt(px(2.)).child(section_title(tr!("Author's note"))))
                 .child(body)
                 .when(all, |d| {
@@ -870,6 +1077,7 @@ impl MainWindow {
             return None;
         }
         let lines = notes::parse(&g.notes);
+        let gems = gem_names(g);
         let part = g.steps.get(i).and_then(|st| notes::step_part(&lines, &st.title));
         // Opened, or another step picked: at the step's part.
         if self.pages.guide.notes_for != Some(i) {
@@ -890,12 +1098,12 @@ impl MainWindow {
                     .py(px(2.))
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT_DIM } else { theme::BORDER_HI }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+                    .border_color(rgb(if on { theme::accent_dim() } else { theme::border_hi() }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                     .text_size(px(11.5))
-                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .child(title)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.notes_scroll.scroll_to_top_of_item(at);
@@ -921,95 +1129,102 @@ impl MainWindow {
                     .when(inside, |d| {
                         d.px(px(10.))
                             .border_l_2()
-                            .border_color(rgb(theme::ACCENT_DIM))
-                            .bg(rgba(theme::with_alpha(theme::ACCENT, 0.05)))
+                            .border_color(rgb(theme::accent_dim()))
+                            .bg(rgba(theme::with_alpha(theme::accent(), 0.05)))
                     })
-                    .child(note_line(("guide-notes-line", k), line)),
+                    .child(note_line(("guide-notes-line", k), line, &gems)),
             );
         }
-        Some(
-            div()
-                .id("guide-notes")
-                .absolute()
-                .top(px(0.))
-                .right(px(0.))
-                .bottom(px(0.))
-                .w(px(440.))
-                .flex()
-                .flex_col()
-                .rounded_r(px(6.))
-                .border_l_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::PANEL))
-                .shadow_lg()
-                .occlude()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .px(px(14.))
-                        .py(px(10.))
-                        .border_b_1()
-                        .border_color(rgb(theme::BORDER))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
-                        .child(div().flex_1().child(small(from, theme::FAINT)))
-                        .child(icon_button(
-                            "guide-notes-close",
-                            "✕",
-                            cx.listener(|this, _, _, cx| {
-                                this.pages.guide.notes = false;
-                                cx.notify();
-                            }),
-                        )),
-                )
-                .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::BORDER)).child(chips))
-                .child(body),
-        )
+        let drawer = div()
+            .id("guide-notes")
+            .absolute()
+            .top(px(0.))
+            .right(px(0.))
+            .bottom(px(0.))
+            .w(px(440.))
+            .flex()
+            .flex_col()
+            .rounded_r(px(6.))
+            .border_l_1()
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::panel()))
+            .shadow_lg()
+            .occlude()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(14.))
+                    .py(px(10.))
+                    .border_b_1()
+                    .border_color(rgb(theme::border()))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
+                    .child(div().flex_1().child(small(from, theme::faint())))
+                    .child(icon_button(
+                        "guide-notes-close",
+                        "✕",
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.guide.notes = false;
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::border())).child(chips))
+            .child(body);
+        // The step behind is dimmed, and a click on it closes the drawer.
+        let scrim = div()
+            .id("guide-notes-scrim")
+            .absolute()
+            .inset_0()
+            .rounded(px(6.))
+            .bg(rgba(theme::with_alpha(theme::bg(), 0.6)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.pages.guide.notes = false;
+                cx.notify();
+            }));
+        Some(div().id("guide-notes-layer").absolute().inset_0().child(scrim).child(drawer))
     }
 
     /// The next step in a line: where it starts, its new gems, passives and items, how many levels away it is.
     fn guide_next(&mut self, g: &Guide, i: usize, level: Option<u32>, pics: &Pics, cx: &mut Context<Self>) -> Div {
         let bar = div().flex().items_center().gap(px(6.)).px(px(14.)).py(px(9.)).text_size(px(12.));
         let Some(next) = g.steps.get(i + 1) else {
-            return bar.child(small(tr!("This is the guide's last step."), theme::FAINT));
+            return bar.child(small(tr!("This is the guide's last step."), theme::faint()));
         };
         let ch = bg::changes(g.steps.get(i), next);
-        let dot = || small("·", theme::FAINT);
+        // Spaced apart, no dots: a wrapped line never ends or starts with one.
         let mut row = div()
             .flex_1()
             .min_w(px(0.))
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(6.))
-            .child(small(tr!("Next:"), theme::MUTED))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(next.title.clone()))
-            .children(next.start().map(|l| small(tr!("at level {}", l), theme::MUTED)));
+            .gap_x(px(10.))
+            .gap_y(px(3.))
+            .child(small(tr!("Next:"), theme::muted()))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::ui::guide::step_name(g, i + 1)))
+            .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
         let shown = 3;
-        for (k, name) in ch.new_gems.iter().take(shown).enumerate() {
-            row = row.when(k == 0, |d| d.child(dot())).child(
+        for name in ch.new_gems.iter().take(shown) {
+            row = row.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(4.))
                     .child(gem_icon(name, 16., pics))
-                    .child(div().text_color(rgb(theme::TEXT)).child(name.clone())),
+                    .child(div().text_color(rgb(theme::text())).child(name.clone())),
             );
         }
         if ch.new_gems.len() > shown {
-            row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::FAINT));
+            row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::faint()));
         }
-        if !ch.new_nodes.is_empty() {
-            row = row.child(dot()).child(small(
-                count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())),
-                theme::MUTED,
-            ));
+        if let Some(text) = crate::ui::guide_game::passive_text(self.state.read(cx), g, i + 1) {
+            row = row.child(small(text, theme::muted()).whitespace_nowrap());
         }
         if !ch.items.is_empty() {
-            row = row
-                .child(dot())
-                .child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::MUTED));
+            row =
+                row.child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
@@ -1019,13 +1234,13 @@ impl MainWindow {
         };
         bar.id("guide-next")
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.pages.guide.step = Some(i + 1);
                 cx.notify();
             }))
             .child(row)
-            .children(to_go.map(|t| small(t, theme::FAINT).flex_none()))
+            .children(to_go.map(|t| small(t, theme::faint()).flex_none()))
             .map(|d| div().child(d))
     }
 }

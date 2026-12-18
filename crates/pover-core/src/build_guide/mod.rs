@@ -381,6 +381,14 @@ pub fn next_step(steps: &[Step], index: usize) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// The last level the author's title gives a step ("Act 4 (lvl 36-47)": 47), when it is past its start.
+pub fn title_end(step: &Step) -> Option<u32> {
+    RE_RANGE
+        .captures(&step.title)
+        .and_then(|c| c.get(2)?.as_str().parse::<u32>().ok())
+        .filter(|&end| end <= 100 && step.start().is_some_and(|s| end > s))
+}
+
 /// The last level of step `index`: one below the next step's start.
 pub fn step_end(steps: &[Step], index: usize) -> Option<u32> {
     next_step(steps, index).and_then(|n| steps[n].start()).map(|l| l.saturating_sub(1))
@@ -388,6 +396,20 @@ pub fn step_end(steps: &[Step], index: usize) -> Option<u32> {
 
 // -------------------------------------------------------------------- levels from titles
 
+/// A step's title as shown next to its level range: without a level range in brackets that repeats it ("Act 4
+/// (lvl 36-47)" → "Act 4"). The title as it is when nothing else is left.
+pub fn short_title(title: &str) -> String {
+    let short = RE_TITLE_RANGE.replace_all(title, "");
+    let short = short.trim();
+    if short.is_empty() { title.to_string() } else { short.to_string() }
+}
+
+static RE_TITLE_RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\s*[(\[]\s*(?:level|lvl|lv|nível|nivel)?\.?\s*\d{1,3}\s*(?:(?:-|–|—|to|a|até)\s*\d{1,3}|\+)?\s*[)\]]",
+    )
+    .unwrap()
+});
 static RE_RANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:^|[^\d.])(\d{1,3})\s*(?:-|–|—|to|a|até)\s*(\d{1,3})(?:$|[^\d%])").unwrap());
 static RE_LABELED: LazyLock<Regex> =
@@ -660,6 +682,15 @@ pub fn code_xml(code: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_titles_drop_a_repeated_range() {
+        assert_eq!(short_title("Act 4 (lvl 36-47)"), "Act 4");
+        assert_eq!(short_title("Early maps [65+]"), "Early maps");
+        assert_eq!(short_title("Leveling (Level 1 – 12)"), "Leveling");
+        assert_eq!(short_title("Act 2 (Deshar)"), "Act 2 (Deshar)");
+        assert_eq!(short_title("(lvl 1-10)"), "(lvl 1-10)");
+    }
 
     fn data() -> &'static GameData {
         GameData::get(crate::i18n::Lang::En)

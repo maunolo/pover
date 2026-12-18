@@ -47,10 +47,17 @@ pub struct PobState {
     pub skills: super::skills::Skills,
     /// The Passive tree tab: the tree drawn, the passive changes tried.
     pub tree: super::tree::Tree,
+    /// The passive trees' pictures, by tree version: the Passive tree tab's and the guide's.
+    pub art: super::art::Store,
     /// Item changes: a copied item put on, items changed by hand.
     pub items: super::items::Items,
     /// The order the gem, passive and item changes were made in (for Undo).
     pub changes: Vec<super::changes::Change>,
+    /// What the last change did: the boss and map numbers before it (set when a calculation comes back with a
+    /// different number of changes than the one before; none after a pick or a load).
+    pub change_before: Option<(pover_core::pob::Stats, pover_core::pob::Stats)>,
+    /// The number of changes the last calculation had.
+    pub(crate) answered_changes: usize,
     /// The character the build shown was imported from (PoB's hash of its name), and the account's characters.
     pub character_hash: Option<String>,
     pub characters: super::account::Characters,
@@ -316,6 +323,14 @@ impl Pover {
         self.pob.busy = false;
         match answer {
             Ok(summary) => {
+                let count = self.pob_changes().0;
+                self.pob.change_before = match &self.pob.summary {
+                    Some(old) if count != self.pob.answered_changes && count > 0 => {
+                        Some((old.boss.clone(), old.map.clone()))
+                    }
+                    _ => None,
+                };
+                self.pob.answered_changes = count;
                 self.pob.summary = Some(summary);
                 self.pob.error = None;
                 self.pob_upgrades_recompare(cx);

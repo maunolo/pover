@@ -420,6 +420,24 @@ pub struct Toggle {
 }
 
 /// Short number: "35", "1.25", "0.4".
+/// [`format_number`] with a thousands separator, for reading (not for boxes the player types in): "145,356".
+pub fn format_amount(v: f64) -> String {
+    let s = format_number(v);
+    let (int, frac) = s.split_once('.').map_or((s.as_str(), None), |(i, f)| (i, Some(f)));
+    let (sign, digits) = int.strip_prefix('-').map_or(("", int), |d| ("-", d));
+    let mut out = String::new();
+    for (k, c) in digits.chars().enumerate() {
+        if k > 0 && (digits.len() - k) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    match frac {
+        Some(f) => format!("{sign}{out}.{f}"),
+        None => format!("{sign}{out}"),
+    }
+}
+
 pub fn format_number(v: f64) -> String {
     if v.fract() == 0.0 || v.abs() >= 100.0 {
         format!("{:.0}", v.round())
@@ -431,6 +449,37 @@ pub fn format_number(v: f64) -> String {
 }
 
 // ---------------------------------------------------------------- item → query
+
+/// A DPS as the line shows it: whole, as the trade site's minimum box takes it ("83" for 83.7), so the line and
+/// the exact minimum under it show the same number.
+fn dps_number(v: f64) -> String {
+    format!("{:.0}", v.floor())
+}
+
+/// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
+fn damage_text(label: &str, hits: &str, field: &str, dps: f64) -> String {
+    format!("{label}: {hits} · {} {}", dps_number(dps), if field == "pdps" { "pDPS" } else { "eDPS" })
+}
+
+/// The physical damage ranges of a weapon ("40-80"), each end times `factor`.
+fn physical_hits(item: &ParsedItem, factor: f64) -> String {
+    let num = |t: &str| {
+        t.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse::<f64>().ok()
+    };
+    item.properties
+        .iter()
+        .filter(|(l, _)| {
+            let l = l.to_lowercase();
+            l.starts_with("physical") && l.ends_with(" damage")
+        })
+        .filter_map(|(_, v)| {
+            let (a, b) = v.split_once('-')?;
+            let (a, b) = ((num(a)? * factor).round(), (num(b)? * factor).round());
+            Some(format!("{}-{}", format_number(a), format_number(b)))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 /// Trade category of an item class: by the trade site's own category names, else the built-in table.
 pub fn category_for(item_class: &str, data: &TradeData) -> Option<String> {
@@ -924,7 +973,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         let mut f = Filter::new(Target::Prop { group, field }, FilterGroup::Property, label.into(), Some(value));
         f.enabled = enabled;
         f.section = Section::Stats;
-        f.text = format!("{label}: {}", format_number(value));
+        let shown = if field.ends_with("dps") { dps_number(value) } else { format_number(value) };
+        f.text = format!("{label}: {shown}");
         f
     };
     // Properties a filter shows; the others are listed as they are.
@@ -941,7 +991,12 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         if total > 0.0 {
             // Each damage type that makes a real share of the DPS (both on a mixed weapon).
             let (p_on, e_on) = (rare && p >= total * 0.15, rare && e >= total * 0.15);
-            props.push(prop("equipment_filters", "dps", "DPS", total, rare && !p_on && !e_on));
+            // The total only when it adds up more than one part: on a purely physical (or elemental) weapon it
+            // would repeat the line under it.
+            let parts = [p, e, c].iter().filter(|v| **v > 0.0).count();
+            if parts > 1 || c > 0.0 {
+                props.push(prop("equipment_filters", "dps", "DPS", total, rare && !p_on && !e_on));
+            }
             let ranges = |elemental: bool| {
                 let mut out = Vec::new();
                 for (label, value) in &item.properties {
@@ -962,8 +1017,10 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 let mut f = prop("equipment_filters", field, label, value, on);
                 let parts = ranges(elemental);
                 if !parts.is_empty() {
+                    // The game's own line ("Physical Damage: 43-80"), with the DPS the filter searches after it.
                     let values: Vec<&str> = parts.iter().map(|(_, v)| v.as_str()).collect();
-                    f.text = format!("{label}: {} ({})", format_number(value), values.join(", "));
+                    let damage = if parts.len() == 1 { parts[0].0.as_str() } else { "Elemental Damage" };
+                    f.text = damage_text(damage, &values.join(", "), field, value);
                     used.extend(parts.into_iter().map(|(l, _)| l));
                 }
                 props.push(f);
@@ -1233,8 +1290,17 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             };
             if raised > v {
                 let label = f.text.split_once(": ").map_or(f.label.as_str(), |(l, _)| l);
-                let text = crate::tr!("{}: {} (at 20% quality)", label, format_number(raised));
-                f.quality_swap = Some((raised, text));
+                // DPS with its tenth, as without the quality (the min under it reads as the value's floor); the physical
+                // hit raised as the DPS is.
+                let shown = if matches!(*field, "pdps" | "dps") { dps_number(raised) } else { format_number(raised) };
+                let hits = if *field == "pdps" { physical_hits(item, raised / v) } else { String::new() };
+                let line = if hits.is_empty() {
+                    format!("{label}: {shown}")
+                } else {
+                    damage_text(label, &hits, "pdps", raised)
+                };
+                // The price window tags the line "at 20% quality" while it searches the raised value.
+                f.quality_swap = Some((raised, line));
             }
         }
     }
@@ -1783,15 +1849,19 @@ pub fn estimate(prices: &[f64]) -> Option<Estimate> {
     let s = &p[..n];
     let value = if n % 2 == 1 { s[n / 2] } else { (s[n / 2 - 1] + s[n / 2]) / 2.0 };
     let (low, high) = (s[0], s[n - 1]);
-    let spread = high / low;
-    let confidence = if n >= 8 && spread <= 2.0 {
+    Some(Estimate { value, low, high, count: n, confidence: confidence(n, high / low) })
+}
+
+/// How far an estimate can be trusted: from the listings it took (`n`) and how far apart their prices are (the
+/// highest over the lowest). A wide range is never "high", however many listings.
+pub fn confidence(n: usize, spread: f64) -> Confidence {
+    if n >= 8 && spread <= 2.0 {
         Confidence::High
     } else if n >= 4 && spread <= 4.0 {
         Confidence::Medium
     } else {
         Confidence::Low
-    };
-    Some(Estimate { value, low, high, count: n, confidence })
+    }
 }
 
 /// Short currency name for prices ("exalted" → "ex").
@@ -2015,8 +2085,8 @@ Corrupted";
         let by_text = |t: &str| q.filters.iter().find(|f| f.text.starts_with(t)).unwrap();
         assert_eq!(by_text("Adds 10(8-12) to 20(18-22) Physical").covered_by, Some("pDPS"));
         assert_eq!(by_text("12(11-13)% increased Attack Speed").covered_by, Some("speed"));
-        assert_eq!(prop("pdps").text, "Physical DPS: 72 (40-80)");
-        assert_eq!(prop("edps").text, "Elemental DPS: 18 (10-20)");
+        assert_eq!(prop("pdps").text, "Physical Damage: 40-80 · 72 pDPS");
+        assert_eq!(prop("edps").text, "Cold Damage: 10-20 · 18 eDPS");
         assert_eq!(q.corrupted, Some(true));
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
@@ -2061,7 +2131,10 @@ Corrupted";
         assert_eq!((item.quality, item.corrupted), (Some(10), false));
         let mut q = build_query(&item, &d, 0.1);
         assert!(q.has_quality20());
-        assert_eq!(prop(&q, "pdps").quality_swap, Some((76.5, "Physical DPS: 76.5 (at 20% quality)".into())));
+        assert_eq!(
+            prop(&q, "pdps").quality_swap,
+            Some((76.5, "Physical Damage: 43-85 · 76 pDPS".into()))
+        );
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
 
@@ -2069,13 +2142,16 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical DPS: 76.5 (at 20% quality)")
+            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76 pDPS")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
         q.set_quality20(false, 0.1);
         let pdps = prop(&q, "pdps");
-        assert_eq!((pdps.value, pdps.min, pdps.text.as_str()), (Some(72.0), Some(64.0), "Physical DPS: 72 (40-80)"));
+        assert_eq!(
+            (pdps.value, pdps.min, pdps.text.as_str()),
+            (Some(72.0), Some(64.0), "Physical Damage: 40-80 · 72 pDPS")
+        );
 
         // Corrupted: no more quality.
         assert!(!build_query(&parse_item(BOW).unwrap(), &d, 0.1).has_quality20());
@@ -2101,7 +2177,7 @@ Item Level: 80
         )
         .unwrap();
         let q = build_query(&plate, &d, 0.1);
-        assert_eq!(prop(&q, "ar").quality_swap, Some((544.0, "Armour: 544 (at 20% quality)".into())));
+        assert_eq!(prop(&q, "ar").quality_swap, Some((544.0, "Armour: 544".into())));
         assert_eq!(
             quality_kinds("#% increased Armour, Evasion and Energy Shield", false, true),
             [false, true, true, true]
@@ -2789,5 +2865,19 @@ Item Level: 81
         assert_eq!((&f.target, f.value), (&Target::Stat("implicit.stat_2219129443".into()), Some(10.0)));
         assert!(!f.enabled);
         assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
+    }
+}
+
+#[cfg(test)]
+mod amount_tests {
+    use super::format_amount;
+
+    #[test]
+    fn amounts_have_thousands_separators() {
+        assert_eq!(format_amount(145356.0), "145,356");
+        assert_eq!(format_amount(1088.0), "1,088");
+        assert_eq!(format_amount(47.5), "47.5");
+        assert_eq!(format_amount(999.0), "999");
+        assert_eq!(format_amount(-1234567.0), "-1,234,567");
     }
 }

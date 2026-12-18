@@ -48,13 +48,24 @@ pub(crate) struct GuidePage {
     pub notes_scroll: gpui::ScrollHandle,
     /// The step the drawer was scrolled to (its part of the notes); another step scrolls it again.
     pub notes_for: Option<usize>,
+    /// The room the tree's column has under it, measured as it is drawn: the tree grows into it.
+    pub room: std::rc::Rc<std::cell::RefCell<TreeRoom>>,
+}
+
+/// The room the tree has in its column, for the step, window and item picked it was measured for: the height of the
+/// column's body and of the notables' chips under the tree (0 until measured).
+#[derive(Default)]
+pub(crate) struct TreeRoom {
+    pub key: String,
+    pub body: f32,
+    pub chips: f32,
 }
 
 fn site_color(site: Site) -> u32 {
     match site {
-        Site::Maxroll | Site::Mobalytics => theme::DANGER,
-        Site::Code | Site::PobFile => theme::GOOD,
-        _ => theme::INFO,
+        // Red stays for danger ("Remove this guide"): the sites in neutral blue, Path of Building in green.
+        Site::Code | Site::PobFile => theme::good(),
+        _ => theme::info(),
     }
 }
 
@@ -79,11 +90,11 @@ pub(crate) fn class_badge(g: &Guide, size: f32) -> Div {
         .justify_center()
         .rounded_full()
         .border_1()
-        .border_color(rgb(theme::ACCENT_DIM))
-        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+        .border_color(rgb(theme::accent_dim()))
+        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
         .text_size(px(size * 0.4))
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(theme::ACCENT_HI))
+        .text_color(rgb(theme::accent_hi()))
         .child(letters)
 }
 
@@ -128,30 +139,37 @@ fn update_label(g: &Guide) -> Option<String> {
 /// A step's levels: "24–35", "65+", or "?" when it has none.
 pub(crate) fn level_range(steps: &[Step], i: usize) -> String {
     let Some(start) = steps[i].start() else { return "?".into() };
-    match bg::step_end(steps, i) {
+    // The author's own end when the title gives one, so the range reads as the title does.
+    match bg::title_end(&steps[i]).or_else(|| bg::step_end(steps, i)) {
         Some(end) if end > start => format!("{start}–{end}"),
         Some(_) => start.to_string(),
         None => format!("{start}+"),
     }
 }
 
+/// A step by its number and its author's name, the same on the page, the card and the notices: "Step 3 · Act 3" (the
+/// guide's level band, never read as the game's act).
+pub(crate) fn step_name(g: &Guide, i: usize) -> String {
+    tr!("Step {} · {}", i + 1, bg::short_title(&g.steps[i].title))
+}
+
 pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
     if n == 1 { one.to_string() } else { many }
 }
 
-/// What a step has, or changes from the one before: "3 skills · 2 supports", "+3 gems · −2 · 2 items".
-fn step_summary(steps: &[Step], i: usize) -> String {
+/// What a step adds, in the same words on every row: "+3 gems · −2 gems · +6 points · 2 items" (the first step
+/// adds all it has).
+fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
     let step = &steps[i];
     let mut parts = Vec::new();
     if i == 0 {
-        let groups = step.skills.iter().filter(|g| g.enabled);
-        let skills = groups.clone().flat_map(|g| g.skills()).filter(|g| g.enabled).count();
-        let supports = groups.flat_map(|g| g.supports()).filter(|g| g.enabled).count();
-        if skills > 0 {
-            parts.push(count(skills, tr!("1 skill"), tr!("{} skills", skills)));
+        let mut seen = std::collections::HashSet::new();
+        let gems = step.gem_names().into_iter().filter(|n| seen.insert(*n)).count();
+        if gems > 0 {
+            parts.push(count(gems, tr!("+1 gem"), tr!("+{} gems", gems)));
         }
-        if supports > 0 {
-            parts.push(count(supports, tr!("1 support"), tr!("{} supports", supports)));
+        if let Some(text) = passives {
+            parts.push(text);
         }
         if !step.items.is_empty() {
             parts.push(count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len())));
@@ -162,10 +180,10 @@ fn step_summary(steps: &[Step], i: usize) -> String {
             parts.push(count(ch.new_gems.len(), tr!("+1 gem"), tr!("+{} gems", ch.new_gems.len())));
         }
         if !ch.gone_gems.is_empty() {
-            parts.push(format!("−{}", ch.gone_gems.len()));
+            parts.push(count(ch.gone_gems.len(), tr!("−1 gem"), tr!("−{} gems", ch.gone_gems.len())));
         }
-        if !ch.new_nodes.is_empty() {
-            parts.push(count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())));
+        if let Some(text) = passives {
+            parts.push(text);
         }
         if !ch.items.is_empty() {
             parts.push(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())));
@@ -207,9 +225,9 @@ fn message_text(m: &GuideMessage) -> (String, u32) {
                     t.push_str(&tr!("{} steps have no level: set them in their steps.", n));
                 }
             }
-            (t, if *missing > 0 { theme::WARN } else { theme::GOOD })
+            (t, if *missing > 0 { theme::warn() } else { theme::good() })
         }
-        GuideMessage::Failed(e) => (e.clone(), theme::WARN),
+        GuideMessage::Failed(e) => (e.clone(), theme::warn()),
     }
 }
 
@@ -262,7 +280,7 @@ fn hint_box(target: &Target) -> Option<Div> {
                     "{} asks for a browser check, so Pover can't read the page. Open it in your browser, use its Path of Building export and paste that code here.",
                     site.label()
                 ),
-                theme::WARN,
+                theme::warn(),
             ));
         }
         Target::Unknown => return None,
@@ -276,8 +294,8 @@ fn hint_box(target: &Target) -> Option<Div> {
             .py(px(8.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(theme::ACCENT_DIM))
-            .bg(rgba(theme::with_alpha(theme::ACCENT, 0.05)))
+            .border_color(rgb(theme::accent_dim()))
+            .bg(rgba(theme::with_alpha(theme::accent(), 0.05)))
             .child(site_tag(site).mt(px(1.)))
             .child(
                 div()
@@ -287,45 +305,138 @@ fn hint_box(target: &Target) -> Option<Div> {
                     .flex_col()
                     .gap(px(2.))
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(small(body, theme::MUTED)),
+                    .child(small(body, theme::muted())),
             ),
     )
 }
 
-/// The levels of a step on a bar, the character's level on it.
-fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Div {
-    let Some(end) = end.filter(|&e| e >= start) else {
-        return div();
+/// The levels of a step on a bar, the character on it: a mark at their level (at the edge when outside the
+/// step's levels), and under the bar what that means ("you: 17 · 16 levels to go"). `None` when the step has no end.
+fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
+    let end = end.filter(|&e| e >= start)?;
+    const BAR_W: f32 = 150.;
+    let span = (end - start + 1) as f32;
+    let pos = level.map(|l| ((l as f32 - start as f32 + 0.5) / span).clamp(0., 1.));
+    let (color, said) = match level {
+        Some(l) if l < start => {
+            let n = start - l;
+            (
+                theme::warn(),
+                Some(format!(
+                    "{} · {}",
+                    tr!("you: {} (below this step)", l),
+                    count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n))
+                )),
+            )
+        }
+        Some(l) if l > end => (theme::muted(), Some(format!("{} · {}", tr!("you: {}", l), tr!("past this step")))),
+        Some(l) => (theme::accent(), Some(tr!("you: {}", l))),
+        None => (theme::faint(), None),
     };
-    let pct = level.map(|l| {
-        let span = (end - start + 1) as f32;
-        ((l as f32 - start as f32 + 0.5) / span).clamp(0., 1.)
-    });
     let inside = level.is_some_and(|l| (start..=end).contains(&l));
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .font_family(theme::FONT_MONO)
-        .text_size(px(11.))
-        .text_color(rgb(theme::FAINT))
-        .child(start.to_string())
-        .child(div().w(px(150.)).h(px(4.)).rounded(px(2.)).bg(rgb(theme::RAISED)).children(pct.map(|p| {
-            div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgb(if inside {
-                theme::ACCENT
-            } else {
-                theme::FAINT
-            }))
-        })))
-        .child(end.to_string())
+    let track =
+        div()
+            .relative()
+            .w(px(BAR_W))
+            .h(px(10.))
+            .flex()
+            .items_center()
+            .child(div().w_full().h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(
+                pos.filter(|_| inside).map(|p| {
+                    div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgba(theme::with_alpha(color, 0.6)))
+                }),
+            ))
+            // The mark only inside the step: pinned to an end it would read as that level.
+            .children(pos.filter(|_| inside).map(|p| {
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px((p * BAR_W - 5.).clamp(0., BAR_W - 10.)))
+                    .size(px(10.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(rgb(theme::panel()))
+                    .bg(rgb(color))
+            }));
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(3.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(start.to_string())
+                    .child(track)
+                    .child(end.to_string()),
+            )
+            .children(said.map(|t| small(t, color).font_family(theme::FONT_MONO))),
+    )
+}
+
+/// The first time, under the import: what following a guide gives, page and game, in three cards.
+fn what_you_get() -> Div {
+    let card = |glyph: &'static str, color: u32, title: &'static str, body: &'static str| {
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .p(px(12.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().text_size(px(15.)).text_color(rgb(color)).child(glyph))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title)),
+            )
+            .child(small(body, theme::muted()))
+    };
+    div().flex().flex_col().gap(px(8.)).pt(px(14.)).child(section_title(tr!("What you get"))).child(
+        div()
+            .flex()
+            .gap(px(10.))
+            .child(card(
+                "◆",
+                theme::good(),
+                tr!("Each step's gems"),
+                tr!("The gems a step adds marked NEW, the ones it drops, and a stash search that finds the new ones."),
+            ))
+            .child(card(
+                "✦",
+                theme::gold(),
+                tr!("Its tree and gear"),
+                tr!(
+                    "The passives it takes on Path of Building's tree, its items in the inventory, the author's notes."
+                ),
+            ))
+            .child(card(
+                "▣",
+                theme::accent(),
+                tr!("In game"),
+                tr!("A notice when your level reaches a new step, and the step's card on a key (Alt+B by default)."),
+            )),
+    )
 }
 
 pub(crate) fn you_badge(level: u32) -> Div {
-    chip(tr!("YOU · {}", level), theme::ACCENT).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
+    chip(tr!("YOU · {}", level), theme::accent()).flex_none().font_family(theme::FONT_MONO).text_size(px(10.))
 }
 
 pub(crate) fn new_tag() -> Div {
-    chip(tr!("NEW"), theme::GOOD).flex_none().font_family(theme::FONT_MONO).text_size(px(9.5))
+    chip(tr!("NEW"), theme::good()).flex_none().font_family(theme::FONT_MONO).text_size(px(9.5))
 }
 
 impl MainWindow {
@@ -335,15 +446,71 @@ impl MainWindow {
         if self.state.read(cx).guides.list.is_empty() {
             return page.child(self.guide_first(cx)).into_any_element();
         }
-        // The step's room: the window less the sidebar (wider in Portuguese), the page's padding, the steps and the
+        // The step's room: the window less the sidebar, the page's padding, the steps and the
         // step's own padding; the tree takes the height left under the step's header, over its note and the next step.
         let size = window.viewport_size();
-        let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
+        let side = crate::ui::main_window::SIDEBAR_W;
         let width = (f32::from(size.width) - side - 20. - 270. - 10. - 2.).max(500.);
-        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 130.).clamp(300., 620.);
+        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 216.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
         let step = self.guide_step_view(width, tree_h, cx);
-        page.child(div().flex().items_start().gap(px(10.)).child(steps).child(step)).into_any_element()
+        // The steps and the step as tall as the page (at least): the step's panel keeps its height from step to step.
+        page.child(div().flex().min_h(gpui::relative(1.)).gap(px(10.)).child(steps).child(step)).into_any_element()
+    }
+
+    /// On the Build page, over its stats, while it shows a guide's step (Open in Build): which step, and the way back
+    /// to it on the Guide page. `None` otherwise.
+    pub(crate) fn guide_build_strip(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+        let (name, title, i, n, end, range) = self.state.update(cx, |s, _| {
+            let (g, i) = s.guide_opened_step()?;
+            let end = bg::title_end(&g.steps[i]).or_else(|| bg::step_end(&g.steps, i)).or(g.steps[i].start());
+            let range = level_range(&g.steps, i);
+            Some((g.name.clone(), bg::short_title(&g.steps[i].title), i, g.steps.len(), end, range))
+        })?;
+        let mut what = tr!("Guide: {} · step {} of {}", title, i + 1, n);
+        // The level its numbers are worked out at: the step's last, said against the levels the Guide page shows.
+        if let Some(l) = end {
+            let at = if range.contains('–') {
+                tr!("calculated at level {} (the end of levels {})", l, range)
+            } else {
+                tr!("calculated at level {}", l)
+            };
+            what = format!("{what} · {at}");
+        }
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgba(theme::with_alpha(theme::accent(), 0.45)))
+                .bg(rgba(theme::with_alpha(theme::accent(), 0.08)))
+                .child(div().text_size(px(12.)).text_color(rgb(theme::accent())).child("⚑"))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(what))
+                        .child(small(
+                            tr!("{}: these stats, tree and gear are this step's, not your character's.", name),
+                            theme::muted(),
+                        )),
+                )
+                .child(crate::ui::widgets::link(
+                    "guide-strip-back",
+                    tr!("Back to the guide"),
+                    cx.listener(move |this, _, _, cx| {
+                        this.tab = crate::ui::main_window::Tab::Guide;
+                        this.pages.guide.step = Some(i);
+                        cx.notify();
+                    }),
+                )),
+        )
     }
 
     /// Once an import from the box is kept, the box empties and the menu closes.
@@ -391,6 +558,9 @@ impl MainWindow {
         let s = self.state.read(cx);
         let importing = s.guides.importing.clone();
         let message = s.guides.message.as_ref().map(message_text);
+        // The link of the guide followed: importing it again looks for a new version.
+        let again = !typed.is_empty()
+            && s.guide_followed().and_then(|g| g.source.link.as_deref()).is_some_and(|l| l.trim() == typed);
         let hint = self
             .pages
             .guide
@@ -399,10 +569,14 @@ impl MainWindow {
             .filter(|(t, _)| !typed.is_empty() && *t == typed)
             .and_then(|(_, t)| hint_box(t));
         let button: gpui::AnyElement = if importing.is_some() {
-            button("guide-import", tr!("Importing…"), |_, _, _| {}).text_color(rgb(theme::FAINT)).into_any_element()
+            button("guide-import", tr!("Importing…"), |_, _, _| {}).text_color(rgb(theme::faint())).into_any_element()
         } else {
-            primary_button("guide-import", tr!("Import"), cx.listener(|this, _, _, cx| this.guide_import_typed(cx)))
-                .into_any_element()
+            primary_button(
+                "guide-import",
+                if again { tr!("Import again") } else { tr!("Import") },
+                cx.listener(|this, _, _, cx| this.guide_import_typed(cx)),
+            )
+            .into_any_element()
         };
         let status = match (importing, message) {
             (Some(site), _) => Some(note_box(
@@ -411,9 +585,13 @@ impl MainWindow {
                 } else {
                     tr!("Downloading the build from {}…", site)
                 },
-                theme::INFO,
+                theme::info(),
             )),
             (None, Some((t, color))) => Some(note_box(t, color)),
+            (None, None) if again => Some(note_box(
+                tr!("This is the guide you follow: importing it again gets its newest version."),
+                theme::info(),
+            )),
             (None, None) => hint,
         };
         div()
@@ -430,7 +608,15 @@ impl MainWindow {
     fn guide_first(&mut self, cx: &mut Context<Self>) -> Div {
         let import = self.guide_import_box(cx);
         let files = self.pages.guide.files.then(|| self.guide_files_list(cx));
-        let sites = ["Path of Building", "pobb.in", "poe.ninja", "Maxroll", "poe2db", "Pastebin", "Rentry"];
+        let sites = [
+            tr!("Path of Building codes"),
+            "pobb.in",
+            tr!("poe.ninja PoB links"),
+            "Maxroll",
+            "poe2db",
+            "Pastebin (pastebin.com)",
+            "Rentry (rentry.co)",
+        ];
         div().w_full().flex().justify_center().pt(px(36.)).child(
             div()
                 .w(px(640.))
@@ -445,35 +631,40 @@ impl MainWindow {
                         .font_weight(FontWeight::BOLD)
                         .child(tr!("Follow a build while you level")),
                 )
-                .child(div().w_full().text_center().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                .child(div().w_full().text_center().text_size(px(12.)).text_color(rgb(theme::muted())).child(
                     tr!(
                         "Paste a link to a build guide or a Path of Building code. Pover reads the build's steps: the gems, passive tree and gear for each level range, and the author's notes. Your step follows your character's level."
                     ),
                 ))
                 .child(import)
-                .child(section_title(tr!("Links it takes")))
-                .child(div().flex().flex_wrap().justify_center().gap(px(6.)).children(
-                    sites.into_iter().map(|s| chip(s, theme::MUTED).border_1().border_color(rgb(theme::BORDER_HI))),
+                .child(section_title(tr!("Works with")))
+                // Plain words, not buttons: the sources a link or code can come from, spaced apart (no dot that a
+                // wrapped line could end or start with).
+                .child(div().flex().flex_wrap().items_center().gap_x(px(16.)).gap_y(px(4.)).text_size(px(12.)).children(
+                    sites.iter().map(|s| {
+                        div().whitespace_nowrap().text_color(rgb(theme::muted())).child(s.to_string())
+                    }),
                 ))
-                .child(div().w_full().text_center().child(small(
-                    tr!("Mobalytics, and poe.ninja's character pages: use their Path of Building export and paste the code."),
-                    theme::FAINT,
-                )))
+                .child(small(
+                    tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
+                    theme::faint(),
+                ))
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER)))
-                        .child(small(tr!("or"), theme::FAINT))
-                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::BORDER))),
+                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
+                        .child(small(tr!("or"), theme::faint()))
+                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::border()))),
                 )
                 .child(div().flex().child(button(
                     "guide-files-open",
                     tr!("Pick one of your Path of Building builds…"),
                     cx.listener(|this, _, _, cx| this.guide_toggle_files(cx)),
                 )))
-                .children(files),
+                .children(files)
+                .when(!self.pages.guide.files, |d| d.child(what_you_get())),
         )
     }
 
@@ -535,15 +726,15 @@ impl MainWindow {
             .p(px(6.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(div().px(px(4.)).child(small(
                 tr!("A build with more than one skill set, passive tree or item set gives a step for each."),
-                theme::FAINT,
+                theme::faint(),
             )))
             .when(builds.is_empty(), |d| {
                 d.child(
-                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::MUTED)),
+                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::muted())),
                 )
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
@@ -600,8 +791,8 @@ impl MainWindow {
                     .py(px(5.))
                     .rounded(px(4.))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(class_badge(g, 24.))
                     .child(
                         div()
@@ -614,10 +805,10 @@ impl MainWindow {
                                     .truncate()
                                     .text_size(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::TEXT }))
+                                    .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
                                     .child(g.name.clone()),
                             )
-                            .child(small(sub, theme::FAINT).truncate()),
+                            .child(small(sub, theme::faint()).truncate()),
                     )
                     .child(site_tag(g.source.site))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -638,7 +829,7 @@ impl MainWindow {
             Some((g.id.clone(), label, checked))
         });
         let remove_id = current.map(|g| g.id.clone()).unwrap_or_default();
-        let separator = || div().h(px(1.)).my(px(4.)).bg(rgb(theme::BORDER));
+        let separator = || div().h(px(1.)).my(px(4.)).bg(rgb(theme::border()));
         let mut menu = menu_panel()
             .w(px(480.))
             .occlude()
@@ -679,9 +870,9 @@ impl MainWindow {
                 .items_center()
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .text_size(px(12.))
-                .text_color(rgb(theme::DANGER))
+                .text_color(rgb(theme::danger()))
                 .when(armed, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(if armed { tr!("Click again to remove it") } else { tr!("Remove this guide") })
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -721,7 +912,7 @@ impl MainWindow {
             .py(px(8.))
             .rounded_t(px(6.))
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .child(class_badge(g, 28.))
             .child(
                 div()
@@ -737,7 +928,7 @@ impl MainWindow {
                             .items_center()
                             .gap(px(6.))
                             .child(site_tag(g.source.site))
-                            .child(small(imported_when(g.imported_ms), theme::FAINT)),
+                            .child(small(imported_when(g.imported_ms), theme::faint())),
                     ),
             )
             .when_some(check.clone(), |d, (id, label)| {
@@ -756,7 +947,7 @@ impl MainWindow {
                     ),
                 ))
             })
-            .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::MUTED)).child(if open {
+            .child(div().flex_none().text_size(px(10.)).text_color(rgb(theme::muted())).child(if open {
                 "▲"
             } else {
                 "▼"
@@ -772,7 +963,7 @@ impl MainWindow {
                 } else {
                     tr!("Downloading the build from {}…", site)
                 },
-                theme::INFO,
+                theme::info(),
             ))
         } else if let Some(m) = s.guides.message.as_ref() {
             let (t, c) = message_text(m);
@@ -780,7 +971,7 @@ impl MainWindow {
         } else if crate::state::Pover::guide_file_newer(g) {
             let id = g.id.clone();
             Some(
-                note_box(tr!("Path of Building saved this build after Pover read it."), theme::INFO).child(
+                note_box(tr!("Path of Building saved this build after Pover read it."), theme::info()).child(
                     crate::ui::widgets::link(
                         "guide-file-again",
                         tr!("Read it again"),
@@ -800,12 +991,12 @@ impl MainWindow {
             .px(px(12.))
             .py(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .when(s.new_character.is_some(), |d| {
                 d.child(
                     note_box(
                         tr!("Waiting for a new character: the guide is at step 1 and follows the next character to level up."),
-                        theme::INFO,
+                        theme::info(),
                     )
                     .child(
                         crate::ui::widgets::link(
@@ -846,7 +1037,7 @@ impl MainWindow {
             .px(px(12.))
             .py(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(crate::ui::widgets::toggle(
                 "guide-notices",
                 tr!("Notices in game"),
@@ -864,18 +1055,32 @@ impl MainWindow {
                                 .px(px(5.))
                                 .rounded(px(3.))
                                 .border_1()
-                                .border_color(rgb(theme::BORDER_HI))
+                                .border_color(rgb(theme::border_hi()))
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(10.5))
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child(key),
                         )
-                        .child(small(tr!("shows the step in game"), theme::FAINT)),
+                        .child(small(tr!("shows the step in game"), theme::faint())),
                 )
             });
         let mut list = div().flex().flex_col().pb(px(6.));
         let mut group: Option<&str> = None;
         for (i, st) in g.steps.iter().enumerate() {
+            // Levels the author's steps skip (Act 4 ends at 47, the maps start at 65): said, so the ranges don't
+            // read as a mistake.
+            if let Some(prev) = i.checked_sub(1)
+                && let (Some(end), Some(start)) = (bg::title_end(&g.steps[prev]), st.start())
+                && start > end + 1
+            {
+                list = list.child(
+                    div().px(px(12.)).py(px(3.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                        "Levels {}–{}: no step in this guide",
+                        end + 1,
+                        start - 1
+                    )),
+                );
+            }
             if !st.group.is_empty() && group != Some(st.group.as_str()) {
                 list = list.child(div().px(px(12.)).pt(px(10.)).pb(px(4.)).child(section_title(st.group.clone())));
                 group = Some(st.group.as_str());
@@ -884,8 +1089,11 @@ impl MainWindow {
             let you = now == Some(i);
             let done = now.is_some_and(|n| bg::step_done(&g.steps, i, n));
             let missing = st.start().is_none();
-            let summary =
-                if missing { tr!("No level in its name: set one").to_string() } else { step_summary(&g.steps, i) };
+            let summary = if missing {
+                tr!("Level not set: open the step to set it").to_string()
+            } else {
+                step_summary(&g.steps, i, crate::ui::guide_game::passive_text(s, g, i))
+            };
             list = list.child(
                 div()
                     .id(("guide-step", i))
@@ -896,16 +1104,16 @@ impl MainWindow {
                     .py(px(7.))
                     .cursor_pointer()
                     .border_l_2()
-                    .border_color(rgba(if on { theme::with_alpha(theme::ACCENT, 1.) } else { 0 }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .border_color(rgba(if on { theme::with_alpha(theme::accent(), 1.) } else { 0 }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(
                         div()
                             .w(px(14.))
                             .flex_none()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(if done { theme::GOOD } else { theme::FAINT }))
+                            .text_color(rgb(if done { theme::good() } else { theme::faint() }))
                             .child(if done { "✓".to_string() } else { (i + 1).to_string() }),
                     )
                     .child(
@@ -925,29 +1133,46 @@ impl MainWindow {
                                             .truncate()
                                             .text_size(px(13.))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(if done && !on { theme::MUTED } else { theme::TEXT }))
-                                            .child(st.title.clone()),
+                                            .text_color(rgb(if done && !on { theme::muted() } else { theme::text() }))
+                                            .child(bg::short_title(&st.title)),
                                     )
                                     .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
                                     .when(updated.contains(&st.title.as_str()), |d| {
                                         d.child(
-                                            chip(tr!("UPDATED"), theme::INFO)
+                                            chip(tr!("UPDATED"), theme::info())
                                                 .flex_none()
                                                 .font_family(theme::FONT_MONO)
                                                 .text_size(px(9.5)),
                                         )
                                     }),
                             )
-                            .child(small(summary, if missing { theme::WARN } else { theme::FAINT }).truncate()),
+                            // Wraps to a second line rather than losing its last count, and only between counts
+                            // ("+2 ascendancy" stays whole); spaced apart, no dot that could end a line.
+                            .child({
+                                let color = if missing { theme::warn() } else { theme::muted() };
+                                let parts: Vec<String> = if missing {
+                                    vec![summary]
+                                } else {
+                                    summary.split(" · ").map(str::to_string).collect()
+                                };
+                                div().flex().flex_wrap().gap_x(px(9.)).children(
+                                    parts
+                                        .into_iter()
+                                        .map(move |p| small(p, color).when(!missing, |d| d.whitespace_nowrap())),
+                                )
+                            }),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(if missing { theme::WARN } else { theme::MUTED }))
-                            .child(level_range(&g.steps, i)),
-                    )
+                    // A step with no level: its line under the name says so, once.
+                    .when(!missing, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::muted()))
+                                .child(level_range(&g.steps, i)),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(i);
                         cx.notify();
@@ -961,11 +1186,11 @@ impl MainWindow {
             .flex_col()
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(dropdown(header, menu))
             .children(status.map(|b| div().px(px(8.)).pb(px(6.)).child(b)))
-            .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
+            .child(div().h(px(1.)).bg(rgb(theme::border())))
             .child(list)
             .child(start_over)
             .child(in_game)
@@ -982,14 +1207,19 @@ impl MainWindow {
         let i = self.pages.guide.step.filter(|&i| i < n).or(now).unwrap_or(0);
         let Some(step) = g.steps.get(i) else { return div() };
         let id = g.id.clone();
-        let title = step.title.clone();
-        let mut sub = tr!("Step {} of {}", i + 1, n);
+        // The guide's own step, named by its author ("Act 3" is a level band, not the game's act).
+        let title = step_name(g, i);
+        let mut sub = if step.start().is_some() {
+            tr!("The guide's levels {} · step {} of {}", level_range(&g.steps, i), i + 1, n)
+        } else {
+            tr!("Step {} of {}", i + 1, n)
+        };
         if !step.group.is_empty() {
             sub.push_str(" · ");
             sub.push_str(&step.group);
         }
         let start = step.start();
-        let end = bg::step_end(&g.steps, i);
+        let end = bg::title_end(step).or_else(|| bg::step_end(&g.steps, i));
         let (own, theirs) = (step.level_set, step.level);
         let you = now == Some(i);
 
@@ -1005,10 +1235,10 @@ impl MainWindow {
             cx,
         );
         let from = match (own, theirs) {
-            (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::FAINT),
-            (Some(_), None) => small(tr!("yours"), theme::FAINT),
-            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::FAINT),
-            (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::WARN),
+            (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::faint()),
+            (Some(_), None) => small(tr!("yours"), theme::faint()),
+            (None, Some(_)) => small(tr!("the guide's value · type another to change it"), theme::muted()),
+            (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()),
         };
         let reset_id = id.clone();
         let reset = own.is_some().then(|| {
@@ -1037,11 +1267,12 @@ impl MainWindow {
             );
             div()
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
+                .border_color(rgb(theme::border_hi()))
                 .rounded(px(4.))
                 .when(to.is_none(), |d| d.opacity(0.4))
                 .child(b)
         };
+        let bar = start.and_then(|st| level_bar(st, end, level));
         let prev = nav("guide-prev", "‹", i.checked_sub(1), cx);
         let next = nav("guide-next", "›", (i + 1 < n).then_some(i + 1), cx);
         let header = div()
@@ -1056,16 +1287,30 @@ impl MainWindow {
                     .flex_col()
                     .gap(px(2.))
                     .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::BOLD).child(title))
-                    .child(small(sub, theme::MUTED)),
+                    .child(small(sub, theme::muted())),
             )
-            .children(start.map(|st| level_bar(st, end, level)))
-            .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
+            // The character on the step's bar; a step with no end has no bar, the badge then.
+            .map(|d| match bar {
+                Some(b) => d.child(b),
+                None => d.when_some(level.filter(|_| you), |d, l| d.child(you_badge(l))),
+            })
+            // Browsing another step: the way back to the player's.
+            .when_some(now.filter(|&k| k != i), |d, k| {
+                d.child(crate::ui::widgets::link(
+                    "guide-back",
+                    tr!("Back to my step: {}", step_name(g, k)),
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.guide.step = Some(k);
+                        cx.notify();
+                    }),
+                ))
+            })
             .child(div().flex().gap(px(4.)).child(prev).child(next));
         let level_line = div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(small(tr!("Starts at level"), theme::MUTED))
+            .child(small(tr!("Starts at level"), theme::muted()))
             .child(div().w(px(56.)).child(input))
             .child(from)
             .children(reset);
@@ -1079,8 +1324,8 @@ impl MainWindow {
             .flex_col()
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(
                 div()
                     .flex()
@@ -1090,11 +1335,11 @@ impl MainWindow {
                     .pt(px(12.))
                     .pb(px(10.))
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .child(header)
                     .child(level_line),
             )
-            .child(body)
+            .child(body.flex_1())
             .children(drawer)
     }
 
@@ -1124,7 +1369,14 @@ impl MainWindow {
         self.pages.guide.step = (page != "guide-empty").then_some(2);
         if page == "guide-new" {
             self.pages.guide.step = None;
-            self.state.update(cx, |s, cx| s.guide_start_over(cx));
+            // Once the log is read (as a player presses it): the character left behind is then known by name, and
+            // the log's own level-ups of it are ignored.
+            let state = self.state.clone();
+            cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                let _ = state.update(cx, |s, cx| s.guide_start_over(cx));
+            })
+            .detach();
         }
         if page == "guide-unique" {
             self.pages.guide.item = Some((2, "Boots".into()));
@@ -1155,24 +1407,24 @@ pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
       <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="2" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="2" title="Act 2">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Twister" skillId="TwisterPlayer" gemId="Metadata/Items/Gems/SkillGemTwister" level="6" quality="0" enabled="true"/><Gem nameSpec="Pierce I" skillId="SupportPiercePlayer" gemId="Metadata/Items/Gems/SkillGemPierceSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="6" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="5" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="3" title="Act 3">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Fangs of Frost" skillId="FangsOfFrostPlayer" gemId="Metadata/Items/Gems/SkillGemFangsOfFrost" level="9" quality="0" enabled="true"/><Gem nameSpec="Momentum" skillId="SupportMomentumPlayer" gemId="Metadata/Items/Gems/SkillGemMomentumSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="8" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Rake" skillId="RakePlayer" gemId="Metadata/Items/Gems/SkillGemRake" level="6" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="4" title="Act 4 (lvl 36-47)">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="12" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="11" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="5" title="Early maps">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="16" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="6" title="Bossing">
@@ -1185,17 +1437,17 @@ pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     <Spec title="Act 3" treeVersion="0_5" classId="8" ascendClassId="1" ascendancyInternalId="Huntress1" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104,29843,20831,55397,44527,13783,30695,41736,2702,3065"/>
   </Tree>
   <Notes>
-^xE8B04ALeveling^7
+^xE8B04ALevelling^7
 Start with Twister and Whirling Slash: your spear does the work until ^x7CC4FFLightning Spear^7 at level 8. Pick up every ^x4ADE80movement speed^7 boots you see.
 
 ^xE8B04AAct 3^7
 Pick up ^x7CC4FFFangs of Frost^7 after the first Act 3 town and use it for the Jungle bosses; Lightning Spear stays your clear skill.
 - Link ^x7CC4FFChain I^7 to Lightning Spear as soon as you have it.
 - Your first ascendancy points go in ^xB79CFFMystic Harvest^7.
-- Cap your ^xF87171lightning resistance^7 before the Act 3 boss.
+- Cap your ^xFACC15lightning resistance^7 before the Act 3 boss.
 
 ^xE8B04AGem links^7
-Lightning Spear: Rapid Attacks, Lightning Penetration, Chain, then Lightning Exposure from Act 4.
+Lightning Spear: Rapid Attacks, Elemental Penetration, Chain, then Lightning Exposure from Act 4.
 
 ^xE8B04AGear priorities^7
 - Spear: added lightning damage, attack speed.
@@ -1247,6 +1499,16 @@ Suede Bracers
 Rarity: NORMAL
 Shabby Hood
     </Item>
+    <Item id="9">
+Rarity: RARE
+Storm Thirst
+Barbed Spear
+Implicits: 0
+68% increased Physical Damage
+Adds 3 to 52 Lightning Damage
++14 to Dexterity
+10% increased Attack Speed
+    </Item>
     <Item id="8">
 Rarity: MAGIC
 Crimson Amulet of the Brute
@@ -1261,7 +1523,7 @@ Implicits: 1
       <Slot name="Belt" itemId="5"/>
     </ItemSet>
     <ItemSet id="2" title="Act 3">
-      <Slot name="Weapon 1" itemId="3"/>
+      <Slot name="Weapon 1" itemId="9"/>
       <Slot name="Gloves" itemId="6"/>
       <Slot name="Helmet" itemId="7"/>
       <Slot name="Belt" itemId="5"/>

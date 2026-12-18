@@ -37,6 +37,8 @@ pub const SUFFIX: u8 = 2;
 
 /// Samples drawn when the odds of a step can't be worked out exactly (Orb of Alchemy's four modifiers).
 const SAMPLES: usize = 4000;
+/// The Reforging Bench's draws are cheap: more of them, so equal chances read as equal.
+const REFORGE_SAMPLES: usize = 40_000;
 /// Item level from which a revealed desecrated modifier offers one of the Abyssal Lords' own.
 const LORD_LEVEL: u32 = 65;
 
@@ -274,7 +276,7 @@ impl KindDef {
     }
 
     /// The Conquerors of Wraeclast's currency that puts this mark on items of this kind, if one does: Iron and
-    /// Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
+    /// Sanguar Resin for weapons and quivers, Hide and Sanguar Thread for armour, off-hands and belts, Gold and Sanguar Oil for rings and
     /// amulets, Raw Bloodstone (a plain Forgemark) for jewels. A Bloodvial only where its faction has Bloodforged
     /// modifiers for the kind.
     pub fn mark_currency(&self, mark: Mark) -> Option<&'static str> {
@@ -284,11 +286,11 @@ impl KindDef {
         let names: [&'static str; 4] = if self.is_jewel() {
             ["Raw Bloodstone", "", "", ""]
         } else if self.group == "Weapons" || self.cls == "Quivers" {
-            ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Crimson Copper"]
+            ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"]
         } else if matches!(self.group.as_str(), "Armour" | "Off-hand") || self.cls == "Belts" {
-            ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Crimson Leather"]
+            ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]
         } else if matches!(self.cls.as_str(), "Rings" | "Amulets") {
-            ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Crimson Silver"]
+            ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"]
         } else {
             return None;
         };
@@ -354,7 +356,55 @@ pub struct BaseStats {
     pub block: f64,
     pub sockets: u32,
     pub quality: u32,
+    /// A weapon's damage, [min, max] by type; zero where it has none.
+    pub phys: [f64; 2],
+    pub fire: [f64; 2],
+    pub cold: [f64; 2],
+    pub lightning: [f64; 2],
+    pub chaos: [f64; 2],
+    /// A weapon's critical hit chance, in percent.
+    pub crit: f64,
+    /// A weapon's attacks per second.
+    pub aps: f64,
 }
+
+/// A weapon's numbers as its tooltip shows them, with its modifiers, augments and quality.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WeaponStats {
+    pub phys: [f64; 2],
+    /// Fire, cold and lightning together.
+    pub ele: [f64; 2],
+    pub chaos: [f64; 2],
+    pub aps: f64,
+    pub crit: f64,
+}
+
+impl WeaponStats {
+    fn dps_of(&self, d: [f64; 2]) -> f64 {
+        (d[0] + d[1]) / 2.0 * self.aps
+    }
+    pub fn pdps(&self) -> f64 {
+        self.dps_of(self.phys)
+    }
+    pub fn edps(&self) -> f64 {
+        self.dps_of(self.ele)
+    }
+    pub fn cdps(&self) -> f64 {
+        self.dps_of(self.chaos)
+    }
+    pub fn dps(&self) -> f64 {
+        self.pdps() + self.edps() + self.cdps()
+    }
+}
+
+static LOCAL_ADDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Fire|Cold|Lightning|Chaos) Damage$").unwrap()
+});
+static LOCAL_INC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(\d+(?:\.\d+)?)% (increased|reduced) (Physical Damage|Attack Speed|Critical Hit Chance)$").unwrap()
+});
+static LOCAL_CRIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\+(\d+(?:\.\d+)?)% to Critical Hit Chance$").unwrap());
 
 #[derive(Deserialize)]
 struct RawBaseStats {
@@ -1610,10 +1660,8 @@ impl CraftItem {
             .collect()
     }
 
-    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
-        let stats = base_stats(&self.base);
-        let mut flat = [0.0; 5];
-        let mut inc = [0.0; 5];
+    /// The lines of the item's modifiers, enchantments and augments, without those of `skip`.
+    fn local_lines(&self, skip: Option<DefenceSource>) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
         for (i, m) in self.mods.iter().enumerate() {
             if skip != Some(DefenceSource::Mod(i)) && m.unrevealed.is_none() {
@@ -1630,6 +1678,80 @@ impl CraftItem {
                 lines.extend(self.socket_lines(s));
             }
         }
+        lines
+    }
+
+    /// A weapon's damage, attack speed and critical hit chance, with its modifiers, augments and quality, as Path of
+    /// Building works them out: (base + added) × (1 + (increased + quality) %) for physical damage, added damage for
+    /// the others, base × (1 + increased %) for speed and crit. `None` for items that aren't weapons.
+    pub fn weapon(&self) -> Option<WeaponStats> {
+        self.weapon_values(None)
+    }
+
+    /// The weapon's base numbers, without modifiers or quality.
+    pub fn weapon_base(&self) -> Option<WeaponStats> {
+        let b = base_stats(&self.base);
+        (b.aps > 0.0).then(|| WeaponStats {
+            phys: b.phys,
+            ele: [b.fire[0] + b.cold[0] + b.lightning[0], b.fire[1] + b.cold[1] + b.lightning[1]],
+            chaos: b.chaos,
+            aps: b.aps,
+            crit: b.crit,
+        })
+    }
+
+    /// How much one source adds to the weapon's total damage per second (0 for other items).
+    pub fn dps_gain(&self, source: DefenceSource) -> f64 {
+        match (self.weapon_values(None), self.weapon_values(Some(source))) {
+            (Some(with), Some(without)) => with.dps() - without.dps(),
+            _ => 0.0,
+        }
+    }
+
+    fn weapon_values(&self, skip: Option<DefenceSource>) -> Option<WeaponStats> {
+        let b = base_stats(&self.base);
+        if b.aps <= 0.0 {
+            return None;
+        }
+        // Added damage by type (physical, fire, cold, lightning, chaos), then increased physical, speed and crit.
+        let mut added = [[0.0f64; 2]; 5];
+        let (mut inc_phys, mut inc_speed, mut inc_crit, mut flat_crit) = (0.0, 0.0, 0.0, 0.0);
+        for line in self.local_lines(skip) {
+            if let Some(c) = LOCAL_ADDS.captures(&line) {
+                let i = ["Physical", "Fire", "Cold", "Lightning", "Chaos"].iter().position(|t| *t == &c[3]).unwrap_or(0);
+                added[i][0] += c[1].parse::<f64>().unwrap_or(0.0);
+                added[i][1] += c[2].parse::<f64>().unwrap_or(0.0);
+            } else if let Some(c) = LOCAL_INC.captures(&line) {
+                let v = c[1].parse::<f64>().unwrap_or(0.0) * if &c[2] == "reduced" { -1.0 } else { 1.0 };
+                match &c[3] {
+                    "Physical Damage" => inc_phys += v,
+                    "Attack Speed" => inc_speed += v,
+                    _ => inc_crit += v,
+                }
+            } else if let Some(c) = LOCAL_CRIT.captures(&line) {
+                flat_crit += c[1].parse::<f64>().unwrap_or(0.0);
+            }
+        }
+        let quality = if skip == Some(DefenceSource::Quality) { 0.0 } else { f64::from(self.item_quality) };
+        let more = 1.0 + (inc_phys + quality) / 100.0;
+        let phys = [round_half_up((b.phys[0] + added[0][0]) * more), round_half_up((b.phys[1] + added[0][1]) * more)];
+        let types = [b.fire, b.cold, b.lightning];
+        let ele = (0..2).map(|k| (0..3).map(|t| types[t][k] + added[t + 1][k]).sum::<f64>()).collect::<Vec<_>>();
+        let r2 = |x: f64| (x * 100.0).round() / 100.0;
+        Some(WeaponStats {
+            phys,
+            ele: [ele[0], ele[1]],
+            chaos: [b.chaos[0] + added[4][0], b.chaos[1] + added[4][1]],
+            aps: r2(b.aps * (1.0 + inc_speed / 100.0)),
+            crit: r2((b.crit + flat_crit) * (1.0 + inc_crit / 100.0)),
+        })
+    }
+
+    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
+        let stats = base_stats(&self.base);
+        let mut flat = [0.0; 5];
+        let mut inc = [0.0; 5];
+        let lines = self.local_lines(skip);
         for line in &lines {
             for (d, f, p) in local_defence(line) {
                 flat[d as usize] += f;
@@ -1893,10 +2015,10 @@ impl CraftItem {
             return Err(tr!("The item was destroyed."));
         }
         if self.twice && !action.is_reveal() && *action != Action::Sacrifice {
-            return Err(tr!("A twice corrupted item can't be changed but by an Orb of Sacrifice."));
+            return Err(tr!("Only an Orb of Sacrifice can still change a twice corrupted item."));
         }
         if self.corrupted && !action.is_reveal() && !action.for_corrupted() && !action.socketing() {
-            return Err(tr!("A corrupted item can't be changed but by Vaal currency from Atziri's Temple."));
+            return Err(tr!("Only Vaal currency from Atziri's Temple can still change a corrupted item."));
         }
         if !self.corrupted && action.for_corrupted() {
             return Err(tr!("Needs a corrupted item."));
@@ -2116,6 +2238,16 @@ impl CraftItem {
             it.enchants.push(enchantment(pool[rng.below(pool.len())], rng));
         }
         it
+    }
+
+    /// What an Orb of Sacrifice picks from, each evenly: the enchantments it can upgrade and the modifiers it can
+    /// remove (positions).
+    pub fn sacrifice_choices(&self) -> (Vec<usize>, Vec<usize>) {
+        let kind = self.kind();
+        let up = (0..self.enchants.len())
+            .filter(|&i| self.enchants[i].def.is_some_and(|d| kind.upgrade_of(d).is_some()))
+            .collect();
+        (up, self.removable([true, true]))
     }
 
     /// An Orb of Sacrifice on a rare corrupted item: one of its corruption enchantments upgraded (the same kind,
@@ -2621,7 +2753,7 @@ impl CraftItem {
         self.check(action, omens).ok()?;
         let on: BTreeSet<Omen> = omens_used(action, omens, self).into_iter().collect();
         let plan = self.plan(action, &on).ok()?;
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         if plan.draws.len() > 2 {
             // Too many ways for four draws: count over samples.
             odds.exact = false;
@@ -2644,6 +2776,9 @@ impl CraftItem {
             if plan.remove.is_empty() { vec![Vec::new()] } else { plan.remove.iter().map(|&i| vec![i]).collect() };
         let share = 1.0 / removals.len() as f64;
         for gone in removals {
+            if gone.iter().any(|&i| self.mods[i].def.is_some_and(|d| targets.contains(&d))) {
+                odds.lost += share;
+            }
             let it = self.without(&plan, &gone);
             it.draw_odds(&plan.draws, share, false, targets, &mut odds);
         }
@@ -2655,7 +2790,7 @@ impl CraftItem {
     fn reforge_odds(&self, targets: &HashSet<usize>) -> Odds {
         let marks: Vec<usize> =
             (0..self.mods.len()).filter(|&i| self.mods[i].mark.is_some() && !self.mods[i].fractured).collect();
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         if let [at] = marks[..] {
             let pool = self.reforge_pool(at);
             let total: f64 = pool.iter().map(|&(_, w)| f64::from(w)).sum();
@@ -2670,8 +2805,8 @@ impl CraftItem {
         }
         odds.exact = false;
         let mut rng = Rng::new(0x5eed);
-        let share = 1.0 / SAMPLES as f64;
-        for _ in 0..SAMPLES {
+        let share = 1.0 / REFORGE_SAMPLES as f64;
+        for _ in 0..REFORGE_SAMPLES {
             let Ok(it) = self.reforge(&mut rng) else { continue };
             let added: HashSet<usize> = marks.iter().filter_map(|&i| it.mods[i].def).collect();
             for id in &added {
@@ -2704,7 +2839,7 @@ impl CraftItem {
         let lord = omens.iter().find_map(|o| o.lord());
         let min_level = if bone == Bone::Ancient { 40 } else { 0 };
         let share = 1.0 / branches.len().max(1) as f64;
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         let mut rerolled = 0.0;
         for (it, affix) in &branches {
             let (offered, hit) = it.choice_odds(*affix, min_level, lord, targets);
@@ -3297,6 +3432,8 @@ pub struct Odds {
     pub exact: bool,
     /// Abyssal bones: the chance of a target with the choices rolled again once (Omen of Abyssal Echoes).
     pub rerolled: Option<f64>,
+    /// The chance the step removes a target modifier already on the item (a Chaos Orb's removal).
+    pub lost: f64,
 }
 
 // ------------------------------------------------------------------ a session
@@ -4335,6 +4472,34 @@ Twice Corrupted";
     }
 
     #[test]
+    fn weapon_damage_with_mods_and_quality() {
+        let bow = item("bows", 82);
+        assert_eq!(bow.base, "Crude Bow");
+        let base = bow.weapon_base().unwrap();
+        // Crude Bow: 6-9 physical, 1.2 attacks per second, 5% crit.
+        assert_eq!((base.phys, base.aps, base.crit), ([6.0, 9.0], 1.2, 5.0));
+        assert_eq!(bow.weapon().unwrap().pdps(), 9.0);
+        let mut rng = Rng::new(42);
+        let adds = top_tier("bows", "Adds # to # Physical Damage");
+        let inc = top_tier("bows", "#% increased Physical Damage");
+        let speed = top_tier("bows", "#% increased Attack Speed");
+        let it = bow.with_mod(adds, false, false, &mut rng).unwrap();
+        let it = it.with_mod(inc, false, false, &mut rng).unwrap();
+        let it = it.with_mod(speed, false, false, &mut rng).unwrap().with_quality(20).unwrap();
+        let value = |id: usize| it.mods.iter().find(|m| m.def == Some(id)).unwrap().values.clone();
+        let (a, i, s) = (value(adds), value(inc)[0], value(speed)[0]);
+        let w = it.weapon().unwrap();
+        // (base + added) × (1 + (increased + quality) / 100), rounded; speed: base × (1 + increased / 100).
+        let more = 1.0 + (i + 20.0) / 100.0;
+        assert_eq!(w.phys, [((6.0 + a[0]) * more + 0.5).floor(), ((9.0 + a[1]) * more + 0.5).floor()]);
+        assert_eq!(w.aps, ((1.2 * (1.0 + s / 100.0)) * 100.0).round() / 100.0);
+        assert!((w.pdps() - (w.phys[0] + w.phys[1]) / 2.0 * w.aps).abs() < 1e-9);
+        assert!(it.dps_gain(DefenceSource::Quality) > 0.0);
+        assert!(item("rings", 82).weapon().is_none());
+        assert!(item("body_armours_str", 82).weapon().is_none());
+    }
+
+    #[test]
     fn editing_by_hand() {
         let mut rng = Rng::new(41);
         let body = item("body_armours_str", 82);
@@ -4502,10 +4667,10 @@ Twice Corrupted";
         let d = data();
         let k = |id: &str| &d.kinds[kind(id)];
         assert_eq!(k("bows").mark_currency(Mark::Forge(Grade::Greater)), Some("Sanguine Iron"));
-        assert_eq!(k("quivers").mark_currency(Mark::Upgrade), Some("Crimson Copper"));
+        assert_eq!(k("quivers").mark_currency(Mark::Upgrade), Some("Sanguar Resin"));
         assert_eq!(k("belts").mark_currency(Mark::Forge(Grade::Normal)), Some("Scarlet Hide"));
         assert_eq!(k("tower_shields").mark_currency(Mark::Forge(Grade::Perfect)), Some("Undying Hide"));
-        assert_eq!(k("rings").mark_currency(Mark::Upgrade), Some("Crimson Silver"));
+        assert_eq!(k("rings").mark_currency(Mark::Upgrade), Some("Sanguar Oil"));
         assert_eq!(k("ruby").marks(), [Mark::Forge(Grade::Normal)], "jewels: Raw Bloodstone only");
         // Bloodvials where their faction has Bloodforged modifiers.
         let vials = |id: &str| k(id).marks().into_iter().filter(|m| matches!(m, Mark::Blood(_))).collect::<Vec<_>>();
@@ -4621,7 +4786,7 @@ Twice Corrupted";
             .expect("an upgradable modifier");
         let up = Action::Mark(Mark::Upgrade, Some(at));
         let out = it.apply(&up, &none(), &mut Rng::new(1)).unwrap();
-        assert_eq!(out.used, ["Crimson Copper"]);
+        assert_eq!(out.used, ["Sanguar Resin"]);
         let before = it.mods[at].def.unwrap();
         assert_eq!(out.item.mods[at].def, Some(before), "the modifier stays until reforged");
         let r = out.item.apply(&Action::Reforge, &none(), &mut Rng::new(2)).unwrap().item;

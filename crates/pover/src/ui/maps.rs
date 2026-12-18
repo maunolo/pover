@@ -20,16 +20,30 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
-    button, chip, choice, icon_button, link, panel, primary_button, section_title, stat_card, toggle,
+    button, chip, choice, icon_button, link, panel, primary_button, regex_text, section_title, stat_card, tip, toggle,
 };
+
+thread_local! {
+    /// The profile list that is open: Some(true) the risk one, Some(false) the farm one.
+    static PROFILE_MENU: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The catalog was opened or closed by hand: until then it starts open while the profiles rate only a few
+    /// modifiers (the catalog is where most ratings are made, and the page has the room).
+    static CATALOG_TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Up to this many modifiers rated in the two profiles together, the catalog starts open.
+const FEW_RATINGS: usize = 8;
+
+/// The Map runs list's first row: every map together.
+const ALL_MAPS: &str = "*all";
 
 /// Every modifier id the profiles can rate: properties first, then the game's modifiers.
 /// Key of the name box of the waystone builder.
 const WAYSTONE_NAME_KEY: &str = "ws-name";
 
-/// Name of a waystone search: "Waystones · Currency" (the farm profile).
+/// Name of a waystone search: "Waystones — Currency" (the farm profile), with the dash the other builders' names use.
 fn waystone_name(cfg: &MapInfoConfig) -> String {
-    format!("{} · {}", tr!("Waystones"), cfg.farm_profile)
+    format!("{} — {}", tr!("Waystones"), cfg.farm_profile)
 }
 
 fn all_ids(data: &GameData) -> Vec<String> {
@@ -42,7 +56,24 @@ fn label(data: &GameData, id: &str) -> String {
 
 /// The game text of a modifier ("Monsters deal #% of Damage as Extra Fire").
 fn example(data: &GameData, id: &str) -> Option<String> {
+    if id == pover_core::map::UNKNOWN_MOD {
+        return Some(tr!("Lines new in a patch: rate them all at once here, each counts in the verdict with these skulls.").into());
+    }
     data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.game_text())
+}
+
+/// A waystone property as the waystone's tooltip names it ("Waystone Drop Chance"), for the catalog; the short name
+/// stays on the tiles.
+fn game_prop_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "p-rarity" => tr!("Item Rarity"),
+        "p-quantity" => tr!("Item Quantity"),
+        "p-pack" => tr!("Monster Pack Size"),
+        "p-monsterRarity" => tr!("Monster Rarity"),
+        "p-waystones" => tr!("Waystone Drop Chance"),
+        "p-effectiveness" => tr!("Monster Effectiveness"),
+        _ => return None,
+    })
 }
 
 fn kind_of(data: &GameData, id: &str) -> MapModType {
@@ -64,9 +95,9 @@ fn kind_label(kind: MapModType) -> &'static str {
 
 fn skull_color(n: u8) -> u32 {
     match n {
-        1 => theme::WARN,
+        1 => theme::warn(),
         2 => 0xfb923c,
-        _ => theme::DANGER,
+        _ => theme::danger(),
     }
 }
 
@@ -77,14 +108,16 @@ fn skull_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
         let on = n <= current;
         div()
             .id(ElementId::Name(format!("skull:{id}:{n}").into()))
-            .w(px(18.))
+            .w(px(20.))
             .flex()
             .justify_center()
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(px(18.))
             .font_family(theme::FONT_SYMBOL)
-            .text_color(rgb(if on { skull_color(current) } else { theme::RAISED }))
-            .hover(|d| d.text_color(rgb(skull_color(n))))
+            // A skull not given is faded, not only grey: the count reads by shape as well as colour.
+            .text_color(rgb(if on { skull_color(current) } else { theme::faint() }))
+            .when(!on, |d| d.opacity(0.4))
+            .hover(|d| d.opacity(1.).text_color(rgb(skull_color(n))))
             .child("☠")
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.edit_maps(cx, |c| profiles::set_skulls(c, &mod_id, if current == n { 0 } else { n }));
@@ -104,13 +137,34 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
             .justify_center()
             .cursor_pointer()
             .text_size(px(13.))
-            .text_color(rgb(if on { theme::GOLD } else { theme::RAISED }))
-            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .text_color(rgb(if on { theme::gold() } else { theme::faint() }))
+            .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if on { "★" } else { "☆" })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.edit_maps(cx, |c| profiles::set_stars(c, &mod_id, if current == n { 0 } else { n }));
             }))
     }))
+}
+
+/// Three marks that can't be given (skulls of a waystone property, stars of a line Pover doesn't know): faded, at the
+/// same place and size as the buttons, with why on hover.
+fn muted_marks(id: String, mark: &'static str, w: f32, size: f32, why: &'static str) -> Stateful<Div> {
+    div()
+        .id(ElementId::Name(id.into()))
+        .flex()
+        .gap(px(1.))
+        .opacity(0.3)
+        .children((0..3).map(|_| {
+            div()
+                .w(px(w))
+                .flex()
+                .justify_center()
+                .text_size(px(size))
+                .font_family(theme::FONT_SYMBOL)
+                .text_color(rgb(theme::faint()))
+                .child(mark)
+        }))
+        .tooltip(tip(vec![why.into()]))
 }
 
 impl MainWindow {
@@ -191,8 +245,9 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .pb(px(30.))
-            .child(div().flex().items_start().gap(px(8.)).child(avoid).child(find))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!(
+            // The two cards as tall as each other (stretched), the caption under both.
+            .child(div().flex().gap(px(8.)).child(avoid).child(find))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                 "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
             )))
             .child(catalog)
@@ -220,25 +275,76 @@ impl MainWindow {
         let del_key = format!("pf-del:{risk}");
         let del_armed = self.armed(&del_key);
 
-        let chips = div().flex().flex_wrap().gap(px(4.)).children(names.iter().enumerate().map(|(n, name)| {
-            let target = name.clone();
-            choice(
-                ElementId::Name(format!("pf:{risk}:{n}").into()),
-                name.clone(),
-                *name == active,
-                cx.listener(move |this, _, _, cx| {
-                    this.edit_maps(cx, |c| {
-                        if risk {
-                            profiles::switch::<Risk>(c, &target);
-                        } else {
-                            profiles::switch::<Farm>(c, &target);
-                        }
-                    });
-                    this.drop_inputs("min:");
-                    cx.notify();
-                }),
-            )
-        }));
+        // A dropdown: the profile in use with a chevron; the others open under it.
+        let menu_open = PROFILE_MENU.with(|m| m.get()) == Some(risk);
+        let picker = div()
+            .id(ElementId::Name(format!("pf-pick:{risk}").into()))
+            .h(px(22.))
+            .px(px(8.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(3.))
+            .border_1()
+            .border_color(rgb(if menu_open { theme::accent() } else { theme::border_hi() }))
+            .bg(rgb(theme::panel_hi()))
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(theme::accent())))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(active.clone()))
+            .child(div().text_size(px(10.)).text_color(rgb(theme::muted())).child(if menu_open { "▴" } else { "▾" }))
+            .tooltip(tip(vec![tr!("Switch profile").into(), tr!("{} profiles", names.len()).into()]))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                PROFILE_MENU.with(|m| m.set(if m.get() == Some(risk) { None } else { Some(risk) }));
+                cx.notify();
+            }));
+        let menu = menu_open.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .p(px(4.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::bg()))
+                .children(names.iter().enumerate().map(|(n, name)| {
+                    let target = name.clone();
+                    let on = *name == active;
+                    div()
+                        .id(ElementId::Name(format!("pf:{risk}:{n}").into()))
+                        .px(px(6.))
+                        .py(px(3.))
+                        .rounded(px(3.))
+                        .cursor_pointer()
+                        .text_size(px(12.))
+                        .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
+                        .hover(|d| d.bg(rgb(theme::panel_hi())))
+                        .child(if on { format!("✓ {name}") } else { format!("   {name}") })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            PROFILE_MENU.with(|m| m.set(None));
+                            this.edit_maps(cx, |c| {
+                                if risk {
+                                    profiles::switch::<Risk>(c, &target);
+                                } else {
+                                    profiles::switch::<Farm>(c, &target);
+                                }
+                            });
+                            this.drop_inputs("min:");
+                            cx.notify();
+                        }))
+                }))
+                .when(names.len() == 1, |d| {
+                    d.child(
+                        div()
+                            .px(px(6.))
+                            .py(px(3.))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("The only one so far: New adds another to switch to.")),
+                    )
+                })
+        });
+        let chips = div().flex().flex_col().gap(px(4.)).child(div().flex().child(picker)).children(menu);
 
         let open_form = move |f: ProfileForm| {
             move |this: &mut MainWindow, cx: &mut Context<MainWindow>| {
@@ -275,7 +381,7 @@ impl MainWindow {
                     let c = &this.state.read(cx).config.map_info;
                     let text = if risk { export_risk(c) } else { export_farm(c) };
                     this.state.update(cx, |s, _| s.copy_text(text));
-                    this.toast(tr!("Profile copied. Paste it wherever you want to share it."), theme::GOOD, cx);
+                    this.toast(tr!("Profile copied. Paste it wherever you want to share it."), theme::good(), cx);
                 }),
             ))
             .child(link(
@@ -283,6 +389,17 @@ impl MainWindow {
                 tr!("Rename"),
                 cx.listener(move |this, _, _, cx| on_rename(this, cx)),
             ))
+            // Always there; with one profile left it says why it can't.
+            .when(!can_delete, |d| {
+                d.child(
+                    div()
+                        .id(("pf-del-no", risk as usize))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Delete"))
+                        .tooltip(tip(vec![tr!("The last profile can't be deleted. New adds another.").into()])),
+                )
+            })
             .when(can_delete, |d| {
                 d.child(link(
                     ("pf-del", risk as usize),
@@ -345,7 +462,7 @@ impl MainWindow {
                 div()
                     .p(px(8.))
                     .rounded(px(4.))
-                    .bg(rgb(theme::BG))
+                    .bg(rgb(theme::bg()))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
@@ -428,10 +545,10 @@ impl MainWindow {
                 self.pages.profile_form = None;
                 self.drop_inputs("min:");
                 if !msg.is_empty() {
-                    self.toast(msg, theme::GOOD, cx);
+                    self.toast(msg, theme::good(), cx);
                 }
             }
-            Err(err) => self.toast(err, theme::WARN, cx),
+            Err(err) => self.toast(err, theme::warn(), cx),
         }
         cx.notify();
     }
@@ -458,7 +575,13 @@ impl MainWindow {
                 })
                 .filter(|(id, _, v)| *v > 0 && (!risk || !id.starts_with("p-")))
                 .collect();
-            rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            // Avoid: the most feared first. Find: in the catalog's order, so the two read alike side by side.
+            if risk {
+                rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            } else {
+                let at = |id: &str| ids.iter().position(|i| i == id).unwrap_or(usize::MAX);
+                rows.sort_by_key(|r| at(&r.0));
+            }
             let mut candidates: Vec<(String, String, MapModType)> = if picker_open {
                 ids.iter()
                     .filter(|id| !(risk && id.starts_with("p-")))
@@ -477,7 +600,7 @@ impl MainWindow {
 
         let mut list = div().flex().flex_col().gap(px(1.));
         if rows.is_empty() {
-            list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(if risk {
+            list = list.child(div().py(px(6.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(if risk {
                 tr!("No modifier to avoid. Use Add.")
             } else {
                 tr!("No modifier to find. Use Add.")
@@ -490,7 +613,8 @@ impl MainWindow {
                 let mod_id = id.clone();
                 self.input(
                     format!("min:{farm_name}:{id}"),
-                    "—",
+                    // Empty: any value.
+                    tr!("any"),
                     &initial,
                     Box::new(move |s, t| {
                         let digits: String = t.chars().filter(|c| c.is_ascii_digit()).take(3).collect();
@@ -508,11 +632,24 @@ impl MainWindow {
                     .px(px(4.))
                     .py(px(2.))
                     .rounded(px(3.))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
-                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(div().truncate().text_size(px(12.)).child(name.clone()))
+                            // Not a modifier of its own: said what the rating does.
+                            .when(id == pover_core::map::UNKNOWN_MOD, |d| {
+                                d.child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!(
+                                    "Lines new in a patch: each counts in the verdict with these skulls"
+                                )))
+                            }),
+                    )
                     .when_some(min_input, |d, input| {
                         d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
-                            .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(tr!("min %")))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
                     })
                     .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                     .child(icon_button(
@@ -543,9 +680,9 @@ impl MainWindow {
                     .py(px(3.))
                     .rounded(px(3.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name))
-                    .child(div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(kind_label(kind)))
+                    .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(kind_label(kind)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.edit_maps(cx, |c| {
                             if risk {
@@ -561,14 +698,14 @@ impl MainWindow {
                 .p(px(6.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::BG))
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::bg()))
                 .flex()
                 .flex_col()
                 .gap(px(4.))
                 .child(input)
                 .child(if rows.is_empty() {
-                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!("Nothing found."))
+                    div().p(px(4.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!("Nothing found."))
                 } else {
                     div().child(
                         div()
@@ -593,7 +730,7 @@ impl MainWindow {
                     .child(
                         div()
                             .font_family(theme::FONT_SYMBOL)
-                            .text_color(rgb(if risk { theme::DANGER } else { theme::GOLD }))
+                            .text_color(rgb(if risk { theme::danger() } else { theme::gold() }))
                             .child(if risk { "☠" } else { "★" }),
                     )
                     .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(if risk {
@@ -616,17 +753,27 @@ impl MainWindow {
     }
 
     fn catalog(&mut self, cx: &mut Context<Self>) -> Div {
-        let open = self.pages.catalog_open;
+        let few = {
+            let s = self.state.read(cx);
+            let cfg = &s.config.map_info;
+            all_ids(s.data)
+                .iter()
+                .filter(|id| skulls(pover_core::map::rank(cfg, id)) > 0 || interest(cfg, id) > 0)
+                .count()
+                <= FEW_RATINGS
+        };
+        let open = self.pages.catalog_open || (few && !CATALOG_TOUCHED.with(|t| t.get()));
         let header = div()
             .id("catalog-h")
             .flex()
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
-            .child(div().text_color(rgb(theme::FAINT)).child(if open { "▾" } else { "▸" }))
+            .child(div().text_color(rgb(theme::faint())).child(if open { "▾" } else { "▸" }))
             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Full modifier catalog")))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.pages.catalog_open = !this.pages.catalog_open;
+            .on_click(cx.listener(move |this, _, _, cx| {
+                CATALOG_TOUCHED.with(|t| t.set(true));
+                this.pages.catalog_open = !open;
                 cx.notify();
             }));
         if !open {
@@ -663,77 +810,142 @@ impl MainWindow {
             }),
         );
 
-        let rows = all_ids(data)
-            .into_iter()
-            .filter(|id| legacy || is_current_mod(id) || id == "000")
-            .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
-            .map(|id| (label(data, &id), example(data, &id), id))
-            .filter(|(l, ex, _)| {
-                q.is_empty()
-                    || l.to_lowercase().contains(&q)
-                    || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
-            })
-            .map(|(l, ex, id)| {
-                let prop = id.starts_with("p-");
-                let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
-                let st = interest(&cfg, &id);
-                let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
-                let (neutral_id, eye_id) = (id.clone(), id.clone());
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(4.))
-                    .py(px(3.))
-                    .border_b_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(if hidden { theme::FAINT } else { theme::TEXT }))
-                                    .child(l),
+        let rows =
+            all_ids(data)
+                .into_iter()
+                .filter(|id| legacy || is_current_mod(id) || id == "000")
+                .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
+                // Named as the waystone's tooltip names it; under it, the line as the game writes it.
+                .map(|id| {
+                    let name = game_prop_name(&id).map_or_else(|| label(data, &id), str::to_string);
+                    let line = match game_prop_name(&id) {
+                        Some(p) => Some(tr!("In game: {}", format!("{p}: +#%"))),
+                        None if id == pover_core::map::UNKNOWN_MOD => example(data, &id),
+                        None => example(data, &id).map(|e| tr!("In game: {}", e)),
+                    };
+                    (name, line, id)
+                })
+                .filter(|(l, ex, _)| {
+                    q.is_empty()
+                        || l.to_lowercase().contains(&q)
+                        || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
+                })
+                .map(|(l, ex, id)| {
+                    let prop = id.starts_with("p-");
+                    let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
+                    let st = interest(&cfg, &id);
+                    let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
+                    let (neutral_id, eye_id) = (id.clone(), id.clone());
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(4.))
+                        .py(px(3.))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
+                                        .child(l),
+                                )
+                                .children(ex.map(|e| {
+                                    div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(e)
+                                })),
+                        )
+                        // A waystone property only helps: the skulls are there, faded, and say why on hover.
+                        .child(div().w(px(64.)).flex_none().child(if prop {
+                            muted_marks(
+                                format!("norisk:{id}"),
+                                "☠",
+                                20.,
+                                18.,
+                                tr!("Waystone properties only help: rate them under Find."),
                             )
-                            .children(
-                                ex.map(|e| div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(e)),
-                            ),
-                    )
-                    .child(div().w(px(58.)).flex_none().child(if prop {
-                        div().text_color(rgb(theme::FAINT)).child("—")
-                    } else {
-                        skull_buttons(&id, sk, cx)
-                    }))
-                    .child(div().w(px(52.)).flex_none().child(if id == "000" {
-                        div().text_color(rgb(theme::FAINT)).child("—")
-                    } else {
-                        star_buttons(&id, st, cx)
-                    }))
-                    .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
-                        d.child(link(
-                            ElementId::Name(format!("neutral:{id}").into()),
-                            tr!("Neutral"),
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
-                            }),
-                        ))
-                    }))
-                    .child(div().w(px(56.)).flex_none().when(!prop, |d| {
-                        d.child(link(
-                            ElementId::Name(format!("eye:{id}").into()),
-                            if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
-                            }),
-                        ))
-                    }))
-            })
-            .collect::<Vec<_>>();
+                            .into_any_element()
+                        } else {
+                            skull_buttons(&id, sk, cx).into_any_element()
+                        }))
+                        // Lines Pover doesn't know can't be searched for: their stars faded, the same way.
+                        .child(div().w(px(52.)).flex_none().child(if id == "000" {
+                            muted_marks(
+                                format!("nofind:{id}"),
+                                "☆",
+                                16.,
+                                13.,
+                                tr!("Modifiers Pover doesn't know can't be searched for: rate their risk only."),
+                            )
+                            .into_any_element()
+                        } else {
+                            star_buttons(&id, st, cx).into_any_element()
+                        }))
+                        .child(
+                            div()
+                                .w(px(76.))
+                                .flex_none()
+                                .flex()
+                                .text_size(px(11.))
+                                .whitespace_nowrap()
+                                // One look for the three, plain text: Shown and Hidden switch on a click (their
+                                // pointer and hover say so), Always doesn't.
+                                .when(prop, |d| {
+                                    d.child(
+                                        div()
+                                            .id(ElementId::Name(format!("eye:{id}").into()))
+                                            .px(px(6.))
+                                            .text_color(rgb(theme::faint()))
+                                            .child(tr!("Always"))
+                                            .tooltip(tip(vec![tr!("Waystone properties always show.").into()])),
+                                    )
+                                })
+                                .when(!prop, |d| {
+                                    // A small select of two: Shown or Hidden, the chevron says it changes.
+                                    d.child(
+                                        div()
+                                            .id(ElementId::Name(format!("eye:{id}").into()))
+                                            .cursor_pointer()
+                                            .h(px(20.))
+                                            .px(px(6.))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(rgb(theme::border_hi()))
+                                            .bg(rgb(theme::panel_hi()))
+                                            .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
+                                            .hover(|d| d.border_color(rgb(theme::accent())))
+                                            .child(if hidden { tr!("Hidden") } else { tr!("Shown") })
+                                            .child(div().text_size(px(9.)).text_color(rgb(theme::muted())).child("▾"))
+                                            .tooltip(tip(vec![
+                                                tr!("Shown or Hidden in the waystone popup").into(),
+                                                tr!("Click to switch. Hidden: left out of the popup, and it adds no risk.").into(),
+                                            ]))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
+                                            })),
+                                    )
+                                }),
+                        )
+                        .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
+                            d.child(link(
+                                ElementId::Name(format!("neutral:{id}").into()),
+                                tr!("Clear"),
+                                cx.listener(move |this, _, _, cx| {
+                                    this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
+                                }),
+                            ))
+                        }))
+                })
+                .collect::<Vec<_>>();
 
         let restore_armed = self.armed("cat-restore");
         panel()
@@ -754,12 +966,21 @@ impl MainWindow {
                     .gap(px(8.))
                     .px(px(4.))
                     .text_size(px(10.))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(div().flex_1().child(tr!("MODIFIER")))
-                    .child(div().w(px(58.)).child(tr!("AVOID")))
+                    .child(div().w(px(64.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
-                    .child(div().w(px(56.)))
-                    .child(div().w(px(56.)).child("POPUP")),
+                    .child(
+                        div()
+                            .id("cat-popup-h")
+                            .w(px(76.))
+                            .child(tr!("IN THE POPUP ⓘ"))
+                            .tooltip(tip(vec![
+                                tr!("In the waystone popup").into(),
+                                tr!("Shown: the popup lists the modifier. Hidden: left out, and it adds no risk. Always: waystone properties, always listed.").into(),
+                            ])),
+                    )
+                    .child(div().w(px(56.))),
             )
             .children(rows)
             .child(
@@ -767,8 +988,8 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
-                        tr!("Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk."),
+                    .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(
+                        tr!("In popup: click Shown or Hidden to keep a modifier in the waystone popup or leave it out (it then adds no risk). Waystone properties always show."),
                     ))
                     .child(button(
                         "cat-restore",
@@ -784,8 +1005,10 @@ impl MainWindow {
 
     // ------------------------------------------------------------------ waystone search
 
+    /// Maps → Waystone search: the same search as Regex → Waystones, saved to the library the same way.
     fn maps_search(&mut self, cx: &mut Context<Self>) -> Div {
-        self.waystone_search(None, cx)
+        let save = self.waystone_save_row(cx);
+        self.waystone_search(Some(save), cx)
     }
 
     /// The waystone search from the profiles, with `extra` (saving it, in the Regex page) under the result.
@@ -809,7 +1032,15 @@ impl MainWindow {
             } else {
                 (profiles::names::<Farm>(&cfg), cfg.farm_profile.clone())
             };
-            div().flex().flex_wrap().gap(px(4.)).children(names.into_iter().enumerate().map(|(n, name)| {
+            // Said what they are: the profile the search is built from, switched here as in Profiles.
+            let what = if risk { tr!("Risk profile") } else { tr!("Farm profile") };
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(12.)).mr(px(4.)).child(what))
+                .children(names.into_iter().enumerate().map(|(n, name)| {
                 let on = name == active;
                 choice(
                     ElementId::Name(format!("sp:{risk}:{n}").into()),
@@ -832,19 +1063,23 @@ impl MainWindow {
         let skull_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
                 ("sk", n as usize),
-                "☠".repeat(n as usize),
+                // A count, said in words: "☠ 2+ skulls" (3 is the most a modifier has).
+                match n {
+                    1 => tr!("☠ 1+ skull").to_string(),
+                    2 => tr!("☠ 2+ skulls").to_string(),
+                    _ => tr!("☠ 3 skulls").to_string(),
+                },
                 o.avoid_skulls == n,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.avoid_skulls = n);
                 }),
             )
             .font_family(theme::FONT_SYMBOL)
-            .text_size(px(14.))
         }));
         let star_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
                 ("st", n as usize),
-                "★".repeat(n as usize),
+                if n < 3 { format!("★ {n}+") } else { format!("★ {n}") },
                 o.min_stars == n,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.min_stars = n);
@@ -875,11 +1110,11 @@ impl MainWindow {
         let avoid_box = panel()
             .flex_1()
             .min_w(px(0.))
-            .child(toggle("s-avoid", tr!("Avoid maps"), o.avoid, flip(&st, |c| &mut c.map_info.search.avoid)))
+            .child(toggle("s-avoid", tr!("Avoid waystones"), o.avoid, flip(&st, |c| &mut c.map_info.search.avoid)))
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("Leaves out waystones with modifiers that hurt your build.")),
             )
             .child(profile_chips(true, cx))
@@ -894,19 +1129,22 @@ impl MainWindow {
             .child(if avoid.is_empty() {
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("No modifier with that many skulls. Mark them in Profiles."))
             } else {
-                name_chips(&avoid, theme::DANGER)
+                // Light text, the red only around it: red on dark red is hard to read.
+                div().flex().flex_wrap().gap(px(4.)).children(
+                    names(&avoid).into_iter().map(|n| chip(n, theme::danger()).text_color(rgb(theme::text()))),
+                )
             });
         let find_box = panel()
             .flex_1()
             .min_w(px(0.))
-            .child(toggle("s-find", tr!("Find maps"), o.find, flip(&st, |c| &mut c.map_info.search.find)))
+            .child(toggle("s-find", tr!("Find waystones"), o.find, flip(&st, |c| &mut c.map_info.search.find)))
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("Looks for the modifiers that matter to your farm.")),
             )
             .child(profile_chips(false, cx))
@@ -922,25 +1160,28 @@ impl MainWindow {
             .child(if want.is_empty() {
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(tr!("No modifier with that many stars. Mark them in Profiles."))
             } else {
-                name_chips(&want, theme::GOLD)
+                name_chips(&want, theme::gold())
             });
 
         let mut summary = Vec::new();
         if o.avoid {
-            summary.push(if o.avoid_skulls == 1 {
-                tr!("✓ Maps without modifiers of 1 skull or more.").to_string()
-            } else {
-                tr!("✓ Maps without modifiers of {} skulls or more.", o.avoid_skulls)
+            // 3 skulls is the most a modifier has: "3-skull modifiers", not "3 or more".
+            summary.push(match o.avoid_skulls {
+                1 => tr!("✓ Waystones without modifiers of 1 skull or more.").to_string(),
+                3 => tr!("✓ Waystones without 3-skull modifiers.").to_string(),
+                n => tr!("✓ Waystones without modifiers of {} skulls or more.", n),
             });
         }
         if o.find {
             summary.push(match (o.all, o.min_stars) {
                 (true, 1) => tr!("✓ With all the modifiers marked with 1 star or more.").to_string(),
+                (true, 3) => tr!("✓ With all the 3-star modifiers.").to_string(),
                 (true, n) => tr!("✓ With all the modifiers marked with {} stars or more.", n),
                 (false, 1) => tr!("✓ With at least one of the modifiers marked with 1 star or more.").to_string(),
+                (false, 3) => tr!("✓ With at least one of the 3-star modifiers.").to_string(),
                 (false, n) => tr!("✓ With at least one of the modifiers marked with {} stars or more.", n),
             });
         }
@@ -949,10 +1190,62 @@ impl MainWindow {
         }
         let left_out: Vec<String> = names(&result.no_token).into_iter().chain(names(&result.cut)).collect();
         let len = result.text.chars().count();
+        // Each piece beside the modifier it stands for: what a short piece like "!emp" leaves out is easy to check.
+        let avoided: std::collections::HashSet<&String> = result.avoid_used.iter().collect();
+        let pieces = div().flex().flex_col().gap(px(2.)).children(result.pieces.iter().map(|(id, tok)| {
+            let avoid = avoided.contains(id);
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(11.))
+                .child(
+                    div()
+                        .w(px(150.))
+                        .flex_none()
+                        .font_family(theme::FONT_MONO)
+                        .text_color(rgb(if avoid { theme::danger() } else { theme::gold() }))
+                        .child(if avoid { format!("!{tok}") } else { tok.clone() }),
+                )
+                .child(div().text_color(rgb(theme::muted())).child(label(data, id)))
+        }));
         let text = result.text.clone();
         let empty = text.is_empty();
+        // Like the other builders' searches: its length and Copy at the top right, always in view. As there, Save is
+        // the accent button and Copy the plain one (only alone, without the save row, is Copy the accent one).
+        let copy = if empty {
+            button("s-copy", tr!("Copy"), |_, _, _| {}).opacity(0.5).into_any_element()
+        } else if extra.is_some() {
+            button(
+                "s-copy",
+                if len > SEARCH_LIMIT { tr!("Copy anyway") } else { tr!("Copy") },
+                cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+            )
+            .into_any_element()
+        } else {
+            primary_button(
+                "s-copy",
+                if len > SEARCH_LIMIT { tr!("Copy anyway") } else { tr!("Copy") },
+                cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+            )
+            .into_any_element()
+        };
         let result_box = panel()
-            .child(section_title(tr!("Search summary")))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().child(section_title(tr!("Search summary"))))
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
+                            .child(format!("{len}/{SEARCH_LIMIT}")),
+                    )
+                    .child(copy),
+            )
             .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
             .child(div().flex().child(link(
                 "s-show",
@@ -968,49 +1261,36 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(6.))
                         .rounded(px(4.))
-                        .bg(rgb(theme::BG))
+                        .bg(rgb(theme::bg()))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(12.))
-                        .text_color(rgb(if empty { theme::FAINT } else { theme::ACCENT_HI }))
-                        .child(if empty { tr!("Nothing to search yet…").to_string() } else { result.text.clone() }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .text_size(px(11.))
-                        .child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_color(rgb(if len > SEARCH_LIMIT { theme::DANGER } else { theme::FAINT }))
-                                .child(format!("{len} / {SEARCH_LIMIT}")),
-                        )
-                        .when(!left_out.is_empty(), |d| {
-                            d.child(
-                                div().text_color(rgb(theme::WARN)).child(tr!(
-                                    "Left out (no unique text, or over the limit): {}.",
-                                    left_out.join(", ")
-                                )),
-                            )
+                        .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
+                        .child(if empty {
+                            div().child(tr!("Nothing to search yet…"))
+                        } else {
+                            regex_text(&result.text)
                         }),
                 )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
-                        .child(tr!("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up.")),
-                )
+                .when(!left_out.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::warn()))
+                            .child(tr!("Left out (no unique text, or over the limit): {}.", left_out.join(", "))),
+                    )
+                })
+                .when(!result.pieces.is_empty(), |d| {
+                    d.child(section_title(tr!("What each piece finds"))).child(pieces).child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Each piece is a bit of text only that modifier has among waystone modifiers.")),
+                    )
+                })
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                    "In the stash, the map device or at a vendor: Ctrl+F and paste. Waystones that match light up."
+                )))
             })
-            .child(div().flex().child(if empty {
-                button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
-            } else {
-                primary_button(
-                    "s-copy",
-                    tr!("Copy search"),
-                    cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
-                )
-                .into_any_element()
-            }))
             .children(extra);
 
         div()
@@ -1018,7 +1298,7 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .pb(px(30.))
-            .child(div().flex().items_start().gap(px(8.)).child(avoid_box).child(find_box))
+            .child(div().flex().gap(px(8.)).child(avoid_box).child(find_box))
             .child(result_box)
     }
 
@@ -1031,8 +1311,8 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
-                "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash or map device search (Ctrl+F, Ctrl+V), or save it."
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash, map device or vendor search (Ctrl+F, Ctrl+V), or save it."
             )))
             .child(self.waystone_search(Some(save), cx))
     }
@@ -1063,13 +1343,13 @@ impl MainWindow {
                         .px(px(8.))
                         .py(px(5.))
                         .rounded(px(4.))
-                        .bg(rgba(theme::with_alpha(theme::ACCENT, 0.12)))
+                        .bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::ACCENT_HI))
+                                .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
                         )
                         .child(link(
@@ -1103,7 +1383,7 @@ impl MainWindow {
                     .when(editing.is_none(), |d| {
                         d.child(primary_button(
                             "ws-save",
-                            tr!("Save to library"),
+                            tr!("Save"),
                             cx.listener(|this, _, _, cx| this.waystone_save(false, cx)),
                         ))
                     }),
@@ -1116,7 +1396,7 @@ impl MainWindow {
         let cfg = s.config.map_info.clone();
         let text = map_search::build(&cfg, &s.data.map_mods, s.data.map_tokens()).text;
         if text.is_empty() {
-            self.toast(tr!("Nothing to search yet…"), theme::WARN, cx);
+            self.toast(tr!("Nothing to search yet…"), theme::warn(), cx);
             return;
         }
         let typed = self.query(WAYSTONE_NAME_KEY, cx);
@@ -1136,7 +1416,7 @@ impl MainWindow {
                 }
                 s.config_changed(cx);
             });
-            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::GOOD, cx);
+            self.toast(tr!("Updated \"{}\" in the library.", old.name), theme::good(), cx);
             return;
         }
         let mut new = saved_search(&name, vec![text]);
@@ -1146,7 +1426,7 @@ impl MainWindow {
             s.config.regex.saved.insert(0, new);
             s.config_changed(cx);
         });
-        self.toast(tr!("Saved to the library."), theme::GOOD, cx);
+        self.toast(tr!("Saved to the library."), theme::good(), cx);
     }
 
     /// Opens a saved waystone search: its profiles (those that still exist) and options come back; Update then
@@ -1180,22 +1460,62 @@ impl MainWindow {
         let s = self.state.read(cx);
         let data = s.data;
         let current = s.maps.current.clone();
+        // Until a map is picked (or the one you're in is followed): every map together.
         let selected = (if follow { current.clone() } else { None })
             .or_else(|| self.pages.atlas_pick.clone())
-            .or_else(|| s.maps.history.runs.last().map(|r| r.map_id.clone()))
-            .or_else(|| data.atlas.first().map(|m| m.id.clone()));
+            .unwrap_or_else(|| ALL_MAPS.to_string());
+        let selected = Some(selected);
 
-        let list = data
+        let all_on = selected.as_deref() == Some(ALL_MAPS);
+        let all_row = (q.is_empty()).then(|| {
+            div()
+                .id("atlas:all")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(6.))
+                .py(px(6.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
+                .when(all_on, |d| {
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
+                })
+                .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(tr!("All maps")))
+                // No runs yet: said once here, rather than a "0" on every map under it.
+                .child(match s.maps.stats_all(0).runs {
+                    0 => div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("No runs yet")),
+                    n => div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::muted()))
+                        .child(format!("{n}")),
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.pages.atlas_pick = None;
+                    this.pages.atlas_follow = false;
+                    cx.notify();
+                }))
+        });
+
+        // Once there are runs, the maps played come first (most run on top) and the others are faded, so the ones
+        // played stand out; before any, no counts at all (the "All maps" row says there are none).
+        let any_runs = s.maps.stats_all(0).runs > 0;
+        let mut maps: Vec<_> = data
             .atlas
             .iter()
             .filter(|m| {
                 q.is_empty() || m.name.to_lowercase().contains(&q) || m.boss.as_ref().is_some_and(|b| b.contains(&q))
             })
-            .map(|m| {
+            .map(|m| (m, s.maps.stats(&m.id, 0).runs))
+            .collect();
+        maps.sort_by_key(|(_, runs)| std::cmp::Reverse(*runs));
+        let list = maps
+            .into_iter()
+            .map(|(m, runs)| {
                 let id = m.id.clone();
                 let on = selected.as_deref() == Some(m.id.as_str());
                 let here = current.as_deref() == Some(m.id.as_str());
-                let runs = s.maps.stats(&m.id, 0).runs;
                 div()
                     .id(ElementId::Name(format!("atlas:{}", m.id).into()))
                     .flex()
@@ -1205,9 +1525,11 @@ impl MainWindow {
                     .py(px(4.))
                     .rounded(px(4.))
                     .cursor_pointer()
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .when(on, |d| {
-                        d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                        d.bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
+                            .border_l_2()
+                            .border_color(rgb(theme::accent()))
                     })
                     .child(
                         div()
@@ -1220,22 +1542,24 @@ impl MainWindow {
                                     .truncate()
                                     .text_size(px(12.))
                                     .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if any_runs && runs == 0 { theme::muted() } else { theme::text() }))
                                     .child(m.name.clone()),
                             )
-                            .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(
+                            .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(
                                 m.boss.as_deref().map(boss_label).unwrap_or_else(|| tr!("No fixed boss").into()),
                             )),
                     )
-                    .when(here, |d| d.child(chip(tr!("You are here"), theme::GOOD)))
-                    .when(runs > 0, |d| {
-                        d.child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::MUTED))
-                                .child(format!("{runs}")),
-                        )
-                    })
+                    .when(here, |d| d.child(chip(tr!("You are here"), theme::good())))
+                    // Its run count, as on "All maps" (0 faint), once there are runs at all.
+                    .when(any_runs, |d| d.child(
+                        div()
+                            .id(ElementId::Name(format!("atlas-n:{}", m.id).into()))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if runs > 0 { theme::muted() } else { theme::faint() }))
+                            .child(format!("{runs}"))
+                            .tooltip(tip(vec![tr!("{} runs", runs).into()])),
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.atlas_pick = Some(id.clone());
                         this.pages.atlas_follow = false;
@@ -1269,50 +1593,145 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .gap(px(1.))
+                    .children(all_row)
                     .children(list),
             );
 
+        let level_chips = div().flex().gap(px(4.)).children(LEVEL_FILTERS.iter().enumerate().map(|(n, l)| {
+            let l = *l;
+            choice(
+                ("lvl", n),
+                if l == 0 { tr!("All").to_string() } else { format!("{l}+") },
+                level == l,
+                cx.listener(move |this, _, _, cx| {
+                    this.pages.atlas_level = l;
+                    cx.notify();
+                }),
+            )
+        }));
+        let numbers = |stats: &pover_core::atlas::MapStats| {
+            div()
+                .flex()
+                .gap(px(6.))
+                .child(stat_card(format!("{}", stats.runs), tr!("Runs"), theme::text()))
+                .child(stat_card(
+                    if stats.runs > 0 { format_mss(stats.avg_secs) } else { "—".into() },
+                    tr!("Average time"),
+                    theme::text(),
+                ))
+                .child(stat_card(
+                    if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
+                    tr!("Best time"),
+                    if stats.runs > 0 { theme::good() } else { theme::text() },
+                ))
+                .child(stat_card(
+                    if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },
+                    tr!("Runs with a death"),
+                    if stats.death_runs > 0 { theme::danger() } else { theme::text() },
+                ))
+        };
         let map = selected.as_deref().and_then(|id| data.atlas_map(id));
         let right = match map {
+            None if all_on => {
+                let stats = s.maps.stats_all(level);
+                let by_map = s.maps.stats_by_map(level);
+                let name = |id: &str| data.atlas_map(id).map(|m| m.name.clone()).unwrap_or_else(|| id.to_string());
+                let top = |title: &'static str,
+                           mut rows: Vec<(String, pover_core::atlas::MapStats)>,
+                           value: &dyn Fn(&pover_core::atlas::MapStats) -> String| {
+                    rows.truncate(5);
+                    div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(section_title(title)).children(
+                        rows.into_iter().map(|(id, st)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .text_size(px(12.))
+                                .child(div().flex_1().min_w(px(0.)).truncate().child(name(&id)))
+                                .child(
+                                    div()
+                                        .font_family(theme::FONT_MONO)
+                                        .text_color(rgb(theme::muted()))
+                                        .child(value(&st)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(52.))
+                                        .flex()
+                                        .justify_end()
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(px(11.))
+                                        .text_color(rgb(theme::faint()))
+                                        .child(tr!("{} runs", st.runs)),
+                                )
+                        }),
+                    )
+                };
+                let mut slow = by_map.clone();
+                slow.sort_by_key(|(_, st)| std::cmp::Reverse(st.avg_secs));
+                let mut deadly: Vec<_> = by_map.into_iter().filter(|(_, st)| st.death_runs > 0).collect();
+                deadly.sort_by_key(|(_, st)| std::cmp::Reverse(st.death_rate()));
+                div()
+                    .id("atlas-detail")
+                    .flex_1()
+                    .min_w(px(0.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(tr!("All maps")))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(section_title(tr!("Your runs")))
+                            .child(div().flex_1())
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Area level")))
+                            .child(level_chips),
+                    )
+                    .child(numbers(&stats))
+                    .child(if stats.runs == 0 {
+                        // A plain message: nothing that looks like it is still loading.
+                        div()
+                            .p(px(10.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(theme::border()))
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("No map run recorded yet")))
+                            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                                "Run a map to start: Pover notes each map's time and deaths on its own when you enter it. Your slowest and deadliest maps then show here."
+                            )))
+                    } else {
+                        div()
+                            .flex()
+                            .gap(px(16.))
+                            .child(top(tr!("Slowest maps"), slow, &|st| format_mss(st.avg_secs)))
+                            .child(if deadly.is_empty() {
+                                div().flex_1().child(section_title(tr!("Deadliest maps"))).child(
+                                    div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!("No death so far.")),
+                                )
+                            } else {
+                                top(tr!("Deadliest maps"), deadly, &|st| format!("{}%", st.death_rate()))
+                            })
+                    })
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(
+                        tr!("Time only counts inside the map, adding up your portal trips. Deaths count while you are inside."),
+                    ))
+                    .into_any_element()
+            }
             None => {
-                div().flex_1().text_color(rgb(theme::MUTED)).child(tr!("Pick a map on the left.")).into_any_element()
+                div().flex_1().text_color(rgb(theme::muted())).child(tr!("Pick a map on the left.")).into_any_element()
             }
             Some(m) => {
                 let stats = s.maps.stats(&m.id, level);
                 let recent: Vec<_> = s.maps.recent(&m.id, 8).into_iter().cloned().collect();
-                let level_chips = div().flex().gap(px(4.)).children(LEVEL_FILTERS.iter().enumerate().map(|(n, l)| {
-                    let l = *l;
-                    choice(
-                        ("lvl", n),
-                        if l == 0 { tr!("All").to_string() } else { format!("{l}+") },
-                        level == l,
-                        cx.listener(move |this, _, _, cx| {
-                            this.pages.atlas_level = l;
-                            cx.notify();
-                        }),
-                    )
-                }));
-                let cards = div()
-                    .flex()
-                    .gap(px(6.))
-                    .child(stat_card(format!("{}", stats.runs), tr!("Runs"), theme::TEXT))
-                    .child(stat_card(
-                        if stats.runs > 0 { format_mss(stats.avg_secs) } else { "—".into() },
-                        tr!("Average time"),
-                        theme::TEXT,
-                    ))
-                    .child(stat_card(
-                        if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
-                        tr!("Best time"),
-                        theme::GOOD,
-                    ))
-                    .child(stat_card(
-                        if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },
-                        tr!("Runs with a death"),
-                        if stats.death_runs > 0 { theme::DANGER } else { theme::TEXT },
-                    ));
+                let cards = numbers(&stats);
                 let recent_list = if recent.is_empty() {
-                    div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+                    div().text_size(px(12.)).text_color(rgb(theme::muted())).child(
                         tr!("Nothing recorded on this map yet. Pover notes time and deaths on its own when you enter the map."),
                     )
                 } else {
@@ -1329,16 +1748,16 @@ impl MainWindow {
                                 .child(
                                     div()
                                         .w(px(46.))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(crate::win32::shell::day_month(r.at)),
                                 )
-                                .child(div().w(px(70.)).text_color(rgb(theme::MUTED)).child(tr!("Level {}", r.level)))
+                                .child(div().w(px(70.)).text_color(rgb(theme::muted())).child(tr!("Level {}", r.level)))
                                 .child(div().w(px(56.)).child(format_mss(r.secs)))
                                 .when(r.deaths > 0, |d| {
                                     d.child(
                                         div()
                                             .font_family(theme::FONT_SYMBOL)
-                                            .text_color(rgb(theme::DANGER))
+                                            .text_color(rgb(theme::danger()))
                                             .child(format!("☠ {}", r.deaths)),
                                     )
                                 })
@@ -1355,7 +1774,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .child(section_title(tr!("Map")))
                     .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
-                    .child(div().text_size(px(13.)).text_color(rgb(theme::MUTED)).child(match &m.boss {
+                    .child(div().text_size(px(13.)).text_color(rgb(theme::muted())).child(match &m.boss {
                         Some(b) => tr!("Boss: {}", boss_label(b)),
                         None => tr!("No fixed boss").into(),
                     }))
@@ -1367,12 +1786,12 @@ impl MainWindow {
                             .pt(px(6.))
                             .child(section_title(tr!("Your runs")))
                             .child(div().flex_1())
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Area level")))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Area level")))
                             .child(level_chips),
                     )
                     .child(cards)
                     .child(recent_list)
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(
                         tr!("Time only counts inside the map, adding up your portal trips. Deaths count while you are inside."),
                     ))
                     .when(!s.maps.history.runs.is_empty(), |d| {

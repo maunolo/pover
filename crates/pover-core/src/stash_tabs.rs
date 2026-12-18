@@ -33,7 +33,7 @@ pub fn tab_label(id: &str) -> &'static str {
         "fragments" => crate::tr!("Fragments"),
         "essences" => crate::tr!("Essences"),
         "runes1" => crate::tr!("Runes"),
-        "runes2" => crate::tr!("Runes II"),
+        "runes2" => crate::tr!("Runes (2nd page)"),
         "soulcores" => crate::tr!("Soul Cores"),
         "idols" => crate::tr!("Idols"),
         "delirium" => crate::tr!("Delirium"),
@@ -185,30 +185,29 @@ pub fn stash_width(client_h: i32) -> i32 {
     client_h * 37 / 60 + client_h / 16
 }
 
-/// A price as a tag writes it: from 0.8 divine up in divine orbs, below in exalted orbs (`exalted` per divine);
+/// A price as a tag writes it: from 1 divine up in divine orbs, below in exalted orbs (`exalted` per divine), so no tag reads "0.83 div" beside exalted ones;
 /// whole from 100, one decimal from 10, two below, "12k" from 10 000, and "<0.01" under that.
 pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
     let ex = exalted.filter(|r| *r > 0.0 && r.is_finite()).map(|r| divine * r);
     let (v, unit) = match ex {
-        Some(v) if divine < 0.8 => (v, "ex"),
+        Some(v) if divine < 1.0 => (v, "ex"),
         _ => (divine, "div"),
     };
-    let round = |n: f64| {
-        if n >= 100.0 {
-            n.round()
-        } else if n >= 10.0 {
-            (n * 10.0).round() / 10.0
-        } else {
-            (n * 100.0).round() / 100.0
-        }
-    };
-    let text = if v >= 10_000.0 {
-        format!("{}k", crate::trade::format_number(round(v / 1000.0)))
-    } else if v > 0.0 && v < 0.01 {
-        // A cheap item never reads "0".
-        "<0.01".to_string()
+    // The same look for every size: two significant digits under 1 ("0.18", "0.1"), "<0.1" below, one decimal under 10, none
+    // from 10 ("10", "52") and "k" from 1,000 ("1.1k"), so a tag fits its stash box; no trailing zeros.
+    let text = if v >= 999.5 {
+        format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
+    } else if v >= 9.95 {
+        format!("{:.0}", v.round())
+    } else if v >= 1.0 {
+        format!("{v:.1}").trim_end_matches(".0").to_string()
+    } else if v >= 0.1 {
+        format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_string()
+    } else if v > 0.0 {
+        // A cheap item never reads "0", nor a long "0.015".
+        "<0.1".to_string()
     } else {
-        crate::trade::format_number(round(v))
+        "0".to_string()
     };
     (text, unit)
 }
@@ -298,13 +297,23 @@ mod tests {
     #[test]
     fn writes_prices() {
         let ex = Some(400.0);
-        assert_eq!(price_tag(2.345, ex), ("2.35".into(), "div"));
-        assert_eq!(price_tag(0.8, ex), ("0.8".into(), "div"));
+        assert_eq!(price_tag(2.345, ex), ("2.3".into(), "div"));
+        assert_eq!(price_tag(2.0, ex), ("2".into(), "div"));
+        assert_eq!(price_tag(1088.2, ex), ("1.1k".into(), "div"));
+        assert_eq!(price_tag(0.1, ex), ("40".into(), "ex"));
+        assert_eq!(price_tag(0.8, ex), ("320".into(), "ex"));
+        assert_eq!(price_tag(1.0, ex), ("1".into(), "div"));
+        assert_eq!(price_tag(0.183, None), ("0.18".into(), "div"));
         assert_eq!(price_tag(0.5, ex), ("200".into(), "ex"));
         assert_eq!(price_tag(0.03, ex), ("12".into(), "ex"));
-        assert_eq!(price_tag(0.00001, ex), ("<0.01".into(), "ex"));
+        assert_eq!(price_tag(0.00001, ex), ("<0.1".into(), "ex"));
         assert_eq!(price_tag(0.5, None), ("0.5".into(), "div"));
         assert_eq!(price_tag(12345.0, ex), ("12.3k".into(), "div"));
+        // No decimals from 10: "10", "52", as wide as the next tag.
+        assert_eq!(price_tag(10.3, ex), ("10".into(), "div"));
+        assert_eq!(price_tag(51.8, ex), ("52".into(), "div"));
+        assert_eq!(price_tag(9.96, ex), ("10".into(), "div"));
+        assert_eq!(price_tag(9.9, ex), ("9.9".into(), "div"));
         assert!(passes_min(0.01, ex, 4.0));
         assert!(!passes_min(0.001, ex, 4.0));
         assert!(!passes_min(0.0, ex, 0.0));

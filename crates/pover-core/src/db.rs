@@ -26,7 +26,7 @@ pub const FILE: &str = "pover.db";
 const VERSION: i32 = STEPS.len() as i32;
 
 /// The schema, one step per version. A file of an older version gets the steps it lacks.
-const STEPS: [&str; 2] = [SCHEMA_1, SCHEMA_2];
+const STEPS: [&str; 3] = [SCHEMA_1, SCHEMA_2, SCHEMA_3];
 
 const SCHEMA_1: &str = r"
 CREATE TABLE settings (
@@ -122,6 +122,13 @@ CREATE TABLE price_checks (
     lines      TEXT NOT NULL
 );
 CREATE INDEX price_checks_by_time ON price_checks (at);
+";
+
+/// 0.7.1: a price check keeps the search's settings and the stack's size. Older Pover versions read the file
+/// still (they name the columns they know).
+const SCHEMA_3: &str = r"
+ALTER TABLE price_checks ADD COLUMN searched TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE price_checks ADD COLUMN stack INTEGER;
 ";
 
 #[derive(Debug)]
@@ -295,6 +302,10 @@ impl Db {
         }
         let mut cfg: Config = serde_json::from_value(Value::Object(sections))?;
         cfg.trade.upgrade();
+        // The key as Windows names it ("CapsLock"; older versions wrote "Capslock").
+        if cfg.hotkeys.omnikey.eq_ignore_ascii_case("capslock") {
+            cfg.hotkeys.omnikey = "CapsLock".into();
+        }
         cfg.regex.saved = self.read_searches()?;
         self.read_profiles(&mut cfg.map_info)?;
         Ok(Some(cfg))
@@ -611,7 +622,7 @@ impl Db {
     fn read_price_checks(&self) -> Result<Vec<PriceRecord>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, at, name, base, rarity, item_class, item_level, league, value, low, high, div_rate, listed,
-                    confidence, bulk, private, url, lines
+                    confidence, bulk, private, url, lines, searched, stack
              FROM price_checks ORDER BY at DESC, id DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map([price_log::KEEP as i64], |r| {
@@ -634,6 +645,8 @@ impl Db {
                 private: r.get(15)?,
                 url: r.get(16)?,
                 lines: serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default(),
+                searched: serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default(),
+                stack: r.get::<_, Option<i64>>(19)?.map(|n| n.max(0) as u32),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -643,6 +656,7 @@ impl Db {
     /// [`price_log::KEEP`] stay.
     pub fn save_price_check(&mut self, r: &PriceRecord) -> Result<i64> {
         let lines = serde_json::to_string(&r.lines)?;
+        let searched = serde_json::to_string(&r.searched)?;
         let confidence = r.confidence.map(price_log::confidence_key);
         let values = params![
             r.at as i64,
@@ -662,14 +676,16 @@ impl Db {
             r.private,
             r.url,
             lines,
+            searched,
+            r.stack,
         ];
         const COLUMNS: &str = "at, name, base, rarity, item_class, item_level, league, value, low, high, div_rate,
-                               listed, confidence, bulk, private, url, lines";
+                               listed, confidence, bulk, private, url, lines, searched, stack";
         let tx = self.conn.transaction()?;
         let id = if r.id > 0 {
             let sql = format!(
                 "UPDATE price_checks SET ({COLUMNS}) = (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                 ?15, ?16, ?17) WHERE id = ?18"
+                 ?15, ?16, ?17, ?18, ?19) WHERE id = ?20"
             );
             let mut with_id: Vec<&dyn rusqlite::ToSql> = values.to_vec();
             with_id.push(&r.id);
@@ -678,7 +694,7 @@ impl Db {
         } else {
             let sql = format!(
                 "INSERT INTO price_checks ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                 ?14, ?15, ?16, ?17)"
+                 ?14, ?15, ?16, ?17, ?18, ?19)"
             );
             tx.execute(&sql, values)?;
             let id = tx.last_insert_rowid();
@@ -937,6 +953,8 @@ mod tests {
             confidence: Some(crate::trade::Confidence::Medium),
             url: "https://www.pathofexile.com/trade2/search/poe2/Standard/abc".into(),
             lines: vec!["+45 to maximum Life".into(), "Item Level: 81".into()],
+            searched: vec!["Any base of Rings".into(), "Instant buyout".into()],
+            stack: Some(3),
             ..Default::default()
         }
     }
@@ -973,6 +991,32 @@ mod tests {
         let kept = db.load_price_checks();
         assert_eq!(kept.len(), price_log::KEEP);
         assert_eq!(kept.last().unwrap().at, 5, "the oldest five went");
+    }
+
+    #[test]
+    fn a_check_saved_by_version_2_reads_without_settings() {
+        let dir = std::env::temp_dir().join(format!("pover-db-v2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let conn = Connection::open(dir.join(FILE)).unwrap();
+            conn.execute_batch(SCHEMA_1).unwrap();
+            conn.execute_batch(SCHEMA_2).unwrap();
+            conn.pragma_update(None, "user_version", 2).unwrap();
+            conn.execute(
+                "INSERT INTO price_checks (at, name, base, rarity, item_class, league, listed, bulk, private, url, lines)
+                 VALUES (1, 'Doom Loop', 'Gold Ring', 'Rare', 'Rings', 'Standard', 3, 0, 0, '', '[]')",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Db::open(&dir);
+        let checks = db.load_price_checks();
+        assert_eq!(checks.len(), 1);
+        assert!(checks[0].searched.is_empty(), "no settings kept then");
+        assert_eq!(checks[0].stack, None);
+        drop(db);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

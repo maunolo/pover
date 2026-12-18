@@ -468,7 +468,7 @@ impl Element for TextElement {
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), rgb(theme::FAINT).into())
+            (input.placeholder.clone(), rgb(theme::faint()).into())
         } else {
             (content, style.color)
         };
@@ -510,7 +510,7 @@ impl Element for TextElement {
                         point(bounds.left() + cursor_pos, bounds.top()),
                         size(px(2.), bounds.bottom() - bounds.top()),
                     ),
-                    rgb(theme::ACCENT),
+                    rgb(theme::accent()),
                 )),
             )
         } else {
@@ -520,7 +520,7 @@ impl Element for TextElement {
                         point(bounds.left() + line.x_for_index(selected_range.start), bounds.top()),
                         point(bounds.left() + line.x_for_index(selected_range.end), bounds.bottom()),
                     ),
-                    rgba(theme::SELECTION),
+                    rgba(theme::selection()),
                 )),
                 None,
             )
@@ -587,10 +587,10 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .w_full()
             .items_center()
-            .bg(rgb(theme::BG))
+            .bg(rgb(theme::bg()))
             .border_1()
-            .border_color(rgb(if focused { theme::ACCENT_DIM } else { theme::BORDER }))
-            .text_color(rgb(theme::TEXT))
+            .border_color(rgb(if focused { theme::accent_dim() } else { theme::border() }))
+            .text_color(rgb(theme::text()))
             .overflow_hidden()
             .map(|d| {
                 if self.small {

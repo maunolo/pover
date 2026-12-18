@@ -153,6 +153,15 @@ pub struct Windows {
     pub notice: Option<Slot>,
 }
 
+impl Windows {
+    /// Every overlay.
+    pub fn overlays(&self) -> impl Iterator<Item = &Slot> {
+        [&self.hud, &self.item, &self.menu, &self.price, &self.stash, &self.stash_strip, &self.card, &self.notice]
+            .into_iter()
+            .flatten()
+    }
+}
+
 struct ClipWatch {
     last_seq: u32,
     /// Clipboard changes until then are ours (macros, quick regex).
@@ -252,9 +261,14 @@ impl Pover {
         let db = Db::open(&dir);
         let market = Market::new(dir.clone());
         let config: Config = db.load_config();
+        #[cfg(debug_assertions)]
+        let config = crate::bench::with_overrides(config);
+        crate::theme::apply(crate::theme::from_config(&config.appearance));
         i18n::set_lang(config.language.app);
         i18n::set_game_lang(config.language.game);
-        let data = if config.language.app == Lang::En { data } else { GameData::get(config.language.app) };
+        // In Pover's language, with the game client's names of areas and bosses.
+        let english = config.language.app == Lang::En && config.language.game == Lang::En;
+        let data = if english { data } else { GameData::get(config.language.app) };
         let saved: SavedState = db.load_state();
         let maps: MapHistory = db.load_maps();
         let price_log = db.load_price_checks();
@@ -309,6 +323,13 @@ impl Pover {
             esc_pending: false,
             demo: false,
         }
+    }
+
+    /// The character's level against the area's; none in towns and hideouts (the log gives them a level, but
+    /// nothing there fights back).
+    pub fn level_info(&self) -> pover_core::level::LevelInfo {
+        let town = self.game.area_id.as_deref().is_some_and(pover_core::data::GameData::is_town);
+        pover_core::level::LevelInfo::new(self.game.char_level, self.game.area_level.filter(|_| !town))
     }
 
     pub fn character(&self) -> &str {
@@ -706,6 +727,7 @@ impl Pover {
         log::info!("game client language: {} (from a copied item)", lang.name());
         l.game = lang;
         i18n::set_game_lang(lang);
+        self.data = GameData::get(self.config.language.app);
         self.config_changed(cx);
         cx.refresh_windows();
     }
@@ -868,15 +890,13 @@ impl Pover {
                 bindings.push((Accelerator::key(b'Q' as u32), HotkeyAction::BuildStepPrev));
                 bindings.push((Accelerator::key(b'E' as u32), HotkeyAction::BuildStepNext));
             }
-            if let Some(menu) = &self.menu {
+            if self.menu.is_some() {
                 for n in 1..=9u8 {
                     bindings.push((Accelerator::key(0x30 + n as u32), HotkeyAction::MenuDigit(n)));
                 }
-                if menu.kind == MenuKind::Regex {
-                    bindings.push((Accelerator::key(0x26), HotkeyAction::MenuUp));
-                    bindings.push((Accelerator::key(0x28), HotkeyAction::MenuDown));
-                    bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
-                }
+                bindings.push((Accelerator::key(0x26), HotkeyAction::MenuUp));
+                bindings.push((Accelerator::key(0x28), HotkeyAction::MenuDown));
+                bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
             }
             let guide_shown = self.guides.card.is_some() || self.guides.notice.is_some();
             if self.config.window.esc_menu
@@ -1277,6 +1297,15 @@ impl Pover {
         self.config_dirty_at.get_or_insert(Instant::now());
     }
 
+    /// Picks a preset palette and an accent colour of the player's own (`None`: the preset's), for every window.
+    pub fn set_theme(&mut self, preset: &str, accent: Option<u32>, cx: &mut Context<Self>) {
+        self.config.appearance.theme = preset.to_string();
+        self.config.appearance.accent = accent.map(crate::theme::to_hex);
+        crate::theme::apply(crate::theme::from_config(&self.config.appearance));
+        self.config_changed(cx);
+        cx.refresh_windows();
+    }
+
     pub fn config_changed(&mut self, cx: &mut Context<Self>) {
         self.config_dirty_at.get_or_insert(Instant::now());
         {
@@ -1346,6 +1375,7 @@ impl Pover {
         self.config.language.game = lang;
         self.config.language.game_picked = true;
         i18n::set_game_lang(lang);
+        self.data = GameData::get(self.config.language.app);
         if lang == Lang::Pt {
             self.ensure_pt_dicts(cx);
         }

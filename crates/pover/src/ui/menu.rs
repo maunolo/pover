@@ -34,24 +34,32 @@ impl Render for QuickMenu {
         let kind = menu.kind;
         let entries = s.menu_entries(kind);
         let title = match kind {
-            MenuKind::Macros => "Macros",
-            MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite RegEx"),
-            MenuKind::Regex => "RegEx",
+            MenuKind::Macros => tr!("Macros"),
+            MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite searches"),
+            MenuKind::Regex => tr!("Searches"),
         };
+        // The key that opens it, after its name: "Macros · F3".
+        let key = match kind {
+            MenuKind::Macros => s.config.hotkeys.macro_menu.clone(),
+            MenuKind::Regex => s.config.hotkeys.regex_menu.clone(),
+        };
+        let title = if key.trim().is_empty() { title.to_string() } else { format!("{title} · {key}") };
+        let hideout = s.config.hotkeys.hideout.trim().to_string();
         let rows = entries.iter().enumerate().map(|(i, e)| {
-            let selected = kind == MenuKind::Regex && i == menu.selected;
+            let selected = i == menu.selected;
             let state = self.state.clone();
             div()
                 .id(("menu-row", i))
-                .h(px(28.))
+                .min_h(px(if kind == MenuKind::Regex { 38. } else { 28. }))
                 .px(px(6.))
+                .py(px(if selected && kind == MenuKind::Regex { 4. } else { 0. }))
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .when(selected, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.14))))
-                .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                .when(selected, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .child(
                     div()
                         .size(px(18.))
@@ -60,9 +68,9 @@ impl Render for QuickMenu {
                         .items_center()
                         .justify_center()
                         .rounded(px(3.))
-                        .bg(rgb(if selected { theme::ACCENT } else { theme::RAISED }))
-                        .text_color(rgb(if selected { theme::ACCENT_INK } else { theme::MUTED }))
-                        .font_family(theme::FONT_MONO)
+                        .bg(rgb(if selected { theme::accent() } else { theme::raised() }))
+                        .text_color(rgb(if selected { theme::accent_ink() } else { theme::muted() }))
+                        // The interface font: the code font draws its 4 open, unlike the other digits.
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{}", i + 1)),
@@ -70,35 +78,168 @@ impl Render for QuickMenu {
                 .child(
                     div()
                         .flex_1()
-                        .overflow_hidden()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
-                        .child(e.label.clone()),
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(capitalized(&e.label)),
+                        )
+                        // A search's text under its name, as code: two lines cut with "…", and all of it on the
+                        // one picked, wrapped where a search may break, to check before pasting.
+                        .when(kind == MenuKind::Regex, |d| {
+                            let code = div()
+                                .mt(px(2.))
+                                .px(px(4.))
+                                .py(px(1.))
+                                .rounded(px(3.))
+                                .bg(rgb(theme::raised()))
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }));
+                            d.child(if selected {
+                                code.child(crate::ui::widgets::regex_text(&e.detail))
+                            } else {
+                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
+                            })
+                        }),
                 )
                 .child(match kind {
+                    // The hideout has a key of its own, shown on its row: no need to open this menu for it.
                     MenuKind::Macros => div()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
-                        .child(e.detail.clone()),
-                    MenuKind::Regex => {
-                        div().text_size(px(12.)).text_color(rgb(theme::ACCENT)).child(if selected { "↵" } else { "" })
-                    }
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .when(!hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"), |d| {
+                            d.child(
+                                div()
+                                    .px(px(4.))
+                                    .rounded(px(3.))
+                                    .border_1()
+                                    .border_color(rgb(theme::border_hi()))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(hideout.clone()),
+                            )
+                        })
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::text()))
+                                .child(e.detail.clone()),
+                        )
+                        .child(
+                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
+                                "↵"
+                            } else {
+                                ""
+                            }),
+                        ),
+                    // How long the search is against the game's box (250): red when it doesn't fit. Then Enter on
+                    // the one picked.
+                    MenuKind::Regex => div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.))
+                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::faint() }))
+                                .child(format!("{}/250", e.detail.len())),
+                        )
+                        .child(
+                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
+                                "↵"
+                            } else {
+                                ""
+                            }),
+                        ),
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
         let hint = match kind {
-            MenuKind::Macros => tr!("1-9 send · Esc close"),
-            MenuKind::Regex => tr!("1-9 select · ↑↓ Enter · Esc close"),
+            MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
+            MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
+        };
+        let goes_to = match kind {
+            MenuKind::Macros => tr!("sends to chat"),
+            MenuKind::Regex => tr!("pastes in the search box"),
+        };
+        // A free number below the last search: how to fill it.
+        let empty_slot = (kind == MenuKind::Regex && entries.len() < 9).then(|| {
+            let text = if s.config.regex.quick.only_favorites {
+                tr!("Star a search on the Regex page to add it here")
+            } else {
+                tr!("Save a search on the Regex page to add it here")
+            };
+            div()
+                .min_h(px(28.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(4.))
+                .border_1()
+                .border_dashed()
+                .border_color(rgb(theme::border()))
+                .child(
+                    div()
+                        .size(px(18.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(format!("{}", entries.len() + 1)),
+                )
+                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
+        });
+        // The page where they are made, in the main window.
+        let edit = {
+            let state = self.state.clone();
+            div()
+                .id("menu-edit")
+                .font_family(theme::FONT_UI)
+                .text_size(px(11.))
+                .text_color(rgb(theme::accent()))
+                .cursor_pointer()
+                .hover(|d| d.text_color(rgb(theme::accent_hi())).underline())
+                .child(match kind {
+                    MenuKind::Macros => tr!("Edit macros…"),
+                    MenuKind::Regex => tr!("Edit searches…"),
+                })
+                .on_click(move |_, _, cx| {
+                    let main = state.read(cx).windows.main;
+                    if let Some(main) = main {
+                        let _ = main.update(cx, |w, _, cx| {
+                            w.tab = match kind {
+                                MenuKind::Macros => crate::ui::main_window::Tab::Macros,
+                                MenuKind::Regex => crate::ui::main_window::Tab::Regex,
+                            };
+                            cx.notify();
+                        });
+                    }
+                    state.update(cx, |s, cx| {
+                        s.close_menu();
+                        s.show_main(true, cx);
+                    });
+                })
         };
         let content = div()
-            .w(px(if kind == MenuKind::Regex { 280. } else { 200. }))
+            .w(px(340.))
             .p(px(4.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgba(theme::with_alpha(theme::BG, 0.96)))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgba(theme::with_alpha(theme::bg(), 0.96)))
             .font_family(theme::FONT_UI)
             .flex()
             .flex_col()
@@ -114,18 +255,14 @@ impl Render for QuickMenu {
                             .flex_1()
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(title),
                     )
-                    .child(
-                        div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
-                            .child(format!("{}", entries.len())),
-                    ),
+                    // Where a pick goes, in place of a bare count.
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(goes_to)),
             )
             .children(rows)
+            .children(empty_slot)
             .child(
                 div()
                     .mt(px(3.))
@@ -133,12 +270,27 @@ impl Render for QuickMenu {
                     .px(px(6.))
                     .pb(px(2.))
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(10.))
-                    .text_color(rgb(theme::FAINT))
-                    .child(hint),
+                    .border_color(rgb(theme::border()))
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.5))
+                            .text_color(rgb(theme::text()))
+                            .child(hint),
+                    )
+                    .child(edit),
             );
         overlay::fit(&self.slot, content)
+    }
+}
+
+/// A name with its first letter in capitals ("+ level of skills" → "+ Level of skills"), as the others are.
+fn capitalized(name: &str) -> String {
+    match name.char_indices().find(|(_, c)| c.is_alphabetic()) {
+        Some((i, c)) if c.is_lowercase() => format!("{}{}{}", &name[..i], c.to_uppercase(), &name[i + c.len_utf8()..]),
+        _ => name.to_string(),
     }
 }

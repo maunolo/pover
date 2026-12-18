@@ -19,10 +19,12 @@ use crate::pob::skills::Edit;
 use crate::theme;
 use crate::ui::build::{BuildMenu, dropdown, small, text};
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, select_box, tip};
+use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, section_title, select_box, tip};
 
 /// The most supports a skill gem takes.
 const MAX_SUPPORTS: usize = 5;
+/// The width of a support's gain columns (boss DPS, map hit).
+const SUPPORT_COL: f32 = 58.;
 /// The supports listed before "Show all".
 const FIRST_CHOICES: usize = 25;
 
@@ -32,7 +34,7 @@ fn gem_color(color: Option<&str>) -> u32 {
         Some("str") => 0xe8775d,
         Some("dex") => 0x7bc96f,
         Some("int") => 0x6fa8ef,
-        _ => theme::MUTED,
+        _ => theme::muted(),
     }
 }
 
@@ -76,9 +78,17 @@ fn gem_icon(name: &str, color: Option<&str>, size: f32, pics: &Pictures) -> Div 
 /// "+12.3%" in green, "-4.0%" in red, a dash when it doesn't change.
 fn percent(v: Option<f64>) -> (String, u32) {
     match v {
-        Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER }),
-        _ => ("—".into(), theme::FAINT),
+        Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() }),
+        // Calculated: no change (a dash is only for no number).
+        Some(_) => ("0%".into(), theme::faint()),
+        None => ("—".into(), theme::faint()),
     }
+}
+
+/// A support PoB calculated and counts no DPS from, on the boss or on maps: it helps in a way PoB doesn't measure.
+fn flat(g: &Gem) -> bool {
+    let zero = |v: Option<f64>| v.is_some_and(|v| v.abs() < 0.05);
+    zero(g.adds_dps) && zero(g.adds_map)
 }
 
 /// "1 change", "3 changes" (gems and passives).
@@ -96,18 +106,18 @@ fn step(id: impl Into<gpui::ElementId>, glyph: &'static str, on: Option<OnClick>
         .justify_center()
         .rounded(px(4.))
         .border_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::border()))
         .text_size(px(12.))
         .child(glyph);
     match on {
         Some(f) => b
-            .bg(rgb(theme::PANEL_HI))
-            .text_color(rgb(theme::TEXT))
+            .bg(rgb(theme::panel_hi()))
+            .text_color(rgb(theme::text()))
             .cursor_pointer()
-            .hover(|d| d.bg(rgb(theme::RAISED)))
+            .hover(|d| d.bg(rgb(theme::raised())))
             .on_click(move |e, w, cx| f(e, w, cx))
             .into_any_element(),
-        None => b.text_color(rgb(theme::FAINT)).into_any_element(),
+        None => b.text_color(rgb(theme::faint())).into_any_element(),
     }
 }
 
@@ -123,7 +133,7 @@ fn stepper(
         .flex()
         .items_center()
         .gap(px(5.))
-        .child(small(label.to_string(), theme::FAINT))
+        .child(small(label.to_string(), theme::faint()))
         .child(step((id.0, id.1 * 2), "−", minus))
         .child(
             div().min_w(px(30.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value),
@@ -166,15 +176,15 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
-                .child(small(tr!("Gems of"), theme::FAINT))
+                .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
+                .child(small(tr!("Gems of"), theme::faint()))
                 .child(div().w(px(220.)).child(dropdown(gem_box, menu)))
                 .into_any_element(),
         ];
 
         let gems = match gems {
-            None => return (controls, div().child(text(tr!("Calculating…"), theme::WARN))),
-            Some(Err(e)) => return (controls, div().child(text(e, theme::DANGER))),
+            None => return (controls, div().child(text(tr!("Calculating…"), theme::warn()))),
+            Some(Err(e)) => return (controls, div().child(text(e, theme::danger()))),
             Some(Ok(g)) => g,
         };
         // Pictures for the gems, and for the supports the list shows (not the hundreds behind "Show all").
@@ -185,10 +195,7 @@ impl MainWindow {
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
-            None => div().p(px(4.)).child(text(
-                tr!("Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it."),
-                theme::FAINT,
-            )),
+            None => self.pob_skills_start(summary, &gems, shown, cx),
             Some((group, gem)) => {
                 let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
                 let skill = gems.skills().next().map(|g| g.name.clone()).unwrap_or_default();
@@ -212,12 +219,127 @@ impl MainWindow {
                 .flex()
                 .items_start()
                 .gap(px(12.))
-                .child(div().w(px(310.)).flex_none().child(left))
+                // Wide enough for a support's name beside its two gain columns ("Dominus' Grasp", a Lineage tag).
+                .child(div().w(px(370.)).flex_none().child(left))
                 .child(div().flex_1().min_w(px(0.)).child(right))
         } else {
             div().flex().flex_col().gap(px(12.)).child(left).child(right)
         };
         (controls, body)
+    }
+
+    /// Beside the gems before a support is clicked: where to look first (the support adding the least, in words: the
+    /// table on the left is the list), and the build's other skills, a click from their gems.
+    fn pob_skills_start(&mut self, summary: &Summary, gems: &SkillGems, shown: Option<u32>, cx: &mut Context<Self>) -> Div {
+        let row = |id: (&'static str, usize)| {
+            div()
+                .id(id)
+                .h(px(30.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel_hi()))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::muted())))
+        };
+        // The supports are the table on the left, with what each adds: one click there opens what could replace it
+        // (no second list of them here). Where to look first, in words: the one adding the least.
+        let mut out = div().flex().flex_col().gap(px(14.));
+        let mut supports: Vec<&Gem> = gems.supports().filter(|g| g.enabled && !flat(g)).collect();
+        supports.sort_by(|a, b| a.adds_dps.unwrap_or(f64::MAX).total_cmp(&b.adds_dps.unwrap_or(f64::MAX)));
+        if gems.editable && gems.supports().any(|g| g.enabled) {
+            // The supports with a dash first: they add no damage Path of Building can count, so they're the first
+            // to look at; then the one adding the least.
+            let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
+            let least = supports.first();
+            let first = match (dashed.is_empty(), least) {
+                (false, Some(g)) => Some(
+                    tr!(
+                        "Where to look first: {} add no damage Path of Building can count. Start there, or with {} ({}), the support adding the least.",
+                        dashed.join(", "),
+                        g.name,
+                        percent(g.adds_dps).0
+                    )
+                    .to_string(),
+                ),
+                (false, None) => Some(
+                    tr!("Where to look first: {} add no damage Path of Building can count.", dashed.join(", ")).to_string(),
+                ),
+                (true, Some(g)) => Some(
+                    tr!("Where to look first: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
+                        .to_string(),
+                ),
+                (true, None) => None,
+            };
+            out = out.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(rgb(theme::accent_dim()))
+                    .bg(rgba(theme::with_alpha(theme::accent(), 0.06)))
+                    .child(text(
+                        tr!("Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
+                        theme::text(),
+                    ))
+                    .children(first.map(|t| small(t, theme::muted()))),
+            );
+        }
+        // The build's other skills: their gems a click away (the menu above does the same).
+        let main = summary.main_group;
+        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).take(8).collect();
+        if !others.is_empty() {
+            let any_buff = others.iter().any(|g| g.buff);
+            let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));
+            for g in others {
+                let index = g.index;
+                let note = if Some(index) == main {
+                    tr!("main skill").to_string()
+                } else if g.supports > 0 {
+                    crate::ui::build::supports(g.supports)
+                } else {
+                    String::new()
+                };
+                list = list.child(
+                    row(("pob-start-group", index as usize))
+                        .when(g.buff, |d| d.opacity(0.7))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::text()))
+                                .child(g.label.clone()),
+                        )
+                        .child(small(note, theme::faint()))
+                        .when(g.buff, |d| d.tooltip(tip(vec![tr!("A buff, aura or banner: it deals no damage of its own, so it has no DPS. Click to see its gems.").into()])))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let pick = (Some(index) != main).then_some(index);
+                            this.state.update(cx, |s, cx| s.pob_skill_group(pick, cx));
+                        })),
+                );
+            }
+            if any_buff {
+                list = list.child(
+                    div()
+                        .pt(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Dimmed: buffs, auras and banners, no damage of their own. Still a click to see their gems.")),
+                );
+            }
+            out = out.child(list);
+        }
+        out
     }
 
     /// The group's skill gems (level and quality), then its supports with what each adds, and room for one more.
@@ -253,9 +375,9 @@ impl MainWindow {
                     .px(px(10.))
                     .py(px(8.))
                     .rounded(px(6.))
-                    .bg(rgb(theme::PANEL_HI))
+                    .bg(rgb(theme::panel_hi()))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .flex()
                     .flex_col()
                     .gap(px(6.))
@@ -277,9 +399,9 @@ impl MainWindow {
                             )
                             .when_some(g.granted.as_deref(), |d, by| {
                                 let from = if by == "passive" { tr!("from a passive") } else { tr!("from an item") };
-                                d.child(chip(from, theme::FAINT))
+                                d.child(chip(from, theme::faint()))
                             })
-                            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT))),
+                            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint()))),
                     )
                     .when(can, |d| {
                         d.child(
@@ -311,13 +433,33 @@ impl MainWindow {
                 .pt(px(4.))
                 .flex()
                 .items_center()
-                .child(div().flex_1().child(small(tr!("Supports"), theme::FAINT)))
-                .child(small(tr!("adds to boss DPS"), theme::FAINT)),
+                // The rows' gaps and right padding: the headers sit over their columns.
+                .gap(px(7.))
+                .pr(px(4.))
+                .child(div().flex_1().child(small(tr!("Supports"), theme::faint())))
+                // What each adds, under the same columns as the rows: the boss DPS and the map DPS (a support that
+                // only helps clearing reads 0% on the boss, its gain shows on maps).
+                .child(div().w(px(SUPPORT_COL)).flex().justify_end().child(small(tr!("Boss DPS"), theme::faint())))
+                .child(div().w(px(SUPPORT_COL)).flex().justify_end().child(small(tr!("Map DPS"), theme::faint())))
+                .when(gems.editable, |d| d.child(div().w(px(22.)).flex_none())),
         );
         let count = gems.supports().count();
         for g in gems.supports() {
             let on = socket == Some((group, g.index));
             out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
+        }
+        // Supports PoB counts no DPS from (a dash in both columns): said once, under them, when they are most of them.
+        let flat_count = gems.supports().filter(|g| flat(g)).count();
+        if count > 0 && flat_count == count {
+            out = out.child(small(
+                tr!("None of these supports changes this skill's boss or map DPS in Path of Building: they help in other ways (area, chaining, projectiles, speed of use)."),
+                theme::faint(),
+            ));
+        } else if flat_count * 2 > count {
+            out = out.child(small(
+                tr!("A dash: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
+                theme::faint(),
+            ));
         }
         if !gems.editable {
             let why = if gems.no_supports {
@@ -325,7 +467,7 @@ impl MainWindow {
             } else {
                 tr!("Path of Building makes this skill from an item: update Path of Building to change its supports.")
             };
-            out = out.child(text(why, theme::FAINT));
+            out = out.child(text(why, theme::faint()));
         } else if count < MAX_SUPPORTS {
             let next = gems.gems.len() as u32 + 1;
             let on = socket == Some((group, next));
@@ -339,12 +481,12 @@ impl MainWindow {
                     .gap(px(7.))
                     .rounded(px(5.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER_HI }))
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
+                    .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
+                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.08))))
                     .text_size(px(12.))
-                    .text_color(rgb(if on { theme::ACCENT_HI } else { theme::MUTED }))
+                    .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .child(tr!("+ Add a support"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
@@ -368,7 +510,21 @@ impl MainWindow {
     ) -> AnyElement {
         let index = g.index;
         let name = g.name.clone();
-        let (adds, color) = percent(g.adds_dps);
+        let none = flat(g);
+        let (adds, color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_dps) };
+        let (adds_map, map_color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_map) };
+        let why = if none {
+            vec![
+                SharedString::from(tr!("Path of Building counts no boss or map DPS from {}.", g.name)),
+                tr!("It can still help in a way the DPS doesn't show: area, chaining, more projectiles, speed of use, or a condition Path of Building can't tell.").into(),
+            ]
+        } else {
+            vec![SharedString::from(tr!(
+                "Without it: boss DPS {}, map DPS {}",
+                invert(g.adds_dps),
+                invert(g.adds_map)
+            ))]
+        };
         let remove = cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             let label = tr!("{} taken out", name);
@@ -385,22 +541,18 @@ impl MainWindow {
             .gap(px(7.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
-            .bg(if on { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+            .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .when(!g.enabled, |d| d.opacity(0.5))
             .when(editable, |d| {
                 d.cursor_pointer()
-                    .hover(|d| d.border_color(rgb(if on { theme::ACCENT } else { theme::MUTED })))
+                    .hover(|d| d.border_color(rgb(if on { theme::accent() } else { theme::muted() })))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
                     }))
             })
-            .tooltip(tip(vec![SharedString::from(tr!(
-                "Without it: boss DPS {}, map hit {}",
-                invert(g.adds_dps),
-                invert(g.adds_hit)
-            ))]))
+            .tooltip(tip(why))
             .child(gem_icon(&g.name, g.color.as_deref(), 22., pics))
             .child(
                 div()
@@ -408,20 +560,32 @@ impl MainWindow {
                     .min_w(px(0.))
                     .truncate()
                     .text_size(px(12.))
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child(g.name.clone()),
             )
-            .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
-            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::FAINT)))
+            .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
+            .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint())))
             .child(
                 div()
-                    .w(px(56.))
+                    .w(px(SUPPORT_COL))
+                    .flex_none()
                     .flex()
                     .justify_end()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .text_color(rgb(color))
                     .child(adds),
+            )
+            .child(
+                div()
+                    .w(px(SUPPORT_COL))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(rgb(map_color))
+                    .child(adds_map),
             )
             .when(editable, |d| {
                 d.child(
@@ -433,9 +597,9 @@ impl MainWindow {
                         .justify_center()
                         .rounded(px(4.))
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(theme::RAISED)).text_color(rgb(theme::TEXT)))
+                        .hover(|d| d.bg(rgb(theme::raised())).text_color(rgb(theme::text())))
                         .child("✕")
                         .tooltip(tip(vec![tr!("Take it out").into()]))
                         .on_click(remove),
@@ -467,14 +631,14 @@ impl MainWindow {
             .child(div().w(px(170.)).child(filter_input));
         let mut out = div().flex().flex_col().gap(px(6.)).child(head);
         let list = match choices {
-            None if ranking => return out.child(text(tr!("Path of Building is trying every support…"), theme::WARN)),
+            None if ranking => return out.child(text(tr!("Path of Building is trying every support…"), theme::warn())),
             None => return out,
-            Some(Err(e)) => return out.child(text(e, theme::DANGER)),
+            Some(Err(e)) => return out.child(text(e, theme::danger())),
             Some(Ok(c)) => c,
         };
         out = out.child(small(
             tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
-            theme::FAINT,
+            theme::faint(),
         ));
         let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();
         let all = self.pages.pob_skill_all || !filter.is_empty();
@@ -492,7 +656,7 @@ impl MainWindow {
             rows = rows.child(self.pob_choice_row(c, edit, lit, tried.clone().filter(|_| lit), pics, cx));
         }
         if shown.is_empty() {
-            rows = rows.child(text(tr!("No support fits this skill."), theme::MUTED));
+            rows = rows.child(text(tr!("No support fits this skill."), theme::muted()));
         }
         out = out.child(rows);
         if !all && total > FIRST_CHOICES {
@@ -541,10 +705,10 @@ impl MainWindow {
             .gap(px(7.))
             .rounded(px(5.))
             .border_1()
-            .border_color(rgb(if lit { theme::ACCENT } else { theme::BORDER }))
-            .bg(if lit { rgba(theme::with_alpha(theme::ACCENT, 0.08)) } else { rgb(theme::PANEL_HI) })
+            .border_color(rgb(if lit { theme::accent() } else { theme::border() }))
+            .bg(if lit { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .cursor_pointer()
-            .hover(|d| d.border_color(rgb(if lit { theme::ACCENT } else { theme::MUTED })))
+            .hover(|d| d.border_color(rgb(if lit { theme::accent() } else { theme::muted() })))
             .on_click(try_it)
             .child(gem_icon(&c.name, c.color.as_deref(), 22., pics))
             .child(
@@ -554,17 +718,17 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().truncate().text_size(px(12.)).text_color(rgb(theme::TEXT)).child(c.name.clone()))
-                    .when(c.lineage, |d| d.child(chip(tr!("Lineage"), theme::GOLD)))
+                    .child(div().truncate().text_size(px(12.)).text_color(rgb(theme::text())).child(c.name.clone()))
+                    .when(c.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
                     .children(
                         c.elsewhere
                             .clone()
-                            .map(|other| div().truncate().child(small(tr!("also in {}", other), theme::FAINT))),
+                            .map(|other| div().truncate().child(small(tr!("also in {}", other), theme::faint()))),
                     ),
             )
             .when(lit, |d| match &tried {
-                None => d.child(small(tr!("Calculating…"), theme::WARN)),
-                Some(Err(e)) => d.child(small(e.clone(), theme::DANGER)),
+                None => d.child(small(tr!("Calculating…"), theme::warn())),
+                Some(Err(e)) => d.child(small(e.clone(), theme::danger())),
                 Some(Ok(())) => d.child(primary_button(("pob-choice-keep", 0usize), tr!("Use"), keep)),
             })
             .child(

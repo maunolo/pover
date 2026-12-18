@@ -163,11 +163,15 @@ pub fn at_least_num(n: u32) -> String {
     if parts.len() == 1 { parts.remove(0) } else { format!("({})", parts.join("|")) }
 }
 
-/// Search snippet of a property with its minimum (any value above zero without one).
+/// Search snippet of a property with its minimum. Without one, any value above zero: its first digit isn't 0,
+/// which is all a search needs (and far shorter than a number pattern).
 pub fn prop_token(cfg: &MapInfoConfig, id: &str) -> Option<String> {
     let (_, prefix) = PROP_PREFIX.iter().find(|(p, _)| *p == id)?;
     let min = cfg.mins.get(id.trim_start_matches("p-")).copied().unwrap_or(0);
-    Some(format!("{prefix}{}%", at_least_num(min.max(1))))
+    if min <= 1 {
+        return Some(format!("{prefix}[1-9]"));
+    }
+    Some(format!("{prefix}{}%", at_least_num(min)))
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -176,6 +180,8 @@ pub struct MapSearch {
     pub text: String,
     pub avoid_used: Vec<String>,
     pub want_used: Vec<String>,
+    /// Each piece of the search and the modifier (or property) it stands for, in the search's order.
+    pub pieces: Vec<(String, String)>,
     /// Modifiers with no unique snippet (cannot be searched).
     pub no_token: Vec<String>,
     /// Modifiers that did not fit in the 250 characters.
@@ -228,7 +234,8 @@ pub fn build(cfg: &MapInfoConfig, defs: &[MapModDef], tokens: &HashMap<String, S
                 res.cut.push(id);
                 continue;
             }
-            parts.push(tok);
+            parts.push(tok.clone());
+            res.pieces.push((id.clone(), tok));
             res.avoid_used.push(id);
         }
         if !parts.is_empty() {
@@ -259,7 +266,8 @@ pub fn build(cfg: &MapInfoConfig, defs: &[MapModDef], tokens: &HashMap<String, S
                 res.cut.push(id);
                 continue;
             }
-            parts.push(tok);
+            parts.push(tok.clone());
+            res.pieces.push((id.clone(), tok));
             res.want_used.push(id);
         }
         terms.extend(shape(&parts));
@@ -383,11 +391,8 @@ mod tests {
         let d = GameData::load();
         let cfg = MapInfoConfig::default();
         let s = build(&cfg, &d.map_mods, d.map_tokens());
-        assert_eq!(
-            s.text,
-            r#""!emp" "tity: \+?([1-9]|[1-9]\d|\d{3})%|em rarity: \+?([1-9]|[1-9]\d|\d{3})%|er rarity: \+?([1-9]|[1-9]\d|\d{3})%""#
-        );
-        assert_eq!(s.text.len(), 114);
+        assert_eq!(s.text, r#""!emp" "tity: \+?[1-9]|em rarity: \+?[1-9]|er rarity: \+?[1-9]""#);
+        assert_eq!(s.text.len(), 63);
     }
 
     #[test]

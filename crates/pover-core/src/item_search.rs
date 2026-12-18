@@ -310,7 +310,14 @@ impl ItemCatalog {
                 let terms = match (&t.base, &t.not) {
                     (Some(base), _) => vec![base.to_lowercase()],
                     (None, not) => {
-                        let mut v = vec![class_snippet(&t.class.to_lowercase(), &classes, &common)];
+                        // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the search takes them all
+                        // and the old class.
+                        let class = if t.class == "Shields" {
+                            SHIELDS_SNIPPET.to_string()
+                        } else {
+                            class_snippet(&t.class.to_lowercase(), &classes, &common)
+                        };
+                        let mut v = vec![class];
                         v.extend(not.iter().map(|n| format!("!{}", n.to_lowercase())));
                         v
                     }
@@ -348,6 +355,9 @@ impl ItemCatalog {
 
 /// `s: ` and the shortest start of the class name (two letters or more) that no other class starts with and no
 /// other "Name: value" line of an item has: `s: boo` for "Item Class: Boots".
+/// "Item Class: Shields", "Tower Shields", "Crest Shields" or "Targes".
+const SHIELDS_SNIPPET: &str = "s: (sh|tow|cre|tar)";
+
 fn class_snippet(class: &str, classes: &[String], common: &[String]) -> String {
     for k in (2..=class.len()).filter(|k| class.is_char_boundary(*k)) {
         let p = &class[..k];
@@ -886,7 +896,10 @@ mod tests {
             if t.terms[0].starts_with("s: ") {
                 assert!(own.is_match(&format!("Item Class: {}", t.class)), "{}", t.id);
             }
-            for other in file.classes.iter().filter(|c| **c != t.class) {
+            // Shields also pick the classes 1.0 split them into.
+            let own_class =
+                |c: &str| c == t.class || (t.class == "Shields" && crate::item::SHIELD_CLASSES.contains(&c));
+            for other in file.classes.iter().filter(|c| !own_class(c)) {
                 assert!(!own.is_match(&format!("Item Class: {other}")), "{} picks {other}", t.id);
             }
             for line in &file.common {

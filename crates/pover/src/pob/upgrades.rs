@@ -76,6 +76,13 @@ impl Upgrades {
     }
 
     /// Every listing is compared and none would help.
+    /// While comparing: some compared already, and none of them beats what is worn (yet).
+    pub fn none_better_yet(&self) -> bool {
+        self.phase == UpgradePhase::Comparing
+            && self.listings.iter().any(|u| u.score(self.focus).is_some())
+            && self.listings.iter().all(|u| u.score(self.focus).is_none_or(|s| s <= 0.0))
+    }
+
     pub fn none_better(&self) -> bool {
         self.phase == UpgradePhase::Done
             && !self.listings.is_empty()
@@ -100,6 +107,8 @@ fn dropped<T>(r: Result<Answer, T>) -> Answer {
 impl Pover {
     /// The slot to search upgrades for.
     pub fn pob_upgrade_slot(&mut self, slot: String, cx: &mut Context<Self>) {
+        // poe.ninja's currency prices from the start: every listing's price is also shown in the currency picked.
+        self.ensure_ninja("Currency", cx);
         let focus = self.config.pob.upgrade_focus.get(&slot).copied().unwrap_or_default();
         let u = &mut self.pob.upgrades;
         if u.slot.as_deref() == Some(slot.as_str()) {
@@ -143,6 +152,8 @@ impl Pover {
     /// Searches the trade site for upgrades of the slot picked.
     pub fn pob_upgrade_search(&mut self, cx: &mut Context<Self>) {
         let Some(client) = self.pob.client.clone() else { return };
+        // poe.ninja's currency prices: every card's price also in the currency picked for the top price.
+        self.ensure_ninja("Currency", cx);
         if self.pob.summary.is_none() || self.pob.busy {
             self.pob.upgrades.waiting = true;
             cx.notify();
@@ -393,6 +404,7 @@ impl Pover {
     /// Debug demo: a listing found (a fetch answer), compared with the build without searching the trade site.
     #[cfg(debug_assertions)]
     pub fn pob_upgrade_demo(&mut self, answer: &str, cx: &mut Context<Self>) {
+        self.ensure_ninja("Currency", cx);
         let build = self.pob.generation;
         let u = &mut self.pob.upgrades;
         u.build = build;

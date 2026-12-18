@@ -3,7 +3,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    Modifiers, ModifiersChangedEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb,
+    Modifiers, ModifiersChangedEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::{self, Accelerator};
@@ -17,12 +17,17 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
 use crate::ui::text_input::TextInput;
-use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle};
 use crate::update::UpdateStatus;
 use crate::win32::input;
 use crate::win32::window::open_external;
 
 /// "− value +" control for a number setting.
+/// Half of a row of two cards: the card fills it, so both end at the same height.
+fn column(card: Div) -> Div {
+    div().flex_1().min_w(px(0.)).flex().flex_col().child(card.flex_1())
+}
+
 fn stepper(
     id: &'static str,
     label: &'static str,
@@ -35,10 +40,43 @@ fn stepper(
         .items_center()
         .gap(px(6.))
         .py(px(2.))
-        .child(div().flex_1().text_size(px(13.)).child(label))
-        .child(icon_button(ElementId::Name(format!("{id}-").into()), "−", minus))
+        // In the control column of `row`, as the other controls of the card are, not at its far edge.
+        .child(div().min_w(px(170.)).mr(px(2.)).flex_none().text_size(px(13.)).child(label))
+        .child(step_button(ElementId::Name(format!("{id}-").into()), "−", minus))
         .child(div().w(px(48.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value))
-        .child(icon_button(ElementId::Name(format!("{id}+").into()), "+", plus))
+        .child(step_button(ElementId::Name(format!("{id}+").into()), "+", plus))
+}
+
+/// A trade league's name as players read it: the trade site's "HC " prefix spelled out.
+fn league_label(id: &str) -> String {
+    match id.strip_prefix("HC ") {
+        Some(rest) => format!("Hardcore {rest}"),
+        None => id.to_string(),
+    }
+}
+
+/// A stepper's − or +: a boxed button, as the other buttons of the page are.
+fn step_button(
+    id: ElementId,
+    label: &'static str,
+    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::panel_hi()))
+        .text_size(px(13.))
+        .text_color(rgb(theme::text()))
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(theme::accent())))
+        .child(label)
+        .on_click(click)
 }
 
 /// Click handler that changes a number setting by `delta`, clamped.
@@ -59,6 +97,14 @@ fn nudge(
     }
 }
 
+/// The sections' places in the page (and in its index), for links that open Settings at one.
+pub(crate) mod section {
+    pub const HOTKEYS: usize = 3;
+    pub const HUD: usize = 4;
+    pub const PRICE: usize = 7;
+    pub const UPDATES: usize = 8;
+}
+
 fn row(label: &'static str, control: impl IntoElement) -> Div {
     div()
         .flex()
@@ -68,6 +114,34 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
         .child(div().flex_1().min_w(px(0.)).child(control))
 }
 
+/// A theme preset's name, in Pover's language.
+fn preset_name(id: &str) -> String {
+    match id {
+        "ember" => tr!("Ember"),
+        "twilight" => tr!("Twilight"),
+        "frost" => tr!("Frost"),
+        "contrast" => tr!("High contrast"),
+        _ => tr!("Slate"),
+    }
+    .to_string()
+}
+
+/// An accent colour's name, in Pover's language.
+fn accent_name(name: &str) -> String {
+    match name {
+        "Teal" => tr!("Teal"),
+        "Amber" => tr!("Amber"),
+        "Orange" => tr!("Orange"),
+        "Violet" => tr!("Violet"),
+        "Blue" => tr!("Blue"),
+        "Pink" => tr!("Pink"),
+        "Lime" => tr!("Lime"),
+        "Yellow" => tr!("Yellow"),
+        _ => tr!("Silver"),
+    }
+    .to_string()
+}
+
 /// How far the stash prices can be moved, in game pixels (more means the wrong tab or resolution).
 const STASH_OFFSET: i32 = 40;
 
@@ -75,30 +149,41 @@ const STASH_OFFSET: i32 = 40;
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
+/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign.
 fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
     [
+        (tr!("Price check"), "hk-price", |h| &mut h.price_check),
+        (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
+        (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
+        (tr!("Omnikey (item info)"), "hk-omni", |h| &mut h.omnikey),
+        (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
+        (tr!("Macro menu"), "hk-macros", |h| &mut h.macro_menu),
+        (tr!("Go to hideout"), "hk-hideout", |h| &mut h.hideout),
         (tr!("Previous step"), "hk-prev", |h| &mut h.prev),
         (tr!("Next step"), "hk-next", |h| &mut h.next),
         (tr!("Pause timer"), "hk-pause", |h| &mut h.pause),
         (tr!("Show / hide HUD"), "hk-hud", |h| &mut h.toggle_hud),
-        (tr!("Omnikey (item info)"), "hk-omni", |h| &mut h.omnikey),
-        (tr!("Go to hideout"), "hk-hideout", |h| &mut h.hideout),
-        (tr!("Macro menu"), "hk-macros", |h| &mut h.macro_menu),
-        (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
-        (tr!("Price check"), "hk-price", |h| &mut h.price_check),
-        (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
-        (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
         (tr!("Build guide step"), "hk-build", |h| &mut h.build_step),
     ]
+}
+
+/// The group heading over hotkey `i` of [`hotkey_fields`], where a group starts.
+fn hotkey_group(i: usize) -> Option<&'static str> {
+    match i {
+        0 => Some(tr!("Prices")),
+        4 => Some(tr!("Menus and chat")),
+        7 => Some(tr!("Campaign")),
+        _ => None,
+    }
 }
 
 /// The trade filters' names in Pover's language (their ids stay on the English names).
 fn status_label(status: ListingStatus) -> &'static str {
     match status {
-        ListingStatus::Available => tr!("Instant + online"),
+        ListingStatus::Available => tr!("Instant buyout + online sellers"),
         ListingStatus::Securable => tr!("Instant buyout"),
-        ListingStatus::Online => tr!("Online in person"),
-        ListingStatus::Any => tr!("Any"),
+        ListingStatus::Online => tr!("Online sellers (whisper)"),
+        ListingStatus::Any => tr!("Anyone"),
     }
 }
 
@@ -248,10 +333,10 @@ impl MainWindow {
             })
             .unwrap_or_default();
         let data_note = match (&s.market.data, &s.market.data_load) {
-            (_, Load::Loading) => Some((tr!("Loading the trade site's data…").to_string(), theme::MUTED)),
-            (_, Load::Failed(e)) => Some((tr!("Could not load the trade site's data: {}", e), theme::DANGER)),
+            (_, Load::Loading) => Some((tr!("Loading the trade site's data…").to_string(), theme::muted())),
+            (_, Load::Failed(e)) => Some((tr!("Could not load the trade site's data: {}", e), theme::danger())),
             (None, Load::Idle) => {
-                Some((tr!("Leagues show once the trade site's data is loaded.").to_string(), theme::FAINT))
+                Some((tr!("Leagues show once the trade site's data is loaded.").to_string(), theme::faint()))
             }
             (Some(_), Load::Idle) => None,
         };
@@ -293,10 +378,10 @@ impl MainWindow {
                         .py(px(4.))
                         .rounded(px(4.))
                         .cursor_pointer()
-                        .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+                        .hover(|d| d.bg(rgb(theme::panel_hi())))
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format!("{shown}  ({} KB)", cand.size / 1024))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let p = path.clone();
@@ -315,9 +400,13 @@ impl MainWindow {
             Vec::new()
         };
         let log_status = match (&log_file, &log_error) {
-            (_, Some(e)) => div().text_color(rgb(theme::DANGER)).child(e.clone()),
-            (Some(f), None) => div().text_color(rgb(theme::GOOD)).child(tr!("Following {}", f.display())),
-            (None, None) => div().text_color(rgb(theme::WARN)).child(tr!("Looking for Client.txt…")),
+            (_, Some(e)) => div().text_color(rgb(theme::danger())).child(e.clone()),
+            // The path once: in the box when it was typed, here when it was found.
+            (Some(f), None) if c.log.file.as_deref() == Some(f.as_path()) => {
+                div().text_color(rgb(theme::good())).child(tr!("● Following this file"))
+            }
+            (Some(f), None) => div().text_color(rgb(theme::good())).child(tr!("Following {}", f.display())),
+            (None, None) => div().text_color(rgb(theme::warn())).child(tr!("Looking for Client.txt…")),
         };
         let log_panel = panel()
             .child(section_title(tr!("Game log")))
@@ -334,7 +423,7 @@ impl MainWindow {
                 d.child(if picks.is_empty() {
                     div()
                         .text_size(px(12.))
-                        .text_color(rgb(theme::WARN))
+                        .text_color(rgb(theme::warn()))
                         .child(tr!("No Client.txt found in the usual Steam / standalone / Epic folders."))
                         .into_any_element()
                 } else {
@@ -351,6 +440,19 @@ impl MainWindow {
         let recording = self.pages.hk_recording.filter(|_| self.key_focus.is_focused(window));
         let mut hk_rows = Vec::new();
         for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
+            if let Some(group) = hotkey_group(i) {
+                hk_rows.push(
+                    div()
+                        .pt(px(if i == 0 { 2. } else { 8. }))
+                        .pb(px(2.))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::muted()))
+                        .child(group.to_uppercase()),
+                );
+            }
             let value = keys[i].1.clone();
             let parsed = Accelerator::parse(&value);
             let twin = parsed.and_then(|a| {
@@ -377,28 +479,33 @@ impl MainWindow {
                             parts.push(name);
                         }
                     }
-                    (format!("{}+…", parts.join("+")), theme::ACCENT)
+                    (format!("{}+…", parts.join("+")), theme::accent())
                 }
-                Some(_) => (tr!("Press a key…").to_string(), theme::ACCENT),
-                None if value.is_empty() => (tr!("Not set").to_string(), theme::FAINT),
-                None => (value.clone(), theme::TEXT),
+                Some(_) => (tr!("Press a key… (Esc cancels)").to_string(), theme::accent()),
+                // As the Help page shows an unset key: a dashed box asking for one.
+                None if value.is_empty() => (tr!("Not set · click to set").to_string(), theme::muted()),
+                None => (value.clone(), theme::text()),
             };
             let key_box = div()
                 .id(ElementId::Name(format!("hk-box-{id}").into()))
-                .w(px(150.))
+                .w(px(190.))
                 .h(px(28.))
                 .px_2()
                 .flex()
                 .items_center()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(if held.is_some() { theme::ACCENT } else { theme::BORDER }))
-                .bg(rgb(theme::BG))
+                .border_color(rgb(if held.is_some() { theme::accent() } else { theme::border() }))
+                .bg(rgb(theme::bg()))
                 .font_family(theme::FONT_MONO)
+                .when(value.is_empty() && held.is_none(), |d| {
+                    // Muted and dashed: unset, and not the accent of a box that is listening for keys.
+                    d.border_dashed().border_color(rgb(theme::border_hi())).font_family(theme::FONT_UI)
+                })
                 .text_size(px(13.))
                 .text_color(rgb(shown.1))
                 .cursor_pointer()
-                .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::BORDER_HI))))
+                .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::border_hi()))))
                 .child(shown.0)
                 .on_click(cx.listener(move |this, _, window, cx| this.hk_record(id, window, cx)))
                 .when(held.is_some(), |d| {
@@ -425,14 +532,31 @@ impl MainWindow {
                     .gap(px(6.))
                     .child(key_box)
                     .when(!value.is_empty() && held.is_none(), |d| {
-                        d.child(icon_button(ElementId::Name(format!("hk-clear-{id}").into()), "×", clear))
+                        d.child(
+                            div()
+                                .id(ElementId::Name(format!("hk-clear-{id}").into()))
+                                .size(px(26.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(rgb(theme::border()))
+                                .text_size(px(14.))
+                                .text_color(rgb(theme::muted()))
+                                .cursor_pointer()
+                                .hover(|d| d.text_color(rgb(theme::danger())).border_color(rgb(theme::danger())))
+                                .tooltip(crate::ui::widgets::tip(vec![tr!("Clear this hotkey").into()]))
+                                .child("×")
+                                .on_click(clear),
+                        )
                     })
                     .children(note),
             ));
         }
         let hotkeys = panel()
             .child(section_title(tr!("Hotkeys")))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Active only while the game is in front. Click a hotkey and press the keys you want (Esc cancels, Backspace clears it). Hold ESC to open this window over the game."
             )))
             .children(hk_rows);
@@ -444,51 +568,64 @@ impl MainWindow {
         let hud = panel()
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
-            .child(toggle(
-                "h-game",
-                tr!("Only while the game is in front"),
-                c.hud.only_with_game,
-                flip(&st, |c| &mut c.hud.only_with_game),
-            ))
-            .child(toggle(
-                "h-camp",
-                tr!("Hide outside the campaign"),
-                c.hud.hide_outside_campaign,
-                flip(&st, |c| &mut c.hud.hide_outside_campaign),
-            ))
-            .child(toggle("h-timer", tr!("Show the timer"), c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
-            .child(stepper(
-                "h-op",
-                tr!("Opacity"),
-                format!("{:.0}%", c.hud.opacity * 100.0),
-                nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
-                nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
-            ))
-            .child(stepper(
-                "h-sc",
-                tr!("Size"),
-                format!("{:.0}%", c.hud.scale * 100.0),
-                nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
-                nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
-            ))
+            // The rest only matters with the HUD on: dimmed (still editable) while it is off.
             .child(
                 div()
                     .flex()
-                    .items_center()
+                    .flex_col()
                     .gap(px(8.))
+                    .when(!c.hud.enabled, |d| d.opacity(0.5))
+                    .child(toggle(
+                        "h-game",
+                        tr!("Only while the game is in front"),
+                        c.hud.only_with_game,
+                        flip(&st, |c| &mut c.hud.only_with_game),
+                    ))
+                    .child(toggle(
+                        "h-camp",
+                        tr!("Hide outside the campaign"),
+                        c.hud.hide_outside_campaign,
+                        flip(&st, |c| &mut c.hud.hide_outside_campaign),
+                    ))
+                    .child(toggle(
+                        "h-timer",
+                        tr!("Show the timer"),
+                        c.hud.show_timers,
+                        flip(&st, |c| &mut c.hud.show_timers),
+                    ))
+                    .child(stepper(
+                        "h-op",
+                        tr!("Opacity"),
+                        format!("{:.0}%", c.hud.opacity * 100.0),
+                        nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
+                        nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
+                    ))
+                    .child(stepper(
+                        "h-sc",
+                        tr!("Size"),
+                        format!("{:.0}%", c.hud.scale * 100.0),
+                        nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
+                        nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
+                    ))
                     .child(
                         div()
-                            .flex_1()
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::MUTED))
-                            .child(tr!("Drag the HUD by its top bar to move it.")),
-                    )
-                    .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
-                        reset_pos.update(cx, |s, cx| {
-                            s.config.hud.position = None;
-                            s.config_changed(cx);
-                        })
-                    })),
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(tr!("Drag the HUD by its top bar to move it.")),
+                            )
+                            .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
+                                reset_pos.update(cx, |s, cx| {
+                                    s.config.hud.position = None;
+                                    s.config_changed(cx);
+                                })
+                            })),
+                    ),
             );
 
         // ---- timer
@@ -533,10 +670,13 @@ impl MainWindow {
             ))
             .child(toggle("t-afk", tr!("Pause when away"), c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
             .when(c.timer.pause_afk, |d| {
-                d.child(stepper("t-afks", tr!("Away after"), format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus))
+                d.child(stepper("t-afks", tr!("Away after"), format!("{} s", c.timer.afk_seconds), afk_minus, afk_plus))
             });
 
         // ---- items
+        // Each toggle with a line on what it does, as the other cards have.
+        let explain =
+            |text: &'static str| div().pl(px(36.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         let items = panel()
             .child(section_title(tr!("Items & waystones")))
             .child(toggle(
@@ -545,22 +685,25 @@ impl MainWindow {
                 c.item_info.enabled,
                 flip(&st, |c| &mut c.item_info.enabled),
             ))
+            .child(explain(tr!("A small window by the item: price check, crafting, links and what it does to your build.")))
             .child(toggle(
                 "i-omni",
                 tr!("Omnikey sends one Ctrl+Alt+C"),
                 c.item_info.omnikey,
                 flip(&st, |c| &mut c.item_info.omnikey),
             ))
+            .child(explain(tr!("Its key (Hotkeys above) copies the item with the game's Ctrl+Alt+C. Off: the key stays free for the game.")))
             .child(toggle(
                 "i-map",
                 tr!("Waystone verdict"),
                 c.map_info.enabled,
                 flip(&st, |c| &mut c.map_info.enabled),
-            ));
+            ))
+            .child(explain(tr!("A copied waystone is judged with your risk and farm profiles from the Maps page.")));
 
         // ---- trade
         let mut league_picks = vec![
-            choice("tr-auto", tr!("Auto ({})", auto_league), c.trade.league.is_empty(), {
+            choice("tr-auto", tr!("Auto ({})", league_label(&auto_league)), c.trade.league.is_empty(), {
                 let st = st.clone();
                 move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
             })
@@ -569,59 +712,66 @@ impl MainWindow {
         for (i, id) in leagues.iter().enumerate() {
             let pick = id.clone();
             league_picks.push(
-                choice(("tr-lg", i), id.clone(), c.trade.league == *id, {
+                // "HC Name" spelled out, as the game and the plain "Hardcore" beside it write it.
+                choice(("tr-lg", i), league_label(id), c.trade.league == *id, {
                     let st = st.clone();
                     move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(pick.clone(), cx))
                 })
                 .into_any_element(),
             );
         }
-        let statuses = ListingStatus::ALL.into_iter().map(|status| {
-            choice(
-                ElementId::Name(format!("tr-st-{}", status.label()).into()),
-                status_label(status),
-                c.trade.status == status,
-                set_trade(&st, move |c| c.trade.status = status),
-            )
-        });
-        let listed = ListedWithin::ALL.into_iter().map(|listed| {
-            choice(
-                ElementId::Name(format!("tr-ls-{}", listed.label()).into()),
-                listed_label(listed),
-                c.trade.listed == listed,
-                set_trade(&st, move |c| c.trade.listed = listed),
-            )
-        });
-        let priced = PricedIn::ALL.into_iter().map(|priced| {
-            choice(
-                ElementId::Name(format!("tr-pr-{}", priced.label()).into()),
-                priced_label(priced),
-                c.trade.priced_in == priced,
-                set_trade(&st, move |c| c.trade.priced_in = priced),
-            )
-        });
-        let pays = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")].into_iter().map(|(id, label)| {
-            choice(
-                ElementId::Name(format!("tr-pay-{id}").into()),
-                label,
-                c.trade.exchange_currency == id,
-                set_trade(&st, move |c| c.trade.exchange_currency = id.into()),
-            )
-        });
-        let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
-        let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
+        // One pick out of a few: joined boxes, as "Filters start at" below.
+        use crate::ui::widgets::{OnClick, Segment, segmented};
+        let statuses: Vec<Segment> = ListingStatus::ALL
+            .into_iter()
+            .map(|status| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.status = status));
+                (status_label(status).into(), c.trade.status == status, click)
+            })
+            .collect();
+        let listed: Vec<Segment> = ListedWithin::ALL
+            .into_iter()
+            .map(|listed| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.listed = listed));
+                (listed_label(listed).into(), c.trade.listed == listed, click)
+            })
+            .collect();
+        let priced: Vec<Segment> = PricedIn::ALL
+            .into_iter()
+            .map(|priced| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.priced_in = priced));
+                (priced_label(priced).into(), c.trade.priced_in == priced, click)
+            })
+            .collect();
+        let pays: Vec<Segment> = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")]
+            .into_iter()
+            .map(|(id, label)| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.exchange_currency = id.into()));
+                (label.into(), c.trade.exchange_currency == id, click)
+            })
+            .collect();
+        // The same choices as the price check window's.
+        let spreads: Vec<crate::ui::widgets::Segment> = [0u32, 5, 10, 20, 30]
+            .into_iter()
+            .map(|v| {
+                let label: gpui::SharedString = if v == 0 { tr!("Exact").into() } else { format!("−{v}%").into() };
+                let click: crate::ui::widgets::OnClick = Box::new(set_trade(&st, move |c| c.trade.spread = v));
+                (label, c.trade.spread == v, click)
+            })
+            .collect();
         let refresh = st.clone();
-        // Stash prices: the minimum shown and the fine adjustment of the tags.
-        let stash_min = self.field(
-            "st:min",
-            tr!("0 = every price"),
-            &if c.stash.min > 0.0 { trade::format_number(c.stash.min) } else { String::new() },
-            Box::new(|s, t| {
-                s.config.stash.min =
-                    t.trim().replace(',', ".").parse::<f64>().map(|v| v.clamp(0.0, 100_000.0)).unwrap_or(0.0)
-            }),
-            cx,
-        );
+        // Stash prices: the minimum shown (a stepper over usual amounts, as the other numbers of the card) and the
+        // fine adjustment of the tags.
+        const MINS: [f64; 10] = [0.0, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+        let min_now = c.stash.min;
+        let min_minus = set_trade(&st, move |c| {
+            c.stash.min = MINS.iter().rev().copied().find(|v| *v < min_now - 1e-9).unwrap_or(0.0)
+        });
+        let min_plus = set_trade(&st, move |c| {
+            c.stash.min = MINS.iter().copied().find(|v| *v > min_now + 1e-9).unwrap_or(MINS[MINS.len() - 1])
+        });
+        let min_label =
+            if min_now > 0.0 { format!("{} ex", trade::format_number(min_now)) } else { tr!("Off").to_string() };
         let stash_key = c.hotkeys.stash_prices.clone();
         let (ox, oy) = (c.stash.offset_x, c.stash.offset_y);
         let x_minus = set_trade(&st, |c| c.stash.offset_x = (c.stash.offset_x - 1).max(-STASH_OFFSET));
@@ -653,40 +803,45 @@ impl MainWindow {
             ))
             .when(c.trade.enabled, |d| {
                 d.child(row(tr!("League"), div().flex().flex_wrap().gap(px(4.)).children(league_picks)))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                        "Auto: the current softcore trade league, and the next one once it ends. A league picked by name stays until it ends."
+                    )))
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
-                    .children(ended.map(|text| div().text_size(px(12.)).text_color(rgb(theme::WARN)).child(text)))
+                    .children(ended.map(|text| div().text_size(px(12.)).text_color(rgb(theme::warn())).child(text)))
                     .child(row(tr!("Private league"), private))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "The trade site searches a private league only for its members, logged in: Pover builds the search and opens it in your browser. poe.ninja prices stay on the league above."
                     )))
                     .child(row(tr!("Your account"), account))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it."
                     )))
-                    .child(row(tr!("Listings"), div().flex().flex_wrap().gap(px(4.)).children(statuses)))
-                    .child(row(tr!("Listed"), div().flex().flex_wrap().gap(px(4.)).children(listed)))
-                    .child(row(tr!("Priced in"), div().flex().flex_wrap().gap(px(4.)).children(priced)))
-                    .child(stepper(
-                        "tr-spread",
-                        tr!("Filters start at"),
-                        if c.trade.spread == 0 { tr!("exact").to_string() } else { format!("−{}%", c.trade.spread) },
-                        spread_minus,
-                        spread_plus,
-                    ))
-                    .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
+                    .child(row(tr!("Listings"), div().flex().child(segmented("tr-st", statuses))))
+                    .child(row(tr!("Listed"), div().flex().child(segmented("tr-ls", listed))))
+                    .child(row(tr!("Priced in"), div().flex().child(segmented("tr-pr", priced))))
+                    .child(row(tr!("Filters start at"), div().flex().child(crate::ui::widgets::segmented("tr-spread", spreads))))
+                    .child(row(tr!("Bulk items priced in"), div().flex().child(segmented("tr-pay", pays))))
                     .child(toggle(
                         "tr-build",
                         tr!("Start with the lines your build uses (Path of Building)"),
                         c.trade.build_lines,
                         flip(&st, |c| &mut c.trade.build_lines),
                     ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
                     )))
-                    .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Stash prices")))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(if stash_key.is_empty() {
+                    // A feature of its own: a rule above, and its name as a section's.
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .pt(px(10.))
+                            .border_t_1()
+                            .border_color(rgb(theme::border()))
+                            .child(section_title(tr!("Stash prices"))),
+                    )
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
                         tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
                     } else {
                         tr!(
@@ -694,7 +849,7 @@ impl MainWindow {
                             stash_key
                         )
                     }))
-                    .child(row(tr!("Hide prices under (ex)"), stash_min))
+                    .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
                     .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
                     .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
                     .child(toggle(
@@ -703,15 +858,15 @@ impl MainWindow {
                         c.stash.read_remnant,
                         flip(&st, |c| &mut c.stash.read_remnant),
                     ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
-                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen."
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
                     )))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                                 "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
                             )))
                             .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
@@ -745,21 +900,38 @@ impl MainWindow {
                 flip(&st, |c| &mut c.window.start_minimized),
             ))
             .child(row(tr!("Streaming window title"), title))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "Playing through a streaming app? Type its window's title: the hotkeys then work while that window is in front."
+            )));
+        // The folder: a full-width row of its own (a path is long), with the updates.
+        let folder = div()
+            .pt(px(6.))
+            .border_t_1()
+            .border_color(rgb(theme::border()))
+            .flex()
+            .items_center()
+            .gap(px(8.))
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(0.))
                     .flex()
-                    .items_center()
-                    .gap(px(8.))
+                    .flex_col()
                     .child(
                         div()
-                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("Settings, data and logs folder (for bug reports)")),
+                    )
+                    .child(
+                        div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::muted()))
                             .child(dir),
-                    )
-                    .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
-            );
+                    ),
+            )
+            .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir)));
 
         let updates = panel()
             .child(section_title(tr!("Updates")))
@@ -772,7 +944,7 @@ impl MainWindow {
                         div()
                             .flex_1()
                             .text_size(px(12.))
-                            .text_color(rgb(if update_error { theme::DANGER } else { theme::TEXT }))
+                            .text_color(rgb(if update_error { theme::danger() } else { theme::text() }))
                             .child(update_text),
                     )
                     .when_some(update_to, |d, v| {
@@ -794,7 +966,182 @@ impl MainWindow {
                 tr!("Look for a new version on GitHub at start and every 6 hours"),
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
+            ))
+            .child(folder);
+
+        // ---- appearance
+        let preset = c.appearance.theme.clone();
+        let accent = c.appearance.accent.as_deref().and_then(theme::parse_hex);
+        let preset_cards = div().flex().flex_wrap().gap(px(8.)).children(theme::PRESETS.iter().map(|p| {
+            let on = p.id == preset || (p.id == "slate" && !theme::PRESETS.iter().any(|q| q.id == preset));
+            let pal = theme::palette(p.id, accent);
+            let (st, id) = (st.clone(), p.id);
+            let bar = |c: u32, w: f32, h: f32| div().w(px(w)).h(px(h)).rounded(px(h / 2.)).bg(rgb(c));
+            // A window in small: the side bar, a panel with a title, a line of text and the main button.
+            let preview = div()
+                .h(px(46.))
+                .flex()
+                .rounded(px(4.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(rgb(pal.border))
+                .child(
+                    div()
+                        .w(px(20.))
+                        .h_full()
+                        .bg(rgb(pal.side))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .p(px(4.))
+                        .child(bar(pal.accent, 12., 3.))
+                        .child(bar(pal.faint, 10., 3.))
+                        .child(bar(pal.faint, 12., 3.)),
+                )
+                .child(
+                    div().flex_1().p(px(4.)).bg(rgb(pal.bg)).child(
+                        div()
+                            .h_full()
+                            .p(px(4.))
+                            .rounded(px(3.))
+                            .bg(rgb(pal.panel))
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(bar(pal.text, 44., 3.))
+                            .child(bar(pal.muted, 60., 3.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(3.))
+                                    .child(bar(pal.accent, 22., 6.))
+                                    .child(bar(pal.gold, 6., 6.))
+                                    .child(bar(pal.good, 6., 6.)),
+                            ),
+                    ),
+                );
+            div()
+                .id(ElementId::Name(format!("theme-{}", p.id).into()))
+                .w(px(132.))
+                .p(px(8.))
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .rounded(px(6.))
+                .border_2()
+                .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                .bg(rgb(pal.bg))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::border_hi())))
+                .child(preview)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(pal.text))
+                                .child(preset_name(p.id)),
+                        )
+                        .when(on, |d| d.child(div().text_size(px(11.)).text_color(rgb(pal.accent)).child("✓"))),
+                )
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(id, accent, cx)))
+        }));
+        let own = theme::palette(&preset, None).accent;
+        // The theme's own colour first, on its own (a dot marks it), then the same swatches in the same order in
+        // every theme: a swatch is always in its place.
+        let swatch = |id: String, colour: u32, on: bool, label: String, pick: Option<u32>, own_mark: bool| {
+            let (st, preset) = (st.clone(), preset.clone());
+            div()
+                .id(ElementId::Name(id.into()))
+                .size(px(22.))
+                .rounded(px(11.))
+                .border_2()
+                .border_color(rgb(if on { theme::text() } else { theme::bg() }))
+                .bg(rgb(colour))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(own_mark, |d| d.child(div().size(px(6.)).rounded_full().bg(rgb(0x000000))))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::muted())))
+                .tooltip(crate::ui::widgets::tip(vec![label.into()]))
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(&preset, pick, cx)))
+        };
+        let own_on = accent.is_none() || accent == Some(own);
+        let mut swatches = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(swatch("accent-own".into(), own, own_on, tr!("The theme's own").into(), None, true))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("theme's own")))
+            .child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(rgb(theme::border_hi())));
+        for (name, colour) in theme::ACCENTS.iter() {
+            swatches = swatches.child(swatch(
+                format!("accent-{name}"),
+                *colour,
+                !own_on && accent == Some(*colour),
+                accent_name(name),
+                Some(*colour),
+                false,
             ));
+        }
+        // Back to the theme's own, in words, once another colour is picked.
+        let back = (!own_on).then(|| {
+            let (st, preset) = (st.clone(), preset.clone());
+            link("accent-back", tr!("Back to the theme's colour"), move |_, _, cx| {
+                st.update(cx, |s, cx| s.set_theme(&preset, None, cx))
+            })
+        });
+        let hex_field = self.field(
+            "theme:accent",
+            "#hex",
+            &c.appearance.accent.clone().unwrap_or_default(),
+            Box::new(|s, t| {
+                let t = t.trim();
+                if t.is_empty() {
+                    s.config.appearance.accent = None;
+                } else if let Some(c) = theme::parse_hex(t) {
+                    s.config.appearance.accent = Some(theme::to_hex(c));
+                } else {
+                    return;
+                }
+                theme::apply(theme::from_config(&s.config.appearance));
+            }),
+            cx,
+        );
+        let appearance = panel()
+            .child(section_title(tr!("Appearance")))
+            .child(div().flex().flex_col().gap(px(10.)).child(preset_cards).child(row(
+                tr!("Accent colour"),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(swatches)
+                    .child(div().w(px(96.)).child(hex_field))
+                    .children(back)
+                    // The accent in use, whichever way it was picked.
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(div().size(px(10.)).rounded(px(2.)).bg(rgb(theme::accent())))
+                            .child(tr!("now {}", theme::to_hex(theme::accent()))),
+                    ),
+            )))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours."
+            )));
 
         // ---- languages
         let lang_choice = |id: &'static str, lang: Lang, on: bool, game: bool| {
@@ -826,31 +1173,118 @@ impl MainWindow {
                             div()
                                 .ml(px(4.))
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(tr!("set from the items you copy")),
                         )
                     }),
             ))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
-                "The game client's language decides how copied items are read and the language of the regex searches."
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "The game client's language decides how copied items are read, the language of the regex searches, and the names of areas and bosses in the guide (as the game shows them)."
             )));
 
-        div()
+        // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
+        // (Two sections share a row: the entry names both.)
+        let sections: [&'static str; 9] = [
+            tr!("Appearance"),
+            tr!("Language"),
+            tr!("Game log"),
+            tr!("Hotkeys"),
+            tr!("Campaign HUD & timer"),
+            tr!("Build guide"),
+            tr!("Items & window"),
+            tr!("Price check"),
+            tr!("Updates"),
+        ];
+        // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach
+        // the top.
+        let scroll = &self.pages.settings_scroll;
+        let at_bottom =
+            scroll.max_offset().height > px(0.) && -scroll.offset().y >= scroll.max_offset().height - px(2.);
+        let current = match self.pages.settings_section {
+            Some(k) if at_bottom && k > scroll.top_item() => Some(k),
+            _ => Some(scroll.top_item()),
+        };
+        let index = div().flex().flex_wrap().gap(px(4.)).children(sections.into_iter().enumerate().map(|(k, name)| {
+            let on = current == Some(k);
+            div()
+                .id(("settings-index", k))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                .text_size(px(11.5))
+                .text_color(rgb(if on { theme::accent() } else { theme::muted() }))
+                .cursor_pointer()
+                .hover(|d| d.text_color(rgb(theme::text())).border_color(rgb(theme::border_hi())))
+                .child(name)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pages.settings_section = Some(k);
+                    this.pages.settings_scroll.scroll_to_top_of_item(k);
+                    cx.notify();
+                }))
+        }));
+        let body = div()
             .id("settings-page")
-            .size_full()
+            .flex_1()
+            .min_h(px(0.))
             .overflow_y_scroll()
-            .p(px(10.))
+            .track_scroll(&self.pages.settings_scroll)
+            .px(px(10.))
+            .pb(px(10.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
-            .child(updates)
+            .child(appearance)
             .child(languages)
             .child(log_panel)
             .child(hotkeys)
-            .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
+            // Cards side by side end at the same height.
+            .child(div().flex().gap(px(8.)).child(column(hud)).child(column(timer)))
             .child(build_guide)
-            .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
+            .child(div().flex().gap(px(8.)).child(column(items)).child(column(win)))
             .child(trade)
+            // Rarely changed: last, with a note at the top when there is an update.
+            .child(updates);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                // A solid band with a rule under it: the scrolled cards pass under it cleanly.
+                div()
+                    .flex_none()
+                    .px(px(10.))
+                    .pt(px(10.))
+                    .pb(px(8.))
+                    .bg(rgb(theme::bg()))
+                    .border_b_1()
+                    .border_color(rgb(theme::border()))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
+                            .when_some(update_to, |d, v| {
+                                d.child(link(
+                                    "settings-update-note",
+                                    tr!("Pover {} is out ↓", v),
+                                    cx.listener(|this, _, _, cx| {
+                                        this.pages.settings_section = Some(section::UPDATES);
+                                        this.pages.settings_scroll.scroll_to_top_of_item(section::UPDATES);
+                                        cx.notify();
+                                    }),
+                                ))
+                            }),
+                    )
+                    .child(index),
+            )
+            .child(body)
     }
 }

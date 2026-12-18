@@ -1,0 +1,710 @@
+{
+ "default_size": "1280x800",
+ "scenarios": [
+  {
+   "id": "campaign",
+   "group": "campaign",
+   "demo": "page:campaign",
+   "note": "Campaign page: levelling guide steps for the current act, run timer, Client.txt status"
+  },
+  {
+   "id": "campaign-pt",
+   "group": "campaign",
+   "demo": "page:campaign,pt,game-pt",
+   "note": "Campaign page with the app in Portuguese"
+  },
+  {
+   "id": "rewards",
+   "group": "rewards",
+   "demo": "page:rewards",
+   "note": "Rewards page: quest rewards / campaign bonuses per act"
+  },
+  {
+   "id": "runs",
+   "group": "runs",
+   "demo": "page:runs",
+   "note": "Runs page: campaign speed-run history and splits"
+  },
+  {
+   "id": "maps",
+   "group": "maps",
+   "demo": "page:maps",
+   "note": "Maps page, Profiles tab: risk profile (waystone mods ranked by danger) and farm profile"
+  },
+  {
+   "id": "maps-search",
+   "group": "maps",
+   "demo": "page:maps-search",
+   "note": "Maps page, Search tab: waystone regex built from the profiles"
+  },
+  {
+   "id": "maps-runs",
+   "group": "maps",
+   "demo": "page:maps-runs",
+   "note": "Maps page, Runs tab: endgame map runs read from Client.txt"
+  },
+  {
+   "id": "maps-catalog",
+   "group": "maps",
+   "demo": "page:maps-catalog",
+   "note": "Maps page with the catalog of map mods open"
+  },
+  {
+   "id": "regex",
+   "group": "regex",
+   "demo": "page:regex",
+   "note": "Regex page, Library view: saved stash/vendor searches"
+  },
+  {
+   "id": "regex-import",
+   "group": "regex",
+   "demo": "page:regex-import",
+   "note": "Regex page: importing searches"
+  },
+  {
+   "id": "builder",
+   "group": "regex",
+   "demo": "page:builder",
+   "note": "Regex builder (vendor search): boots and rings with picked modifiers"
+  },
+  {
+   "id": "builder-joined",
+   "group": "regex",
+   "demo": "page:builder-joined",
+   "note": "Regex builder: picks joined into one search"
+  },
+  {
+   "id": "builder-traps",
+   "group": "regex",
+   "demo": "page:builder-traps",
+   "note": "Regex builder: trap item type with trap modifiers picked"
+  },
+  {
+   "id": "builder-edit",
+   "group": "regex",
+   "demo": "page:builder-edit",
+   "note": "Regex builder: a saved search opened again for editing"
+  },
+  {
+   "id": "regex-built",
+   "group": "regex",
+   "demo": "page:regex-built",
+   "note": "Regex library after saving searches from the builders"
+  },
+  {
+   "id": "builder-bases",
+   "group": "regex",
+   "demo": "page:builder-bases",
+   "note": "Regex builder for item bases (dex boots)"
+  },
+  {
+   "id": "builder-tablets",
+   "group": "regex",
+   "demo": "page:builder-tablets",
+   "note": "Regex builder for precursor tablets"
+  },
+  {
+   "id": "builder-relics",
+   "group": "regex",
+   "demo": "page:builder-relics",
+   "note": "Regex builder for relics"
+  },
+  {
+   "id": "builder-waystones",
+   "group": "regex",
+   "demo": "page:builder-waystones",
+   "note": "Regex builder for waystones"
+  },
+  {
+   "id": "builder-edit-tablets",
+   "group": "regex",
+   "demo": "page:builder-edit-tablets",
+   "note": "Tablet regex opened again for editing"
+  },
+  {
+   "id": "builder-edit-waystones",
+   "group": "regex",
+   "demo": "page:builder-edit-waystones",
+   "note": "Waystone regex opened again for editing"
+  },
+  {
+   "id": "macros",
+   "group": "macros",
+   "demo": "page:macros",
+   "note": "Macros page: chat macros (e.g. /hideout) bound to a menu"
+  },
+  {
+   "id": "loot",
+   "group": "loot",
+   "demo": "page:loot",
+   "note": "Loot filter page before importing a filter"
+  },
+  {
+   "id": "loot-imported",
+   "group": "loot",
+   "demo": "page:loot-imported",
+   "note": "Loot filter imported: tiers of a list (currency), with the last copied item (Exalted Orb) highlighted"
+  },
+  {
+   "id": "loot-pick",
+   "group": "loot",
+   "demo": "page:loot-pick",
+   "note": "Loot filter: picking a base to move to another tier"
+  },
+  {
+   "id": "loot-look",
+   "group": "loot",
+   "demo": "page:loot-look",
+   "note": "Loot filter: a tier's look (colours, sound, beam) open"
+  },
+  {
+   "id": "loot-edits",
+   "group": "loot",
+   "demo": "page:loot-edits",
+   "note": "Loot filter with a few edits pending (a tier hidden, a base moved)"
+  },
+  {
+   "id": "economy",
+   "group": "economy",
+   "demo": "page:economy",
+   "note": "Economy page: poe.ninja prices of currencies and other items for the league"
+  },
+  {
+   "id": "history",
+   "group": "history",
+   "demo": "page:history",
+   "note": "Price checks page: past price checks with their value range"
+  },
+  {
+   "id": "history-open",
+   "group": "history",
+   "demo": "page:history-open,history",
+   "note": "Price checks page with one check expanded"
+  },
+  {
+   "id": "craft",
+   "group": "craft",
+   "demo": "page:craft",
+   "note": "Crafting simulator: start page",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-empty",
+   "group": "craft",
+   "demo": "page:craft-empty",
+   "note": "Crafting simulator: no item yet",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-type",
+   "group": "craft",
+   "demo": "page:craft-type",
+   "note": "Crafting: picking the item type",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-base",
+   "group": "craft",
+   "demo": "page:craft-base",
+   "note": "Crafting: picking the base",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-base-search",
+   "group": "craft",
+   "demo": "page:craft-base-search",
+   "note": "Crafting: searching for a base",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-reveal",
+   "group": "craft",
+   "demo": "page:craft-reveal",
+   "note": "Crafting: a Gold Ring with an unrevealed (desecrated) modifier to reveal",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-bone",
+   "group": "craft",
+   "demo": "page:craft-bone",
+   "note": "Crafting: a Ruby Ring with abyssal bones/desecration",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-lock",
+   "group": "craft",
+   "demo": "page:craft-lock",
+   "note": "Crafting: a Sapphire Ring with Hinekora's Lock",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-vaal",
+   "group": "craft",
+   "demo": "page:craft-vaal",
+   "note": "Crafting: a strength body armour corrupted with a Vaal Orb",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-temple",
+   "group": "craft",
+   "demo": "page:craft-temple",
+   "note": "Crafting: Atziri's Temple Vaal currencies on a Ruby Ring",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-forge",
+   "group": "craft",
+   "demo": "page:craft-forge",
+   "note": "Crafting: Conquerors of Wraeclast Forgemarks on a bow",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-edit",
+   "group": "craft",
+   "demo": "page:craft-edit",
+   "note": "Crafting: editing an item by hand (base defences, quality, modifiers)",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-sockets",
+   "group": "craft",
+   "demo": "page:craft-sockets",
+   "note": "Crafting: augment sockets (runes/soul cores) on a body armour",
+   "size": "1400x900"
+  },
+  {
+   "id": "craft-pt",
+   "group": "craft",
+   "demo": "page:craft-reveal,pt,game-pt",
+   "note": "Crafting with the app in Portuguese",
+   "size": "1400x900"
+  },
+  {
+   "id": "build",
+   "group": "build",
+   "demo": "page:build",
+   "note": "Build page: Path of Building build loaded - equipment, stats column",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-compare",
+   "group": "build",
+   "demo": "page:build-compare",
+   "note": "Build page: comparing a copied ring with the equipped one",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-missing",
+   "group": "build",
+   "demo": "page:build-missing",
+   "note": "Build page when Path of Building is not found",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-upgrades",
+   "group": "build",
+   "demo": "page:build-upgrades",
+   "note": "Build page, Upgrades: ring upgrades by stat weight",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-upgrades-weapon",
+   "group": "build",
+   "demo": "page:build-upgrades-weapon",
+   "note": "Build page, Upgrades for the weapon slot",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-upgrades-search",
+   "group": "build",
+   "demo": "page:build-upgrades-search",
+   "note": "Build page, Upgrades searched on the trade site",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-upgrades-open",
+   "group": "build",
+   "demo": "page:build-upgrades-open",
+   "note": "Build page, an upgrade listing tried in the stats",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-characters",
+   "group": "build",
+   "demo": "page:build-characters",
+   "note": "Build page: list of the account's characters to import",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-menu",
+   "group": "build",
+   "demo": "page:build-menu",
+   "note": "Build page: build menu open",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-skill",
+   "group": "build",
+   "demo": "page:build-skill",
+   "note": "Build page: main skill picker open",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-item",
+   "group": "build",
+   "demo": "page:build-item",
+   "note": "Build page: the gloves' item card",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-hand",
+   "group": "build",
+   "demo": "page:build-hand",
+   "note": "Build page: helmet changed by hand",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-hand-edit",
+   "group": "build",
+   "demo": "page:build-hand-edit",
+   "note": "Build page: editing a modifier of the helmet by hand",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-skills",
+   "group": "build",
+   "demo": "page:build-skills",
+   "note": "Build page, Skills tab: skill gems and supports",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-skills-pick",
+   "group": "build",
+   "demo": "page:build-skills-pick",
+   "note": "Skills tab: first support of the main skill picked",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-skills-try",
+   "group": "build",
+   "demo": "page:build-skills-try",
+   "note": "Skills tab: best replacement support tried",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-skills-edited",
+   "group": "build",
+   "demo": "page:build-skills-edited",
+   "note": "Skills tab: the change kept",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-tree",
+   "group": "build",
+   "demo": "page:build-tree",
+   "note": "Build page, Passive tree tab",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-tree-hover",
+   "group": "build",
+   "demo": "page:build-tree-hover",
+   "note": "Passive tree with a node hovered",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "build-tree-plan",
+   "group": "build",
+   "demo": "page:build-tree-plan",
+   "note": "Passive tree: planning nodes",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "guide",
+   "group": "guide",
+   "demo": "page:guide",
+   "note": "Build guide page: a followed levelling guide (steps, gems, tree, gear)",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-empty",
+   "group": "guide",
+   "demo": "page:guide-empty",
+   "note": "Build guide page with no guide yet, importing from a Maxroll link",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-menu",
+   "group": "guide",
+   "demo": "page:guide-menu",
+   "note": "Build guide page with the guide menu open",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-notes",
+   "group": "guide",
+   "demo": "page:guide-notes",
+   "note": "Build guide: a step's notes",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-unique",
+   "group": "guide",
+   "demo": "page:guide-unique",
+   "note": "Build guide: a unique item of a step",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-open",
+   "group": "guide",
+   "demo": "page:guide-open",
+   "note": "Build guide: Act 3 opened in Build (Open in Build clicked), the Build page's passive tree at that step",
+   "size": "1400x900"
+  },
+  {
+   "id": "guide-new",
+   "group": "guide",
+   "demo": "page:guide-new",
+   "note": "Build guide: Start over clicked (a new character): the guide back to its first step",
+   "size": "1400x900"
+  },
+  {
+   "id": "help",
+   "group": "help",
+   "demo": "page:help",
+   "note": "Help page: hotkeys and what each feature does",
+   "size": "1280x1200"
+  },
+  {
+   "id": "settings",
+   "group": "settings",
+   "demo": "page:settings",
+   "note": "Settings page, top (Updates to Hotkeys); the index scrolls to each section",
+   "size": "1280x3000"
+  },
+  {
+   "id": "settings-hud",
+   "group": "settings",
+   "demo": "page:settings-hud",
+   "note": "Settings page scrolled down to Campaign HUD, Speedrun timer and Build guide",
+   "size": "1280x3000"
+  },
+  {
+   "id": "settings-price",
+   "group": "settings",
+   "demo": "page:settings-price",
+   "note": "Settings page scrolled down to Items & waystones, Window and Price check",
+   "size": "1280x3000"
+  },
+  {
+   "id": "settings-pt",
+   "group": "settings",
+   "demo": "page:settings,pt,game-pt",
+   "note": "Settings page in Portuguese",
+   "size": "1280x3000"
+  },
+  {
+   "id": "price",
+   "group": "overlay-price",
+   "demo": "price",
+   "note": "Price check overlay on a rare bow (trade site search results)",
+   "wait": 7000
+  },
+  {
+   "id": "price-bulk",
+   "group": "overlay-price",
+   "demo": "price-bulk",
+   "note": "Price check overlay on a stack of Divine Orbs (currency exchange)",
+   "wait": 7000
+  },
+  {
+   "id": "price-pt",
+   "group": "overlay-price",
+   "demo": "price-pt,game-pt",
+   "note": "Price check of a bow copied on a Portuguese game client",
+   "wait": 9000
+  },
+  {
+   "id": "price-pin",
+   "group": "overlay-price",
+   "demo": "price,pin",
+   "note": "Price check with a listing's preview pinned and one listing marked as the player's own",
+   "wait": 9000
+  },
+  {
+   "id": "price-q20",
+   "group": "overlay-price",
+   "demo": "price,q20",
+   "note": "Price check with listing age, currency and 20% quality changed",
+   "wait": 8000
+  },
+  {
+   "id": "price-augs",
+   "group": "overlay-price",
+   "demo": "price,augs",
+   "note": "Price check with the augment list of the first socket open",
+   "wait": 9000
+  },
+  {
+   "id": "price-private",
+   "group": "overlay-price",
+   "demo": "price,private",
+   "note": "Price check in a private league (no search, link to the trade site)",
+   "wait": 6000
+  },
+  {
+   "id": "item",
+   "group": "overlay-item",
+   "demo": "item",
+   "note": "Item info overlay on a rare bow: its actions and links (the price check shows mod tiers and ranges)"
+  },
+  {
+   "id": "waystone",
+   "group": "overlay-item",
+   "demo": "waystone",
+   "note": "Map/waystone info overlay: mods ranked by danger for the risk profile"
+  },
+  {
+   "id": "waystone-pt",
+   "group": "overlay-item",
+   "demo": "waystone-pt,game-pt",
+   "note": "Waystone info for a Portuguese client",
+   "wait": 7000
+  },
+  {
+   "id": "menu-regex",
+   "group": "overlay-menus",
+   "demo": "regex",
+   "note": "Quick regex menu overlay (pick a saved search to paste in the stash search box)"
+  },
+  {
+   "id": "menu-macros",
+   "group": "overlay-menus",
+   "demo": "macros",
+   "note": "Chat macro menu overlay"
+  },
+  {
+   "id": "hud",
+   "group": "overlay-guide",
+   "demo": "hud",
+   "note": "Campaign HUD overlay: current area, level, timer"
+  },
+  {
+   "id": "build-card",
+   "group": "overlay-guide",
+   "demo": "build-card",
+   "note": "In-game build guide step card (level 31)",
+   "wait": 5000
+  },
+  {
+   "id": "build-card-compact",
+   "group": "overlay-guide",
+   "demo": "build-card-compact",
+   "note": "In-game build guide step card, compact",
+   "wait": 5000
+  },
+  {
+   "id": "build-notice",
+   "group": "overlay-guide",
+   "demo": "build-notice",
+   "note": "Notice of a new build guide step reached by level",
+   "wait": 5000
+  },
+  {
+   "id": "build-notice-area",
+   "group": "overlay-guide",
+   "demo": "build-notice-area",
+   "note": "Notice of a new build guide step reached by area level",
+   "wait": 5000
+  },
+  {
+   "id": "build-hud",
+   "group": "overlay-guide",
+   "demo": "build-hud",
+   "note": "HUD line for the build guide",
+   "wait": 5000
+  },
+  {
+   "id": "stash",
+   "group": "overlay-stash",
+   "demo": "stash",
+   "note": "Stash price tags over a 1080p game window",
+   "wait": 8000
+  },
+  {
+   "id": "stash-essences",
+   "group": "overlay-stash",
+   "demo": "stash,stash-essences",
+   "note": "Stash price tags on the essence tab",
+   "wait": 8000
+  },
+  {
+   "id": "theme-settings-ember",
+   "group": "themes",
+   "demo": "page:settings,theme:ember",
+   "note": "Settings with the Ember theme picked (Appearance section at the top: presets and accent colours)",
+   "size": "1280x3000"
+  },
+  {
+   "id": "theme-craft-ember",
+   "group": "themes",
+   "demo": "page:craft-reveal,theme:ember",
+   "note": "Crafting page in the Ember theme",
+   "size": "1400x900"
+  },
+  {
+   "id": "theme-build-twilight",
+   "group": "themes",
+   "demo": "page:build,theme:twilight",
+   "note": "Build page in the Twilight theme",
+   "size": "1400x900",
+   "wait": 6000
+  },
+  {
+   "id": "theme-economy-frost",
+   "group": "themes",
+   "demo": "page:economy,theme:frost",
+   "note": "Economy page in the Frost theme"
+  },
+  {
+   "id": "theme-campaign-contrast",
+   "group": "themes",
+   "demo": "page:campaign,theme:contrast",
+   "note": "Campaign page in the High contrast theme"
+  },
+  {
+   "id": "theme-guide-pink",
+   "group": "themes",
+   "demo": "page:guide,accent:#f472b6",
+   "note": "Guide page in the default theme with a custom pink accent",
+   "size": "1400x900"
+  },
+  {
+   "id": "theme-price-ember",
+   "group": "themes",
+   "demo": "price,theme:ember",
+   "note": "Price check overlay in the Ember theme",
+   "wait": 7000
+  }
+ ]
+}

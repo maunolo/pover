@@ -28,19 +28,27 @@ fn open_price_demo(s: &mut Pover, item: ParsedItem, offscreen: bool, pobhelp: bo
 const BOW: &str = "Item Class: Bows
 Rarity: Rare
 Grim Bane
-Expert Shortbow
+Snakewood Shortbow
 --------
-Physical Damage: 40-80
+Quality: +12% (augmented)
+Physical Damage: 43-80 (augmented)
 Critical Hit Chance: 5.00%
+Attacks per Second: 1.30 (augmented)
 --------
-Requires: Level 55, 30 Dex
+Requires: Level 65, 121 Dex
 --------
-Item Level: 70
+Sockets: S S 
 --------
-{ Prefix Modifier \"Tempered\" (Tier: 2) }
+Item Level: 79
+--------
+{ Prefix Modifier \"Tempered\" (Tier: 3) }
 Adds 12(10-15) to 22(20-25) Physical Damage
-{ Suffix Modifier \"of the Hunt\" }
-+15% to Critical Hit Chance";
+{ Prefix Modifier \"Cruel\" (Tier: 4) }
+62(60-79)% increased Physical Damage
+{ Suffix Modifier \"of the Panther\" (Tier: 4) }
++23(21-24) to Dexterity
+{ Suffix Modifier \"of Skill\" (Tier: 4) }
+8(8-10)% increased Attack Speed";
 
 const DIVINE: &str = "Item Class: Stackable Currency
 Rarity: Currency
@@ -66,6 +74,8 @@ Item Level: 79
 --------
 { Prefix Modifier \"Cursed\" (Tier: 1) }
 Players are periodically Cursed with Temporal Chains
+{ Suffix Modifier \"of Gold\" }
+20% increased Gold found in this Area
 { Suffix Modifier \"of Mystery\" }
 Totally new thing nobody knows
 --------
@@ -77,17 +87,25 @@ Raridade: Raro
 Ruína Sombria
 Arco Curto de Madeira de Cobra
 --------
-Dano Físico: 40-80
+Qualidade: +12% (aumentado)
+Dano Físico: 43-80 (aumentado)
 Chance de Golpe Crítico: 5.00%
+Ataques por Segundo: 1.30 (aumentado)
 --------
-Requer: Nível 55, 30 Des
+Requer: Nível 65, 121 Des
 --------
-Nível do Item: 70
+Encaixes: S S 
 --------
-{ Modificador de Prefixo \"Temperado\" (Nível: 2) }
+Nível do Item: 79
+--------
+{ Modificador de Prefixo \"Temperado\" (Nível: 3) }
 Adiciona de 12(10-15) a 22(20-25) de dano físico
-{ Modificador de Sufixo \"da Caçada\" }
-Chance de golpe crítico aumentada em 15%";
+{ Modificador de Prefixo \"Cruel\" (Nível: 4) }
+Dano físico aumentado em 62(60-79)%
+{ Modificador de Sufixo \"da Pantera\" (Nível: 4) }
++23(21-24) à Destreza
+{ Modificador de Sufixo \"da Habilidade\" (Nível: 4) }
+Velocidade de ataque aumentada em 8(8-10)%";
 
 const WAYSTONE_PT: &str = "Classe do Item: Pedras-guia
 Raridade: Raro
@@ -110,8 +128,17 @@ Coisa totalmente nova que ninguém conhece
 --------
 Corrompido";
 
-/// "history": a few price checks of the last days, for the Price checks page.
+/// "history": a few price checks of the last days, for the Price checks page. The currency check takes its price
+/// from the poe.ninja table the Economy page shows (the bench's recorded one), so the two pages agree.
 fn sample_checks(s: &mut Pover) {
+    // The Economy page's own rate (its "1 Divine Orb = … ex"), so the two pages agree.
+    let ex_per_div = s
+        .market
+        .rates
+        .map(|r| r.exalted)
+        .filter(|v| *v > 0.0)
+        .or_else(|| s.market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v));
+    let perfect = s.market.divine_by_name("Perfect Exalted Orb").zip(ex_per_div).map(|(d, r)| d * r);
     let now = crate::state::now_ms();
     let hour = 3_600_000;
     let check =
@@ -122,33 +149,50 @@ fn sample_checks(s: &mut Pover) {
             rarity: rarity.into(),
             item_class: class.into(),
             item_level: (rarity != "Currency").then_some(81),
-            league: "Rise of the Abyssal".into(),
+            league: "Conquerors of Wraeclast".into(),
             value: value.map(|v| v.0),
             low: value.map(|v| v.1),
             high: value.map(|v| v.2),
-            div_rate: Some(260.0),
+            div_rate: ex_per_div.or(Some(260.0)),
             listed: if value.is_some() { 37 } else { 0 },
-            confidence: value.map(|_| Confidence::High),
+            // As a real check rates it: from the listings and the range.
+            confidence: value.map(|v| pover_core::trade::confidence(10, v.2 / v.1)),
             url: "https://www.pathofexile.com/trade2/search/poe2/Standard".into(),
             lines: vec![
                 "+3 to Level of all Projectile Skills (3+)".into(),
                 "+42% to Critical Damage Bonus (38+)".into(),
                 "Item Level: 81 (81+)".into(),
             ],
+            // The settings this check ran with, as a check records them.
+            searched: vec![
+                pover_core::tr!("Any base of {}", class),
+                pover_core::tr!("Rarity: any but unique").into(),
+                pover_core::tr!("Listings: {}", pover_core::tr!("Instant buyout")),
+                pover_core::tr!("Listed: {}", pover_core::tr!("Any time")),
+                pover_core::tr!("Priced in: {}", pover_core::tr!("Any currency")),
+                pover_core::tr!("Filters start {}% under the item's rolls", 10),
+            ],
             ..Default::default()
         };
     let mut list = vec![
-        check("Doom Loop", "Gold Ring", "Unique", "Rings", 30 * 24 * hour, Some((780.0, 520.0, 1300.0))),
-        check("Storm Coil", "Expert Shortbow", "Rare", "Bows", 26 * hour, None),
-        check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, Some((120.0, 115.0, 128.0))),
-        check("Grim Bane", "Expert Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),
+        check("Andvarius", "Gold Ring", "Unique", "Rings", 4 * 24 * hour, Some((780.0, 520.0, 1300.0))),
+        check("Storm Coil", "Snakewood Shortbow", "Rare", "Bows", 26 * hour, None),
+        // Yesterday's price: a little under today's.
+        check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, {
+            let v = perfect.unwrap_or(120.0) * 0.97;
+            Some((v, v * 0.95, v * 1.06))
+        }),
+        // The bow of the price check scenarios, at the price their recorded listings give.
+        check("Grim Bane", "Snakewood Shortbow", "Rare", "Bows", 2 * hour, Some((1.0, 1.0, 2.0))),
         check("Behemoth Bite", "Vicious Talisman", "Rare", "Talismans", hour / 2, Some((3.0, 2.0, 4.0))),
     ];
     list[2].bulk = true;
     list[2].lines = vec!["Paid in exalted".into()];
+    list[2].searched = vec![pover_core::tr!("Listings: {}", pover_core::tr!("Instant buyout"))];
+    list[2].stack = Some(12);
     list[4].confidence = Some(Confidence::Medium);
     list[4].listed = 6;
-    let mut private = check("Gloom Veil", "Expert Hood", "Rare", "Helmets", hour / 6, None);
+    let mut private = check("Gloom Veil", "Deerstalker Hood", "Rare", "Helmets", hour / 6, None);
     private.private = true;
     private.league = "Demo League (PL12345)".into();
     list.push(private);
@@ -160,9 +204,66 @@ fn sample_checks(s: &mut Pover) {
 
 pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
     if what.split(',').any(|p| p.trim() == "history" || p.trim().starts_with("page:history")) {
-        state.update(cx, |s, _| sample_checks(s));
+        // After poe.ninja's currency table (recorded) is in, or failed.
+        state.update(cx, |s, cx| s.ensure_ninja("Currency", cx));
+        let open = what.split(',').any(|p| p.trim() == "page:history-open");
+        let state = state.clone();
+        cx.spawn(async move |cx| {
+            // The league's table: at start the league is Standard until the league list is in (Standard's
+            // prices are another economy), so it's asked again once the league is known, then waited for.
+            for _ in 0..200 {
+                let ready = state
+                    .update(cx, |s, cx| {
+                        s.ensure_ninja("Currency", cx);
+                        s.public_league() != "Standard"
+                            && s.market.tables_league == s.public_league()
+                            && !s.market.tables_loading.contains("Currency")
+                    })
+                    .unwrap_or(true);
+                if ready {
+                    break;
+                }
+                cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
+            }
+            let _ = state.update(cx, |s, cx| {
+                sample_checks(s);
+                cx.notify();
+            });
+            // "history-open": the bow's check opened, its lines searched shown (the checks come in after the page
+            // is set up, so it's opened here).
+            if open {
+                let found = state
+                    .read_with(cx, |s, _| {
+                        s.price_log.iter().find(|r| r.name == "Grim Bane").map(|r| r.id).zip(s.windows.main)
+                    })
+                    .ok()
+                    .flatten();
+                if let Some((id, main)) = found {
+                    let _ = main.update(cx, |w, _, cx| {
+                        w.pages.history_open.insert(id);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
     }
     let page = what.split(',').find_map(|p| p.trim().strip_prefix("page:").map(str::to_string));
+    // The campaign page on its first step: the character in The Riverbank, whatever the game log last said.
+    if page.as_deref() == Some("campaign") {
+        let state = state.clone();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(2500)).await;
+            let _ = state.update(cx, |s, cx| {
+                s.game.area_id = Some("g1_1".into());
+                s.game.area_level = Some(1);
+                s.game.char_level = Some(1);
+                s.game.on_login = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     if let (Some(page), Some(main)) = (page, state.read(cx).windows.main) {
         let _ = main.update(cx, |view, _, cx| view.demo_page(&page, cx));
     }
@@ -198,6 +299,17 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
             s.config.hud.enabled = false;
         }
         for part in what.split(',').map(str::trim) {
+            // "theme:<preset>" and "accent:<hex>": the interface in that palette.
+            if let Some(id) = part.strip_prefix("theme:") {
+                let accent = s.config.appearance.accent.as_deref().and_then(crate::theme::parse_hex);
+                s.set_theme(id, accent, cx);
+                continue;
+            }
+            if let Some(hex) = part.strip_prefix("accent:") {
+                let preset = s.config.appearance.theme.clone();
+                s.set_theme(&preset, crate::theme::parse_hex(hex), cx);
+                continue;
+            }
             match part {
                 // Pover in Portuguese.
                 "pt" => {
@@ -209,9 +321,15 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                 "game-pt" => {
                     s.config.language.game = pover_core::i18n::Lang::Pt;
                     pover_core::i18n::set_game_lang(pover_core::i18n::Lang::Pt);
+                    s.data = pover_core::data::GameData::get(s.config.language.app);
                     s.ensure_pt_dicts(cx);
                 }
                 "hud" => {
+                    if offscreen {
+                        s.config.hud.enabled = true;
+                        s.config.hud.hide_outside_campaign = false;
+                        s.config.hud.position = Some(crate::overlay::PARK);
+                    }
                     s.game.area_id = Some("g1_2".into());
                     s.game.area_level = Some(2);
                     s.game.char_level = Some(4);
@@ -363,19 +481,36 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                                 s.config.hud.enabled = true;
                                 s.config.hud.hide_outside_campaign = false;
                                 s.config.hud.position = Some((x, y));
-                                s.game.area_id = Some("g1_2".into());
-                                s.game.area_level = Some(30);
-                                s.game.on_login = false;
                             }
+                            // The campaign where the character is, so the main window behind agrees with the
+                            // overlays: Spires of Deshar (Act 2, area level 30), or Chimeral Wetlands (Act 3, 36)
+                            // for the notice of an area of the next step's level.
+                            let (area, level) = if part == "build-notice-area" { ("g3_5", 36) } else { ("g2_9_2", 30) };
+                            s.game.area_id = Some(area.into());
+                            s.game.area_level = Some(level);
+                            let now = crate::state::now_ms();
+                            s.guide.on_area(s.data, &s.config.guide, area, true, now);
+                            s.game.on_login = false;
                             let Some(g) = s.guide_followed().cloned() else { return };
                             for v in g.steps.iter().filter_map(|st| st.tree.as_ref()).map(|t| t.version.clone()) {
                                 s.guide_tree_want(&v, cx);
                             }
                             match part.as_str() {
+                                // The card of the step the character is on, as the HUD's line opens it.
                                 "build-card" | "build-card-compact" => {
-                                    s.guides.card = Some(StepCard { guide: g.id.clone(), step: 2 })
+                                    let step = s.guide_step_now().unwrap_or(0);
+                                    s.guides.card = Some(StepCard { guide: g.id.clone(), step })
                                 }
-                                "build-notice" => s.guide_notice(g.id.clone(), 2, NoticeKind::Level),
+                                // The notice of the next step, on reaching its level.
+                                "build-notice" => {
+                                    let next = s
+                                        .guide_step_now()
+                                        .and_then(|i| pover_core::build_guide::next_step(&g.steps, i));
+                                    if let Some(n) = next {
+                                        s.game.char_level = g.steps[n].start().or(s.game.char_level);
+                                        s.guide_notice(g.id.clone(), n, NoticeKind::Level);
+                                    }
+                                }
                                 "build-notice-area" => {
                                     s.game.char_level = Some(33);
                                     s.guide_notice(g.id.clone(), 3, NoticeKind::Area { area_level: 36 });
@@ -387,8 +522,14 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     })
                     .detach();
                 }
-                "regex" if !offscreen => s.open_menu(MenuKind::Regex, cx),
-                "macros" if !offscreen => s.open_menu(MenuKind::Macros, cx),
+                "regex" | "macros" => {
+                    s.open_menu(if part == "regex" { MenuKind::Regex } else { MenuKind::Macros }, cx);
+                    // Off screen: parked where it can be captured, in the same frame it opens at the cursor.
+                    if offscreen && let Some(slot) = &s.windows.menu {
+                        let (x, y) = crate::overlay::PARK;
+                        slot.show(crate::overlay::Placement::At { x, y }, cx);
+                    }
+                }
                 _ => {}
             }
         }

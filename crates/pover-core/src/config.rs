@@ -29,6 +29,23 @@ pub struct Config {
     pub stash: StashConfig,
     pub loot: LootConfig,
     pub build_guide: BuildGuideConfig,
+    pub appearance: AppearanceConfig,
+}
+
+/// The interface's colours: a preset palette, and an accent colour of the player's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AppearanceConfig {
+    /// The preset's id ("slate", "ember", "twilight", "frost", "contrast"); an unknown one means the default.
+    pub theme: String,
+    /// "#rrggbb" in place of the preset's accent; `None` = the preset's own.
+    pub accent: Option<String>,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self { theme: "slate".into(), accent: None }
+    }
 }
 
 /// Pover's language, and the game client's.
@@ -63,6 +80,7 @@ impl Default for Config {
             stash: StashConfig::default(),
             loot: LootConfig::default(),
             build_guide: BuildGuideConfig::default(),
+            appearance: AppearanceConfig::default(),
         }
     }
 }
@@ -174,7 +192,7 @@ impl Default for Hotkeys {
             next: String::new(),
             pause: String::new(),
             toggle_hud: String::new(),
-            omnikey: "Capslock".into(),
+            omnikey: "CapsLock".into(),
             hideout: "F5".into(),
             macro_menu: "F3".into(),
             regex_menu: "F6".into(),
@@ -200,7 +218,7 @@ impl Default for ChatMacro {
     }
 }
 
-fn default_macros() -> Vec<ChatMacro> {
+pub fn default_macros() -> Vec<ChatMacro> {
     [
         ("m-hideout", "Hideout", "/hideout"),
         ("m-exit", "Character select", "/exit"),
@@ -390,14 +408,12 @@ impl Default for RegexConfig {
         };
         Self {
             saved: vec![
-                seed("seed-ms", "Boots with movement speed", &[r#""movement speed""#]),
-                seed(
-                    "seed-res",
-                    "Elemental resistances",
-                    &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#],
-                ),
+                // The same searches as the ready-made ones of the same names (crate::regex_library), so these show
+                // starred there.
+                seed("seed-ms", "Movement speed boots", &[r#""s: boo" "movement speed""#]),
+                seed("seed-res", "Elemental resistances", &[r#""(fire|cold|lightning) res|all elemental res""#]),
                 seed("seed-life", "Maximum life", &[r#""to maximum life""#]),
-                seed("seed-lvl", "+ level of gems", &[r#""level of all""#]),
+                seed("seed-lvl", "+ Level of skills", &[r#""^\+.*ills$""#]),
             ],
             quick: QuickRegexConfig::default(),
         }
@@ -539,7 +555,7 @@ mod tests {
         assert_eq!(cfg.hud.opacity, 0.5);
         assert!(cfg.hud.enabled);
         assert_eq!(cfg.hotkeys.regex_menu, "F7");
-        assert_eq!(cfg.hotkeys.omnikey, "Capslock");
+        assert_eq!(cfg.hotkeys.omnikey, "CapsLock");
         assert_eq!(cfg.macros.len(), 6);
     }
 
@@ -626,6 +642,8 @@ pub struct TradeConfig {
     /// Rare and magic equipment starts with the lines that matter to the build on the Build page (Path of
     /// Building weighs them), when it is calculated.
     pub build_lines: bool,
+    /// The price check's line on connecting Path of Building, until the player closes it.
+    pub pob_hint: bool,
 }
 
 impl Default for TradeConfig {
@@ -643,6 +661,7 @@ impl Default for TradeConfig {
             private_league: String::new(),
             account: String::new(),
             build_lines: true,
+            pob_hint: true,
         }
     }
 }

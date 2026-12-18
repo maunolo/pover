@@ -12,7 +12,7 @@ use gpui::{
 };
 use pover_core::config::{ChatMacro, Config};
 use pover_core::data::{CAMPAIGN_ACTS, MapModType, StepKind};
-use pover_core::level::{LevelInfo, LevelState};
+use pover_core::level::LevelState;
 use pover_core::mod_regex::ModKind;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
@@ -30,10 +30,13 @@ use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, panel,
-    primary_button, reward_chip, section_title, title_target, toggle,
+    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, one_line, panel,
+    primary_button, reward_chip, section_title, tip, title_target, toggle,
 };
 use crate::update::UpdateStatus;
+
+/// The sidebar's width with its border, the same in every language: pages that size themselves to the window take it off.
+pub(crate) const SIDEBAR_W: f32 = 173.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -188,6 +191,10 @@ pub(crate) struct Pages {
     pub eco_unit: String,
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
+    /// History's quick filter: 0 every check, 1 items, 2 bulk, 3 with a price.
+    pub history_kind: u8,
+    /// History sorted by value (else newest first).
+    pub history_by_value: bool,
     pub craft: CraftState,
     /// Build page: the menu open in its toolbar, and the one closed last (a click on its box then doesn't open
     /// it again).
@@ -223,6 +230,21 @@ pub(crate) struct Pages {
     /// Loot filter: the tier list shown, the base picked to move (its list, the base, its tier), the tier whose
     /// look is being changed, the list of filters to import is open, the list of edits is open.
     pub loot_list: Option<String>,
+    /// The tier lists' scroll, and the list it was last brought into view for.
+    pub loot_scroll: gpui::ScrollHandle,
+    /// The skill menu's list, and whether it still has to bring the main skill into view (once per opening).
+    pub pob_skill_scroll: gpui::ScrollHandle,
+    pub pob_skill_scroll_due: bool,
+    pub loot_scrolled: Option<String>,
+    /// The Settings page's scroll, moved by its index.
+    pub settings_scroll: gpui::ScrollHandle,
+    /// Settings: the index entry last picked (drawn as the current one).
+    pub settings_section: Option<usize>,
+    /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
+    pub pob_menu_scroll: gpui::ScrollHandle,
+    pub pob_menu_scrolled: Option<(bool, usize, bool)>,
+    /// The Build page's setup box got the folder set in the settings.
+    pub pob_dir_filled: bool,
     pub loot_pick: Option<(String, String, String)>,
     pub loot_look: Option<String>,
     pub loot_import: bool,
@@ -239,6 +261,7 @@ impl Default for Pages {
             rw_closed: HashSet::new(),
             maps_tab: MapsTab::Profiles,
             picker: None,
+            // Closed: the profile cards come first, the full list on demand.
             catalog_open: false,
             catalog_kind: None,
             catalog_legacy: false,
@@ -261,6 +284,8 @@ impl Default for Pages {
             eco_sort: EcoSort::Value,
             eco_unit: "divine".into(),
             history_open: HashSet::new(),
+            history_kind: 0,
+            history_by_value: false,
             craft: CraftState::default(),
             pob_menu: None,
             pob_menu_closed: None,
@@ -276,6 +301,15 @@ impl Default for Pages {
             pob_saving: false,
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
+            loot_scroll: Default::default(),
+            pob_skill_scroll: Default::default(),
+            pob_skill_scroll_due: false,
+            settings_scroll: Default::default(),
+            settings_section: None,
+            loot_scrolled: None,
+            pob_menu_scroll: Default::default(),
+            pob_menu_scrolled: None,
+            pob_dir_filled: false,
             hk_recording: None,
             loot_list: None,
             loot_pick: None,
@@ -409,7 +443,7 @@ impl MainWindow {
     /// Copies a search for the game and says how to use it.
     pub(crate) fn copy_search(&mut self, text: String, cx: &mut Context<Self>) {
         self.state.update(cx, |s, _| s.copy_text(text));
-        self.toast(tr!("Copied! In game: Ctrl+F then Ctrl+V."), theme::GOOD, cx);
+        self.toast(tr!("Copied! In game: Ctrl+F then Ctrl+V."), theme::good(), cx);
     }
 
     /// Two-click guard for destructive buttons: the first click arms `key`, the second returns true.
@@ -496,7 +530,7 @@ impl MainWindow {
             | "craft-empty" | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
             "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => Tab::Craft,
             "help" => Tab::Help,
-            "settings" => Tab::Settings,
+            "settings" | "settings-hud" | "settings-price" => Tab::Settings,
             "build"
             | "build-compare"
             | "build-missing"
@@ -525,6 +559,24 @@ impl MainWindow {
         };
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
+        // The lower sections of Settings, as its index scrolls to them.
+        match page {
+            // After the page's first layout: the scroll needs its own place on screen to aim right.
+            "settings-hud" | "settings-price" => {
+                use crate::ui::settings::section;
+                let k = if page == "settings-hud" { section::HUD } else { section::PRICE };
+                self.pages.settings_section = Some(k);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.pages.settings_scroll.scroll_to_top_of_item(k);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            _ => {}
         }
         if self.tab == Tab::Build {
             self.build_demo(page, cx);
@@ -612,8 +664,8 @@ impl MainWindow {
         if page == "builder-traps" {
             let b = &mut self.pages.builder;
             b.toggle_type("traps");
-            b.toggle_mod("traps", "#% increased Trap Damage");
-            b.toggle_mod("traps", "+# to Level of all Trap Skill Gems");
+            b.toggle_mod("traps", "+# to Level of all Trap Skills");
+            b.toggle_mod("traps", "+# to Trap Limit");
         }
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {
@@ -685,8 +737,6 @@ pub(crate) fn flip(
     }
 }
 
-const ROMAN: [&str; 8] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
-
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.pages.craft.refocus) {
@@ -723,18 +773,18 @@ impl Render for MainWindow {
                 .cursor_pointer()
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(if on { theme::TEXT } else { theme::MUTED }))
+                .text_color(rgb(if on { theme::text() } else { theme::muted() }))
                 .when(on, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))).border_l_2().border_color(rgb(theme::ACCENT))
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))).border_l_2().border_color(rgb(theme::accent()))
                 })
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .child(
                     div()
                         .w(px(14.))
                         .flex()
                         .justify_center()
                         .font_family(theme::FONT_SYMBOL)
-                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                         .child(glyph),
                 )
                 .child(label)
@@ -756,25 +806,25 @@ impl Render for MainWindow {
         };
 
         let (log_text, log_color) = match (&s.log_file, &s.log_error) {
-            (_, Some(err)) => (err.clone(), theme::DANGER),
-            (Some(_), None) => (tr!("Client.txt · Following your game").to_string(), theme::GOOD),
-            (None, None) => (tr!("Looking for Client.txt…").to_string(), theme::WARN),
+            (_, Some(err)) => (err.clone(), theme::danger()),
+            (Some(_), None) => (tr!("Client.txt · Following your game").to_string(), theme::good()),
+            (None, None) => (tr!("Looking for Client.txt…").to_string(), theme::warn()),
         };
         let (game_text, game_color) = if s.game.elevated {
-            (tr!("Game runs as administrator: run Pover as administrator too"), theme::DANGER)
+            (tr!("Game runs as administrator: run Pover as administrator too"), theme::danger())
         } else if s.game.raw_focused || s.game.focused {
-            (tr!("Game focused"), theme::GOOD)
+            (tr!("Game focused"), theme::good())
         } else if s.game.missing(s.started) {
-            (tr!("Game not found"), theme::WARN)
+            (tr!("Game not found"), theme::warn())
         } else {
-            (tr!("Game in background"), theme::MUTED)
+            (tr!("Game in background"), theme::muted())
         };
 
         // A newer Pover: one click downloads it and restarts.
         let update = s.update.release.as_ref().map(|r| r.version).and_then(|v| match &s.update.status {
-            UpdateStatus::Available => Some((tr!("Update to {}", v), theme::ACCENT, true)),
-            UpdateStatus::InstallFailed(_) => Some((tr!("Update to {} failed · Retry", v), theme::DANGER, true)),
-            UpdateStatus::Installing => Some((tr!("Updating to {}…", v), theme::FAINT, false)),
+            UpdateStatus::Available => Some((tr!("Update to {}", v), theme::accent(), true)),
+            UpdateStatus::InstallFailed(_) => Some((tr!("Update to {} failed · Retry", v), theme::danger(), true)),
+            UpdateStatus::Installing => Some((tr!("Updating to {}…", v), theme::faint(), false)),
             _ => None,
         });
         let update = update.map(|(label, color, active)| {
@@ -797,7 +847,7 @@ impl Render for MainWindow {
                         .border_color(rgb(color))
                         .bg(rgba(theme::with_alpha(color, 0.14)))
                         .text_size(px(11.))
-                        .text_color(rgb(if active { theme::TEXT } else { theme::FAINT }))
+                        .text_color(rgb(if active { theme::text() } else { theme::faint() }))
                         .child(label),
                 )
                 .when(active, |d| {
@@ -811,8 +861,8 @@ impl Render for MainWindow {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::SIDE))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::side()))
             .child(
                 div()
                     .id("drag")
@@ -830,8 +880,8 @@ impl Render for MainWindow {
                             .items_center()
                             .justify_center()
                             .rounded(px(3.))
-                            .bg(rgb(theme::ACCENT))
-                            .text_color(rgb(theme::ACCENT_INK))
+                            .bg(rgb(theme::accent()))
+                            .text_color(rgb(theme::accent_ink()))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
@@ -842,7 +892,7 @@ impl Render for MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(concat!("v", env!("CARGO_PKG_VERSION"))),
                     ),
             )
@@ -857,8 +907,8 @@ impl Render for MainWindow {
                     .justify_center()
                     .font_family(theme::FONT_CAPTION)
                     .text_size(px(10.))
-                    .text_color(rgb(theme::MUTED))
-                    .hover(|d| d.bg(rgb(theme::PANEL_HI)).text_color(rgb(theme::TEXT)))
+                    .text_color(rgb(theme::muted()))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())).text_color(rgb(theme::text())))
                     .child("\u{E921}")
                     .on_click(|_, window, _| window.minimize_window()),
             )
@@ -872,23 +922,24 @@ impl Render for MainWindow {
                     .justify_center()
                     .font_family(theme::FONT_CAPTION)
                     .text_size(px(10.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .hover(|d| d.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff)))
                     .child("\u{E8BB}")
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.hide_main(true, cx))),
             );
 
-        // As wide as its longest label needs (the Portuguese ones are longer), never narrower than 150.
+        // One width in every language (the longest label, Portuguese "Checagens de preço", fits): the pages don't
+        // move when the language changes.
         let sidebar = div()
-            .min_w(px(150.))
+            .w(px(SIDEBAR_W - 1.))
             .flex_none()
             .p(px(6.))
             .flex()
             .flex_col()
             .gap(px(2.))
-            .bg(rgb(theme::SIDE))
+            .bg(rgb(theme::side()))
             .border_r_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .child(nav(Tab::Campaign, "▦", tr!("Campaign"), cx))
             .child(nav(Tab::Rewards, "◆", tr!("Rewards"), cx))
             .child(nav(Tab::Runs, "◷", tr!("Runs"), cx))
@@ -920,15 +971,15 @@ impl Render for MainWindow {
             .items_center()
             .gap(px(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
-            .bg(rgb(theme::SIDE))
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::side()))
             .font_family(theme::FONT_MONO)
             .text_size(px(11.))
             .child(div().size(px(6.)).rounded_full().bg(rgb(log_color)))
-            .child(div().flex_1().overflow_hidden().text_color(rgb(theme::MUTED)).child(log_text))
+            .child(div().flex_1().overflow_hidden().text_color(rgb(theme::muted())).child(log_text))
             .when(!s.hotkey_conflicts.is_empty(), |d| {
                 d.child(
-                    div().text_color(rgb(theme::WARN)).child(tr!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
+                    div().text_color(rgb(theme::warn())).child(tr!("Hotkey taken: {}", s.hotkey_conflicts.join(", "))),
                 )
             })
             .child(div().text_color(rgb(game_color)).child(format!("◈ {game_text}")));
@@ -941,9 +992,9 @@ impl Render for MainWindow {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::BG))
+            .bg(rgb(theme::bg()))
             .font_family(theme::FONT_UI)
-            .text_color(rgb(theme::TEXT))
+            .text_color(rgb(theme::text()))
             .text_size(px(13.))
             .child(titlebar)
             // Focus is tracked below the title bar only: a focus click marks the mouse press as handled, and on the
@@ -960,7 +1011,7 @@ impl Render for MainWindow {
                                     .rounded(px(5.))
                                     .border_1()
                                     .border_color(rgb(color))
-                                    .bg(rgb(theme::PANEL_HI))
+                                    .bg(rgb(theme::panel_hi()))
                                     .text_size(px(12.))
                                     .text_color(rgb(color))
                                     .child(text),
@@ -983,10 +1034,18 @@ impl MainWindow {
         let act = self.act_filter.unwrap_or(current_act);
         // Every act, also those the guide has no steps for yet.
         let last_act = s.data.last_act();
+        let with_steps: HashSet<u32> = view.steps.iter().map(|st| st.act).collect();
+        let empty_acts: Vec<String> =
+            (1..=last_act).filter(|a| !with_steps.contains(a)).map(|a| a.to_string()).collect();
 
-        let acts = div().flex().items_center().gap(px(4.)).child(section_title(tr!("Act"))).children(
-            (1..=last_act).map(|a| {
+        let acts = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(section_title(tr!("Act")))
+            .children((1..=last_act).map(|a| {
                 let on = a == act;
+                let empty = !with_steps.contains(&a);
                 div()
                     .id(("act", a as usize))
                     .h(px(22.))
@@ -997,37 +1056,92 @@ impl MainWindow {
                     .justify_center()
                     .rounded(px(3.))
                     .border_1()
-                    .border_color(rgb(if on { theme::ACCENT } else { theme::BORDER }))
-                    .bg(rgb(if on { theme::ACCENT } else { theme::PANEL }))
-                    .text_color(rgb(if on { theme::ACCENT_INK } else { theme::MUTED }))
+                    .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                    .bg(rgb(if on { theme::accent() } else { theme::panel() }))
+                    .text_color(rgb(if on {
+                        theme::accent_ink()
+                    } else if empty {
+                        theme::faint()
+                    } else {
+                        theme::muted()
+                    }))
+                    .when(empty && !on, |d| d.border_dashed().bg(rgb(theme::bg())).opacity(0.55))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .cursor_pointer()
-                    .child(ROMAN.get(a as usize - 1).copied().unwrap_or("?"))
+                    // "Act" then 1…6: the acts as the timer, Rewards and Runs write them.
+                    .child(a.to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
                     }))
-            }),
-        );
+            }))
+            .when(!empty_acts.is_empty(), |d| {
+                d.child(
+                    div()
+                        .ml(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Act {}: no guide steps yet (the timer still times them)", empty_acts.join(", "))),
+                )
+            });
 
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
         let done_in_act = in_act.iter().filter(|(i, _)| *i < view.index || view.finished).count();
-        let counter = div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::MUTED)).child(tr!(
-            "{} of {} steps",
-            done_in_act.min(in_act.len()),
-            in_act.len()
-        ));
+        // The count, then ‹ › to move the guide by hand (as the HUD's keys do).
+        let (back_state, on_state) = (self.state.clone(), self.state.clone());
+        let step_nav = |id: &'static str, glyph: &'static str, why: SharedString, on: Box<dyn Fn(&mut App)>| {
+            div()
+                .id(id)
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(3.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel()))
+                .text_color(rgb(theme::text()))
+                .text_size(px(13.))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::border_hi())).bg(rgb(theme::raised())))
+                .child(glyph)
+                .tooltip(tip(vec![why]))
+                .on_click(move |_, _, cx| on(cx))
+        };
+        let counter = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len())),
+            )
+            .child(step_nav(
+                "step-back",
+                "‹",
+                tr!("Previous step (or click any step to make it the current one)").into(),
+                Box::new(move |cx| back_state.update(cx, |s, cx| s.guide_prev(cx))),
+            ))
+            .child(step_nav(
+                "step-on",
+                "›",
+                tr!("Mark this step done and go to the next").into(),
+                Box::new(move |cx| on_state.update(cx, |s, cx| s.guide_next(cx))),
+            ));
 
         let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
             let color = if *i == view.index && !view.finished {
-                theme::ACCENT
+                theme::accent()
             } else if *i < view.index || view.finished {
-                theme::FAINT
+                theme::faint()
             } else {
-                theme::RAISED
+                theme::border_hi()
             };
             div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgb(color))
         }));
@@ -1050,9 +1164,12 @@ impl MainWindow {
                 .gap(px(8.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::PANEL)))
+                .hover(|d| d.bg(rgb(theme::panel())))
+                // Every row has the bar's room, so the current one doesn't shift.
+                .border_l_2()
+                .border_color(rgba(0))
                 .when(current, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.10))).border_l_2().border_color(rgb(theme::ACCENT))
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_color(rgb(theme::accent()))
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx)))
                 .child(
@@ -1062,15 +1179,23 @@ impl MainWindow {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
                         .text_color(rgb(if current {
-                            theme::ACCENT
+                            theme::accent()
                         } else if done {
-                            theme::GOOD
+                            theme::good()
                         } else {
-                            theme::FAINT
+                            theme::faint()
                         }))
                         .child(if done { "✓".to_string() } else { format!("{}", i + 1) }),
                 )
-                .child(div().w(px(64.)).flex_none().child(kind_tag(&st.kind)));
+                // On the page's own colour: the current row's tint would turn the tag's grey.
+                .child(
+                    div()
+                        .w(px(64.))
+                        .flex_none()
+                        .flex()
+                        .items_start()
+                        .child(div().rounded(px(3.)).bg(rgb(theme::bg())).child(kind_tag(&st.kind))),
+                );
             let mut text = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(
                 div()
                     .flex()
@@ -1082,7 +1207,7 @@ impl MainWindow {
                             .max_w(px(420.))
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if done { theme::MUTED } else { theme::TEXT }))
+                            .text_color(rgb(if done { theme::muted() } else { theme::text() }))
                             .child(if current { highlighted(&st.title, range) } else { highlighted(&st.title, None) }),
                     )
                     .child(
@@ -1091,10 +1216,26 @@ impl MainWindow {
                             .flex_1()
                             .truncate()
                             .text_size(px(11.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(area),
                     ),
             );
+            // Steps ahead: their first hint on one line, to plan a few steps on.
+            if !current
+                && !done
+                && let Some(n) = st.notes.first()
+            {
+                text = text.child(one_line(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(n.clone())));
+            }
+            if !current {
+                let bonuses = bonuses_of(s.data, st);
+                if !bonuses.is_empty() {
+                    text = text.child(div().flex().flex_wrap().gap_1().children(bonuses.into_iter().map(|b| {
+                        let color = if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
+                        chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
+                    })));
+                }
+            }
             if current {
                 let check = |id: (&'static str, usize), key: String, label: String, color: u32| {
                     let state = self.state.clone();
@@ -1105,17 +1246,25 @@ impl MainWindow {
                     })
                 };
                 for (n, b) in bonuses_of(s.data, st).into_iter().enumerate() {
-                    text = text.child(check(("bonus", n), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
+                    text = text.child(check(
+                        ("bonus", n),
+                        bonus_key(b),
+                        pover_core::i18n::game_text(&b.title),
+                        bonus_color(&b.cat),
+                    ));
                 }
+                // A bullet only for a list: one note reads as a sentence, as on the other steps.
+                let list = st.notes.len() > 1;
                 for n in &st.notes {
-                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(format!("· {n}")));
+                    let n = if list { format!("· {n}") } else { n.clone() };
+                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(n));
                 }
                 for (n, o) in st.optionals.iter().enumerate() {
                     text = text.child(check(
                         ("optional", n),
                         optional_key(&st.id, n),
                         tr!("(optional) {}", o.text),
-                        theme::MUTED,
+                        theme::muted(),
                     ));
                 }
                 let rewards: Vec<_> = rewards_of(s.data, st).into_iter().flat_map(|r| r.items).collect();
@@ -1131,8 +1280,8 @@ impl MainWindow {
                             .items_center()
                             .gap(px(8.))
                             .text_size(px(12.))
-                            .child(div().text_color(rgb(theme::GOLD)).child(tr!("◆ Vendor")))
-                            .child(div().text_color(rgb(theme::MUTED)).child(if favs == 1 {
+                            .child(div().text_color(rgb(theme::gold())).child(tr!("◆ Vendor")))
+                            .child(div().text_color(rgb(theme::muted())).child(if favs == 1 {
                                 tr!("1 favorite search").to_string()
                             } else {
                                 tr!("{} favorite searches", favs)
@@ -1151,7 +1300,39 @@ impl MainWindow {
                 }
             }
             row = row.child(text);
-            row
+            // How a step gets done by hand: the current one has its button; the others say what a click does.
+            if current {
+                let next = self.state.clone();
+                row = row.child(
+                    div()
+                        .id(("step-done", i))
+                        .flex_none()
+                        .h(px(22.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(theme::accent_dim()))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::accent_hi()))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.18))))
+                        .child(tr!("✓ Done"))
+                        .tooltip(tip(vec![tr!("Marks this step done and moves on to the next one.").into()]))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            next.update(cx, |s, cx| s.guide_next(cx))
+                        }),
+                );
+                row
+            } else {
+                row.tooltip(tip(vec![if done {
+                    tr!("Click: go back to this step").into()
+                } else {
+                    tr!("Click: make this your step (the ones before count as done)").into()
+                }]))
+            }
         });
 
         let list = div()
@@ -1174,7 +1355,7 @@ impl MainWindow {
                     div()
                         .px(px(8.))
                         .text_size(px(12.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(tr!("The guide has no steps for this act yet. The timer still times it.")),
                 )
             })
@@ -1198,7 +1379,8 @@ impl MainWindow {
             .gap(px(8.))
             .child(self.timer_card(cx))
             .child(self.level_card(cx))
-            .child(self.overlay_card(cx));
+            .child(self.overlay_card(cx))
+            .child(self.hud_card(cx));
 
         div()
             .size_full()
@@ -1215,11 +1397,11 @@ impl MainWindow {
         let status = s.timer.status(&s.config.timer, &env);
         let reason = s.timer.pause_reason(&s.config.timer, &env);
         let (label, color) = match (status, reason) {
-            (TimerStatus::Running, _) => (tr!("● RUNNING").to_string(), theme::GOOD),
-            (TimerStatus::Paused, Some(r)) => (format!("❚❚ {}", r.label().to_uppercase()), theme::WARN),
-            (TimerStatus::Paused, None) => (tr!("❚❚ PAUSED").into(), theme::WARN),
-            (TimerStatus::Finished, _) => (tr!("✓ FINISHED").into(), theme::ACCENT),
-            (TimerStatus::Idle, _) => (tr!("NOT STARTED").into(), theme::FAINT),
+            (TimerStatus::Running, _) => (tr!("● RUNNING").to_string(), theme::good()),
+            (TimerStatus::Paused, Some(r)) => (format!("❚❚ {}", r.label().to_uppercase()), theme::warn()),
+            (TimerStatus::Paused, None) => (tr!("❚❚ PAUSED").into(), theme::warn()),
+            (TimerStatus::Finished, _) => (tr!("✓ FINISHED").into(), theme::accent()),
+            (TimerStatus::Idle, _) => (tr!("NOT STARTED").into(), theme::faint()),
         };
         let last_act = s.data.last_act();
         // The record run's time for each act (the Runs page compares with the same run).
@@ -1231,27 +1413,32 @@ impl MainWindow {
         let run_acts = s.timer.state.run.as_ref().map(|r| r.acts.clone()).unwrap_or_default();
         let current_act = s.timer.state.current_act;
         let (toggle_state, reset_state) = (self.state.clone(), self.state.clone());
-        let splits = div().flex().flex_col().gap(px(2.)).children((1..=last_act).map(|a| {
+        // Without a record to show beside them, the acts take two columns: the card stays short enough for the
+        // column to fit a small window.
+        let two = best.iter().all(Option::is_none);
+        let splits = div().flex().flex_wrap().gap_y(px(2.)).children((1..=last_act).map(|a| {
             let t = run_acts.get(a as usize - 1).copied().unwrap_or(0.0);
             let b = best.get(a as usize - 1).copied().flatten();
             let on = a == current_act && status != TimerStatus::Finished;
             div()
+                .when(two, |d| d.w(px(103.)))
+                .when(!two, |d| d.w_full())
                 .flex()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(11.))
                 .child(
                     div()
                         .w(px(46.))
-                        .text_color(rgb(if on { theme::ACCENT } else { theme::FAINT }))
+                        .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                         .child(tr!("Act {}", a)),
                 )
                 .child(
                     div()
                         .flex_1()
-                        .text_color(rgb(if t > 0.0 { theme::TEXT } else { theme::FAINT }))
+                        .text_color(rgb(if t > 0.0 { theme::text() } else { theme::faint() }))
                         .child(if t > 0.0 { format_seconds(t) } else { "—".into() }),
                 )
-                .child(div().text_color(rgb(theme::FAINT)).child(b.map(format_seconds).unwrap_or_default()))
+                .child(div().text_color(rgb(theme::faint())).child(b.map(format_seconds).unwrap_or_default()))
         }));
         panel()
             .child(
@@ -1278,8 +1465,8 @@ impl MainWindow {
                     .items_center()
                     .pt(px(4.))
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(section_title(tr!("Act")))
+                    .border_color(rgb(theme::border()))
+                    .child(section_title(tr!("Act {}", s.timer.state.current_act.max(1))))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -1298,52 +1485,78 @@ impl MainWindow {
                         if status == TimerStatus::Running { tr!("❚❚ Pause") } else { tr!("▶ Start") },
                         move |_, _, cx| toggle_state.update(cx, |s, cx| s.timer_toggle(cx)),
                     )))
-                    .child(div().flex_1().child(button("t-reset", tr!("↺ Reset"), move |_, _, cx| {
-                        reset_state.update(cx, |s, cx| s.timer_reset(cx))
-                    }))),
+                    // Only once there is a run to reset.
+                    .when(s.timer.state.run.is_some(), |d| {
+                        d.child(div().flex_1().child(button("t-reset", tr!("↺ Reset"), move |_, _, cx| {
+                            reset_state.update(cx, |s, cx| s.timer_reset(cx))
+                        })))
+                    }),
             )
             .child(splits)
             .when(!s.config.timer.enabled, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::WARN)).child(tr!("Timer is off in Settings")))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::warn())).child(tr!("Timer is off in Settings")))
             })
     }
 
     fn level_card(&self, cx: &mut Context<Self>) -> Div {
         let s = self.state.read(cx);
-        let info = LevelInfo::new(s.game.char_level, s.game.area_level);
+        let info = s.level_info();
         let color = level_color(&info.state);
-        let line = match (info.char_level, info.area_level) {
-            (Some(c), Some(a)) => tr!("Lv. {} · Area {} · {}", c, a, info.state_label()),
-            (Some(c), None) => tr!("Lv. {}", c),
-            _ => tr!("Waiting for the game log").to_string(),
+        // The levels, then what they mean on a line of its own (the card is narrow).
+        let (line, verdict) = match (info.char_level, info.area_level) {
+            // "You: level 12 · Area: level 14 (+2)", no "(0)" when they match.
+            // Plain numbers: the verdict above says what they mean, once.
+            (Some(c), Some(a)) if c == a => (tr!("You: level {} · Area: level {}", c, a), Some(info.state_label())),
+            (Some(c), Some(a)) => {
+                (tr!("You: level {} · Area: level {} ({})", c, a, info.diff_label()), Some(info.state_label()))
+            }
+            // In a town or hideout the game gives no area level to compare with.
+            (Some(c), None) if s.game.area_id.is_some() => {
+                (tr!("Lv. {}", c), Some(tr!("No area level in towns and hideouts")))
+            }
+            (Some(c), None) => (tr!("Lv. {}", c), None),
+            _ => (tr!("Waiting for the game log").to_string(), None),
         };
-        let scale = div().flex().gap(px(2.)).children((-6..=4).map(|d: i32| {
-            let on = info.diff == Some(d)
-                || (d == -6 && info.diff.is_some_and(|x| x < -6))
-                || (d == 4 && info.diff.is_some_and(|x| x > 4));
-            let shade = if d > 0 {
-                if d == 1 { 0xfb923c } else { theme::DANGER }
-            } else {
-                let gap = 3 + (info.char_level.unwrap_or(1) / 16) as i32 - d.abs();
-                match gap {
-                    g if g < 0 => theme::DANGER,
-                    0 => theme::WARN,
-                    _ => theme::GOOD,
-                }
-            };
-            div()
-                .flex_1()
-                .h(px(16.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(2.))
-                .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(9.))
-                .text_color(rgb(if on { theme::BG } else { theme::FAINT }))
-                .child(if d > 0 { format!("+{d}") } else { d.to_string() })
-        }));
+        // The area's level against yours, from 4 below to 6 above: each box coloured as the verdict for it.
+        let above = info.diff.map(|d| -d);
+        let scale = div()
+            .id("level-scale")
+            .flex()
+            .gap(px(2.))
+            .children((-4..=6).map(|a: i32| {
+                let on = above == Some(a)
+                    || (a == -4 && above.is_some_and(|x| x < -4))
+                    || (a == 6 && above.is_some_and(|x| x > 6));
+                let shade = level_color(
+                    &pover_core::level::LevelInfo::new(
+                        Some(info.char_level.unwrap_or(1)),
+                        Some((info.char_level.unwrap_or(1) as i32 + a).max(1) as u32),
+                    )
+                    .state,
+                );
+                div()
+                    .flex_1()
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(2.))
+                    .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else { 0.30 })))
+                    .when(on, |d| d.border_1().border_color(rgb(theme::text())))
+                    // High contrast: every cell outlined in its own colour, so the dim fills still read.
+                    .when(!on && theme::outlines(), |d| d.border_1().border_color(rgb(shade)))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(rgb(if on { theme::bg() } else { theme::text() }))
+                    .child(if a > 0 { format!("+{a}") } else { a.to_string() })
+            }))
+            .tooltip(tip(vec![
+                tr!("The area's level against yours.").into(),
+                tr!("Green: full experience, at a good pace.").into(),
+                tr!("Below you (left): you are ahead of the route; move on.").into(),
+                tr!("Far above you (right): less experience and harder monsters.").into(),
+            ]));
         panel()
             .child(
                 div().flex().child(section_title(tr!("Area level"))).child(div().flex_1()).child(
@@ -1352,19 +1565,46 @@ impl MainWindow {
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(color))
-                        .child(info.diff_label()),
+                        // The verdict once, here: the line under it has the numbers.
+                        .children(verdict.filter(|_| info.diff.is_some())),
                 ),
             )
             .child(
                 div()
                     .text_size(px(13.))
-                    .text_color(rgb(if info.state == LevelState::None { theme::MUTED } else { color }))
+                    .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { theme::text() }))
                     .child(line),
             )
-            .when(info.diff.is_some(), |d| d.child(scale))
-            .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Recommended: {}", rec)))
+            .when(verdict.is_some() && info.diff.is_none(), |d| {
+                d.children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
             })
+            // Which area the level is of (its number is in the line above).
+            .when_some(s.game.area_id.as_deref().filter(|a| s.data.area(a).is_some()), |d, a| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(s.data.area_name(a).to_string()))
+            })
+            .when(info.diff.is_some(), |d| {
+                d.child(scale).child(
+                    div()
+                        .flex()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Area below you"))
+                        .child(div().flex_1())
+                        .child(tr!("Area above you")),
+                )
+            })
+            // Only when it says something new: not the area's own level again.
+            .when_some(
+                s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)).filter(|r| info.area_level.map(|l| l.to_string()).as_ref() != Some(r)),
+                |d, rec| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Suggested character level: {}", rec)),
+                )
+            },
+            )
     }
 
     fn overlay_card(&self, cx: &mut Context<Self>) -> Div {
@@ -1373,8 +1613,7 @@ impl MainWindow {
         let st = &self.state;
         let reset = st.clone();
         panel()
-            .child(section_title("Overlay"))
-            .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(section_title(tr!("Guide options")))
             .child(toggle(
                 "o-auto",
                 tr!("Auto-advance from log"),
@@ -1387,15 +1626,54 @@ impl MainWindow {
                 c.guide.show_optionals,
                 flip(st, |c| &mut c.guide.show_optionals),
             ))
-            .child(toggle(
-                "o-league",
-                tr!("League start route"),
-                c.guide.league_start,
-                flip(st, |c| &mut c.guide.league_start),
+            // A second click confirms: it clears the run's progress.
+            .child(button(
+                "o-reset",
+                if self.armed("o-reset") { tr!("Restart the guide? Click again") } else { tr!("Restart the guide") },
+                cx.listener(move |this, _, _, cx| {
+                    if this.confirmed("o-reset", cx) {
+                        reset.update(cx, |s, cx| s.guide_reset(cx));
+                    }
+                }),
             ))
-            .child(button("o-reset", tr!("Restart the guide"), move |_, _, cx| {
-                reset.update(cx, |s, cx| s.guide_reset(cx))
-            }))
+    }
+
+    /// The HUD over the game: its own card, not a guide option.
+    fn hud_card(&self, cx: &mut Context<Self>) -> Div {
+        let s = self.state.read(cx);
+        let st = &self.state;
+        let key = s.config.hotkeys.toggle_hud.clone();
+        panel()
+            .child(section_title(tr!("In game")))
+            .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(
+                div()
+                    .pl(px(36.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(tr!("The current step and the timer in a small window over the game.")),
+            )
+            // How to show or hide it from the game: its key, or where to set one.
+            .child(
+                div()
+                    .pl(px(36.))
+                    .flex()
+                    .items_start()
+                    .gap_x(px(6.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    // The sentence wraps in its own box (a long translation stays inside the card), the link beside it.
+                    .child(div().flex_1().min_w(px(0.)).child(if key.trim().is_empty() {
+                        tr!("Show / hide in game: no key set.").to_string()
+                    } else {
+                        tr!("Show / hide in game: {}", key)
+                    }))
+                    .child(crate::ui::widgets::link(
+                        "o-hud-key",
+                        if key.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
+                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
+                    )),
+            )
     }
 }
 
@@ -1444,7 +1722,7 @@ impl MainWindow {
     pub(crate) fn export_searches(&mut self, cx: &mut Context<Self>) {
         let saved = &self.state.read(cx).config.regex.saved;
         if saved.is_empty() {
-            self.toast(tr!("No saved search to export."), theme::MUTED, cx);
+            self.toast(tr!("No saved search to export."), theme::muted(), cx);
             return;
         }
         let (n, text) = (saved.len(), search_share::export(saved));
@@ -1454,7 +1732,7 @@ impl MainWindow {
         } else {
             tr!("{} searches copied. Paste them wherever you want to share them.", n)
         };
-        self.toast(msg, theme::GOOD, cx);
+        self.toast(msg, theme::good(), cx);
     }
 
     /// Adds the searches pasted in the import box (those not saved yet) at the top.
@@ -1477,9 +1755,9 @@ impl MainWindow {
                     (1, s) => tr!("1 search imported, {} already saved.", s),
                     (n, s) => tr!("{} searches imported, {} already saved.", n, s),
                 };
-                self.toast(msg, theme::GOOD, cx);
+                self.toast(msg, theme::good(), cx);
             }
-            Err(err) => self.toast(err, theme::WARN, cx),
+            Err(err) => self.toast(err, theme::warn(), cx),
         }
         cx.notify();
     }
@@ -1527,30 +1805,149 @@ impl MainWindow {
                 )
             };
             let del = st.clone();
+            // Moving a macro changes its key: the row number is the key in the game's menu.
+            let mover = |dir: isize| {
+                let st = st.clone();
+                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                    st.update(cx, |s, cx| {
+                        let to = n as isize + dir;
+                        if to >= 0 && (to as usize) < s.config.macros.len() {
+                            s.config.macros.swap(n, to as usize);
+                            s.config_changed(cx);
+                        }
+                    })
+                }
+            };
+            let cmd = m.command.trim();
+            // Chat lines without a channel or command prefix go to local chat, where everyone near sees them.
+            // (what to say, a warning rather than a hint)
+            let warning: Option<(String, bool)> = if cmd.is_empty() || cmd == "/" {
+                Some((tr!("Empty: the key sends nothing.").into(), true))
+            } else if !cmd.starts_with(['/', '@', '#', '$', '%', '&']) {
+                Some((tr!("No / or channel prefix: this goes to local chat.").into(), true))
+            } else if cmd.eq_ignore_ascii_case("/hideout") && !hideout.trim().is_empty() {
+                // The hideout key already does this one.
+                Some((tr!("{} does this too: this key could send another command.", hideout), false))
+            } else {
+                None
+            };
+            let last = n + 1 == macros.len();
             rows.push(
                 div()
                     .flex()
-                    .items_center()
-                    .gap(px(6.))
+                    .flex_col()
+                    .gap(px(2.))
                     .child(
                         div()
-                            .w(px(18.))
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(if n < 9 { theme::MUTED } else { theme::FAINT }))
-                            .child(if n < 9 { format!("{}", n + 1) } else { "–".into() }),
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .w(px(22.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(if n < 9 { theme::accent_hi() } else { theme::faint() }))
+                                    .child(if n < 9 { format!("{}", n + 1) } else { "–".into() }),
+                            )
+                            .child(div().w(px(190.)).flex_none().child(label))
+                            .child(div().flex_1().min_w(px(0.)).font_family(theme::FONT_MONO).child(command))
+                            .child(div().opacity(if n == 0 { 0.3 } else { 1.0 }).child(icon_button(
+                                ("mc-up", n),
+                                "↑",
+                                mover(-1),
+                            )))
+                            .child(div().opacity(if last { 0.3 } else { 1.0 }).child(icon_button(
+                                ("mc-down", n),
+                                "↓",
+                                mover(1),
+                            )))
+                            .child(icon_button(("mc-del", n), "✕", move |_, _, cx| {
+                                del.update(cx, |s, cx| {
+                                    s.config.macros.retain(|x| x.id != id);
+                                    s.config_changed(cx);
+                                })
+                            })),
                     )
-                    .child(div().w(px(170.)).child(label))
-                    .child(div().flex_1().font_family(theme::FONT_MONO).child(command))
-                    .child(icon_button(("mc-del", n), "✕", move |_, _, cx| {
-                        del.update(cx, |s, cx| {
-                            s.config.macros.retain(|x| x.id != id);
-                            s.config_changed(cx);
-                        })
+                    .children(warning.map(|(w, bad)| {
+                        div()
+                            .pl(px(28.))
+                            .text_size(px(11.))
+                            .text_color(rgb(if bad { theme::warn() } else { theme::muted() }))
+                            .child(w)
                     })),
             );
         }
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::faint()))
+            .child(div().w(px(22.)).flex_none().child(tr!("Key")))
+            .child(div().w(px(190.)).flex_none().child(tr!("Name in the menu")))
+            .child(div().flex_1().child(tr!("Sent to chat")));
+        // The defaults that are missing, one click each.
+        let missing: Vec<ChatMacro> = pover_core::config::default_macros()
+            .into_iter()
+            .filter(|d| !macros.iter().any(|m| m.command.trim() == d.command))
+            .collect();
+        let presets = (!missing.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Add a common one:")))
+                .children(missing.into_iter().enumerate().map(|(k, d)| {
+                    let st = st.clone();
+                    button(("mc-preset", k), d.command.clone(), move |_, _, cx| {
+                        let d = ChatMacro { label: d.label.clone(), command: d.command.clone(), ..Default::default() };
+                        st.update(cx, |s, cx| {
+                            s.config.macros.push(d);
+                            s.config_changed(cx);
+                        })
+                    })
+                }))
+        });
         let add = st.clone();
+        // The menu's free keys, greyed: one click gives the next one a macro.
+        let free = (macros.len()..9).map(|k| {
+            let st = st.clone();
+            div()
+                .id(("mc-free", k))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(26.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .text_color(rgb(theme::faint()))
+                .hover(|d| d.bg(rgb(theme::panel_hi())).text_color(rgb(theme::accent())))
+                .child(
+                    div()
+                        .w(px(22.))
+                        .flex_none()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .child(format!("{}", k + 1)),
+                )
+                .child(div().text_size(px(12.)).child(tr!("Free key · + Add a macro")))
+                .on_click(move |_, _, cx| {
+                    st.update(cx, |s, cx| {
+                        if s.config.macros.len() < 9 {
+                            s.config.macros.push(ChatMacro {
+                                label: tr!("New macro").into(),
+                                command: "/".into(),
+                                ..Default::default()
+                            });
+                            s.config_changed(cx);
+                        }
+                    })
+                })
+        });
         div()
             .id("macros-page")
             .size_full()
@@ -1565,22 +1962,159 @@ impl MainWindow {
                     .items_center()
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Chat macros")))
                     .child(div().flex_1())
-                    .child(primary_button("mc-new", tr!("+ New macro"), move |_, _, cx| {
-                        add.update(cx, |s, cx| {
-                            s.config.macros.push(ChatMacro { label: tr!("New macro").into(), command: "/".into(), ..Default::default() });
-                            s.config_changed(cx);
-                        })
-                    })),
+                    // How many of the menu's 9 keys are taken; at 9 a new macro would have no key.
+                    .child(
+                        div()
+                            .pr(px(8.))
+                            .text_size(px(11.))
+                            .text_color(rgb(if macros.len() >= 9 { theme::warn() } else { theme::faint() }))
+                            // Nothing to save by hand: every edit is kept as it is typed.
+                            .child(if macros.len() >= 9 {
+                                tr!("All 9 keys taken · changes save on their own").to_string()
+                            } else {
+                                tr!("{} of 9 keys · changes save on their own", macros.len())
+                            }),
+                    )
+                    .child(div().when(macros.len() >= 9, |d| d.opacity(0.45)).child(primary_button(
+                        "mc-new",
+                        tr!("+ New macro"),
+                        move |_, _, cx| {
+                            add.update(cx, |s, cx| {
+                                if s.config.macros.len() >= 9 {
+                                    return;
+                                }
+                                s.config.macros.push(ChatMacro {
+                                    label: tr!("New macro").into(),
+                                    command: "/".into(),
+                                    ..Default::default()
+                                });
+                                s.config_changed(cx);
+                            })
+                        },
+                    ))),
             )
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",
-                if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey },
-                if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout },
+                if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey.clone() },
+                if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout.clone() },
             )))
-            .child(panel().gap(px(4.)).children(rows))
+            // The keys are set in Settings: say when one is missing, and go there.
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(hotkey.trim().is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::warn()))
+                                .child(tr!("No key opens the macro menu yet.")),
+                        )
+                    })
+                    .child(link(
+                        "mc-keys",
+                        tr!("Change these keys in Settings →"),
+                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
+                    )),
+            )
+            // The list and, beside it, the menu as the game will show it.
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .child(
+                                panel()
+                                    .gap(px(4.))
+                                    .child(head)
+                                    .children(rows)
+                                    .children(free)
+                                    .when(macros.len() > 9, |d| {
+                                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                                            "The menu's keys go up to 9: move a macro up to give it one."
+                                        )))
+                                    }),
+                            )
+                            .children(presets),
+                    )
+                    // The menu's own width in game, all of it inside the window.
+                    .child(div().w(px(340.)).flex_none().child(macro_preview(&macros, &hotkey))),
+            )
     }
 }
 
+/// The macro menu as it shows in game, with these macros.
+fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
+    let title = if key.trim().is_empty() { tr!("Macros").to_string() } else { format!("{} · {key}", tr!("Macros")) };
+    let rows = macros.iter().take(9).enumerate().map(|(i, m)| {
+        div()
+            .h(px(26.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(4.))
+            .when(i == 0, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+            .child(
+                div()
+                    .size(px(18.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .bg(rgb(if i == 0 { theme::accent() } else { theme::raised() }))
+                    .text_color(rgb(if i == 0 { theme::accent_ink() } else { theme::muted() }))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .child(format!("{}", i + 1)),
+            )
+            .child(
+                one_line(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD))
+                    .child(m.label.clone()),
+            )
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(m.command.clone()),
+            )
+    });
+    div().flex().flex_col().gap(px(4.)).child(section_title(tr!("In game"))).child(
+        div()
+            .w_full()
+            .p(px(4.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::bg()))
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .child(
+                div()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::muted()))
+                    .child(title),
+            )
+            .children(rows),
+    )
+}
+
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {
-    chip(text.to_string(), if ok { theme::GOOD } else { theme::DANGER })
+    chip(text.to_string(), if ok { theme::good() } else { theme::danger() })
 }

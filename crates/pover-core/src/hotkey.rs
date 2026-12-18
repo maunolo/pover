@@ -65,7 +65,7 @@ const NAMED: [(&str, u32); 20] = [
     ("Down", 0x28),
     ("Left", 0x25),
     ("Right", 0x27),
-    ("Capslock", 0x14),
+    ("CapsLock", 0x14),
     ("Escape", 0x1B),
     ("Backquote", 0xC0),
     ("Minus", 0xBD),
@@ -139,6 +139,7 @@ mod tests {
         assert_eq!(a.vk, b'D' as u32);
         assert_eq!(a.label(), "Ctrl+Alt+D");
         assert_eq!(Accelerator::parse("Capslock").unwrap().vk, 0x14);
+        assert_eq!(Accelerator::parse("CapsLock").unwrap().vk, 0x14);
         assert_eq!(Accelerator::parse(""), None);
         assert_eq!(Accelerator::parse("Ctrl"), None);
         assert_eq!(Accelerator::parse("A+B"), None);

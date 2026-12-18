@@ -1,6 +1,12 @@
 {
  "bases": {
   "Aberrant Sledge": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    68,
+    141
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -14,6 +20,16 @@
    "sockets": 3
   },
   "Adherent Bow": {
+   "aps": 1.2,
+   "chaos": [
+    14,
+    32
+   ],
+   "crit": 5,
+   "phys": [
+    35,
+    59
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -57,10 +73,22 @@
    "sockets": 3
   },
   "Aegis Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    63,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Aeonic Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    49,
+    82
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -77,18 +105,42 @@
    "sockets": 3
   },
   "Akoyan Club": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    50,
+    83
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Akoyan Spear": {
+   "aps": 1.55,
+   "crit": 7.5,
+   "phys": [
+    37,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Alloy Crossbow": {
+   "aps": 1.65,
+   "crit": 5,
+   "phys": [
+    13,
+    45
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Alpha Talisman": {
+   "aps": 1.25,
+   "crit": 9,
+   "phys": [
+    71,
+    107
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -98,6 +150,12 @@
    "sockets": 4
   },
   "Amphora Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "phys": [
+    46,
+    69
+   ],
    "quality": 20
   },
   "Ancestor Tower Shield": {
@@ -113,6 +171,12 @@
    "sockets": 4
   },
   "Ancestral Sword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    59,
+    110
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -169,6 +233,12 @@
    "sockets": 3
   },
   "Anima Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    47,
+    79
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -178,6 +248,12 @@
    "sockets": 3
   },
   "Anvil Maul": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    86,
+    117
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -193,10 +269,22 @@
    "sockets": 4
   },
   "Arced Blade": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    30,
+    55
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Arched Greataxe": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    16,
+    54
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -207,10 +295,26 @@
    "sockets": 3
   },
   "Arcing Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "lightning": [
+    1,
+    75
+   ],
+   "phys": [
+    13,
+    53
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Arming Longsword": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    46,
+    96
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -230,9 +334,25 @@
    "sockets": 3
   },
   "Arsonist's Trap": {
+   "aps": 1.65,
+   "crit": 10,
+   "fire": [
+    20,
+    34
+   ],
+   "phys": [
+    38,
+    63
+   ],
    "quality": 20
   },
   "Artillery Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    31,
+    57
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -243,6 +363,16 @@
    "sockets": 4
   },
   "Ashbark Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "fire": [
+    22,
+    45
+   ],
+   "phys": [
+    51,
+    107
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -302,6 +432,12 @@
    "sockets": 3
   },
   "Balanced Longsword": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    92,
+    124
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -312,10 +448,22 @@
    "sockets": 3
   },
   "Bandit Hatchet": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    13,
+    31
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Bandit Mace": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    47,
+    64
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -336,6 +484,12 @@
    "sockets": 4
   },
   "Barbarous Quarterstaff": {
+   "aps": 1.3,
+   "crit": 13,
+   "phys": [
+    42,
+    70
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -345,6 +499,12 @@
    "sockets": 3
   },
   "Barbed Spear": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    20,
+    38
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -367,13 +527,31 @@
    "sockets": 3
   },
   "Barrier Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    37,
+    62
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Basket Trap": {
+   "aps": 1.8,
+   "crit": 10,
+   "phys": [
+    6,
+    9
+   ],
    "quality": 20
   },
   "Bastard Sword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    12,
+    22
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -384,10 +562,22 @@
    "sockets": 3
   },
   "Battle Axe": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    29,
+    67
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Battle Pick": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    36,
+    48
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -397,6 +587,12 @@
    "sockets": 3
   },
   "Bearded Axe": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    8,
+    21
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -412,10 +608,26 @@
    "sockets": 4
   },
   "Blackfire Crossbow": {
+   "aps": 1.5,
+   "crit": 5,
+   "fire": [
+    6,
+    36
+   ],
+   "phys": [
+    11,
+    66
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Blacksmith Maul": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    65,
+    88
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -445,6 +657,12 @@
    "sockets": 3
   },
   "Bladed Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    44,
+    91
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -455,10 +673,22 @@
    "sockets": 3
   },
   "Bladed Spear": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    33,
+    62
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Bladed Trap": {
+   "aps": 1.75,
+   "crit": 14,
+   "phys": [
+    18,
+    33
+   ],
    "quality": 20
   },
   "Bladeguard Buckler": {
@@ -475,14 +705,32 @@
    "sockets": 3
   },
   "Bleak Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    24,
+    95
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Bloodletting Dagger": {
+   "aps": 1.7,
+   "crit": 15,
+   "phys": [
+    13,
+    34
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Boarding Hatchet": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    24,
+    55
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -498,10 +746,26 @@
    "sockets": 3
   },
   "Bolting Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "lightning": [
+    1,
+    100
+   ],
+   "phys": [
+    23,
+    93
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Bombard Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    12,
+    55
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -560,13 +824,35 @@
    "sockets": 3
   },
   "Branched Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    23,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Brazier Trap": {
+   "aps": 1.65,
+   "crit": 10,
+   "fire": [
+    7,
+    12
+   ],
+   "phys": [
+    14,
+    24
+   ],
    "quality": 20
   },
   "Brigand Mace": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    26,
+    35
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -583,10 +869,22 @@
    "sockets": 3
   },
   "Broad Spear": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    32,
+    48
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Broadsword": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    9,
+    12
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -625,6 +923,16 @@
    "sockets": 3
   },
   "Calescent Hammer": {
+   "aps": 1.4,
+   "crit": 5,
+   "fire": [
+    23,
+    38
+   ],
+   "phys": [
+    23,
+    38
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -635,6 +943,12 @@
    "sockets": 3
   },
   "Cannonade Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    19,
+    90
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -657,6 +971,12 @@
    "sockets": 3
   },
   "Carving Hatchet": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    19,
+    44
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -672,10 +992,22 @@
    "sockets": 3
   },
   "Cavalry Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    49,
+    82
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Ceremonial Halberd": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    50,
+    116
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -713,10 +1045,26 @@
    "sockets": 3
   },
   "Changeling Talisman": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    8,
+    13
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Charged Dirk": {
+   "aps": 1.7,
+   "crit": 15,
+   "lightning": [
+    3,
+    21
+   ],
+   "phys": [
+    9,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -727,10 +1075,26 @@
    "sockets": 3
   },
   "Charred Shortsword": {
+   "aps": 1.45,
+   "crit": 5,
+   "fire": [
+    6,
+    12
+   ],
+   "phys": [
+    15,
+    28
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Chieftain Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    38,
+    79
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -740,6 +1104,12 @@
    "sockets": 4
   },
   "Chieftain Sword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    39,
+    72
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -764,14 +1134,36 @@
    "sockets": 3
   },
   "Cinderbark Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "fire": [
+    5,
+    11
+   ],
+   "phys": [
+    12,
+    25
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Cinquedea": {
+   "aps": 1.75,
+   "crit": 15,
+   "phys": [
+    15,
+    45
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Clamping Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    11,
+    20
+   ],
    "quality": 20
   },
   "Clandestine Jacket": {
@@ -785,9 +1177,21 @@
    "sockets": 3
   },
   "Clay Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "phys": [
+    8,
+    14
+   ],
    "quality": 20
   },
   "Claymore": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    67,
+    91
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -804,6 +1208,12 @@
    "sockets": 4
   },
   "Clockwork Trap": {
+   "aps": 1.8,
+   "crit": 10,
+   "phys": [
+    31,
+    58
+   ],
    "quality": 20
   },
   "Closed Helm": {
@@ -835,18 +1245,46 @@
    "sockets": 3
   },
   "Commander Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    40,
+    54
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Composite Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    19,
+    31
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Condemned Talisman": {
+   "aps": 1.15,
+   "crit": 9,
+   "phys": [
+    63,
+    106
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Conduit Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "lightning": [
+    5,
+    14
+   ],
+   "phys": [
+    15,
+    44
+   ],
    "quality": 20
   },
   "Conjurer Mantle": {
@@ -861,14 +1299,32 @@
    "sockets": 4
   },
   "Conscripted Instrument": {
+   "aps": 1.65,
+   "crit": 5,
+   "phys": [
+    28,
+    96
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Construct Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    16,
+    63
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Construct Hammer": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    37,
+    45
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -878,6 +1334,12 @@
    "sockets": 3
   },
   "Corroded Longsword": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    9,
+    14
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -903,6 +1365,12 @@
    "sockets": 4
   },
   "Coursing Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    31,
+    52
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -918,6 +1386,12 @@
    "sockets": 3
   },
   "Covetous Blade": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    62,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -928,18 +1402,46 @@
    "sockets": 3
   },
   "Crackling Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "lightning": [
+    1,
+    35
+   ],
+   "phys": [
+    6,
+    23
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Crescent Axe": {
+   "aps": 1.4,
+   "crit": 6.5,
+   "phys": [
+    18,
+    37
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Crescent Dagger": {
+   "aps": 1.8,
+   "crit": 15,
+   "phys": [
+    22,
+    50
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Crescent Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    18,
+    38
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -955,14 +1457,36 @@
    "sockets": 3
   },
   "Crone Knife": {
+   "aps": 1.8,
+   "cold": [
+    1,
+    3
+   ],
+   "crit": 17,
+   "phys": [
+    4,
+    9
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Crossblade Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    26,
+    53
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Crown Mace": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    41,
+    84
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -973,14 +1497,32 @@
    "sockets": 3
   },
   "Crude Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    6,
+    9
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Cruel Talisman": {
+   "aps": 1.15,
+   "crit": 8,
+   "phys": [
+    70,
+    117
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Crumbling Maul": {
+   "aps": 1.1,
+   "crit": 8,
+   "phys": [
+    56,
+    69
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1008,6 +1550,16 @@
    "sockets": 3
   },
   "Cultist Bow": {
+   "aps": 1.2,
+   "chaos": [
+    7,
+    19
+   ],
+   "crit": 6.5,
+   "phys": [
+    22,
+    37
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1029,6 +1581,12 @@
    "sockets": 3
   },
   "Cultist Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    35,
+    48
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1039,10 +1597,22 @@
    "sockets": 3
   },
   "Cumbrous Crossbow": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    23,
+    90
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Cursed Blade": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    62,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1052,6 +1622,12 @@
    "sockets": 4
   },
   "Cutlass": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    33,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1062,6 +1638,12 @@
    "sockets": 3
   },
   "Dark Blade": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    33,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1100,6 +1682,12 @@
    "sockets": 3
   },
   "Dedalian Crossbow": {
+   "aps": 1.3,
+   "crit": 7,
+   "phys": [
+    23,
+    93
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1152,6 +1740,12 @@
    "sockets": 3
   },
   "Desolate Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    28,
+    113
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1174,6 +1768,12 @@
    "sockets": 3
   },
   "Disintegrating Maul": {
+   "aps": 1.1,
+   "crit": 8,
+   "phys": [
+    84,
+    102
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1190,6 +1790,12 @@
    "sockets": 3
   },
   "Double Limb Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    37,
+    55
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1210,14 +1816,32 @@
    "sockets": 3
   },
   "Dread Hatchet": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    32,
+    74
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Dread Longsword": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    54,
+    112
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Dreaming Quarterstaff": {
+   "aps": 1.4,
+   "crit": 0,
+   "phys": [
+    97,
+    131
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1242,6 +1866,12 @@
    "sockets": 4
   },
   "Dualstring Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    19,
+    35
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1250,6 +1880,12 @@
    "sockets": 3
   },
   "Dull Hatchet": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    4,
+    10
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1259,6 +1895,12 @@
    "sockets": 3
   },
   "Dyad Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    10,
+    39
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1280,10 +1922,22 @@
    "sockets": 3
   },
   "Elegant Crossbow": {
+   "aps": 1.55,
+   "crit": 8.5,
+   "phys": [
+    24,
+    111
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Elegant Glaive": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    17,
+    59
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1334,6 +1988,12 @@
    "sockets": 3
   },
   "Ember Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "fire": [
+    53,
+    141
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1379,6 +2039,12 @@
    "sockets": 3
   },
   "Engraved Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    30,
+    90
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1394,6 +2060,12 @@
    "sockets": 3
   },
   "Engraved Knife": {
+   "aps": 1.6,
+   "crit": 15,
+   "phys": [
+    8,
+    33
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1403,10 +2075,22 @@
    "sockets": 4
   },
   "Esoteric Crossbow": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    29,
+    87
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Ethereal Blade": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    5,
+    10
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1417,10 +2101,22 @@
    "sockets": 4
   },
   "Execratus Hammer": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    41,
+    62
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Executioner Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    9,
+    38
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1436,10 +2132,22 @@
    "sockets": 4
   },
   "Extended Cleaver": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    8,
+    25
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Extravagant Crossbow": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    37,
+    111
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1456,6 +2164,12 @@
    "sockets": 3
   },
   "Falchion": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    40,
+    67
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1466,18 +2180,46 @@
    "sockets": 4
   },
   "Familial Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    22,
+    37
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Fanatic Bow": {
+   "aps": 1.2,
+   "chaos": [
+    28,
+    64
+   ],
+   "crit": 6.5,
+   "phys": [
+    45,
+    75
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Fanatic Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    92,
+    125
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Fang Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    74,
+    124
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1520,6 +2262,12 @@
    "sockets": 3
   },
   "Felled Greatclub": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    11,
+    15
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1544,10 +2292,22 @@
    "sockets": 3
   },
   "Flamberge": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    57,
+    118
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Flanged Mace": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    48,
+    72
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1557,6 +2317,12 @@
    "sockets": 3
   },
   "Flared Mace": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    36,
+    54
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1566,6 +2332,12 @@
    "sockets": 3
   },
   "Flexed Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    24,
+    111
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1576,6 +2348,12 @@
    "sockets": 3
   },
   "Flourished Longsword": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    45,
+    60
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1585,6 +2363,12 @@
    "sockets": 4
   },
   "Flying Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    47,
+    79
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1595,14 +2379,32 @@
    "sockets": 3
   },
   "Forge Maul": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    22,
+    30
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Forked Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    12,
+    35
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Fortified Hammer": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    70,
+    86
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1630,6 +2432,12 @@
    "sockets": 3
   },
   "Frenzied Talisman": {
+   "aps": 1.3,
+   "crit": 8,
+   "phys": [
+    26,
+    44
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1643,6 +2451,12 @@
    "sockets": 4
   },
   "Fungal Talisman": {
+   "aps": 1.3,
+   "crit": 8,
+   "phys": [
+    70,
+    117
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1665,10 +2479,22 @@
    "sockets": 3
   },
   "Fury Cleaver": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    30,
+    62
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Fury Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    53,
+    98
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1693,14 +2519,32 @@
    "sockets": 4
   },
   "Gemini Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    39,
+    72
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Gemini Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    29,
+    118
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Giant Maul": {
+   "aps": 1,
+   "crit": 5,
+   "phys": [
+    104,
+    156
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1735,6 +2579,12 @@
    "sockets": 3
   },
   "Glass Shank": {
+   "aps": 1.85,
+   "crit": 15,
+   "phys": [
+    4,
+    7
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1773,6 +2623,12 @@
    "sockets": 3
   },
   "Golden Blade": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    3,
+    28
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1824,14 +2680,32 @@
    "sockets": 3
   },
   "Gothic Quarterstaff": {
+   "aps": 1.3,
+   "crit": 13,
+   "phys": [
+    16,
+    26
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Gothic Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    35,
+    53
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Graceful Quarterstaff": {
+   "aps": 1.35,
+   "crit": 12,
+   "phys": [
+    42,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1848,6 +2722,12 @@
    "sockets": 4
   },
   "Grand Spear": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    56,
+    84
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1866,14 +2746,32 @@
    "sockets": 4
   },
   "Greatbow": {
+   "aps": 1.1,
+   "crit": 6.5,
+   "phys": [
+    33,
+    68
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Greatmace": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    70,
+    117
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Greatsword": {
+   "aps": 1,
+   "crit": 7.5,
+   "phys": [
+    81,
+    190
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1895,6 +2793,12 @@
    "sockets": 3
   },
   "Guardian Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    53,
+    88
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1904,10 +2808,22 @@
    "sockets": 3
   },
   "Guardian Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    55,
+    92
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Guardian Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    38,
+    79
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1943,6 +2859,12 @@
    "sockets": 4
   },
   "Hardwood Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    5,
+    9
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -1977,10 +2899,22 @@
    "sockets": 4
   },
   "Heartwood Shortbow": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    41,
+    76
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Heavy Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    45,
+    75
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -1991,6 +2925,12 @@
    "sockets": 3
   },
   "Heavy Greathammer": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    86,
+    116
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2000,9 +2940,21 @@
    "sockets": 4
   },
   "Heavy Trap": {
+   "aps": 1.5,
+   "crit": 10,
+   "phys": [
+    59,
+    88
+   ],
    "quality": 20
   },
   "Hefty Quarterstaff": {
+   "aps": 1.25,
+   "crit": 10,
+   "phys": [
+    37,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2013,6 +2965,12 @@
    "sockets": 3
   },
   "Helix Spear": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    38,
+    71
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2041,6 +2999,16 @@
    "sockets": 3
   },
   "Hexed Blade": {
+   "aps": 1.8,
+   "cold": [
+    6,
+    14
+   ],
+   "crit": 17.5,
+   "phys": [
+    20,
+    42
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2050,6 +3018,12 @@
    "sockets": 4
   },
   "Holy Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    79,
+    131
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2059,6 +3033,12 @@
    "sockets": 3
   },
   "Honed Dagger": {
+   "aps": 1.9,
+   "crit": 15,
+   "phys": [
+    22,
+    51
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2069,10 +3049,22 @@
    "sockets": 3
   },
   "Hook Axe": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    5,
+    14
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Hook Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    40,
+    67
+   ],
    "quality": 20
   },
   "Horned Crown": {
@@ -2082,10 +3074,22 @@
    "sockets": 3
   },
   "Howling Talisman": {
+   "aps": 1.25,
+   "crit": 9,
+   "phys": [
+    55,
+    83
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Hungering Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    64,
+    107
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2111,6 +3115,12 @@
    "sockets": 3
   },
   "Hunting Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    10,
+    17
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2129,10 +3139,26 @@
    "sockets": 4
   },
   "Imperial Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    55,
+    74
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Infernal Crossbow": {
+   "aps": 1.5,
+   "crit": 5,
+   "fire": [
+    10,
+    57
+   ],
+   "phys": [
+    18,
+    106
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2150,6 +3176,12 @@
    "sockets": 3
   },
   "Intricate Crossbow": {
+   "aps": 1.65,
+   "crit": 5,
+   "phys": [
+    29,
+    101
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2187,6 +3219,12 @@
    "sockets": 4
   },
   "Ironhead Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    9,
+    12
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2197,10 +3235,22 @@
    "sockets": 3
   },
   "Ironwood Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    90,
+    168
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Ironwood Shortbow": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    41,
+    76
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2218,10 +3268,22 @@
    "sockets": 4
   },
   "Jade Club": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    34,
+    56
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Jade Talisman": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    92,
+    138
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2231,14 +3293,32 @@
    "sockets": 3
   },
   "Jagged Greataxe": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    39,
+    91
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Jagged Spear": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    33,
+    61
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Jaw Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    39,
+    73
+   ],
    "quality": 20
   },
   "Jewelled Gloves": {
@@ -2281,10 +3361,22 @@
    "sockets": 3
   },
   "Kalguuran Forgehammer": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    33,
+    55
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Kalguuran Shortsword": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    35,
+    74
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2299,6 +3391,12 @@
    "sockets": 4
   },
   "Khanda": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    72,
+    133
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2314,6 +3412,12 @@
    "sockets": 3
   },
   "Kopis": {
+   "aps": 1.4,
+   "crit": 8,
+   "phys": [
+    30,
+    56
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2367,9 +3471,21 @@
    "sockets": 4
   },
   "Lead Trap": {
+   "aps": 1.5,
+   "crit": 10,
+   "phys": [
+    40,
+    61
+   ],
    "quality": 20
   },
   "Leaden Greathammer": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    53,
+    72
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2395,6 +3511,12 @@
    "sockets": 3
   },
   "Lethal Trap": {
+   "aps": 1.75,
+   "crit": 14,
+   "phys": [
+    36,
+    67
+   ],
    "quality": 20
   },
   "Leyline Focus": {
@@ -2403,6 +3525,12 @@
    "sockets": 3
   },
   "Light Halberd": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    9,
+    23
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2418,6 +3546,12 @@
    "sockets": 3
   },
   "Lithe Blade": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    64,
+    118
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2432,18 +3566,42 @@
    "sockets": 4
   },
   "Long Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    8,
+    17
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Lumbering Talisman": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    65,
+    98
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Lumen Mace": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    37,
+    62
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Lunar Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    44,
+    91
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2462,6 +3620,12 @@
    "sockets": 3
   },
   "Machete": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    58,
+    87
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2471,6 +3635,12 @@
    "sockets": 3
   },
   "Mail Breaker": {
+   "aps": 1.8,
+   "crit": 15,
+   "phys": [
+    17,
+    35
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2499,10 +3669,22 @@
    "sockets": 4
   },
   "Maji Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    62,
+    115
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Makeshift Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    6,
+    11
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2531,10 +3713,22 @@
    "sockets": 4
   },
   "Marauding Mace": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    45,
+    74
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Marching Mace": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    35,
+    73
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2550,6 +3744,12 @@
    "sockets": 3
   },
   "Massive Greathammer": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    109,
+    147
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2559,16 +3759,40 @@
    "sockets": 3
   },
   "Massive Spear": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    46,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Masterwork Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    43,
+    71
+   ],
    "quality": 20
   },
   "Mechanised Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "phys": [
+    41,
+    75
+   ],
    "quality": 20
   },
   "Medallion Trap": {
+   "aps": 1.7,
+   "crit": 12,
+   "phys": [
+    34,
+    56
+   ],
    "quality": 20
   },
   "Mercenary Greathelm": {
@@ -2584,6 +3808,12 @@
    "sockets": 3
   },
   "Messer": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    52,
+    78
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2594,18 +3824,50 @@
    "sockets": 3
   },
   "Midnight Dirk": {
+   "aps": 1.8,
+   "crit": 17,
+   "phys": [
+    16,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Militant Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    46,
+    69
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Molten Hammer": {
+   "aps": 1.4,
+   "crit": 5,
+   "fire": [
+    37,
+    61
+   ],
+   "phys": [
+    37,
+    61
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Molten Shortsword": {
+   "aps": 1.45,
+   "crit": 5,
+   "fire": [
+    18,
+    34
+   ],
+   "phys": [
+    43,
+    79
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2616,10 +3878,22 @@
    "sockets": 4
   },
   "Montante": {
+   "aps": 1.15,
+   "crit": 6.5,
+   "phys": [
+    67,
+    100
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Monument Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    44,
+    133
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2629,14 +3903,32 @@
    "sockets": 3
   },
   "Moon Dagger": {
+   "aps": 1.8,
+   "crit": 15,
+   "phys": [
+    9,
+    20
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Morning Star": {
+   "aps": 1.35,
+   "crit": 6.5,
+   "phys": [
+    34,
+    51
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Mortuary Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    40,
+    67
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2663,6 +3955,12 @@
    "sockets": 3
   },
   "Nettle Talisman": {
+   "aps": 1.25,
+   "crit": 11,
+   "phys": [
+    12,
+    20
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2695,6 +3993,12 @@
    "sockets": 3
   },
   "Oak Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    14,
+    25
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2705,10 +4009,22 @@
    "sockets": 3
   },
   "Obliterator Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    49,
+    91
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Obsidian Dagger": {
+   "aps": 1.8,
+   "crit": 16,
+   "phys": [
+    10,
+    29
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2759,6 +4075,12 @@
    "sockets": 3
   },
   "Orichalcum Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    46,
+    62
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2786,10 +4108,22 @@
    "sockets": 3
   },
   "Ornate Knife": {
+   "aps": 1.6,
+   "crit": 15,
+   "phys": [
+    17,
+    68
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Ornate Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    64,
+    133
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2835,6 +4169,12 @@
    "sockets": 3
   },
   "Painted Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    28,
+    73
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2860,6 +4200,12 @@
    "sockets": 3
   },
   "Parrying Dagger": {
+   "aps": 1.8,
+   "crit": 15,
+   "phys": [
+    14,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2918,10 +4264,22 @@
    "sockets": 3
   },
   "Phantom Kris": {
+   "aps": 1.75,
+   "crit": 15,
+   "phys": [
+    14,
+    43
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Piercing Crossbow": {
+   "aps": 1.55,
+   "crit": 8.5,
+   "phys": [
+    17,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2938,6 +4296,12 @@
    "sockets": 3
   },
   "Pious Quarterstaff": {
+   "aps": 1.3,
+   "crit": 10,
+   "phys": [
+    59,
+    98
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -2948,6 +4312,12 @@
    "sockets": 3
   },
   "Plate Piercer": {
+   "aps": 1.8,
+   "crit": 15,
+   "phys": [
+    24,
+    50
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2963,6 +4333,12 @@
    "sockets": 3
   },
   "Plated Mace": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    17,
+    36
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -2988,6 +4364,12 @@
    "sockets": 3
   },
   "Pointed Maul": {
+   "aps": 1.1,
+   "crit": 6.5,
+   "phys": [
+    62,
+    93
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3004,6 +4386,12 @@
    "sockets": 3
   },
   "Precise Greathammer": {
+   "aps": 1.15,
+   "crit": 8,
+   "phys": [
+    74,
+    101
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3014,10 +4402,22 @@
    "sockets": 4
   },
   "Primal Talisman": {
+   "aps": 1.25,
+   "crit": 9,
+   "phys": [
+    33,
+    49
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Primordial Blade": {
+   "aps": 1.25,
+   "crit": 7,
+   "phys": [
+    64,
+    119
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3026,14 +4426,32 @@
    "sockets": 3
   },
   "Profane Cleaver": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    28,
+    73
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Pronged Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    24,
+    71
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Protector Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    35,
+    53
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3060,6 +4478,12 @@
    "sockets": 4
   },
   "Rabid Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    32,
+    59
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3099,10 +4523,22 @@
    "sockets": 3
   },
   "Razor Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    62,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Reaching Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    34,
+    70
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3111,6 +4547,12 @@
    "sockets": 4
   },
   "Reaver Glaive": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    39,
+    103
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3121,6 +4563,12 @@
    "sockets": 4
   },
   "Recurve Bow": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    15,
+    31
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3135,6 +4583,12 @@
    "sockets": 3
   },
   "Refined Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    36,
+    59
+   ],
    "quality": 20
   },
   "Reflecting Staff": {
@@ -3142,10 +4596,22 @@
    "sockets": 4
   },
   "Regalia Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    63,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Rending Halberd": {
+   "aps": 1.2,
+   "crit": 6.5,
+   "phys": [
+    24,
+    83
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3165,6 +4631,12 @@
    "sockets": 4
   },
   "Rider Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    36,
+    61
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3204,14 +4676,32 @@
    "sockets": 3
   },
   "Rippled Longsword": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    18,
+    38
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Ritual Dagger": {
+   "aps": 1.7,
+   "crit": 16,
+   "phys": [
+    20,
+    53
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Ritual Sword": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    26,
+    49
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3230,10 +4720,22 @@
    "sockets": 4
   },
   "Roaring Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    55,
+    92
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Robust Crossbow": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    22,
+    86
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3275,6 +4777,12 @@
    "sockets": 4
   },
   "Ruination Maul": {
+   "aps": 1.1,
+   "crit": 8,
+   "phys": [
+    95,
+    116
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3408,6 +4916,12 @@
    "ward": 181
   },
   "Runeforged Arced Blade": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    46,
+    86
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3488,6 +5002,16 @@
    "ward": 35
   },
   "Runeforged Barbed Spear": {
+   "aps": 1.5,
+   "crit": 6,
+   "fire": [
+    51,
+    95
+   ],
+   "phys": [
+    26,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -3513,6 +5037,12 @@
    "ward": 22
   },
   "Runeforged Bastard Sword": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    52,
+    96
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3600,6 +5130,12 @@
    "ward": 21
   },
   "Runeforged Bombard Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    20,
+    94
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3749,6 +5285,12 @@
    "ward": 56
   },
   "Runeforged Changeling Talisman": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    83,
+    138
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3827,6 +5369,12 @@
    "ward": 56
   },
   "Runeforged Composite Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    53,
+    88
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3889,6 +5437,16 @@
    "ward": 41
   },
   "Runeforged Crescent Quarterstaff": {
+   "aps": 1.4,
+   "cold": [
+    38,
+    79
+   ],
+   "crit": 10,
+   "lightning": [
+    38,
+    79
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3908,10 +5466,22 @@
    "ward": 36
   },
   "Runeforged Crude Bow": {
+   "aps": 1.2,
+   "chaos": [
+    42,
+    62
+   ],
+   "crit": 5,
    "quality": 20,
    "sockets": 4
   },
   "Runeforged Crumbling Maul": {
+   "aps": 1.1,
+   "crit": 8,
+   "phys": [
+    96,
+    117
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -3963,6 +5533,12 @@
    "ward": 35
   },
   "Runeforged Cultist Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    131,
+    178
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4102,6 +5678,12 @@
    "ward": 62
   },
   "Runeforged Dualstring Bow": {
+   "aps": 1.15,
+   "crit": 6.5,
+   "phys": [
+    45,
+    83
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4112,6 +5694,12 @@
    "ward": 49
   },
   "Runeforged Dyad Crossbow": {
+   "aps": 1.55,
+   "crit": 7,
+   "phys": [
+    27,
+    109
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4272,6 +5860,12 @@
    "ward": 189
   },
   "Runeforged Familial Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    53,
+    88
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4321,6 +5915,12 @@
    "ward": 49
   },
   "Runeforged Felled Greatclub": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    118,
+    160
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4374,10 +5974,22 @@
    "ward": 236
   },
   "Runeforged Forge Maul": {
+   "aps": 1.1,
+   "crit": 10,
+   "phys": [
+    126,
+    171
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Runeforged Forked Spear": {
+   "aps": 1.6,
+   "crit": 7,
+   "phys": [
+    8,
+    57
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -4538,6 +6150,12 @@
    "ward": 82
   },
   "Runeforged Gothic Quarterstaff": {
+   "aps": 1.4,
+   "crit": 13,
+   "fire": [
+    72,
+    120
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -4629,6 +6247,12 @@
    "ward": 117
   },
   "Runeforged Hardwood Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    24,
+    45
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -4742,6 +6366,12 @@
    "ward": 34
   },
   "Runeforged Hunting Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    65,
+    108
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -4812,6 +6442,12 @@
    "ward": 74
   },
   "Runeforged Ironhead Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    40,
+    54
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -4869,6 +6505,12 @@
    "ward": 27
   },
   "Runeforged Kalguuran Forgehammer": {
+   "aps": 1.75,
+   "crit": 5,
+   "phys": [
+    59,
+    99
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -4950,6 +6592,12 @@
    "ward": 73
   },
   "Runeforged Leaden Greathammer": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    121,
+    164
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5004,6 +6652,12 @@
    "ward": 144
   },
   "Runeforged Long Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    20,
+    42
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5040,6 +6694,16 @@
    "ward": 53
   },
   "Runeforged Makeshift Crossbow": {
+   "aps": 1.6,
+   "cold": [
+    31,
+    57
+   ],
+   "crit": 5,
+   "phys": [
+    37,
+    70
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5072,6 +6736,12 @@
    "ward": 61
   },
   "Runeforged Marching Mace": {
+   "aps": 1.35,
+   "crit": 7.5,
+   "phys": [
+    49,
+    101
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -5108,6 +6778,12 @@
    "ward": 45
   },
   "Runeforged Morning Star": {
+   "aps": 1.35,
+   "crit": 6.5,
+   "fire": [
+    98,
+    147
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -5132,6 +6808,12 @@
    "ward": 68
   },
   "Runeforged Nettle Talisman": {
+   "aps": 1.25,
+   "crit": 11,
+   "phys": [
+    47,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5162,6 +6844,12 @@
    "ward": 41
   },
   "Runeforged Oak Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    62,
+    116
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5355,6 +7043,12 @@
    "ward": 30
   },
   "Runeforged Pointed Maul": {
+   "aps": 1.1,
+   "crit": 6.5,
+   "phys": [
+    114,
+    172
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5434,6 +7128,12 @@
    "ward": 163
   },
   "Runeforged Recurve Bow": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    41,
+    84
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5742,6 +7442,12 @@
    "ward": 44
   },
   "Runeforged Shortbow": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    30,
+    56
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -5805,6 +7511,16 @@
    "ward": 395
   },
   "Runeforged Slim Mace": {
+   "aps": 1.45,
+   "cold": [
+    51,
+    77
+   ],
+   "crit": 5,
+   "phys": [
+    51,
+    77
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -5880,6 +7596,12 @@
    "ward": 20
   },
   "Runeforged Spiked Club": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    60,
+    99
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -5950,6 +7672,12 @@
    "ward": 28
   },
   "Runeforged Steelpoint Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    87,
+    161
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6034,6 +7762,16 @@
    "ward": 32
   },
   "Runeforged Studded Greatclub": {
+   "aps": 1.15,
+   "crit": 5,
+   "lightning": [
+    60,
+    160
+   ],
+   "phys": [
+    20,
+    53
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6058,6 +7796,16 @@
    "ward": 62
   },
   "Runeforged Sturdy Crossbow": {
+   "aps": 1.5,
+   "crit": 5,
+   "lightning": [
+    25,
+    67
+   ],
+   "phys": [
+    4,
+    40
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6111,10 +7859,22 @@
    "ward": 17
   },
   "Runeforged Temple Maul": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    59,
+    122
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Runeforged Tense Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    41,
+    75
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6335,6 +8095,12 @@
    "ward": 42
   },
   "Runeforged Vicious Talisman": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    112,
+    187
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6377,6 +8143,12 @@
    "ward": 42
   },
   "Runeforged War Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    61,
+    101
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -6395,6 +8167,12 @@
    "ward": 48
   },
   "Runeforged Warden Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    38,
+    63
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6418,6 +8196,12 @@
    "ward": 56
   },
   "Runeforged Warpick": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    78,
+    106
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -6469,6 +8253,12 @@
    "ward": 27
   },
   "Runeforged Winged Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "lightning": [
+    0,
+    133
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -6487,6 +8277,12 @@
    "ward": 11
   },
   "Runeforged Wooden Club": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    83,
+    138
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -6515,6 +8311,12 @@
    "ward": 35
   },
   "Runeforged Wrapped Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    85,
+    141
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6531,6 +8333,16 @@
    "ward": 236
   },
   "Runeforged Zealot Bow": {
+   "aps": 1.2,
+   "chaos": [
+    7,
+    19
+   ],
+   "crit": 10,
+   "phys": [
+    44,
+    67
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6549,6 +8361,12 @@
    "ward": 408
   },
   "Runemastered Aberrant Sledge": {
+   "aps": 1,
+   "crit": 5,
+   "phys": [
+    138,
+    288
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6827,6 +8645,12 @@
    "ward": 24
   },
   "Runemastered Dyad Crossbow": {
+   "aps": 1.55,
+   "crit": 10,
+   "phys": [
+    35,
+    142
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6895,6 +8719,12 @@
    "ward": 18
   },
   "Runemastered Familial Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "phys": [
+    71,
+    118
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6917,6 +8747,12 @@
    "ward": 98
   },
   "Runemastered Felled Greatclub": {
+   "aps": 1.2,
+   "crit": 10,
+   "phys": [
+    176,
+    238
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -6985,6 +8821,12 @@
    "ward": 37
   },
   "Runemastered Gothic Quarterstaff": {
+   "aps": 1.5,
+   "crit": 13,
+   "fire": [
+    98,
+    163
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -7139,6 +8981,12 @@
    "ward": 37
   },
   "Runemastered Ironhead Spear": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    94,
+    127
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -7233,6 +9081,12 @@
    "ward": 42
   },
   "Runemastered Long Quarterstaff": {
+   "aps": 1.5,
+   "cold": [
+    37,
+    76
+   ],
+   "crit": 10,
    "quality": 20,
    "sockets": 4
   },
@@ -7283,10 +9137,22 @@
    "ward": 61
   },
   "Runemastered Nettle Talisman": {
+   "aps": 1.25,
+   "crit": 11,
+   "phys": [
+    62,
+    104
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Runemastered Oak Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    96,
+    177
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -7674,6 +9540,16 @@
    "ward": 28
   },
   "Runemastered Studded Greatclub": {
+   "aps": 1.15,
+   "crit": 5,
+   "lightning": [
+    40,
+    362
+   ],
+   "phys": [
+    13,
+    120
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -7709,6 +9585,12 @@
    "ward": 56
   },
   "Runemastered Tense Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    57,
+    105
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -7739,6 +9621,12 @@
    "ward": 57
   },
   "Runemastered Torment Club": {
+   "aps": 1.45,
+   "cold": [
+    44,
+    209
+   ],
+   "crit": 5,
    "quality": 20,
    "sockets": 3
   },
@@ -7814,6 +9702,12 @@
    "ward": 41
   },
   "Runemastered Vampiric Longsword": {
+   "aps": 1.25,
+   "cold": [
+    91,
+    152
+   ],
+   "crit": 7.5,
    "quality": 20,
    "sockets": 4
   },
@@ -7883,6 +9777,12 @@
    "ward": 186
   },
   "Runemastered Warding Quarterstaff": {
+   "aps": 1.6,
+   "crit": 10,
+   "phys": [
+    47,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -7920,6 +9820,12 @@
    "ward": 18
   },
   "Runemastered Wooden Club": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    132,
+    220
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -7946,6 +9852,12 @@
    "sockets": 3
   },
   "Runic Shortsword": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    25,
+    51
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -7965,6 +9877,12 @@
    "sockets": 3
   },
   "Sabre": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    42,
+    70
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -7979,10 +9897,22 @@
    "sockets": 3
   },
   "Sacred Maul": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    69,
+    144
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Sacrificial Axe": {
+   "aps": 1.5,
+   "crit": 5,
+   "phys": [
+    20,
+    42
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8010,6 +9940,12 @@
    "sockets": 4
   },
   "Sanctuary Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    10,
+    17
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8029,10 +9965,22 @@
    "sockets": 3
   },
   "Savage Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    21,
+    64
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Saw Blade": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    49,
+    73
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8054,6 +10002,12 @@
    "sockets": 4
   },
   "Scimitar": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    14,
+    23
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8075,6 +10029,12 @@
    "sockets": 4
   },
   "Seaglass Spear": {
+   "aps": 1.55,
+   "crit": 7.5,
+   "phys": [
+    26,
+    49
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8176,10 +10136,22 @@
    "sockets": 3
   },
   "Shortbow": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    7,
+    14
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Shortsword": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    6,
+    9
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8199,10 +10171,22 @@
    "sockets": 4
   },
   "Sickle Sword": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    17,
+    36
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Siege Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    24,
+    114
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8236,10 +10220,22 @@
    "sockets": 3
   },
   "Simple Dagger": {
+   "aps": 1.9,
+   "crit": 15,
+   "phys": [
+    6,
+    14
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Sinister Quarterstaff": {
+   "aps": 1.3,
+   "crit": 13,
+   "phys": [
+    54,
+    90
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8253,6 +10249,12 @@
    "sockets": 3
   },
   "Skinning Knife": {
+   "aps": 1.7,
+   "crit": 14,
+   "phys": [
+    8,
+    21
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8263,6 +10265,12 @@
    "sockets": 3
   },
   "Skullcrusher Quarterstaff": {
+   "aps": 1.25,
+   "crit": 10,
+   "phys": [
+    57,
+    118
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8272,6 +10280,12 @@
    "sockets": 3
   },
   "Slaughter Blade": {
+   "aps": 1.35,
+   "crit": 5,
+   "phys": [
+    29,
+    43
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8287,10 +10301,22 @@
    "sockets": 4
   },
   "Slicing Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    28,
+    58
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Slim Mace": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    12,
+    18
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8300,10 +10326,26 @@
    "sockets": 4
   },
   "Smithing Hammer": {
+   "aps": 1.4,
+   "crit": 5,
+   "fire": [
+    5,
+    9
+   ],
+   "phys": [
+    5,
+    9
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Smooth Quarterstaff": {
+   "aps": 1.4,
+   "crit": 0,
+   "phys": [
+    57,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8313,14 +10355,32 @@
    "sockets": 4
   },
   "Snakewood Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    57,
+    105
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Snakewood Shortbow": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    29,
+    54
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Snare Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    28,
+    47
+   ],
    "quality": 20
   },
   "Soaring Mask": {
@@ -8330,6 +10390,12 @@
    "sockets": 3
   },
   "Soaring Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    37,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8363,6 +10429,12 @@
    "sockets": 3
   },
   "Solemn Maul": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    54,
+    112
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8383,10 +10455,22 @@
    "sockets": 3
   },
   "Spectral Kris": {
+   "aps": 1.75,
+   "crit": 15,
+   "phys": [
+    18,
+    55
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Spike Trap": {
+   "aps": 1.7,
+   "crit": 10,
+   "phys": [
+    21,
+    43
+   ],
    "quality": 20
   },
   "Spiked Bracers": {
@@ -8401,10 +10485,22 @@
    "sockets": 3
   },
   "Spiked Club": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    15,
+    25
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Spiked Spear": {
+   "aps": 1.5,
+   "crit": 6,
+   "phys": [
+    41,
+    77
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8420,6 +10516,12 @@
    "sockets": 3
   },
   "Spiny Talisman": {
+   "aps": 1.25,
+   "crit": 11,
+   "phys": [
+    61,
+    101
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8447,6 +10549,12 @@
    "sockets": 3
   },
   "Splitting Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    8,
+    18
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8467,6 +10575,12 @@
    "sockets": 3
   },
   "Stalking Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    47,
+    79
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8476,6 +10590,12 @@
    "sockets": 4
   },
   "Steelhead Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    33,
+    44
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8486,6 +10606,12 @@
    "sockets": 3
   },
   "Steelpoint Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    27,
+    49
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8540,10 +10666,26 @@
    "sockets": 3
   },
   "Storm Dagger": {
+   "aps": 1.7,
+   "crit": 15,
+   "lightning": [
+    4,
+    25
+   ],
+   "phys": [
+    10,
+    60
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Stout Crossbow": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    30,
+    121
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8565,18 +10707,46 @@
    "sockets": 4
   },
   "Strife Pick": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    51,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Striking Quarterstaff": {
+   "aps": 1.35,
+   "crit": 10,
+   "phys": [
+    51,
+    107
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Striking Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "lightning": [
+    13,
+    53
+   ],
+   "phys": [
+    13,
+    53
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Structured Hammer": {
+   "aps": 1.3,
+   "crit": 5,
+   "phys": [
+    55,
+    67
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8586,6 +10756,12 @@
    "sockets": 3
   },
   "Studded Greatclub": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    28,
+    42
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8607,6 +10783,12 @@
    "sockets": 4
   },
   "Sturdy Crossbow": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    11,
+    25
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8626,6 +10808,12 @@
    "sockets": 3
   },
   "Swift Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    33,
+    55
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8650,10 +10838,22 @@
    "sockets": 4
   },
   "Taut Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    16,
+    75
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Tawhoan Greatclub": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    103,
+    140
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8675,14 +10875,36 @@
    "sockets": 4
   },
   "Temple Maul": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    32,
+    66
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Temple Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "lightning": [
+    17,
+    67
+   ],
+   "phys": [
+    17,
+    67
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Temporal Blade": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    47,
+    78
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8693,6 +10915,12 @@
    "sockets": 3
   },
   "Tense Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    9,
+    16
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8715,6 +10943,16 @@
    "sockets": 3
   },
   "Thunder Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "lightning": [
+    11,
+    66
+   ],
+   "phys": [
+    27,
+    155
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8735,6 +10973,12 @@
    "sockets": 3
   },
   "Torment Club": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    41,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8748,6 +10992,12 @@
    "sockets": 3
   },
   "Totemic Greatclub": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    71,
+    96
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8774,10 +11024,22 @@
    "sockets": 3
   },
   "Trarthan Cannon": {
+   "aps": 1.4,
+   "crit": 5,
+   "phys": [
+    53,
+    123
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Treasured Blade": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    29,
+    39
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -8788,6 +11050,12 @@
    "sockets": 3
   },
   "Tribal Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    37,
+    55
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8813,6 +11081,12 @@
    "sockets": 3
   },
   "Twilight Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    48,
+    101
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8822,10 +11096,22 @@
    "sockets": 3
   },
   "Twin Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    32,
+    60
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Twin Crossbow": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    22,
+    86
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8834,6 +11120,12 @@
    "sockets": 3
   },
   "Tyrant Blade": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    66,
+    138
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8844,6 +11136,12 @@
    "sockets": 4
   },
   "Urn Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "phys": [
+    13,
+    20
+   ],
    "quality": 20
   },
   "Utility Wraps": {
@@ -8903,14 +11201,32 @@
    "sockets": 4
   },
   "Vampiric Longsword": {
+   "aps": 1.25,
+   "crit": 5,
+   "phys": [
+    15,
+    25
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Vampiric Sword": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    43,
+    64
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Varnished Crossbow": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    9,
+    28
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8956,10 +11272,22 @@
    "sockets": 3
   },
   "Vicious Talisman": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    43,
+    72
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Vile Greataxe": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    51,
+    134
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -8988,9 +11316,29 @@
    "sockets": 4
   },
   "Voltaic Trap": {
+   "aps": 1.75,
+   "crit": 10,
+   "lightning": [
+    8,
+    25
+   ],
+   "phys": [
+    25,
+    76
+   ],
    "quality": 20
   },
   "Voltfang Talisman": {
+   "aps": 1.2,
+   "crit": 8,
+   "lightning": [
+    7,
+    42
+   ],
+   "phys": [
+    17,
+    99
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9017,6 +11365,12 @@
    "sockets": 3
   },
   "War Spear": {
+   "aps": 1.55,
+   "crit": 5,
+   "phys": [
+    16,
+    27
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -9027,6 +11381,12 @@
    "sockets": 3
   },
   "Warbow": {
+   "aps": 1.1,
+   "crit": 5,
+   "phys": [
+    46,
+    77
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9037,10 +11397,22 @@
    "sockets": 3
   },
   "Warden Bow": {
+   "aps": 1.15,
+   "crit": 5,
+   "phys": [
+    12,
+    20
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Warding Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    47,
+    78
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9056,6 +11428,12 @@
    "sockets": 4
   },
   "Warmonger Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    56,
+    84
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9065,6 +11443,12 @@
    "sockets": 3
   },
   "Warpick": {
+   "aps": 1.4,
+   "crit": 7,
+   "phys": [
+    19,
+    25
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -9080,6 +11464,12 @@
    "sockets": 4
   },
   "Waxing Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    39,
+    80
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9119,18 +11509,42 @@
    "sockets": 3
   },
   "Wildwood Talisman": {
+   "aps": 1.25,
+   "crit": 8,
+   "phys": [
+    68,
+    114
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Wingbeat Talisman": {
+   "aps": 1.25,
+   "crit": 7,
+   "phys": [
+    50,
+    93
+   ],
    "quality": 20,
    "sockets": 4
   },
   "Winged Dagger": {
+   "aps": 1.4,
+   "crit": 15,
+   "phys": [
+    23,
+    69
+   ],
    "quality": 20,
    "sockets": 3
   },
   "Winged Spear": {
+   "aps": 1.6,
+   "crit": 5,
+   "phys": [
+    12,
+    23
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -9151,6 +11565,12 @@
    "sockets": 3
   },
   "Wooden Club": {
+   "aps": 1.45,
+   "crit": 5,
+   "phys": [
+    6,
+    10
+   ],
    "quality": 20,
    "sockets": 3
   },
@@ -9180,6 +11600,12 @@
    "sockets": 3
   },
   "Wrapped Quarterstaff": {
+   "aps": 1.4,
+   "crit": 10,
+   "phys": [
+    7,
+    12
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9203,6 +11629,12 @@
    "sockets": 4
   },
   "Zealot Bow": {
+   "aps": 1.2,
+   "crit": 5,
+   "phys": [
+    31,
+    47
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9219,6 +11651,12 @@
    "sockets": 3
   },
   "Zealot Greathammer": {
+   "aps": 1.05,
+   "crit": 5,
+   "phys": [
+    64,
+    87
+   ],
    "quality": 20,
    "sockets": 4
   },
@@ -9229,5 +11667,5 @@
    "sockets": 4
   }
  },
- "source": "Path of Building Community (PoE2), src/Data/Bases (dev branch)"
+ "source": "Path of Building Community (PoE2), src/Data/Bases (local copy)"
 }

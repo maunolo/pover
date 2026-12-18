@@ -200,12 +200,12 @@ pub fn change_label(old: &CraftItem, new: &CraftItem, game: &GameWords) -> Strin
         let text = game.modifier(new, now);
         return match (was.def, now.def) {
             (Some(a), Some(b)) if a != b => match kind.tier(b) {
-                Some((t, _)) => tr!("{} (T{})", text, t),
-                None => text,
+                Some((t, _)) => tr!("changed to {} (T{})", text, t),
+                None => tr!("changed to {}", text),
             },
             _ if now.fractured && !was.fractured => tr!("{}: {}", text, crate::i18n::game_word("fractured")),
             _ if now.desecrated && !was.desecrated => tr!("{}: {}", text, crate::i18n::game_word("desecrated")),
-            _ => text,
+            _ => tr!("changed to {}", text),
         };
     }
     if old.rarity != new.rarity {
@@ -289,7 +289,7 @@ mod tests {
     use crate::pob::ItemLine;
 
     fn line(text: &str, kind: &str) -> ItemLine {
-        ItemLine { text: text.into(), kind: kind.into(), explicit: true, affix: None }
+        ItemLine { text: text.into(), kind: kind.into(), explicit: true, ..Default::default() }
     }
 
     fn helmet() -> WornItem {
@@ -317,6 +317,7 @@ mod tests {
             sockets: Some(2),
             runes: vec!["Not a known rune".into(), "Iron Rune".into()],
             corrupted: false,
+            dps: None,
         }
     }
 

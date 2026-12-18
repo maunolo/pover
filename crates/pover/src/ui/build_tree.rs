@@ -29,8 +29,12 @@ use crate::ui::widgets::{segmented, tip};
 pub(crate) const OWN: u32 = 0xc8a75a;
 /// Weapon set passives of the set in use.
 const SET: u32 = 0x6fa8ef;
-pub(crate) const PLANNED: u32 = theme::GOOD;
-pub(crate) const REFUNDED: u32 = theme::DANGER;
+pub(crate) fn planned() -> u32 {
+    theme::good()
+}
+pub(crate) fn refunded() -> u32 {
+    theme::danger()
+}
 const IDLE_FILL: u32 = 0x15171b;
 const IDLE_RING: u32 = 0x4a505a;
 const IDLE_LINE: u32 = 0x2a2e35;
@@ -200,18 +204,22 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     } else {
         0
     };
-    let Some(frame) = scene.art.get(&frames[state], true) else { return false };
+    let Some(frame) = scene.art.get(&frames[state]) else { return false };
     let square = |r: f32| Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r)));
     let frame_r = n.frame_size.max(n.size) * zoom;
     let icon_name = scene.now.icons.get(&n.id).or(n.icon.as_ref());
     let icon_r = n.size * zoom;
-    if let Some(icon) = icon_name.and_then(|name| scene.art.get(name, taken)) {
+    if let Some(icon) = icon_name.and_then(|name| scene.art.get(name)) {
         let _ = window.paint_image(square(icon_r), Corners::all(px(icon_r)), icon.clone(), 0, false);
+        // Not allocated: dimmed, as Path of Building draws it.
+        if !taken {
+            window.paint_quad(fill(square(icon_r), rgba(0x0000_0080)).corner_radii(px(icon_r)));
+        }
     }
     let _ = window.paint_image(square(frame_r), Corners::default(), frame.clone(), 0, false);
     if n.kind == NodeKind::Socket
         && taken
-        && let Some(jewel) = scene.now.jewels.get(&n.id).and_then(|name| scene.art.get(name, true))
+        && let Some(jewel) = scene.now.jewels.get(&n.id).and_then(|name| scene.art.get(name))
     {
         let _ = window.paint_image(square(frame_r), Corners::default(), jewel.clone(), 0, false);
     }
@@ -219,10 +227,10 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     let mark_r = if icon_name.is_some() && icon_r > 0. { icon_r + 1. } else { frame_r * 0.8 };
     let width = (frame_r * 0.08).clamp(1.5, 3.);
     let mark = match l {
-        _ if previewed && scene.refund => Some(theme::with_alpha(REFUNDED, 1.)),
-        _ if previewed => Some(theme::with_alpha(PLANNED, 0.9)),
-        Look::Planned => Some(theme::with_alpha(PLANNED, 1.)),
-        Look::Refunded => Some(theme::with_alpha(REFUNDED, 1.)),
+        _ if previewed && scene.refund => Some(theme::with_alpha(refunded(), 1.)),
+        _ if previewed => Some(theme::with_alpha(planned(), 0.9)),
+        Look::Planned => Some(theme::with_alpha(planned(), 1.)),
+        Look::Refunded => Some(theme::with_alpha(refunded(), 1.)),
         Look::Own(m) if m > 0 => Some(theme::with_alpha(SET, 1.)),
         Look::OtherSet(_) => Some(theme::with_alpha(SET, 0.45)),
         _ => None,
@@ -230,13 +238,29 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     if let Some(color) = mark {
         window.paint_quad(ring(at, mark_r, width, color));
     }
+    // A passive planned or refunded glows: at the default zoom a passive is a few pixels wide, and the change is
+    // what the player looks for.
+    if let Some(c) = match l {
+        Look::Planned => Some(planned()),
+        Look::Refunded => Some(refunded()),
+        _ => None,
+    } {
+        halo(window, at, frame_r, c);
+    }
     if scene.found.contains(&n.id) {
-        window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::WARN, 1.)));
+        window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::warn(), 1.)));
     }
     if scene.hover == Some(n.id) {
-        window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+        window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::text(), 0.7)));
     }
     true
+}
+
+/// A soft glow round a passive, never smaller than a few pixels on screen.
+fn halo(window: &mut Window, at: Point<Pixels>, r: f32, color: u32) {
+    let r = (r + 3.).max(8.);
+    window.paint_quad(ring(at, r, 3., theme::with_alpha(color, 0.45)));
+    window.paint_quad(ring(at, r + 3., 3., theme::with_alpha(color, 0.18)));
 }
 
 /// The passives drawn: the tree's, and the ascendancy's of the tree shown (each ascendancy has its own place around
@@ -303,13 +327,14 @@ fn change(before: Option<f64>, after: Option<f64>) -> (String, u32) {
     match (before, after) {
         (Some(b), Some(a)) if b > 0. => {
             let v = (a / b - 1.) * 100.;
+            // No change: said so, not left blank.
             if v.abs() < 0.05 {
-                ("—".into(), theme::FAINT)
+                ("0%".into(), theme::faint())
             } else {
-                (format!("{v:+.1}%"), if v > 0. { theme::GOOD } else { theme::DANGER })
+                (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() })
             }
         }
-        _ => ("—".into(), theme::FAINT),
+        _ => ("—".into(), theme::faint()),
     }
 }
 
@@ -358,10 +383,10 @@ impl Wire {
             Wire::Own => (OWN, 1., 14.),
             Wire::Set => (SET, 1., 14.),
             Wire::OtherSet => (SET, 0.35, 12.),
-            Wire::Planned => (PLANNED, 1., 14.),
-            Wire::Refunded => (REFUNDED, 0.8, 12.),
-            Wire::Take => (PLANNED, 0.6, 14.),
-            Wire::GiveBack => (REFUNDED, 0.7, 14.),
+            Wire::Planned => (planned(), 1., 14.),
+            Wire::Refunded => (refunded(), 0.8, 12.),
+            Wire::Take => (planned(), 0.6, 14.),
+            Wire::GiveBack => (refunded(), 0.7, 14.),
         }
     }
 }
@@ -391,6 +416,19 @@ fn wire(scene: &Scene, a: u32, b: u32) -> Wire {
         _ => Wire::Idle,
     }
 }
+
+/// An arc's points after the first, about [`ARC_STEP`] pixels apart on screen at `zoom` (the last one always): a far
+/// zoom needs few. Each point is a dozen of the GPU's vertices, and GPUI keeps its vertex buffer as big as its
+/// biggest frame: the whole tree with every point took about 95 MB.
+fn on_screen(pts: &[(f32, f32)], zoom: f32) -> impl Iterator<Item = &(f32, f32)> {
+    let step = pts.get(1).map_or(1., |p| ((p.0 - pts[0].0).powi(2) + (p.1 - pts[0].1).powi(2)).sqrt() * zoom);
+    let stride = ((ARC_STEP / step.max(0.01)) as usize).clamp(1, pts.len().max(2) - 1);
+    let last = pts.len() - 1;
+    pts.iter().enumerate().skip(1).filter(move |(k, _)| k % stride == 0 || *k == last).map(|(_, p)| p)
+}
+
+/// The distance between an arc's points on screen, in pixels: below it, the bend isn't seen.
+const ARC_STEP: f32 = 5.;
 
 fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let place = scene.place;
@@ -434,7 +472,7 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 for &i in chunk {
                     let pts = &drawing.lines[i].points;
                     path.move_to(place.screen(&b, pts[0].0, pts[0].1));
-                    for p in &pts[1..] {
+                    for p in on_screen(pts, place.zoom) {
                         path.line_to(place.screen(&b, p.0, p.1));
                     }
                 }
@@ -460,8 +498,27 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 node(scene, n, l, b, window);
             }
         }
+        // Far away, a passive is a few pixels wide: the build's own ones get a lit dot on top, so its path reads as a
+        // chain of passives, not a few long lines across the tree.
+        let far = radius_px(NodeKind::Normal, place.zoom) < 5.;
         for n in later {
-            node(scene, n, look(now, n.id, scene.set), b, window);
+            let l = look(now, n.id, scene.set);
+            node(scene, n, l, b, window);
+            let lit = match l {
+                Look::Own(0) | Look::Granted => Some(OWN),
+                Look::Own(_) => Some(SET),
+                _ => None,
+            };
+            if let Some(color) = lit.filter(|_| far && n.kind != NodeKind::Class) {
+                let at = place.screen(&b, n.x, n.y);
+                let r = if matches!(n.kind, NodeKind::Notable | NodeKind::Keystone) { 4. } else { 3. };
+                window.paint_quad(
+                    fill(Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r))), rgb(color))
+                        .corner_radii(px(r))
+                        .border_widths(px(1.))
+                        .border_color(rgb(BACKDROP)),
+                );
+            }
         }
         // Names of notables and keystones, close enough to read.
         if radius_px(NodeKind::Notable, place.zoom) >= 9. {
@@ -498,12 +555,17 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 let line = window.text_system().shape_line(name, px(11.), &[run], None);
                 let at = place.screen(&b, n.x, n.y);
                 let art = !scene.art.is_empty();
+                // Under the node's whole frame, on a dark backing: the name never runs into node art or lines.
                 let r = if art && pictured(n) {
-                    n.frame_size.max(n.size) * art_zoom(n, place.zoom) * 0.85
+                    n.frame_size.max(n.size) * art_zoom(n, place.zoom)
                 } else {
                     radius_px(n.kind, place.zoom)
                 };
-                let origin = point(at.x - line.width / 2., at.y + px(r + 2.));
+                let origin = point(at.x - line.width / 2., at.y + px(r + 3.));
+                window.paint_quad(fill(
+                    Bounds::new(point(origin.x - px(3.), origin.y), gpui::size(line.width + px(6.), px(14.))),
+                    rgba(theme::with_alpha(BACKDROP, 0.82)),
+                ));
                 let _ = line.paint(origin, px(14.), window, cx);
             }
         }
@@ -516,15 +578,20 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         return;
     }
     let r = radius_px(n.kind, scene.place.zoom);
+    match l {
+        Look::Planned => halo(window, at, r, planned()),
+        Look::Refunded => halo(window, at, r, refunded()),
+        _ => {}
+    }
     let previewed = scene.preview.contains(&n.id);
     let (fill_color, ring) = match l {
-        _ if previewed && scene.refund => (0x3a1717, REFUNDED),
-        _ if previewed => (0x123a25, PLANNED),
+        _ if previewed && scene.refund => (0x3a1717, refunded()),
+        _ if previewed => (0x123a25, planned()),
         Look::Own(0) | Look::Granted => (0x3b3220, OWN),
         Look::Own(_) => (0x1d2b3d, SET),
         Look::OtherSet(_) => (IDLE_FILL, 0x34506f),
-        Look::Planned => (0x123a25, PLANNED),
-        Look::Refunded => (0x3a1717, REFUNDED),
+        Look::Planned => (0x123a25, planned()),
+        Look::Refunded => (0x3a1717, refunded()),
         Look::Idle if n.kind == NodeKind::Notable || n.kind == NodeKind::Keystone => (IDLE_FILL, 0x6b6250),
         // Small ones far away: a plain dot.
         Look::Idle if r < 4. => (0x3a3f48, 0x3a3f48),
@@ -555,10 +622,10 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         }
     }
     if scene.found.contains(&n.id) {
-        window.paint_quad(ring_at(r + 4., 2., theme::with_alpha(theme::WARN, 1.)));
+        window.paint_quad(ring_at(r + 4., 2., theme::with_alpha(theme::warn(), 1.)));
     }
     if scene.hover == Some(n.id) {
-        window.paint_quad(ring_at(r + 3., 1.5, theme::with_alpha(theme::TEXT, 0.7)));
+        window.paint_quad(ring_at(r + 3., 1.5, theme::with_alpha(theme::text(), 0.7)));
     }
 }
 
@@ -581,7 +648,7 @@ impl MainWindow {
         let (weapon_set, attribute) = (t.weapon_set, t.attribute);
         let (drawing, now, error) = (t.drawing.clone(), t.now.clone(), t.error.clone());
         let (hover, tried) = (t.hover, t.tried.clone());
-        let art = t.art.clone();
+        let art = t.drawing.as_ref().map(|d| s.pob.art.get(&d.data.version)).unwrap_or_default();
         let points = segmented(
             "pob-tree-points",
             vec![
@@ -614,13 +681,25 @@ impl MainWindow {
         );
         let controls = vec![div().w(px(190.)).child(search).into_any_element()];
         // Over the tree, top right: whose points passives planned take, what attribute passives give.
+        // Each with what it sets, in words: "Planned passives use" and "Attribute passives give".
+        let labelled = |label: &str| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(6.))
+                .py(px(3.))
+                .rounded(px(6.))
+                .bg(rgba(theme::with_alpha(theme::panel(), 0.85)))
+                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(label.to_string()))
+        };
         let options = div()
             .id("pob-tree-options")
             .absolute()
             .top(px(8.))
             .right(px(10.))
             .flex()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(
                 div()
                     .id("pob-tree-points-tip")
@@ -628,7 +707,7 @@ impl MainWindow {
                         tr!("The points the passives you plan take: the tree's, or the weapon set's.").into(),
                         tr!("Weapon set passives count only with their weapon set, picked in the bar above.").into(),
                     ]))
-                    .child(points),
+                    .child(labelled(tr!("Planned passives use")).child(points)),
             )
             .child(
                 div()
@@ -636,25 +715,32 @@ impl MainWindow {
                     .tooltip(tip(vec![
                         tr!("What the attribute passives you plan give (right-click one you have to switch it).")
                             .into(),
+                        tr!("It starts on the attribute your build's own attribute passives give most.").into(),
                     ]))
-                    .child(attributes),
+                    .child(labelled(tr!("Attribute passives give")).child(attributes)),
             );
         let options = shield(options, cx);
         let (Some(drawing), Some(now)) = (drawing, now) else {
             let note = match &error {
-                Some(e) => text(e.clone(), theme::DANGER),
-                None => text(tr!("Drawing the passive tree…"), theme::MUTED),
+                Some(e) => text(e.clone(), theme::danger()),
+                None => text(tr!("Drawing the passive tree…"), theme::muted()),
             };
             return (controls, div().p(px(12.)).child(note));
         };
-        let (w, h) = (width.max(320.), height.max(360.));
+        // The points and colours get a strip of their own under the tree: they never cover a node.
+        const KEY_H: f32 = 58.;
+        let (w, h) = (width.max(320.), height.max(360.) - KEY_H);
         // Placed on the build's own passives, once per build and tree version.
         let key = (build, drawing.data.version.clone());
         let view = &mut self.pages.pob_tree;
         view.size = (w, h);
         if view.place.is_none() || view.placed_for.as_ref() != Some(&key) {
+            // Fitted under the options bar at the top (it never covers the build's passives when it opens).
+            const BAR: f32 = 40.;
             view.set_place(
-                frame(&drawing, &now, Frame::Yours, w, h).or_else(|| frame(&drawing, &now, Frame::Whole, w, h)),
+                frame(&drawing, &now, Frame::Yours, w, h - BAR)
+                    .map(|p| Place { y: p.y - BAR / 2. / p.zoom, ..p })
+                    .or_else(|| frame(&drawing, &now, Frame::Whole, w, h)),
             );
             view.placed_for = Some(key);
             view.laid.set(None);
@@ -662,7 +748,7 @@ impl MainWindow {
             view.set_place(view.place());
         }
         let Some(place) = view.place else {
-            return (controls, div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::MUTED)));
+            return (controls, div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::muted())));
         };
         let found: HashSet<u32> = if query.chars().count() >= 2 {
             drawing
@@ -740,16 +826,29 @@ impl MainWindow {
         });
 
         let p = &now.state.points;
-        let mut tally = format!("{} {}/{}", tr!("Points"), p.used, p.max);
+        // Spent against what a level 100 character gets: the limits are the endgame's, not the build's level's,
+        // so they read "max" ("Points 20 (max 123)") rather than "20/123", which looks like a level-35 build had them.
+        let max = |n: i64| tr!("max {}", n);
+        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, max(p.max));
         if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
             // Set III's only when the build has it.
             let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
-            let each: Vec<String> =
-                [p.set1, p.set2, p.set3].iter().take(sets).map(|n| format!("{n}/{}", p.set_max)).collect();
-            tally.push_str(&format!("  ·  {} {}", tr!("Weapon sets"), each.join(" · ")));
+            // Each set named: "I 14 · II 14 (max 24 each)".
+            let each: Vec<String> = [p.set1, p.set2, p.set3]
+                .iter()
+                .take(sets)
+                .enumerate()
+                .map(|(k, n)| format!("{} {n}", roman(k as u8 + 1)))
+                .collect();
+            tally.push_str(&format!(
+                "  ·  {} {} ({})",
+                tr!("Weapon sets"),
+                each.join(" · "),
+                tr!("max {} each", p.set_max)
+            ));
         }
         if p.ascendancy_max > 0 {
-            tally.push_str(&format!("  ·  {} {}/{}", tr!("Ascendancy"), p.ascendancy, p.ascendancy_max));
+            tally.push_str(&format!("  ·  {} {} ({})", tr!("Ascendancy"), p.ascendancy, max(p.ascendancy_max)));
         }
         let over = p.used > p.max || p.ascendancy > p.ascendancy_max;
         let (added, removed) = now.planned();
@@ -760,30 +859,31 @@ impl MainWindow {
             .flex_wrap()
             .gap(px(10.))
             .text_size(px(11.))
-            .text_color(rgb(theme::FAINT))
-            .child(dot_label(OWN, tr!("Allocated").into()))
+            .text_color(rgb(theme::faint()))
+            // Allocated passives show the game's own lit icons (some pink or blue): named here so they don't read as a mark.
+            .child(dot_label(OWN, tr!("Allocated (gold path, lit icons)").into()))
             .child(dot_label(SET, tr!("Weapon set {}", roman(set))))
             .child(dot_label(
-                PLANNED,
+                planned(),
                 if added.is_empty() { tr!("Planned").into() } else { tr!("Planned: {}", added.len()) },
             ))
             .child(dot_label(
-                REFUNDED,
+                refunded(),
                 if removed.is_empty() { tr!("Refunded").into() } else { tr!("Refunded: {}", removed.len()) },
             ));
-        // Bottom left, over a backdrop: the points used, then what the colours mean.
+        // Under the tree: the points used, then what the colours mean.
         let key = div()
-            .absolute()
-            .left(px(8.))
-            .bottom(px(8.))
-            .max_w(px((w - 190.).max(200.)))
+            .w_full()
+            .h(px(KEY_H))
             .flex()
             .flex_col()
+            .justify_center()
             .gap(px(4.))
-            .px(px(8.))
-            .py(px(6.))
-            .rounded(px(5.))
-            .bg(rgba(theme::with_alpha(BACKDROP, 0.85)))
+            .px(px(10.))
+            .rounded_b(px(6.))
+            .bg(rgb(theme::panel()))
+            .border_t_1()
+            .border_color(rgb(theme::border()))
             .child(
                 div()
                     .flex()
@@ -793,10 +893,10 @@ impl MainWindow {
                         div()
                             .text_size(px(11.))
                             .font_family(theme::FONT_MONO)
-                            .text_color(rgb(if over { theme::DANGER } else { theme::MUTED }))
+                            .text_color(rgb(if over { theme::danger() } else { theme::muted() }))
                             .child(tally),
                     )
-                    .children(found_note.map(|n| small(n, theme::WARN))),
+                    .children(found_note.map(|n| small(n, theme::warn()))),
             )
             .child(legend);
         let zoom =
@@ -809,12 +909,12 @@ impl MainWindow {
                     .justify_center()
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(theme::BORDER_HI))
-                    .bg(rgb(theme::PANEL))
+                    .border_color(rgb(theme::border_hi()))
+                    .bg(rgb(theme::panel()))
                     .text_size(px(13.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .cursor_pointer()
-                    .hover(|d| d.text_color(rgb(theme::TEXT)))
+                    .hover(|d| d.text_color(rgb(theme::text())))
                     .tooltip(tip(vec![hint.into()]))
                     .on_click(cx.listener(move |this, _, _, cx| f(this, cx)))
                     .child(glyph)
@@ -845,7 +945,6 @@ impl MainWindow {
             .w_full()
             .h(px(h))
             .overflow_hidden()
-            .rounded_b(px(6.))
             .bg(rgb(BACKDROP))
             .cursor(if self.pages.pob_tree.dragged { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::Arrow })
             .on_mouse_down(
@@ -893,11 +992,10 @@ impl MainWindow {
                 }
             }))
             .child(canvas)
-            .child(key)
             .children(tooltip)
             .child(options)
             .child(buttons);
-        (controls, div().child(body))
+        (controls, div().child(body).child(key))
     }
 
     fn pob_tree_mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -927,10 +1025,11 @@ impl MainWindow {
         if !b.contains(&at) {
             return None;
         }
-        let t = &self.state.read(cx).pob.tree;
+        let s = self.state.read(cx);
+        let t = &s.pob.tree;
         let (drawing, now) = (t.drawing.as_ref()?, t.now.as_ref()?);
         let (x, y) = place.tree(&b, at);
-        let art = !t.art.is_empty();
+        let art = !s.pob.art.get(&drawing.data.version).is_empty();
         let mut best: Option<(f32, u32)> = None;
         for n in &drawing.data.nodes {
             if matches!(n.kind, NodeKind::Class) || !shown(n, now) {
@@ -1018,26 +1117,30 @@ impl MainWindow {
             lines = lines.child(div().text_size(px(12.)).text_color(rgb(0x8fb3ff)).child(line.clone()));
         }
         if n.attribute && !allocated {
-            lines = lines.child(small(tr!("Planned, it gives {}", attribute_name(attribute)), theme::FAINT));
+            lines = lines.child(small(tr!("Planned, it gives {}", attribute_name(attribute)), theme::faint()));
         }
         if let Some(jewel) = now.sockets.get(&n.id) {
-            lines = lines.child(small(jewel.clone(), theme::MUTED));
+            lines = lines.child(small(jewel.clone(), theme::muted()));
         }
         let gains = match tried {
             None if matches!(n.kind, NodeKind::Class | NodeKind::AscendancyStart) => None,
             None if !allocated && path.is_empty() && l != Look::Granted => None,
-            None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::WARN))),
-            Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::DANGER))),
+            None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::warn()))),
+            Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::danger()))),
             Some(Ok(t)) => {
                 let c = &t.compare;
                 let cell = |label: String, (v, color): (String, u32), first: bool| {
+                    // Padded, its label centred and wrapped: a long one ("Boss damage per use") keeps off the borders.
                     div()
                         .flex_1()
+                        .min_w(px(0.))
                         .py(px(6.))
+                        .px(px(6.))
                         .flex()
                         .flex_col()
                         .items_center()
-                        .when(!first, |d| d.border_l_1().border_color(rgb(theme::BORDER)))
+                        .text_center()
+                        .when(!first, |d| d.border_l_1().border_color(rgb(theme::border())))
                         .child(
                             div()
                                 .text_size(px(13.))
@@ -1046,15 +1149,19 @@ impl MainWindow {
                                 .text_color(rgb(color))
                                 .child(v),
                         )
-                        .child(small(label, theme::FAINT))
+                        .child(small(label, theme::faint()))
                 };
                 Some(
                     div()
                         .flex()
                         .border_t_1()
-                        .border_color(rgb(theme::BORDER))
-                        .child(cell(tr!("Boss DPS").into(), change(c.boss.before.dps(), c.boss.after.dps()), true))
-                        .child(cell(tr!("Map hit").into(), change(c.map.before.hit(), c.map.after.hit()), false))
+                        .border_color(rgb(theme::border()))
+                        .child(cell(
+                            crate::ui::build::boss_dps_label().into(),
+                            change(c.boss.before.dps(), c.boss.after.dps()),
+                            true,
+                        ))
+                        .child(cell(tr!("Map DPS").into(), change(c.map.before.dps(), c.map.after.dps()), false))
                         .child(cell(
                             tr!("Effective HP").into(),
                             change(c.boss.before.get("TotalEHP"), c.boss.after.get("TotalEHP")),
@@ -1088,8 +1195,8 @@ impl MainWindow {
             .w(px(WIDTH))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::PANEL))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::panel()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -1098,7 +1205,7 @@ impl MainWindow {
                     .px(px(10.))
                     .py(px(6.))
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::border()))
                     .bg(rgba(theme::with_alpha(0xc8a75a, 0.1)))
                     .child(
                         div()
@@ -1107,12 +1214,17 @@ impl MainWindow {
                             .text_color(rgb(name_color))
                             .child(name),
                     )
-                    .child(small(format!("{kind} · {status}"), theme::MUTED)),
+                    .child(small(format!("{kind} · {status}"), theme::muted())),
             )
             .child(lines)
             .children(gains)
             .children(hint.map(|h| {
-                div().px(px(10.)).py(px(5.)).border_t_1().border_color(rgb(theme::BORDER)).child(small(h, theme::FAINT))
+                div()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .child(small(h, theme::faint()))
             }))
     }
 }
@@ -1134,7 +1246,7 @@ fn name_color(n: &TreeNode) -> u32 {
     match n.kind {
         NodeKind::Keystone => 0xe8b04a,
         NodeKind::Notable => 0xe8cf8a,
-        _ => theme::TEXT,
+        _ => theme::text(),
     }
 }
 
@@ -1212,10 +1324,10 @@ impl StillView {
 fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) -> Div {
     const WIDTH: f32 = 250.;
     let (status, color) = match look(now, n.id, 1) {
-        Look::Planned => (tr!("Taken at this step"), PLANNED),
+        Look::Planned => (tr!("Taken at this step"), planned()),
         Look::Own(_) | Look::OtherSet(_) | Look::Granted => (tr!("Taken at an earlier step"), OWN),
-        Look::Refunded => (tr!("Refunded at this step"), REFUNDED),
-        Look::Idle => (tr!("Not taken"), theme::FAINT),
+        Look::Refunded => (tr!("Refunded at this step"), refunded()),
+        Look::Idle => (tr!("Not taken"), theme::faint()),
     };
     let mut lines = div().flex().flex_col().gap(px(2.)).px(px(10.)).py(px(6.));
     for line in &n.stats {
@@ -1230,8 +1342,8 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
         .w(px(WIDTH))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgb(theme::BORDER_HI))
-        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::panel()))
         .shadow_lg()
         .flex()
         .flex_col()
@@ -1240,7 +1352,7 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
                 .px(px(10.))
                 .py(px(6.))
                 .border_b_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .bg(rgba(theme::with_alpha(0xc8a75a, 0.1)))
                 .child(
                     div()
@@ -1249,7 +1361,7 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
                         .text_color(rgb(name_color(n)))
                         .child(n.name.clone()),
                 )
-                .child(div().flex().gap(px(6.)).child(small(kind_name(n), theme::MUTED)).child(small(status, color))),
+                .child(div().flex().gap(px(6.)).child(small(kind_name(n), theme::muted())).child(small(status, color))),
         )
         .when(!n.stats.is_empty(), |d| d.child(lines))
 }
@@ -1283,7 +1395,7 @@ impl MainWindow {
             v.dragged = false;
         }
         let Some(place) = v.place else {
-            return div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::MUTED));
+            return div().p(px(12.)).child(text(tr!("This tree has no passives to draw."), theme::muted()));
         };
         let (hover, dragged) = (v.hover, v.dragged);
         let scene = Scene {
@@ -1318,12 +1430,12 @@ impl MainWindow {
                 .justify_center()
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::BORDER_HI))
-                .bg(rgb(theme::PANEL))
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::panel()))
                 .text_size(px(12.))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .cursor_pointer()
-                .hover(|d| d.text_color(rgb(theme::TEXT)))
+                .hover(|d| d.text_color(rgb(theme::text())))
                 .tooltip(tip(vec![hint.into()]))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     f(&mut this.pages.guide.tree);
@@ -1334,10 +1446,16 @@ impl MainWindow {
         let buttons = div()
             .id("guide-tree-buttons")
             .absolute()
-            .right(px(8.))
-            .bottom(px(8.))
+            .right(px(6.))
+            .bottom(px(6.))
             .flex()
             .gap(px(4.))
+            // On a strip of their own: no passive shows between the buttons.
+            .p(px(3.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(button("guide-tree-in", "+", tr!("Closer").into(), |v| v.zoom(1.5, None)))
             .child(button("guide-tree-out", "−", tr!("Further").into(), |v| v.zoom(1. / 1.5, None)))
             .child(button("guide-tree-new", "◎", tr!("This step's passives").into(), |v| v.show(Frame::Planned)))
@@ -1436,4 +1554,62 @@ fn shield(d: gpui::Stateful<Div>, cx: &mut Context<MainWindow>) -> gpui::Statefu
             cx.stop_propagation();
             this.state.update(cx, |s, cx| s.pob_tree_hover(None, cx));
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_arc_keeps_the_points_the_screen_shows() {
+        // 49 points a unit apart.
+        let pts: Vec<(f32, f32)> = (0..49).map(|i| (i as f32, 0.)).collect();
+        // Close: every point.
+        assert_eq!(on_screen(&pts, 10.).count(), 48);
+        // Far: 5 units to a stride of 5 pixels at zoom 1, the last point kept.
+        let far: Vec<_> = on_screen(&pts, 1.).collect();
+        assert_eq!(far.first(), Some(&&(5., 0.)));
+        assert_eq!(far.last(), Some(&&(48., 0.)));
+        assert_eq!(far.len(), 10);
+        // The whole tree on screen: the ends only.
+        assert_eq!(on_screen(&pts, 0.01).collect::<Vec<_>>(), vec![&(48., 0.)]);
+        // A straight line: its end.
+        assert_eq!(on_screen(&[(0., 0.), (100., 0.)], 0.01).count(), 1);
+    }
+}
+
+impl StillView {
+    /// A guide step's view, placed for `key` before its canvas draws: the passives taken so far (outside the
+    /// ascendancy) with room at the sides for their names, and under them for the names and the zoom buttons.
+    pub(crate) fn place_for_step(&mut self, key: &str, drawing: &Drawing, now: &Now, w: f32, h: f32) {
+        if self.place.is_some() && self.placed_for.as_deref() == Some(key) {
+            return;
+        }
+        // Pixels kept clear: a notable's name is centred under it (half of a long one at the sides), and the
+        // buttons sit in the bottom right corner.
+        const SIDE: f32 = 80.;
+        const TOP: f32 = 28.;
+        const BOTTOM: f32 = 64.;
+        let ids = drawing
+            .data
+            .nodes
+            .iter()
+            .filter(|n| n.ascendancy.is_none() && n.kind != NodeKind::Class && now.alloc.contains_key(&n.id))
+            .map(|n| n.id);
+        self.place = extent(drawing, ids)
+            .map(|(min, max)| {
+                let (iw, ih) = ((w - 2. * SIDE).max(80.), (h - TOP - BOTTOM).max(80.));
+                let (bw, bh) = ((max.0 - min.0).max(400.), (max.1 - min.1).max(400.));
+                // An early step's few passives aren't drawn up close: the tree round them shows where they lead.
+                let zoom = (iw / bw).min(ih / bh).min(MAX_ZOOM).min(w.min(h) / 1100.);
+                // The box's middle sits in the middle of the room left, a little above the view's.
+                Place { x: (min.0 + max.0) / 2., y: (min.1 + max.1) / 2. + (BOTTOM - TOP) / 2. / zoom, zoom }
+            })
+            .or_else(|| frame(drawing, now, Frame::Whole, w, h));
+        self.placed_for = Some(key.to_string());
+        self.hover = None;
+        self.picked = None;
+        self.drag = None;
+        self.dragged = false;
+    }
 }

@@ -35,8 +35,9 @@ impl LevelInfo {
     }
 
     /// "+2", "-1" or "0".
+    /// The area's level against yours, as the scale under it reads ("+2": the area is 2 levels above you).
     pub fn diff_label(&self) -> String {
-        match self.diff {
+        match self.diff.map(|d| -d) {
             Some(d) if d > 0 => format!("+{d}"),
             Some(d) => d.to_string(),
             None => String::new(),
@@ -80,6 +81,8 @@ mod tests {
         assert_eq!(LevelInfo::new(Some(11), Some(10)).state, LevelState::Warn);
         assert_eq!(LevelInfo::new(Some(13), Some(10)).state, LevelState::Danger);
         assert_eq!(LevelInfo::new(Some(10), None).state, LevelState::None);
-        assert_eq!(LevelInfo::new(Some(12), Some(10)).diff_label(), "+2");
+        // The area against you: 2 below.
+        assert_eq!(LevelInfo::new(Some(12), Some(10)).diff_label(), "-2");
+        assert_eq!(LevelInfo::new(Some(10), Some(12)).diff_label(), "+2");
     }
 }

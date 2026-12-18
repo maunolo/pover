@@ -46,7 +46,7 @@ impl UpdateStatus {
     pub fn describe(&self, release: Option<&Release>) -> (String, bool) {
         let newer = release.map(|r| r.version.to_string()).unwrap_or_default();
         match self {
-            Self::Unknown => (tr!("Version {}.", current()), false),
+            Self::Unknown => (tr!("You have version {}: not checked for a newer one yet.", current()), false),
             Self::Checking => (tr!("Checking for updates…").into(), false),
             Self::Latest => (tr!("Version {} is the latest.", current()), false),
             Self::Available => (tr!("Version {} is out (you have {}).", newer, current()), false),
@@ -187,6 +187,11 @@ impl Pover {
     /// Asks GitHub for the latest release.
     pub fn check_update(&mut self, cx: &mut Context<Self>) {
         if matches!(self.update.status, UpdateStatus::Checking | UpdateStatus::Installing) {
+            return;
+        }
+        // The benchmark never reaches the network.
+        #[cfg(debug_assertions)]
+        if crate::bench::offline() {
             return;
         }
         self.update.status = UpdateStatus::Checking;

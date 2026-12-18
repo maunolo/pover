@@ -147,6 +147,9 @@ fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(H
                 }
                 bound.clear();
                 let mut conflicts = Vec::new();
+                // The benchmark's Pover runs beside the player's game: it takes no key.
+                #[cfg(debug_assertions)]
+                let wanted = if crate::bench::capturing() { Vec::new() } else { wanted };
                 for (acc, action) in wanted {
                     if bound.values().any(|(a, _)| *a == acc) {
                         continue; // the same key twice: only the first counts

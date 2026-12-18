@@ -3,6 +3,8 @@
 //! Pover: a lightweight Path of Exile 2 overlay.
 
 mod app;
+#[cfg(debug_assertions)]
+mod bench;
 mod build_guide;
 #[cfg(debug_assertions)]
 mod demo;
@@ -13,6 +15,8 @@ mod instance;
 mod logger;
 mod loot;
 mod market;
+#[cfg(debug_assertions)]
+mod memory;
 mod net;
 mod overlay;
 mod pob;
@@ -24,6 +28,11 @@ mod ui;
 mod update;
 mod watchers;
 mod win32;
+
+/// Debug builds count the heap for the benchmark's memory report.
+#[cfg(debug_assertions)]
+#[global_allocator]
+static HEAP: memory::Counting = memory::Counting;
 
 fn main() {
     // A PoB worker started by Pover: no window, no log file, no single-instance check.

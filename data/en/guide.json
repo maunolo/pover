@@ -308,7 +308,105 @@
  "a4-22": {
   "title": "Complete Heart of the Tribe",
   "notes": [
-   "End of Act 4. Acts 5 and 6 join the guide as soon as their data is out."
+   "End of Act 4. Go back to Kingsmarch, talk to Makoru and sail to Oriath Harbour."
+  ]
+ },
+ "a5-01": {
+  "title": "Free Cedrus and defeat Odyg, the Watch Sergeant",
+  "notes": [
+   "Cedrus is the crucified man near the city walls."
+  ]
+ },
+ "a5-02": {
+  "title": "Talk to Cedrus and head to Slums of Theopolis",
+  "notes": [
+   "Talk to Elwynian about the well to get the Restoring the Supply quest."
+  ]
+ },
+ "a5-03": {
+  "title": "Cross Slums of Theopolis to The Cisterns",
+  "notes": [
+   "Slums of Theopolis has no waypoint."
+  ]
+ },
+ "a5-04": {
+  "title": "Defeat The Vermin Lord and head to Plaza of Patrons",
+  "notes": [
+   "Restoring the Supply: destroy the Roach Nests on the Waterwheel and go back to Elwynian in The Hideaway."
+  ]
+ },
+ "a5-05": {
+  "title": "Cross Plaza of Patrons to Eternal Pantheon",
+  "notes": [
+   "Summon Cedrus near the entrance to The Grand Arena and take Veronica back to him in The Hideaway."
+  ]
+ },
+ "a5-06": {
+  "title": "Find the Temple of Innocence and talk to Innocence",
+  "notes": [
+   "Summon Cedrus and The Hooded One at the temple."
+  ]
+ },
+ "a5-07": {
+  "title": "Cross The Hallowed Tombs to Gardens of Cecilia"
+ },
+ "a5-08": {
+  "title": "Cross Gardens of Cecilia to Fallen Estates"
+ },
+ "a5-09": {
+  "title": "Cross Fallen Estates to Estate of the High Templar",
+  "notes": [
+   "At the gate, summon Cedrus and Elwynian."
+  ]
+ },
+ "a5-10": {
+  "title": "Place the four busts and defeat Siro, the Tortured Beast",
+  "notes": [
+   "Search the estate for the four busts and place them on the plinths in the dining room."
+  ]
+ },
+ "a5-11": {
+  "title": "Cross The Undercroft to Cradle of the Nine"
+ },
+ "a5-12": {
+  "title": "Defeat Paulius, Protector of the Nine and talk to Innocence"
+ },
+ "a5-13": {
+  "title": "Defeat Nero, Pontifex of Utopia"
+ },
+ "a5-14": {
+  "title": "Defeat Magnus, Gavel of the Saviour and open the Sea Gate",
+  "notes": [
+   "Use the lever to open the Sea Gate."
+  ]
+ },
+ "a5-15": {
+  "title": "Defeat Lumerius, the Saviour",
+  "notes": [
+   "End of Act 5."
+  ]
+ },
+ "a6-01": {
+  "title": "Talk to The Hooded One and enter Corrupted Expanse"
+ },
+ "a6-02": {
+  "title": "Free Tavakai, Asala and Doryani from their dreams and enter Oriana's Dream",
+  "notes": [
+   "The three dreams branch off Corrupted Expanse and can be done in any order. In each one, defeat the boss, open the cocoon and talk to whoever was trapped.",
+   "Bosses: Tavakai, the Ngakuramakoi (Tavakai's Dream); Asala, the Divine Sekhema (Asala's Dream); Doryani, the Prodigium (Doryani's Dream).",
+   "After all three, go back to The Hooded One in Corrupted Expanse to open Oriana's Dream."
+  ]
+ },
+ "a6-03": {
+  "title": "Defeat Oriana, the Fractured"
+ },
+ "a6-04": {
+  "title": "Cross Domain of the Beast to Nexus of Nightmare"
+ },
+ "a6-05": {
+  "title": "Defeat The Beast",
+  "notes": [
+   "End of Act 6 and of the campaign. In Ziggurat Refuge, talk to Doryani."
   ]
  }
 }

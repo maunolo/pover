@@ -11,7 +11,7 @@ use gpui::Context;
 use pover_core::pob::{Attribute, NodeKind, PassiveEdit, PassiveTry, Request, Summary, TreeData, TreeNode, TreeState};
 use pover_core::tr;
 
-use crate::pob::art::{self, Art};
+use crate::pob::art;
 use crate::state::Pover;
 
 /// How long the mouse rests on a passive before PoB is asked what it would change.
@@ -272,7 +272,7 @@ pub struct Tree {
     pub drawing: Option<Arc<Drawing>>,
     pub now: Option<Arc<Now>>,
     pub error: Option<String>,
-    loading: bool,
+    pub(crate) loading: bool,
     /// The passive changes in, in order: shown at once, even before PoB has them.
     pub edits: Vec<Edit>,
     /// The changes PoB has: what it keeps when the next ones fail.
@@ -283,14 +283,11 @@ pub struct Tree {
     pub weapon_set: bool,
     /// What attribute passives planned give.
     pub attribute: Attribute,
+    /// The attribute was picked by hand: it stays. Until then it follows the build's own attribute passives.
+    pub attribute_picked: bool,
     /// The passive under the mouse, and PoB's numbers for it.
     pub hover: Option<u32>,
     pub tried: Option<(u32, Result<PassiveTry, String>)>,
-    /// The tree's pictures read so far for the drawing's tree version, and the names asked for (read, being read or
-    /// not found).
-    pub art: Arc<Art>,
-    art_asked: HashSet<String>,
-    art_version: String,
     /// Debug demo: what to do once the tree is in ("plan": plan a notable, "hover": point at one).
     #[cfg(debug_assertions)]
     pub demo: Option<&'static str>,
@@ -301,6 +298,36 @@ impl Tree {
     pub fn mode(&self, weapon_set: Option<u8>) -> u8 {
         if self.weapon_set { weapon_set.unwrap_or(1) } else { 0 }
     }
+
+    /// The tree as PoB has it now; the attribute planned passives give follows the build's, unless picked by hand.
+    fn set_now(&mut self, now: Now) {
+        if !self.attribute_picked
+            && let Some(a) = main_attribute(&now)
+        {
+            self.attribute = a;
+        }
+        self.now = Some(Arc::new(now));
+    }
+}
+
+/// The attribute the build's own attribute passives give most (none when it has none).
+fn main_attribute(now: &Now) -> Option<Attribute> {
+    let mut count = [0usize; 3];
+    for (name, _) in now.attributes.values() {
+        let n = name.to_lowercase();
+        let i = if n.contains("str") {
+            0
+        } else if n.contains("dex") {
+            1
+        } else if n.contains("int") {
+            2
+        } else {
+            continue;
+        };
+        count[i] += 1;
+    }
+    let (i, most) = count.iter().enumerate().max_by_key(|(i, c)| (**c, std::cmp::Reverse(*i)))?;
+    (*most > 0).then_some([Attribute::Str, Attribute::Dex, Attribute::Int][i])
 }
 
 /// An attribute's name, as the game words it.
@@ -364,7 +391,7 @@ impl Pover {
                         if let Some(Ok(d)) = drawing {
                             t.drawing = Some(d);
                         }
-                        t.now = Some(Arc::new(Now::new(state)));
+                        t.set_now(Now::new(state));
                         t.error = None;
                         s.pob_tree_art(cx);
                     }
@@ -381,14 +408,8 @@ impl Pover {
     /// Reads the pictures the tree shown needs and doesn't have yet (the passives' icons and frames, the jewels), in
     /// the background, from PoB's folder; the tree redraws once they're in.
     fn pob_tree_art(&mut self, cx: &mut Context<Self>) {
-        let Some(dir) = self.pob.install.as_ref().map(|i| i.dir.clone()) else { return };
         let t = &mut self.pob.tree;
         let (Some(drawing), Some(now)) = (t.drawing.clone(), t.now.clone()) else { return };
-        if t.art_version != drawing.data.version {
-            t.art_version = drawing.data.version.clone();
-            t.art = Arc::default();
-            t.art_asked.clear();
-        }
         // The tree's passives and the ascendancy's of the tree (not the other ascendancies').
         let shown = |a: &Option<String>| a.is_none() || *a == now.state.ascendancy || *a == now.state.secondary;
         let mut names: HashSet<String> = HashSet::new();
@@ -399,22 +420,25 @@ impl Pover {
         names.extend(drawing.data.more_icons.iter().cloned());
         names.extend(now.icons.values().cloned());
         names.extend(now.jewels.values().cloned());
-        names.retain(|n| !t.art_asked.contains(n));
+        self.tree_art_want(drawing, names, cx);
+    }
+
+    /// Reads the pictures `names` of a drawing's tree version not asked for yet, in the background, into the store
+    /// both pages draw from; they redraw once the pictures are in.
+    pub(crate) fn tree_art_want(&mut self, drawing: Arc<Drawing>, names: HashSet<String>, cx: &mut Context<Self>) {
+        let Some(dir) = self.pob.install.as_ref().map(|i| i.dir.clone()) else { return };
+        let version = drawing.data.version.clone();
+        let names = self.pob.art.ask(&version, names);
         if names.is_empty() {
             return;
         }
-        t.art_asked.extend(names.iter().cloned());
         let folder = dir.join(&drawing.data.folder);
-        let version = drawing.data.version.clone();
         cx.spawn(async move |this, cx| {
             let read = cx.background_executor().spawn(async move { art::load(&folder, &drawing.data.sheets, &names) });
             let more = read.await;
             let _ = this.update(cx, |s, cx| {
-                let t = &mut s.pob.tree;
-                if t.art_version == version {
-                    t.art = Arc::new(t.art.merged(more));
-                    cx.notify();
-                }
+                s.pob.art.add(&version, more);
+                cx.notify();
             });
         })
         .detach();
@@ -572,7 +596,7 @@ impl Pover {
                 if let Ok(tree) = tree
                     && !t.waiting
                 {
-                    t.now = Some(Arc::new(Now::new(tree)));
+                    t.set_now(Now::new(tree));
                 }
                 s.pob_fix_changes();
                 cx.notify();
@@ -616,7 +640,9 @@ impl Pover {
             open: t.open,
             drawing: t.drawing,
             weapon_set: t.weapon_set,
+            // A pick by hand stays; else the next build's tree sets it again.
             attribute: t.attribute,
+            attribute_picked: t.attribute_picked,
             #[cfg(debug_assertions)]
             demo: t.demo,
             ..Default::default()
@@ -636,6 +662,7 @@ impl Pover {
 
     pub fn pob_tree_attribute(&mut self, attribute: Attribute, cx: &mut Context<Self>) {
         self.pob.tree.attribute = attribute;
+        self.pob.tree.attribute_picked = true;
         self.pob.tree.tried = None;
         if let Some(id) = self.pob.tree.hover.take() {
             self.pob_tree_hover(Some(id), cx);
@@ -652,7 +679,12 @@ impl Pover {
             .data
             .nodes
             .iter()
-            .filter(|n| n.kind == NodeKind::Notable && n.ascendancy.is_none() && now.next.contains_key(&n.id))
+            .filter(|n| {
+                n.kind == NodeKind::Notable
+                    && n.ascendancy.is_none()
+                    && !now.alloc.contains_key(&n.id)
+                    && !now.path(n.id).is_empty()
+            })
             .min_by_key(|n| (now.path(n.id).len(), n.id));
         let Some(id) = near.map(|n| n.id) else { return };
         self.pob.tree.demo = None;
@@ -834,5 +866,26 @@ mod tests {
         assert_eq!((added, removed), (vec![5], vec![3]));
         assert_eq!(now.own_mode(5), None);
         assert_eq!(now.own_mode(3), Some(0));
+    }
+
+    #[test]
+    fn planned_attribute_follows_the_build() {
+        let attr = |id: u32, name: &str| (id, name.to_string(), vec![]);
+        let state = TreeState {
+            attributes: vec![attr(1, "Dexterity"), attr(2, "Intelligence"), attr(3, "Dexterity")],
+            ..Default::default()
+        };
+        let mut tree = Tree::default();
+        tree.set_now(Now::new(state.clone()));
+        assert_eq!(tree.attribute, Attribute::Dex);
+        // Picked by hand: it stays.
+        tree.attribute = Attribute::Int;
+        tree.attribute_picked = true;
+        tree.set_now(Now::new(state));
+        assert_eq!(tree.attribute, Attribute::Int);
+        // No attribute passive: unchanged.
+        let mut tree = Tree::default();
+        tree.set_now(Now::new(TreeState::default()));
+        assert_eq!(tree.attribute, Attribute::Str);
     }
 }

@@ -292,7 +292,7 @@ mod tests {
             for g in &gems.gems {
                 println!(
                     "  {} {} {:?} level {:?}/{:?} quality {} adds {:?} / {:?}",
-                    g.index, g.name, g.color, g.level, g.max_level, g.quality, g.adds_dps, g.adds_hit
+                    g.index, g.name, g.color, g.level, g.max_level, g.quality, g.adds_dps, g.adds_map
                 );
             }
             let first = gems.supports().next().expect("a support").index;

@@ -598,6 +598,31 @@ impl ModSearch {
 
 /// The search: `required` terms must always match, each already an "a|b" group (type, base, rarity, uses...);
 /// then the picked stats as the mode says.
+/// The extra words of the bases not picked whose name holds a picked base's ("runeforged" for "Runeforged
+/// Lizardscale Boots" when "Lizardscale Boots" is picked), lowercase, each once, but no word a picked base has.
+/// Only the rune words (Runeforged, Runemastered; "runiforj" for every Portuguese form): other words ("iron",
+/// "de") are also in modifier text, so leaving them out would drop items that should match.
+fn held_words(all: &[RegexBase], picked: &[&RegexBase], lang: Lang) -> Vec<String> {
+    let picked_names: Vec<String> = picked.iter().map(|b| b.name(lang).to_lowercase()).collect();
+    let mut words: Vec<String> = Vec::new();
+    for other in all.iter().filter(|o| !picked.iter().any(|b| b.en == o.en)) {
+        let name = other.name(lang).to_lowercase();
+        for own in picked_names.iter().filter(|own| name != **own && name.contains(own.as_str())) {
+            for word in name.replacen(own.as_str(), " ", 1).split_whitespace() {
+                let word = if word.starts_with("runiforj") { "runiforj" } else { word };
+                if !(word.starts_with("rune") || word.starts_with("runi")) {
+                    continue;
+                }
+                let taken = picked_names.iter().any(|p| p.split_whitespace().any(|w| w.starts_with(word)));
+                if !taken && !words.iter().any(|w| w == word) {
+                    words.push(word.to_string());
+                }
+            }
+        }
+    }
+    words
+}
+
 pub fn build_mod_search(required: &[String], picked: &[Picked], mode: ModMode, tokens: &ModTokens) -> ModSearch {
     let mut terms: Vec<String> = required.iter().filter(|t| !t.is_empty()).cloned().collect();
     let of = |side: Option<u8>| -> Vec<String> {
@@ -785,7 +810,7 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
     // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
     // class.
-    c("shields", "Off-hand", "Shields", "Escudos", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
+    c("shields", "Off-hand", "Tower & Crest Shields, Targes", "Escudos (torre e brasão) e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),
@@ -1021,6 +1046,9 @@ impl ModSelection {
         let bases = self.chosen_bases();
         if !bases.is_empty() {
             required.push(bases.iter().map(|b| tokens.base(&b.en)).collect::<Vec<_>>().join("|"));
+            // A base whose name holds a picked one ("Runeforged Lizardscale Boots") would light up too: its extra
+            // word is left out ("!runeforged"), unless a picked base has that word.
+            required.extend(held_words(&f.data.bases, &bases, lang).into_iter().map(|w| format!("!{w}")));
         }
         // A base token is only unique inside its class ("gold" is also in other items), so the class always goes
         // along.
@@ -1060,7 +1088,20 @@ impl ModSelection {
         build_mod_search(&required, &picked, self.mode, tokens)
     }
 
-    /// Name for a saved search: the bases or types, then the modifiers.
+    /// Each piece of the search beside what it stands for: a picked base or type, then each picked modifier (with
+    /// its minimum), so a short piece like "ze i" can be checked.
+    pub fn pieces(&self, lang: Lang) -> Vec<(String, String)> {
+        let Some(f) = self.file() else { return Vec::new() };
+        let tokens = f.tokens(lang);
+        let bases = self.chosen_bases().into_iter().map(|b| {
+            let what = if self.kind == ModKind::Base { b.name(lang).to_string() } else { type_name(b, lang) };
+            (tokens.base(&b.en), what)
+        });
+        let mods = self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
+        bases.chain(mods).filter(|(t, _)| !t.is_empty()).collect()
+    }
+
+    /// Name for a saved search: the bases or types, then the first modifier in a few words.
     pub fn suggested_name(&self, lang: Lang) -> String {
         let mut head: Vec<String> = self
             .chosen_bases()
@@ -1073,16 +1114,38 @@ impl ModSelection {
         {
             head.push(cls.name(lang).into());
         }
-        let mods: Vec<String> = self.picked().iter().map(|l| l.text(lang).to_string()).collect();
-        let short = |l: &[String], sep: &str| {
-            if l.len() > 2 { format!("{} +{}", l[..2].join(sep), l.len() - 2) } else { l.join(sep) }
+        // Two bases of one kind share their last word: "Lizardscale + Serpentscale Boots".
+        if self.kind == ModKind::Base
+            && let [a, b] = head.as_slice()
+            && let (Some((a_head, a_last)), Some((b_head, b_last))) = (a.rsplit_once(' '), b.rsplit_once(' '))
+            && a_last == b_last
+        {
+            head = vec![format!("{a_head} + {b_head} {a_last}")];
+        }
+        let mods: Vec<String> = self.picked().iter().map(|l| short_mod(l.text(lang))).collect();
+        // Short enough for the name field: two type names (one long base name), and the first modifier.
+        let keep = if self.kind == ModKind::Base { 1 } else { 2 };
+        let short = |l: &[String], keep: usize, sep: &str| {
+            if l.len() > keep {
+                format!("{} {}", l[..keep].join(sep), crate::tr!("+ {} more", l.len() - keep))
+            } else {
+                l.join(sep)
+            }
         };
-        let name = [short(&head, ", "), short(&mods, " + ")]
+        let name = [short(&head, keep, ", "), short(&mods, 1, " + ")]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" — ");
-        let name: String = name.chars().take(80).collect();
+        // Long names end on a whole word, with an ellipsis.
+        let name = if name.chars().count() > 60 {
+            let cut: String = name.chars().take(59).collect();
+            let cut =
+                cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head).trim_end_matches([' ', ',', '—', '+']);
+            format!("{cut}…")
+        } else {
+            name
+        };
         if name.is_empty() { self.kind.label().into() } else { name }
     }
 }
@@ -1094,6 +1157,41 @@ fn toggle(list: &mut Vec<String>, id: &str) {
         }
         None => list.push(id.into()),
     }
+}
+
+/// A modifier in a few words for a name: "#% increased Rarity of Items found in Map" -> "Rarity of Items".
+fn short_mod(text: &str) -> String {
+    const SKIP: [&str; 16] = [
+        "to",
+        "increased",
+        "reduced",
+        "more",
+        "less",
+        "additional",
+        "de",
+        "a",
+        "à",
+        "ao",
+        "às",
+        "aos",
+        "aumento",
+        "aumentado",
+        "mais",
+        "menos",
+    ];
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .skip_while(|w| !w.chars().any(char::is_alphabetic) || SKIP.contains(&w.to_lowercase().as_str()))
+        .take(3)
+        .collect();
+    let words = match words.last() {
+        // Don't end on a joining word ("Rarity of").
+        Some(w) if words.len() > 1 && w.chars().count() <= 3 && w.chars().all(char::is_lowercase) => {
+            &words[..words.len() - 1]
+        }
+        _ => &words[..],
+    };
+    if words.is_empty() { text.to_string() } else { words.join(" ") }
 }
 
 #[cfg(test)]
@@ -1218,6 +1316,18 @@ mod tests {
         }
     }
 
+    /// Picking "Lizardscale Boots" leaves its Runeforged and Runemastered bases out; a picked one stays in.
+    #[test]
+    fn held_bases_are_left_out() {
+        let f = file("boots").unwrap();
+        let find = |en: &str| f.data.bases.iter().find(|b| b.en == en).unwrap();
+        let plain = find("Lizardscale Boots");
+        assert_eq!(held_words(&f.data.bases, &[plain], Lang::En), ["runeforged", "runemastered"]);
+        assert_eq!(held_words(&f.data.bases, &[plain], Lang::Pt), ["runiforj", "runimor"]);
+        let rune = find("Runeforged Lizardscale Boots");
+        assert_eq!(held_words(&f.data.bases, &[plain, rune], Lang::En), ["runemastered"]);
+    }
+
     #[test]
     fn tablet_and_relic_tokens_keep_the_kind_word() {
         for (id, en, pt) in [("tablet", "tab", "bua"), ("relic", "rel", "quia")] {
@@ -1295,6 +1405,18 @@ mod tests {
     }
 
     #[test]
+    fn two_bases_share_their_kind_in_the_name() {
+        let mut sel = ModSelection::new(ModKind::Base, "boots");
+        sel.toggle_base("Lizardscale Boots");
+        sel.toggle_base("Serpentscale Boots");
+        sel.toggle_mod("+#% to Fire Resistance");
+        sel.toggle_mod("+#% to Cold Resistance");
+        let name = sel.suggested_name(Lang::En);
+        assert!(name.starts_with("Lizardscale + Serpentscale Boots — "), "{name}");
+        assert!(!name.ends_with('…'), "{name}");
+    }
+
+    #[test]
     fn builds_the_search() {
         let mut sel = ModSelection::new(ModKind::Base, "rings");
         // A class alone is not worth a search.
@@ -1318,7 +1440,9 @@ mod tests {
         // Portuguese client: its own patterns.
         let pt = sel.search(Lang::Pt).text;
         assert!(pt.contains(r#""m: an""#) && pt.contains(r#""de: r""#) && pt.contains("do item: "), "{pt}");
-        assert!(sel.suggested_name(Lang::En).starts_with("Gold Ring — "));
+        assert_eq!(sel.suggested_name(Lang::En), "Gold Ring — Fire Resistance + 1 more");
+        assert_eq!(short_mod("#% increased Rarity of Items found in Map"), "Rarity of Items");
+        assert_eq!(short_mod("+# to maximum Life"), "maximum Life");
     }
 
     #[test]

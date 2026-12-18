@@ -1098,17 +1098,104 @@ pub fn add_change(changes: &mut Vec<Change>, change: Change) {
     }
 }
 
-/// A tier list's name to show: "currency->splinter" → "Currency › Splinter".
+/// A tier list's name to show: "currency->splinter" → "Currency › Splinters".
 pub fn list_label(list: &str) -> String {
     list.split("->").map(word_label).collect::<Vec<_>>().join(" › ")
 }
 
-/// A tier's name to show: "t1" → "T1", "exhide" → "Exhide".
+/// A tier's name to show: "t1" → "T1", "exhide" → "Hidden tier".
 pub fn tier_label(tier: &Tier) -> String {
     tier.names.iter().map(|n| word_label(n)).collect::<Vec<_>>().join(" + ")
 }
 
+/// NeverSink's tags that read as names in English ("exhide" is its hidden tier, "restex" what no other tier
+/// takes).
+fn known_word(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "exoticbases" => crate::tr!("Exotic bases"),
+        "rr" => crate::tr!("Rares"),
+        "rare" => crate::tr!("Rares"),
+        "rareeg" => crate::tr!("Rares (endgame)"),
+        "amuringeg" => crate::tr!("Amulets & rings (endgame)"),
+        "amuring" => crate::tr!("Amulets & rings"),
+        "beltseg" => crate::tr!("Belts (endgame)"),
+        "belts" => crate::tr!("Belts"),
+        "endgame" => crate::tr!("Endgame"),
+        "normalcraft" => crate::tr!("Crafting bases"),
+        "jewellery" => crate::tr!("Jewellery"),
+        "charms" => crate::tr!("Charms"),
+        "flasks" => crate::tr!("Flasks"),
+        "hidelayer" => crate::tr!("Hidden"),
+        "exhide" => crate::tr!("Hidden tier"),
+        "restex" => crate::tr!("The rest"),
+        "lowstrictnessshowlayer" => crate::tr!("Shown at low strictness"),
+        "conditionalhide" => crate::tr!("Hidden by condition"),
+        "conditionalhiders" => crate::tr!("Hidden by condition"),
+        "hiders" => crate::tr!("Hidden by condition"),
+        "decorators" => crate::tr!("Looks"),
+        "decorator" => crate::tr!("Looks"),
+        "salvagable" => crate::tr!("Salvage"),
+        "questlikeexception" => crate::tr!("Quest-like"),
+        "maplike" => crate::tr!("Map-like"),
+        "miscmapitemsextra" => crate::tr!("Map items"),
+        "anyremaining" => crate::tr!("Everything else"),
+        "leveling" => crate::tr!("Levelling"),
+        "normalmagic" => crate::tr!("Normal & magic"),
+        "normalmagicremarkable" => crate::tr!("Normal & magic"),
+        "progressivehide" => crate::tr!("Hidden as you level"),
+        "firstlevels" => crate::tr!("First areas"),
+        "uncut" => crate::tr!("Uncut"),
+        "splinter" => crate::tr!("Splinters"),
+        "emotions" => crate::tr!("Emotions"),
+        "omen" => crate::tr!("Omens"),
+        "essence" => crate::tr!("Essences"),
+        "currency" => crate::tr!("Currency"),
+        "waystones" => crate::tr!("Waystones"),
+        "waystone" => crate::tr!("Waystones"),
+        "fragments" => crate::tr!("Fragments"),
+        "relics" => crate::tr!("Relics"),
+        "jewels" => crate::tr!("Jewels"),
+        "catalysts" => crate::tr!("Catalysts"),
+        "gems" => crate::tr!("Gems"),
+        "generic" => crate::tr!("General"),
+        "general" => crate::tr!("General"),
+        "special" => crate::tr!("Special"),
+        "others" => crate::tr!("Others"),
+        "remaining" => crate::tr!("Others"),
+        "any" => crate::tr!("Any"),
+        "armours" => crate::tr!("Armours"),
+        "weapons" => crate::tr!("Weapons"),
+        "uniques" => crate::tr!("Uniques"),
+        "gold" => crate::tr!("Gold"),
+        "artifact" => crate::tr!("Artifacts"),
+        "artifactlike" => crate::tr!("Artifact-like"),
+        "chancing" => crate::tr!("Chancing bases"),
+        "exotic" => crate::tr!("Exotic"),
+        "sockets" => crate::tr!("Sockets"),
+        "universal" => crate::tr!("Any item"),
+        "life" => crate::tr!("Life"),
+        "mana" => crate::tr!("Mana"),
+        "supplieslow" => crate::tr!("Low supplies"),
+        "supplylow" => crate::tr!("Low supplies"),
+        "supplymagic" => crate::tr!("Magic supplies"),
+        "magic" => crate::tr!("Magic"),
+        "extra" => crate::tr!("Extra"),
+        _ => return None,
+    })
+}
+
 fn word_label(word: &str) -> String {
+    if let Some(known) = known_word(word) {
+        return known.to_string();
+    }
+    // "jewelleryeg": NeverSink's endgame version of a list.
+    if let Some(known) = word.strip_suffix("eg").and_then(known_word) {
+        return crate::tr!("{} (endgame)", known);
+    }
+    // "t1_top" → "T1 Top".
+    if word.contains('_') {
+        return word.split('_').filter(|p| !p.is_empty()).map(word_label).collect::<Vec<_>>().join(" ");
+    }
     if word.len() <= 3 {
         return word.to_uppercase();
     }
@@ -1451,8 +1538,9 @@ Item Level: 80
         add_change(&mut c, look(Style { font_size: Some(40), ..Style::default() }));
         add_change(&mut c, look(Style { text: Some([1, 2, 3, 255]), ..Style::default() }));
         assert_eq!(c[1], look(Style { font_size: Some(40), text: Some([1, 2, 3, 255]), ..Style::default() }));
-        assert_eq!(list_label("currency->splinter"), "Currency › Splinter");
-        assert_eq!(list_label("rr->jewelleryeg"), "RR › Jewelleryeg");
+        assert_eq!(list_label("currency->splinter"), "Currency › Splinters");
+        assert_eq!(list_label("rr->jewelleryeg"), "Rares › Jewellery (endgame)");
+        assert_eq!(list_label("rr->somethingnew"), "Rares › Somethingnew");
     }
 
     /// A real filter (`POVER_FILTER`, a path) reads and writes back the same, and has tier lists.

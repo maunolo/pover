@@ -66,6 +66,13 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("flask", "Flask", "Flasks", "Frasco", "Frascos"),
     ("currency", "Currency", "Currencies", "Moeda", "Moedas"),
     ("spirit", "Spirit", "Spirit", "Espírito", "Espírito"),
+    ("hideout", "Hideout", "Hideouts", "Esconderijo", "Esconderijos"),
+    // The campaign's permanent bonuses, as their item tooltips name them.
+    ("cold_res", "Cold Resistance", "Cold Resistance", "Resistência a Frio", "Resistência a Frio"),
+    ("fire_res", "Fire Resistance", "Fire Resistance", "Resistência a Fogo", "Resistência a Fogo"),
+    ("lightning_res", "Lightning Resistance", "Lightning Resistance", "Resistência a Raios", "Resistência a Raios"),
+    ("max_life", "Maximum Life", "Maximum Life", "Vida Máxima", "Vida Máxima"),
+    ("max_mana", "Maximum Mana", "Maximum Mana", "Mana Máxima", "Mana Máxima"),
     ("quality", "Quality", "Quality", "Qualidade", "Qualidade"),
     // An item's own defences, as its tooltip names them (Runic Ward is 1.0's: its Portuguese word is a guess).
     ("armour", "Armour", "Armour", "Armadura", "Armadura"),
@@ -111,7 +118,7 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     ("bloodmark", "Bloodmark", "Bloodmarks", "Marca de Sangue", "Marcas de Sangue"),
     ("bloodforged", "Bloodforged", "Bloodforged", "Forjado em Sangue", "Forjados em Sangue"),
-    ("reforging_bench", "Reforging Bench", "Reforging Benches", "Bancada de Reforja", "Bancadas de Reforja"),
+    ("reforging_bench", "Forgemaster's Bench", "Forgemaster's Benches", "Bancada de Reforja", "Bancadas de Reforja"),
     // Where the game picks its loot filter.
     ("filter_option", "Options → Game → Item Filter", "", "Opções → Jogo → Filtro de Itens", ""),
 ];
@@ -167,6 +174,12 @@ fn game_words(text: &str, game: Lang) -> String {
     out
 }
 
+/// A text with `{g:...}` game words (data written in Portuguese, such as the campaign bonuses), with the words in
+/// the game client's language.
+pub fn game_text(text: &str) -> String {
+    if text.contains("{g:") { game_words(text, game_lang()) } else { text.to_string() }
+}
+
 /// A game word of [`GAME_TERMS`] ("item_level", "essence"...) in the game client's language.
 pub fn game_word(key: &str) -> String {
     term(key, false)
@@ -191,6 +204,11 @@ fn term(key: &str, plural: bool) -> String {
 /// Pover's language. The windows draw again with it at their next render.
 pub fn set_lang(lang: Lang) {
     LANG.store(lang as u8, Ordering::Relaxed);
+}
+
+/// A number Pover wrote ("0.88", "12.5%") with the app language's decimal mark: a comma in Portuguese.
+pub fn decimal(text: &str) -> String {
+    if lang() == Lang::Pt { text.replace('.', ",") } else { text.to_string() }
 }
 
 pub fn lang() -> Lang {

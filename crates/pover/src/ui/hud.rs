@@ -2,11 +2,10 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    WindowControlArea, div, px, rgb, rgba,
+    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::data::BonusCategory;
-use pover_core::level::LevelInfo;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::timer::{TimerStatus, format_seconds};
@@ -15,9 +14,7 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::widgets::{
-    check_line, chip, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target,
-};
+use crate::ui::widgets::{check_line, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
 
 pub struct Hud {
     slot: Slot,
@@ -34,11 +31,13 @@ impl Hud {
 
 pub fn bonus_color(cat: &BonusCategory) -> u32 {
     match cat {
-        BonusCategory::Resist => theme::INFO,
-        BonusCategory::Spirit => theme::TAG_TOWN,
-        BonusCategory::Passive => theme::GOLD,
-        BonusCategory::Vitals => theme::GOOD,
-        BonusCategory::Choice | BonusCategory::Other => theme::TEXT,
+        BonusCategory::Resist => theme::info(),
+        BonusCategory::Spirit => theme::tag_town(),
+        BonusCategory::Passive => theme::gold(),
+        BonusCategory::Vitals => theme::good(),
+        // A pick of the player's: its own colour, apart from the plain "other" rewards.
+        BonusCategory::Choice => 0xf472b6,
+        BonusCategory::Other => theme::text(),
     }
 }
 
@@ -58,55 +57,78 @@ impl Render for Hud {
         let area_id = s.game.area_id.clone().unwrap_or_default();
         let area_name = s.data.area_name(&area_id).to_string();
         let act = s.data.act_of(&area_id).filter(|a| *a <= s.data.last_act());
-        let level = LevelInfo::new(s.game.char_level, s.game.area_level);
+        let level = s.level_info();
         let view = s.guide.view(s.data, &s.config.guide);
+        // In a hideout (or anywhere outside the acts), the act of the step the guide is on.
+        let act = act.or_else(|| view.current.map(|st| st.act));
 
         let (prev, next, hide) = (self.state.clone(), self.state.clone(), self.state.clone());
-        let header = div()
-            .h(sz(26.))
-            .px(sz(8.))
-            .flex()
-            .items_center()
-            .gap(sz(6.))
-            .border_b_1()
-            .border_color(rgb(theme::BORDER))
-            .child(
-                div()
-                    .id("hud-drag")
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(sz(6.))
-                    .overflow_hidden()
-                    .window_control_area(WindowControlArea::Drag)
-                    .child(div().text_color(rgb(theme::FAINT)).text_size(sz(11.)).child("⋮⋮"))
-                    .children(act.map(|a| {
-                        div()
-                            .text_size(sz(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child(tr!("Act {}", a))
-                    }))
-                    .child(div().text_size(sz(12.)).text_color(rgb(theme::MUTED)).child(if act.is_some() {
-                        format!("· {area_name}")
-                    } else {
-                        area_name
-                    })),
-            )
-            .child(div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::FAINT)).child(format!(
-                "{}/{}",
-                (view.index + 1).min(view.total),
-                view.total
-            )))
-            .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
-            .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
-            .child(icon_button("hud-hide", "×", move |_, _, cx| {
-                hide.update(cx, |s, cx| {
-                    s.hud_hidden = true;
-                    cx.notify();
-                })
-            }));
+        let header =
+            div()
+                .h(sz(26.))
+                .px(sz(8.))
+                .flex()
+                .items_center()
+                .gap(sz(6.))
+                .border_b_1()
+                .border_color(rgb(theme::border()))
+                .child(
+                    div()
+                        .id("hud-drag")
+                        .flex_1()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .gap(sz(6.))
+                        .overflow_hidden()
+                        .window_control_area(WindowControlArea::Drag)
+                        .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
+                        .children(act.map(|a| {
+                            div()
+                                .text_size(sz(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(tr!("Act {}", a))
+                        }))
+                        .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
+                            format!("· {area_name}")
+                        } else {
+                            area_name
+                        })),
+                )
+                .child(
+                    // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
+                    div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
+                        let act_now = view.current.map(|st| st.act);
+                        let in_act: Vec<usize> = view
+                            .steps
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, st)| Some(st.act) == act_now)
+                            .map(|(i, _)| i)
+                            .collect();
+                        match in_act.iter().position(|&i| i == view.index) {
+                            Some(n) => tr!("step {} of {}", n + 1, in_act.len()),
+                            None => tr!("step {} of {}", (view.index + 1).min(view.total), view.total),
+                        }
+                    }),
+                )
+                .child(
+                    div().id("hud-prev-tip").tooltip(crate::ui::widgets::tip(vec![tr!("Previous step").into()])).child(
+                        icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))),
+                    ),
+                )
+                .child(
+                    div().id("hud-next-tip").tooltip(crate::ui::widgets::tip(vec![tr!("Next step").into()])).child(
+                        icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))),
+                    ),
+                )
+                .child(icon_button("hud-hide", "×", move |_, _, cx| {
+                    hide.update(cx, |s, cx| {
+                        s.hud_hidden = true;
+                        cx.notify();
+                    })
+                }));
 
         let mut body = div().px(sz(10.)).py(sz(8.)).flex().flex_col().gap(sz(4.));
         match view.current {
@@ -119,13 +141,23 @@ impl Render for Hud {
                             .text_size(sz(14.))
                             .line_height(sz(18.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(highlighted(&step.title, range)),
                     ),
                 );
                 let line = |text: String, color: u32| {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
                 };
+                // The character well past the step's area (a guide left behind, a new character on an old run):
+                // say so, and how to catch up.
+                let area_top =
+                    s.data.area(&step.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32);
+                if let (Some(c), Some(top)) = (level.char_level, area_top)
+                    && c >= top + 6
+                {
+                    body = body
+                        .child(line(tr!("Level {}: this step is for level {} · › to catch up", c, top), theme::warn()));
+                }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
                 let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
                     let state = self.state.clone();
@@ -135,10 +167,17 @@ impl Render for Hud {
                     })
                 };
                 for (i, b) in bonuses_of(s.data, step).into_iter().enumerate() {
-                    body = body.child(check(("hud-bonus", i), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
+                    body = body.child(check(
+                        ("hud-bonus", i),
+                        bonus_key(b),
+                        pover_core::i18n::game_text(&b.title),
+                        bonus_color(&b.cat),
+                    ));
                 }
+                // A bullet only for a list: one note reads as a sentence.
+                let list = step.notes.len() > 1;
                 for n in step.notes.iter().take(4) {
-                    body = body.child(line(format!("· {n}"), theme::MUTED));
+                    body = body.child(line(if list { format!("· {n}") } else { n.clone() }, theme::muted()));
                 }
                 if s.config.guide.show_optionals {
                     for (i, o) in step.optionals.iter().enumerate().take(3) {
@@ -146,7 +185,7 @@ impl Render for Hud {
                             ("hud-opt", i),
                             optional_key(&step.id, i),
                             tr!("(optional) {}", o.text),
-                            theme::MUTED,
+                            theme::muted(),
                         ));
                     }
                 }
@@ -164,11 +203,11 @@ impl Render for Hud {
                             .px(sz(6.))
                             .py(sz(4.))
                             .rounded(px(4.))
-                            .bg(rgba(theme::with_alpha(theme::GOLD, 0.10)))
+                            .bg(rgba(theme::with_alpha(theme::gold(), 0.10)))
                             .flex()
                             .items_center()
                             .gap(sz(6.))
-                            .child(div().text_size(sz(12.)).text_color(rgb(theme::GOLD)).child("◆"))
+                            .child(div().text_size(sz(12.)).text_color(rgb(theme::gold())).child("◆"))
                             .child(
                                 div()
                                     .flex_1()
@@ -178,10 +217,10 @@ impl Render for Hud {
                                         div()
                                             .text_size(sz(12.))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::GOLD))
+                                            .text_color(rgb(theme::gold()))
                                             .child(tr!("Make the most of the vendor visit")),
                                     )
-                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::MUTED)).child(if n == 1 {
+                                    .child(div().text_size(sz(11.)).text_color(rgb(theme::muted())).child(if n == 1 {
                                         tr!("1 favorite search available").to_string()
                                     } else {
                                         tr!("{} favorite searches available", n)
@@ -193,10 +232,10 @@ impl Render for Hud {
                                         .px(sz(5.))
                                         .rounded(px(3.))
                                         .border_1()
-                                        .border_color(rgb(theme::BORDER_HI))
+                                        .border_color(rgb(theme::border_hi()))
                                         .font_family(theme::FONT_MONO)
                                         .text_size(sz(11.))
-                                        .text_color(rgb(theme::TEXT))
+                                        .text_color(rgb(theme::text()))
                                         .child(key),
                                 )
                             }),
@@ -204,7 +243,7 @@ impl Render for Hud {
                 }
             }
             _ => {
-                body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::GOOD)).child(if view.finished {
+                body = body.child(div().text_size(sz(13.)).text_color(rgb(theme::good())).child(if view.finished {
                     tr!("Campaign complete")
                 } else {
                     tr!("No guide step for this area")
@@ -226,7 +265,7 @@ impl Render for Hud {
             .items_center()
             .gap(sz(8.))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::border()))
             .font_family(theme::FONT_MONO)
             .text_size(sz(12.))
             .when(show_timer, |d| {
@@ -234,7 +273,7 @@ impl Render for Hud {
                 d.child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if running { theme::TEXT } else { theme::MUTED }))
+                        .text_color(rgb(if running { theme::text() } else { theme::muted() }))
                         .child(format!("⏱ {}", format_seconds(s.timer.total_seconds()))),
                 )
                 .when(s.timer.state.run.is_some(), |d| {
@@ -242,19 +281,23 @@ impl Render for Hud {
                         div()
                             .flex()
                             .gap(sz(4.))
-                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::FAINT)).child(tr!("Act")))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::faint())).child(tr!("Act")))
                             .child(
                                 div()
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(format_seconds(s.timer.act_seconds(s.data.last_act()))),
                             ),
                     )
                 })
             })
             .when(level.char_level.is_some(), |d| {
-                let text = match level.area_level {
-                    Some(_) => tr!("Lv. {} ({})", level.char_level.unwrap_or(0), level.diff_label()),
-                    None => tr!("Lv. {}", level.char_level.unwrap_or(0)),
+                let c = level.char_level.unwrap_or(0);
+                // The gap in words ("1 over": you're a level above the area), coloured as the Campaign page's verdict.
+                let text = match (level.area_level, level.diff) {
+                    (Some(a), Some(d)) if d > 0 => tr!("Lv. {} · area {} · {} over", c, a, d),
+                    (Some(a), Some(d)) if d < 0 => tr!("Lv. {} · area {} · {} under", c, a, -d),
+                    (Some(a), _) => tr!("Lv. {} · area {}", c, a),
+                    (None, _) => tr!("Lv. {}", c),
                 };
                 d.child(div().text_color(rgb(level_color(&level.state))).child(text))
             })
@@ -262,20 +305,25 @@ impl Render for Hud {
             .when(show_timer, |d| {
                 let label = match (status, reason) {
                     (TimerStatus::Running, _) => None,
-                    (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::WARN)),
-                    (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::WARN)),
-                    (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::ACCENT)),
-                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::FAINT)),
+                    (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::warn())),
+                    (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::warn())),
+                    (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
+                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::faint())),
                 };
-                d.children(label.map(|(t, c)| chip(t, c).font_family(theme::FONT_UI)))
+                // A status in words, not a button: it can't be clicked.
+                d.children(
+                    label.map(|(t, c)| {
+                        div().font_family(theme::FONT_UI).text_size(sz(11.5)).text_color(rgb(c)).child(t)
+                    }),
+                )
             });
 
         let content = div()
             .w(sz(364.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgba(theme::with_alpha(theme::BORDER_HI, alpha)))
-            .bg(rgba(theme::with_alpha(theme::BG, alpha)))
+            .border_color(rgba(theme::with_alpha(theme::border_hi(), alpha)))
+            .bg(rgba(theme::with_alpha(theme::bg(), alpha)))
             .font_family(theme::FONT_UI)
             .flex()
             .flex_col()

@@ -364,4 +364,26 @@ mod tests {
         assert!(!v.finished);
         assert_eq!(v.index, 0);
     }
+
+    #[test]
+    fn acts_four_to_six_lead_on_to_the_endgame_town() {
+        let (d, cfg) = setup();
+        // Act 4's last step sails on to Oriath Harbour.
+        let mut g = Guide::new(Some("a4-22".into()), false);
+        g.on_area(&d, &cfg, "g4_11_2", true, 0);
+        g.on_area(&d, &cfg, "g5_1", false, 10_000);
+        assert_eq!(g.view(&d, &cfg).current.unwrap().id, "a5-01");
+        // A dream visited out of order keeps the guide on the Corrupted Expanse step.
+        let mut g = Guide::new(Some("a6-02".into()), false);
+        g.on_area(&d, &cfg, "g6_1", true, 0);
+        g.on_area(&d, &cfg, "g6_3", false, 10_000);
+        assert_eq!(g.view(&d, &cfg).current.unwrap().id, "a6-02");
+        // The Beast's step ends the campaign in the endgame town.
+        let last = d.steps.last().unwrap();
+        assert_eq!(last.target.as_deref(), Some("g_endgame_town"));
+        let mut g = Guide::new(Some(last.id.clone()), false);
+        g.on_area(&d, &cfg, &last.area, true, 0);
+        g.on_area(&d, &cfg, "g_endgame_town", false, 10_000);
+        assert!(g.view(&d, &cfg).finished);
+    }
 }

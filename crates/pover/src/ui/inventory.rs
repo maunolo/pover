@@ -13,7 +13,7 @@ use gpui::{
 };
 use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
 use pover_core::pob::{Selection, Summary, UpgradeFocus, WornItem};
-use pover_core::tr;
+use pover_core::{i18n, tr};
 
 use crate::images::Picture;
 use crate::theme;
@@ -42,6 +42,10 @@ pub(crate) fn art(item: &WornItem) -> Option<&'static str> {
         .then(|| inventory::unique_art(item.name.as_deref()?))
         .flatten()
         .or_else(|| inventory::base_art(item.base.as_deref()?))
+        // A magic item's base is inside its name ("Rawhide Belt of the Whelping").
+        .or_else(|| {
+            (item.rarity.as_deref() == Some("MAGIC")).then(|| inventory::base_art_in(item.name.as_deref()?)).flatten()
+        })
 }
 
 /// The colour of PoB's rarity, as the item popup draws it.
@@ -60,7 +64,6 @@ pub(crate) fn line_color(kind: &str) -> u32 {
         "fractured" => 0xc9a66b,
         "desecrated" => 0xd88a6a,
         "crafted" => 0xb8c6ff,
-        "unsupported" => theme::FAINT,
         _ => 0x8ea8ff,
     }
 }
@@ -74,30 +77,193 @@ fn block(kind: &str) -> u8 {
     }
 }
 
+/// What a line is, said beside it when its colour means something ("implicit", "fractured"...): the colour is
+/// never the only sign.
+fn line_tag(kind: &str) -> Option<String> {
+    Some(match kind {
+        "implicit" => tr!("implicit").to_string(),
+        "enchant" => tr!("enchant").to_string(),
+        "rune" => i18n::game_word("rune").to_lowercase(),
+        "fractured" => i18n::game_word("fractured").to_lowercase(),
+        "desecrated" => i18n::game_word("desecrated").to_lowercase(),
+        "crafted" => tr!("crafted").to_string(),
+        _ => return None,
+    })
+}
+
+/// An item's lines as the game's tooltip has them, left-aligned: enchantments and runes, implicits and the others
+/// apart with a rule; each line in its colour, with what it is beside it when the colour means something. A line
+/// Path of Building doesn't calculate (`unsupported`) is grey and says so. `first`: a rule above the first block too.
+pub(crate) fn item_lines<'a>(
+    lines: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
+    size: f32,
+    first: bool,
+) -> Vec<Div> {
+    item_lines_tiered(lines, size, first, |_| None)
+}
+
+/// A modifier line's tier on the card. A hybrid modifier's lines ("+73 to Evasion Rating" and "+25 to maximum
+/// Energy Shield") are one modifier: the tier is on its first line, and a bar at the left joins them.
+#[derive(Clone)]
+enum LineTier {
+    One(String),
+    First(String),
+    Rest,
+}
+
+/// [`item_lines`], each line with its modifier's tier beside it ("T2") when `tier` knows it.
+fn item_lines_tiered<'a>(
+    lines: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
+    size: f32,
+    first: bool,
+    tier: impl Fn(&str) -> Option<LineTier>,
+) -> Vec<Div> {
+    let mut out = Vec::new();
+    let mut last = None;
+    for (text, kind, unsupported) in lines {
+        let b = block(kind);
+        if last != Some(b) {
+            if last.is_some() || first {
+                out.push(div().h(px(1.)).mt(px(4.)).mb(px(2.)).bg(rgb(theme::border_hi())));
+            }
+            last = Some(b);
+        }
+        let t = tier(text);
+        let hybrid = matches!(t, Some(LineTier::First(_) | LineTier::Rest));
+        let badge = match t {
+            Some(LineTier::One(s) | LineTier::First(s)) => Some(s),
+            _ => None,
+        };
+        out.push(
+            div()
+                .pt(px(2.))
+                .when(hybrid, |d| d.border_l_2().border_color(rgb(theme::border_hi())).pl(px(5.)))
+                .flex()
+                .items_baseline()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(size))
+                        .text_color(rgb(if unsupported { theme::faint() } else { line_color(kind) }))
+                        .child(text.to_string()),
+                )
+                .children(
+                    match (line_tag(kind), unsupported) {
+                        (Some(t), true) => Some(tr!("{} · not counted", t)),
+                        (None, true) => Some(tr!("not counted").to_string()),
+                        (t, false) => t,
+                    }
+                    .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
+                )
+                .children(badge.map(|t| {
+                    div()
+                        .flex_none()
+                        .px(px(3.))
+                        .rounded(px(2.))
+                        .bg(rgb(theme::panel_hi()))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::muted()))
+                        .child(t)
+                })),
+        );
+    }
+    out
+}
+
 /// An item's name, base and mods, laid out as the game's tooltip.
 ///
 /// Block layout, not a flex column: a column measures a line's height before its width is known, so a long mod
 /// that wraps (in a tooltip) would run into the next line.
+/// The item card's width: wide enough that a long modifier ("Leech 8.52% of Physical Attack Damage as Life") keeps
+/// to one line.
+const CARD_W: f32 = 340.;
+/// How far the card keeps from the window's edges: clear of the title bar and the status bar.
+const CARD_MARGIN: f32 = 34.;
+/// Where a card that would run past the window's top lands instead: below the page's tab bar (Equipment · Passive
+/// tree · Skills and its hint), not over it.
+const CARD_TOP: f32 = 138.;
+
+fn card_margins() -> gpui::Edges<gpui::Pixels> {
+    gpui::Edges { top: px(CARD_TOP), right: px(CARD_MARGIN), bottom: px(CARD_MARGIN), left: px(CARD_MARGIN) }
+}
+
 pub fn item_card(item: &WornItem) -> Div {
+    card_of(item, false)
+}
+
+/// An item's key numbers, as the hand editor reads it: item level and quality, then its defences with all that adds
+/// to them; and each modifier line's tier ("T2"), by its text.
+fn key_numbers(item: &WornItem) -> (Vec<String>, Vec<String>, HashMap<String, LineTier>) {
+    let mut facts = Vec::new();
+    if let Some(l) = item.item_level.filter(|l| *l > 0) {
+        facts.push(tr!("Item level {}", l).to_string());
+    }
+    if let Some(q) = item.quality.filter(|q| *q > 0) {
+        facts.push(format!("{} +{q}%", i18n::game_word("quality")));
+    }
+    let mut defences = Vec::new();
+    let mut tiers = HashMap::new();
+    if let Some(b) = pover_core::build_item::BuildItem::read(item) {
+        for d in b.craft.defences() {
+            let v = d.value.round() as i64;
+            let unit = if d.defence == pover_core::craft::Defence::Block { "%" } else { "" };
+            defences.push(format!("{} {v}{unit}", i18n::game_word(d.defence.word())));
+        }
+        if !b.unique {
+            for m in &b.craft.mods {
+                let Some((t, _)) = m.def.and_then(|id| b.craft.kind().tier(id)) else { continue };
+                let lines = b.craft.lines_of(m);
+                let hybrid = lines.len() > 1;
+                for (i, line) in lines.into_iter().enumerate() {
+                    let mark = match (hybrid, i) {
+                        (false, _) => LineTier::One(format!("T{t}")),
+                        (true, 0) => LineTier::First(format!("T{t}")),
+                        _ => LineTier::Rest,
+                    };
+                    tiers.insert(line, mark);
+                }
+            }
+        }
+    }
+    (facts, defences, tiers)
+}
+
+/// A row of facts ("Item level 82 · Quality +20%"), each kept whole: a line wraps between them, never inside one.
+fn fact_row(facts: &[String]) -> Div {
+    let last = facts.len().saturating_sub(1);
+    div().pt(px(3.)).flex().flex_wrap().font_family(theme::FONT_MONO).text_size(px(11.)).children(
+        facts.iter().enumerate().map(|(i, f)| {
+            div()
+                .whitespace_nowrap()
+                .text_color(rgb(theme::muted()))
+                .child(if i < last { format!("{f} · ") } else { f.clone() })
+        }),
+    )
+}
+
+/// The card of an item: its name, base and lines; `full`, also its key numbers and its modifiers' tiers.
+fn card_of(item: &WornItem, full: bool) -> Div {
     let color = rarity(item);
     let name = item.name.clone().unwrap_or_default();
     let base = item.base.clone().filter(|b| *b != name);
+    let (facts, defences, tiers) = if full { key_numbers(item) } else { Default::default() };
     let mut out = div()
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
-        .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)));
-    let mut last = None;
-    for line in &item.lines {
-        let b = block(&line.kind);
-        if last != Some(b) {
-            out = out.child(div().h(px(1.)).mt(px(5.)).mb(px(3.)).bg(rgb(theme::BORDER_HI)));
-            last = Some(b);
-        }
-        out = out.child(
-            div().pt(px(2.)).text_size(px(12.)).text_color(rgb(line_color(&line.kind))).child(line.text.clone()),
-        );
-    }
+        .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)))
+        .when(!facts.is_empty(), |d| d.child(fact_row(&facts)))
+        // The defences on a line of their own: what the item gives, apart from what it is.
+        .when(!defences.is_empty(), |d| d.child(fact_row(&defences)));
+    out = out.children(item_lines_tiered(
+        item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str(), l.unsupported)),
+        12.,
+        true,
+        |text| tiers.get(text).cloned(),
+    ));
     if !item.active {
-        out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Not in use")));
+        out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Not in use")));
     }
     out
 }
@@ -113,8 +279,8 @@ impl Render for ItemTip {
             .py(px(7.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::RAISED))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::raised()))
             .font_family(theme::FONT_UI)
             .child(item_card(&self.0))
     }
@@ -137,19 +303,35 @@ pub(crate) fn slot_box(
     let inner: AnyElement = match (file, item, icon) {
         (Some(f), _, _) => img(f).size_full().object_fit(ObjectFit::Contain).into_any_element(),
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
+        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item), and "empty"
+        // under it when there's room: never taken for a picture that didn't load.
         (None, None, Some(p)) => {
-            svg().path(p).size(px(side * 0.5)).text_color(rgb(theme::BORDER_HI)).into_any_element()
+            let outline =
+                svg().path(p).size(px(side * 0.5)).text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)));
+            if side >= 40. {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(outline)
+                    .child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).child(tr!("empty")))
+                    .into_any_element()
+            } else {
+                outline.into_any_element()
+            }
         }
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
-            div().text_size(px(10.)).text_color(rgb(theme::FAINT)).child(slot.to_string()).into_any_element()
+            div().text_size(px(10.)).text_color(rgb(theme::faint())).child(slot.to_string()).into_any_element()
         }
         (None, None, None) => div().into_any_element(),
     };
     let border = match item {
-        _ if on => rgba(theme::with_alpha(theme::ACCENT, 1.0)),
+        // The slot picked: a plain light ring, so the accent never reads as one of the legend's colours.
+        _ if on => rgba(theme::with_alpha(theme::text(), 0.9)),
         Some(i) => rgba(theme::with_alpha(rarity(i), 0.45)),
-        None => rgba(theme::with_alpha(theme::BORDER_HI, 1.0)),
+        None => rgba(theme::with_alpha(theme::border_hi(), 1.0)),
     };
     div()
         .id(id)
@@ -161,11 +343,11 @@ pub(crate) fn slot_box(
         .justify_center()
         .rounded(px(3.))
         .border_1()
-        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::ACCENT, 0.12))))
+        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::text(), 0.08))))
         .when(!on, |d| d.bg(rgb(SLOT_BG)))
         .border_color(border)
         .when(item.is_some_and(|i| !i.active), |d| d.opacity(0.5))
-        .when(item.is_some(), |d| d.cursor_pointer().hover(|d| d.border_color(rgb(theme::BORDER_HI))))
+        .when(item.is_some(), |d| d.cursor_pointer().hover(|d| d.border_color(rgb(theme::border_hi()))))
         .child(inner)
 }
 
@@ -204,12 +386,12 @@ impl MainWindow {
         let focus = self.state.read(cx).config.pob.upgrade_focus.get(&item.slot).copied().unwrap_or_default();
         let speed_kind = summary.speed_kind.clone();
         let mut card = div()
-            .w(px(300.))
+            .w(px(CARD_W))
             .p(px(10.))
             .rounded(px(6.))
             .border_1()
-            .border_color(rgb(theme::BORDER_HI))
-            .bg(rgb(theme::RAISED))
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::raised()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -224,7 +406,7 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(6.))
-                    .child(div().flex_1().min_w(px(0.)).child(item_card(item)))
+                    .child(div().flex_1().min_w(px(0.)).child(card_of(item, true)))
                     .child(icon_button(
                         "pob-item-close",
                         "✕",
@@ -256,7 +438,7 @@ impl MainWindow {
                 .flex_wrap()
                 .items_center()
                 .gap(px(4.))
-                .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("Look for")));
+                .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Look for")));
             for f in UpgradeFocus::ALL {
                 let slot = item.slot.clone();
                 look = look.child(choice(
@@ -326,8 +508,34 @@ impl MainWindow {
         for (i, (slot, p)) in boxes.iter().enumerate() {
             let b = item(("pob-inv", i), slot, p.w * cell, p.h * cell, cx);
             doll = doll.child(b.absolute().left(px(p.x * cell)).top(px(p.y * cell)));
+            // The other weapon set's small slots say which set they are, as the game's I / II tabs do.
+            if let Some(n) = inventory::weapon_set_of(slot).filter(|n| *n != weapon_set) {
+                doll = doll.child(
+                    div()
+                        .absolute()
+                        .left(px(p.x * cell + 2.))
+                        .top(px(p.y * cell + 2.))
+                        .px(px(3.))
+                        .rounded(px(2.))
+                        .bg(rgba(theme::with_alpha(theme::bg(), 0.85)))
+                        .border_1()
+                        .border_color(rgb(theme::border_hi()))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::muted()))
+                        .child(match n {
+                            1 => "I",
+                            2 => "II",
+                            _ => "III",
+                        }),
+                );
+            }
             if picked.as_deref() == Some(slot.as_str()) {
-                anchor = Some(((p.x + p.w) * cell + 8., p.y * cell));
+                // A slot in the lower half opens its card upward from the inventory's bottom edge: the card stays
+                // over the Equipment panel, never past its bottom and over the jewel row, and a tall card never
+                // climbs over the tab bar above (as one opening up from the gloves would).
+                let low = p.y + p.h / 2. > HEIGHT / 2.;
+                anchor = Some(((p.x + p.w) * cell + 8., if low { HEIGHT * cell } else { p.y * cell }, low));
             }
         }
 
@@ -335,17 +543,16 @@ impl MainWindow {
         let unplaced = summary.worn.iter().filter(|w| inventory::place(&w.slot, layout).is_none());
         let (jewels, other): (Vec<&WornItem>, Vec<&WornItem>) = unplaced.partition(|w| inventory::is_jewel(&w.slot));
         let jewel_cell = (cell * 0.8).max(MIN_CELL);
-        let row =
-            |label: &str, id: &'static str, items: &[&WornItem], cx: &mut Context<Self>| {
-                let mut r =
-                    div().flex().flex_wrap().justify_center().items_center().gap(px(5.)).child(
-                        div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(label.to_string()),
-                    );
-                for (i, w) in items.iter().enumerate() {
-                    r = r.child(item((id, i), &w.slot, jewel_cell, jewel_cell, cx));
-                }
-                r
-            };
+        let row = |label: &str, id: &'static str, items: &[&WornItem], cx: &mut Context<Self>| {
+            let mut r =
+                div().flex().flex_wrap().justify_center().items_center().gap(px(5.)).child(
+                    div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(label.to_string()),
+                );
+            for (i, w) in items.iter().enumerate() {
+                r = r.child(item((id, i), &w.slot, jewel_cell, jewel_cell, cx));
+            }
+            r
+        };
         let jewel_row = (!jewels.is_empty()).then(|| row(tr!("Jewels"), "pob-inv-jewel", &jewels, cx));
         let other_row = (!other.is_empty()).then(|| row(tr!("Also worn"), "pob-inv-other", &other, cx));
 
@@ -353,22 +560,18 @@ impl MainWindow {
         let open = picked.as_deref().and_then(|slot| worn.get(slot).copied()).cloned();
         let card = open.map(|w| self.pob_item_card(summary, &w, cx));
         match (card, anchor) {
-            (Some(card), Some((x, y))) => {
-                doll =
-                    doll.child(
-                        div().absolute().left(px(x)).top(px(y)).child(
-                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
-                        ),
-                    );
+            (Some(card), Some((x, y, low))) => {
+                let corner = if low { gpui::Corner::BottomLeft } else { gpui::Corner::TopLeft };
+                doll = doll.child(div().absolute().left(px(x)).top(px(y)).child(
+                    deferred(anchored().anchor(corner).snap_to_window_with_margin(card_margins()).child(card))
+                        .with_priority(1),
+                ));
             }
             (Some(card), None) => {
                 // A jewel or an item below the inventory: its card opens above the rows.
-                doll =
-                    doll.child(
-                        div().absolute().left(px(WIDTH * cell / 2. - 150.)).bottom(px(0.)).child(
-                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
-                        ),
-                    );
+                doll = doll.child(div().absolute().left(px(WIDTH * cell / 2. - CARD_W / 2.)).bottom(px(0.)).child(
+                    deferred(anchored().snap_to_window_with_margin(card_margins()).child(card)).with_priority(1),
+                ));
             }
             _ => {}
         }

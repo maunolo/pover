@@ -4,20 +4,29 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    px, rgb, rgba,
+    Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, div, px, rgb, rgba,
 };
 use pover_core::config::SavedSearch;
 use pover_core::i18n::Lang;
 use pover_core::item_search::catalog;
 use pover_core::mod_regex::{ModKind, base_class};
-use pover_core::regex_library::{LibraryEntry, LibraryGroup, entries, entry_of, is_favorite, toggle_favorite};
+use pover_core::regex_library::{LibraryEntry, LibraryGroup, entries, entry_of, toggle_favorite};
 use pover_core::tr;
 
 use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{LibFilter, MainWindow, RegexView, flip};
-use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle, type_icon};
+use crate::ui::widgets::{
+    button, choice, icon_button, link, panel, primary_button, section_title, tip, toggle, type_icon,
+};
+
+thread_local! {
+    /// The search typed by hand that is open, as it was when opened.
+    static ORIGINAL: std::cell::RefCell<Option<SavedSearch>> = const { std::cell::RefCell::new(None) };
+    /// The search "+ Type a search" made, until it is saved: Cancel takes it away.
+    static NEW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 /// The builder a saved search was made in; `Library` when it was typed by hand, imported without its picks, or
 /// ready-made.
@@ -51,18 +60,24 @@ pub(crate) fn search_icon(s: &SavedSearch) -> Option<&'static str> {
 /// What a saved search is, on its line: the builder's name, or "Typed".
 fn kind_label(view: RegexView) -> &'static str {
     match view {
-        RegexView::Library => tr!("Typed"),
+        RegexView::Library => tr!("Typed by hand"),
         v => v.label(),
     }
 }
 
 /// A saved search's tile: the icon of what it looks for, or "</>" for one typed by hand.
 fn search_tile(path: Option<&'static str>) -> Div {
-    let tile =
-        div().size(px(26.)).flex_none().flex().items_center().justify_center().rounded(px(3.)).bg(rgb(theme::PANEL_HI));
+    let tile = div()
+        .size(px(26.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .bg(rgb(theme::panel_hi()));
     match path {
-        Some(p) => tile.child(type_icon(Some(p), 16., theme::MUTED)),
-        None => tile.font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::FAINT)).child("</>"),
+        Some(p) => tile.child(type_icon(Some(p), 16., theme::muted())),
+        None => tile.font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(theme::faint())).child("</>"),
     }
 }
 
@@ -109,17 +124,19 @@ impl MainWindow {
             .filter(|s| query.is_empty() || s.name.to_lowercase().contains(&query))
             .collect();
 
+        let pasted = !self.query("rx-import", cx).trim().is_empty();
         let import = self.pages.regex_import.then(|| {
             let input = self.search_input("rx-import", tr!("Paste searches exported by Pover or Guia do Exilado"), cx);
             panel().child(section_title(tr!("Import searches"))).child(input).child(
                 div()
                     .flex()
                     .gap(px(6.))
-                    .child(primary_button(
+                    // Dimmed until something is pasted.
+                    .child(div().when(!pasted, |d| d.opacity(0.45)).child(primary_button(
                         "rx-imp-ok",
                         tr!("Import"),
                         cx.listener(|this, _, _, cx| this.import_searches(cx)),
-                    ))
+                    )))
                     .child(button(
                         "rx-imp-cancel",
                         tr!("Cancel"),
@@ -155,7 +172,7 @@ impl MainWindow {
 
         let mut list = panel().gap(px(0.)).p(px(4.));
         if shown.is_empty() {
-            list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::MUTED)).child(
+            list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(
                 if saved.is_empty() {
                     tr!("No saved searches yet. Build one in the tabs above, or star a ready-made one below.")
                 } else {
@@ -198,7 +215,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(rgb(theme::MUTED)).child(tr!(
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Your saved searches. Star the ones you want in the quick menu: press {} in game with a stash or vendor open and pick one with 1–9. Edit opens the builder a search was made in.",
                 if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
             )))
@@ -224,8 +241,8 @@ impl MainWindow {
             .flex_none()
             .text_size(px(15.))
             .cursor_pointer()
-            .text_color(rgb(if s.fav { theme::GOLD } else { theme::FAINT }))
-            .hover(|d| d.text_color(rgb(theme::GOLD)))
+            .text_color(rgb(if s.fav { theme::gold() } else { theme::faint() }))
+            .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if s.fav { "★" } else { "☆" })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state.update(cx, |s, cx| {
@@ -244,52 +261,81 @@ impl MainWindow {
             .px(px(6.))
             .py(px(3.))
             .rounded(px(4.))
-            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::ACCENT, 0.08))))
-            .hover(|d| d.bg(rgb(theme::PANEL_HI)))
+            .when(open, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.08))))
+            .hover(|d| d.bg(rgb(theme::panel_hi())))
             .child(star)
             .child(search_tile(search_icon(s)))
+            // Its name, and under it what Copy and the quick menu paste (all of it on hover).
             .child(
                 div()
+                    .id(ElementId::Name(format!("rx-text:{id}").into()))
                     .flex_1()
                     .min_w(px(0.))
-                    .truncate()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if first.is_empty() { theme::FAINT } else { theme::TEXT }))
-                    .child(if s.name.trim().is_empty() { tr!("(no name)").to_string() } else { s.name.clone() }),
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(if first.is_empty() { theme::faint() } else { theme::text() }))
+                            .child(if s.name.trim().is_empty() {
+                                tr!("(no name)").to_string()
+                            } else {
+                                s.name.clone()
+                            }),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::faint()))
+                            .child(if first.is_empty() { tr!("(empty)").to_string() } else { first.clone() }),
+                    )
+                    .when(!first.is_empty(), |d| {
+                        d.tooltip(tip(s
+                            .variants
+                            .iter()
+                            .filter(|v| !v.trim().is_empty())
+                            .map(|v| SharedString::from(v.clone()))
+                            .collect()))
+                    }),
             )
             .when(variants > 1, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::FAINT)).child(tr!("{} variants", variants)))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("{} variants", variants)))
             })
-            .when(too_long, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::DANGER)).child(tr!("Too long"))))
-            .child(
-                div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::MUTED)).child(kind_label(view)),
-            )
+            .when(too_long, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!("Too long")))
+            })
+            .child(div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(
+                // A copy of a ready-made search (with its icon) says so, not "Typed".
+                if view == RegexView::Library && entry_of(s).is_some() { tr!("Ready-made") } else { kind_label(view) },
+            ))
             .child(button(
                 ElementId::Name(format!("rx-copy:{id}").into()),
                 tr!("Copy"),
                 cx.listener(move |this, _, _, cx| {
                     if first.is_empty() {
-                        this.toast(tr!("This search is empty."), theme::WARN, cx);
+                        this.toast(tr!("This search is empty."), theme::warn(), cx);
                     } else {
                         this.copy_search(first.clone(), cx);
                     }
                 }),
             ))
-            .child(button(
+            // While it is open, its own Save / Save as new / Cancel are below; Edit keeps its place (hidden), so Copy
+            // and ✕ stay in their columns.
+            .child(div().when(open, |d| d.invisible()).child(button(
                 ElementId::Name(format!("rx-edit:{id}").into()),
-                if open { tr!("Done") } else { tr!("Edit") },
+                tr!("Edit"),
                 cx.listener(move |this, _, _, cx| {
-                    if this.pages.regex_edit.as_deref() == Some(edit_id.as_str()) {
-                        this.pages.regex_edit = None;
-                        cx.notify();
-                    } else {
-                        this.builder_open(&edit_id, cx);
+                    if !open {
+                        this.builder_open(&edit_id, cx)
                     }
                 }),
-            ))
+            )))
             .child(if asking {
-                div().text_color(rgb(theme::DANGER)).child(link(
+                div().text_color(rgb(theme::danger())).child(link(
                     ElementId::Name(format!("rx-del:{id}").into()),
                     tr!("Delete? Click again"),
                     cx.listener(move |this, _, _, cx| this.library_delete(&del_id, cx)),
@@ -362,7 +408,7 @@ impl MainWindow {
                             .w(px(16.))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format!("{}", vi + 1)),
                     )
                     .child(div().flex_1().font_family(theme::FONT_MONO).child(input))
@@ -370,13 +416,66 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if ok { theme::FAINT } else { theme::DANGER }))
+                            .text_color(rgb(if ok { theme::faint() } else { theme::danger() }))
                             .child(format!("{}/250", text.chars().count())),
                     ),
             );
         }
         let len = search.variants.len();
         let st = self.state.clone();
+        // The search as it was when opened: Cancel puts it back, Save as new keeps it beside the copy.
+        let before = ORIGINAL.with(|o| {
+            let mut o = o.borrow_mut();
+            if o.as_ref().is_none_or(|b| b.id != search.id) {
+                *o = Some(search.clone());
+            }
+            o.clone()
+        });
+        let changed = before.as_ref().is_some_and(|b| b.name != search.name || b.variants != search.variants);
+        // A new search is saved; one from the library is updated, in the builders' words.
+        let is_new = NEW.with(|n| n.borrow().as_deref() == Some(search.id.as_str()));
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(div().w(px(16.)))
+            .child(primary_button(
+                ElementId::Name(format!("rx-save:{id}").into()),
+                if is_new { tr!("Save") } else { tr!("Update") },
+                cx.listener(|this, _, _, cx| this.library_close(cx)),
+            ))
+            .when(changed, |d| {
+                d.child(button(
+                    ElementId::Name(format!("rx-save-new:{id}").into()),
+                    tr!("Save as new"),
+                    cx.listener(|this, _, _, cx| this.library_save_new(cx)),
+                ))
+            })
+            .child(button(
+                ElementId::Name(format!("rx-cancel:{id}").into()),
+                tr!("Cancel"),
+                cx.listener(|this, _, _, cx| this.library_cancel(cx)),
+            ))
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id(ElementId::Name(format!("rx-add-v-tip:{id}").into()))
+                    .child(link(ElementId::Name(format!("rx-add-v:{id}").into()), tr!("+ Variant"), {
+                        let id = id.clone();
+                        move |_, _, cx| {
+                            st.update(cx, |s, cx| {
+                                if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
+                                    x.variants.resize(len.max(1) + 1, String::new());
+                                }
+                                s.config_changed(cx);
+                            })
+                        }
+                    }))
+                    .tooltip(tip(vec![
+                        tr!("+ Variant").into(),
+                        tr!("Another line for the same search, e.g. one per item type. Copy and the quick menu paste the first; hover the search to see them all.").into(),
+                    ])),
+            );
         div()
             .flex()
             .flex_col()
@@ -385,23 +484,74 @@ impl MainWindow {
             .mr(px(6.))
             .mt(px(2.))
             .mb(px(8.))
+            .child(div().flex().items_center().gap(px(6.)).child(div().w(px(16.))).child(
+                div().text_size(px(11.)).text_color(rgb(theme::accent())).child(if is_new {
+                    tr!("A new search: Save keeps it, Cancel removes it.").to_string()
+                } else {
+                    tr!(
+                        "Editing \"{}\" from the library. Update keeps the changes, Cancel puts it back as it was.",
+                        before.as_ref().map_or(search.name.as_str(), |b| b.name.as_str())
+                    )
+                }),
+            ))
             .child(div().flex().items_center().gap(px(6.)).child(div().w(px(16.))).child(div().flex_1().child(name)))
             .child(lines)
-            .child(div().flex().items_center().gap(px(10.)).child(div().w(px(16.))).child(link(
-                ElementId::Name(format!("rx-add-v:{id}").into()),
-                tr!("+ Variant"),
-                move |_, _, cx| {
-                    st.update(cx, |s, cx| {
-                        if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == id) {
-                            x.variants.resize(len.max(1) + 1, String::new());
-                        }
-                        s.config_changed(cx);
-                    })
-                },
-            )))
+            .child(actions)
     }
 
-    /// The ready-made searches, by group: star one to keep it in the library (and the quick menu).
+    /// Closes the search typed by hand, keeping its changes.
+    fn library_close(&mut self, cx: &mut Context<Self>) {
+        ORIGINAL.with(|o| o.borrow_mut().take());
+        NEW.with(|n| n.borrow_mut().take());
+        self.pages.regex_edit = None;
+        self.state.update(cx, |s, cx| s.config_changed(cx));
+        cx.notify();
+    }
+
+    /// Keeps the changes as a new search, and the one opened as it was.
+    fn library_save_new(&mut self, cx: &mut Context<Self>) {
+        let Some(before) = ORIGINAL.with(|o| o.borrow_mut().take()) else { return self.library_close(cx) };
+        NEW.with(|n| n.borrow_mut().take());
+        self.drop_inputs(&format!("rx:{}:", before.id));
+        self.state.update(cx, |s, cx| {
+            let saved = &mut s.config.regex.saved;
+            if let Some(at) = saved.iter().position(|x| x.id == before.id) {
+                let mut copy = saved[at].clone();
+                copy.id = SavedSearch::default().id;
+                saved[at] = before;
+                saved.insert(at, copy);
+            }
+            s.config_changed(cx);
+        });
+        self.pages.regex_edit = None;
+        cx.notify();
+    }
+
+    /// Puts the search typed by hand back as it was when opened (a new one that was never saved goes away).
+    fn library_cancel(&mut self, cx: &mut Context<Self>) {
+        let before = ORIGINAL.with(|o| o.borrow_mut().take());
+        let id = self.pages.regex_edit.take();
+        let new = NEW.with(|n| n.borrow_mut().take());
+        let is_new = new.is_some() && new == id;
+        self.state.update(cx, |s, cx| {
+            let saved = &mut s.config.regex.saved;
+            if is_new {
+                saved.retain(|x| Some(&x.id) != id.as_ref());
+            } else if let Some(b) = before
+                && let Some(x) = saved.iter_mut().find(|x| x.id == b.id)
+            {
+                *x = b;
+            }
+            s.config_changed(cx);
+        });
+        // The inputs show the text put back.
+        if let Some(id) = id {
+            self.drop_inputs(&format!("rx:{id}:"));
+        }
+        cx.notify();
+    }
+
+    /// The ready-made searches, by group: + Library keeps one in the library (and the quick menu).
     fn library_ready(&mut self, ready: &[LibraryEntry], saved: &[SavedSearch], cx: &mut Context<Self>) -> Div {
         let mut p = panel().child(
             div()
@@ -413,16 +563,19 @@ impl MainWindow {
                 .child(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::FAINT))
-                        .child(tr!("Star one to keep it in your library and the quick menu.")),
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("+ Library adds one to your searches above, starred for the quick menu.")),
                 ),
         );
-        for group in [LibraryGroup::Essentials, LibraryGroup::Weapons] {
+        for group in [LibraryGroup::Essentials, LibraryGroup::Weapons, LibraryGroup::OffHand] {
             let items = ready.iter().filter(|e| e.group == group).map(|e| {
-                let fav = is_favorite(saved, &e.text);
+                // Not the library's star (that one puts a search in the quick menu): here it is in or not.
+                let held = saved.iter().any(|s| s.variants.contains(&e.text));
                 let (copy_text, star_entry) = (e.text.clone(), e.clone());
+                // Wide enough for four a row at the default size; a long name wraps instead of being cut.
                 div()
-                    .w(px(232.))
+                    .w(px(255.))
+                    .min_h(px(28.))
                     .flex()
                     .items_center()
                     .gap(px(6.))
@@ -430,37 +583,42 @@ impl MainWindow {
                     .py(px(2.))
                     .rounded(px(4.))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
-                    .bg(rgb(theme::PANEL_HI))
-                    .child(
+                    .border_color(rgb(theme::border()))
+                    .bg(rgb(theme::panel_hi()))
+                    // What it looks for: the item class, or the stat for the essentials.
+                    .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).line_height(px(15.)).child(e.name.clone()))
+                    .child(link(
+                        ElementId::Name(format!("lib-copy:{}", e.id).into()),
+                        tr!("Copy"),
+                        cx.listener(move |this, _, _, cx| this.copy_search(copy_text.clone(), cx)),
+                    ))
+                    .child(if held {
                         div()
-                            .id(ElementId::Name(format!("lib-star:{}", e.id).into()))
-                            .text_size(px(14.))
-                            .cursor_pointer()
-                            .text_color(rgb(if fav { theme::GOLD } else { theme::FAINT }))
-                            .hover(|d| d.text_color(rgb(theme::GOLD)))
-                            .child(if fav { "★" } else { "☆" })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .id(ElementId::Name(format!("lib-held:{}", e.id).into()))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("✓ In library"))
+                            .tooltip(tip(vec![tr!("Already in your searches above: star or delete it there.").into()]))
+                    } else {
+                        div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(link(
+                            ElementId::Name(format!("lib-star:{}", e.id).into()),
+                            tr!("+ Library"),
+                            cx.listener(move |this, _, _, cx| {
                                 let added = this.state.update(cx, |s, cx| {
                                     let added = toggle_favorite(&mut s.config.regex.saved, &star_entry);
                                     s.config_changed(cx);
                                     added
                                 });
                                 if added {
-                                    this.toast(tr!("Added to the library, starred."), theme::GOOD, cx);
+                                    this.toast(tr!("Added to the library, starred."), theme::good(), cx);
                                 }
-                            })),
-                    )
-                    .child(type_icon(e.class.and_then(icon), 14., theme::MUTED))
-                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(e.name.clone()))
-                    .child(link(
-                        ElementId::Name(format!("lib-copy:{}", e.id).into()),
-                        tr!("Copy"),
-                        cx.listener(move |this, _, _, cx| this.copy_search(copy_text.clone(), cx)),
-                    ))
+                            }),
+                        ))
+                    })
             });
             p = p
-                .child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::FAINT)).child(group.label()))
+                .child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(group.label()))
                 .child(div().flex().flex_wrap().gap(px(4.)).children(items));
         }
         p
@@ -476,6 +634,7 @@ impl MainWindow {
             ..Default::default()
         };
         let id = search.id.clone();
+        NEW.with(|n| *n.borrow_mut() = Some(id.clone()));
         self.state.update(cx, |s, cx| {
             s.config.regex.saved.insert(0, search);
             s.config_changed(cx);

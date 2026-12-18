@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -33,6 +34,15 @@ const NINJA_GAP: Duration = Duration::from_millis(250);
 const IMAGE_GAP: Duration = Duration::from_millis(60);
 /// Largest picture kept.
 const IMAGE_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Requests queued or running, on every worker.
+static PENDING: AtomicUsize = AtomicUsize::new(0);
+
+/// No request is queued or running (debug builds: the benchmark waits for this before its screenshots).
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
+pub fn idle() -> bool {
+    PENDING.load(Ordering::SeqCst) == 0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Api {
@@ -111,7 +121,9 @@ impl Net {
             Api::Image => &self.images,
             _ => &self.trade,
         };
+        PENDING.fetch_add(1, Ordering::SeqCst);
         if queue.send(Job { api, url, body, save, reply }).is_err() {
+            PENDING.fetch_sub(1, Ordering::SeqCst);
             log::error!("net: worker thread is gone");
         }
         rx
@@ -146,7 +158,23 @@ fn worker(rx: mpsc::Receiver<Job>) {
     .map(|(api, rules)| (api, RateLimiter::new(rules)))
     .collect();
     let mut last: Option<Instant> = None;
+    #[cfg(debug_assertions)]
+    let fixtures = crate::bench::fixtures();
     for job in rx {
+        // The benchmark: a recorded answer, never the site (but to record one it has never seen).
+        #[cfg(debug_assertions)]
+        if let Some(fx) = &fixtures {
+            let replayed = replay(fx, &job);
+            if replayed.is_some() || !fx.recording() {
+                let answer = replayed.unwrap_or_else(|| {
+                    fx.missed(&job.url, job.body.as_deref());
+                    Err(NetError::Failed("benchmark: no recorded answer".into()))
+                });
+                let _ = job.reply.send(answer);
+                PENDING.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+        }
         let gap = match job.api {
             Api::Ninja | Api::Build => NINJA_GAP,
             Api::Image => IMAGE_GAP,
@@ -162,7 +190,50 @@ fn worker(rx: mpsc::Receiver<Job>) {
         if let Err(err) = &answer {
             log::warn!("net: {:?} failed: {err:?}", job.api);
         }
+        #[cfg(debug_assertions)]
+        if let Some(fx) = &fixtures {
+            record(fx, &job, &answer);
+        }
         let _ = job.reply.send(answer);
+        PENDING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// The benchmark's recorded answer to this request, if there is one.
+#[cfg(debug_assertions)]
+fn replay(fx: &crate::bench::Fixtures, job: &Job) -> Option<Answer> {
+    use crate::bench::Replay;
+    match fx.replay(&job.url, job.body.as_deref(), job.save.is_some())? {
+        Replay::Bytes(bytes) => {
+            let file = job.save.as_ref()?;
+            Some(save(file, &bytes).map(|_| String::new()).map_err(|e| NetError::Failed(e.to_string())))
+        }
+        Replay::Text(status, text) if (200..300).contains(&status) => {
+            // A picture whose bytes are missing: not recorded.
+            if job.save.is_some() {
+                return None;
+            }
+            Some(Ok(text))
+        }
+        Replay::Text(status, msg) => Some(Err(NetError::Status(status, msg))),
+    }
+}
+
+/// Keeps the site's answer for the benchmark's next runs (not a busy site or a failed connection).
+#[cfg(debug_assertions)]
+fn record(fx: &crate::bench::Fixtures, job: &Job, answer: &Answer) {
+    let body = job.body.as_deref();
+    match answer {
+        Ok(text) => match &job.save {
+            Some(file) => {
+                if let Ok(bytes) = std::fs::read(file) {
+                    fx.save(&job.url, body, 200, "", Some(&bytes));
+                }
+            }
+            None => fx.save(&job.url, body, 200, text, None),
+        },
+        Err(NetError::Status(status, msg)) => fx.save(&job.url, body, *status, msg, None),
+        Err(_) => {}
     }
 }
 

@@ -22,6 +22,12 @@ const SMALL_SIDE: u32 = 96;
 const POE2DB: &str = "https://cdn.poe2db.tw/image/";
 
 /// The address of a picture the trade site lists ("/gen/image/…png").
+/// Items the trade site lists without a picture (they can't be traded on the exchange): their art on poe2db.
+const UNLISTED: [(&str, &str); 2] = [
+    ("Albino Rhoa Feather", "Art/2DItems/Currency/CurrencyRhoaFeather.webp"),
+    ("Exotic Coinage", "Art/2DItems/Currency/Expedition/BarterRefreshCurrency.webp"),
+];
+
 fn official(image: &str) -> Option<String> {
     let url = if image.starts_with('/') { format!("{OFFICIAL}{image}") } else { image.to_string() };
     url.starts_with("https://").then_some(url)
@@ -34,6 +40,8 @@ pub enum Picture {
     Currency(String),
     /// An item base's art, by its path on poe2db's image server.
     Art(String),
+    /// A picture at this address (poe.ninja's own, for an item the trade site has none of).
+    Url(String),
 }
 
 pub struct Images {
@@ -67,6 +75,7 @@ impl Images {
     fn url(&mut self, picture: &Picture, data: Option<&Arc<TradeData>>) -> Option<String> {
         match picture {
             Picture::Art(path) => Some(format!("{POE2DB}{path}")),
+            Picture::Url(url) => url.starts_with("https://").then(|| url.clone()),
             Picture::Currency(name) => {
                 // The trade site's list when Pover has it (the newest), else the one kept with the pools.
                 if let Some(data) = data
@@ -81,6 +90,7 @@ impl Images {
                 }
                 let live = self.currency.as_ref().and_then(|(_, names)| names.get(name).cloned());
                 live.or_else(|| official(craft::data().pictures.get(name)?))
+                    .or_else(|| UNLISTED.iter().find(|(n, _)| n == name).map(|(_, path)| format!("{POE2DB}{path}")))
             }
         }
     }
@@ -122,6 +132,16 @@ fn shrink(file: &Path) -> anyhow::Result<PathBuf> {
 }
 
 impl Pover {
+    /// A currency's picture, or `fallback` (an address) when the trade site's list has none for that name.
+    pub fn currency_picture(&mut self, name: &str, fallback: Option<&str>) -> Picture {
+        let picture = Picture::Currency(name.to_string());
+        let data = self.market.data.clone();
+        match (self.market.images.url(&picture, data.as_ref()), fallback) {
+            (None, Some(url)) => Picture::Url(url.to_string()),
+            _ => picture,
+        }
+    }
+
     /// The files of these pictures that are on disk. The others start downloading (once each), and the windows
     /// redraw as each one arrives.
     pub fn pictures(&mut self, wanted: &[Picture], cx: &mut Context<Self>) -> HashMap<Picture, PathBuf> {

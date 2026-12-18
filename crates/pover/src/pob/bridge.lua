@@ -92,6 +92,8 @@ local function offenceOutput(output)
 	return output
 end
 
+local perUse
+
 local function pick(output)
 	local out = obj()
 	local off = offenceOutput(output)
@@ -101,10 +103,35 @@ local function pick(output)
 	for _, key in ipairs(DEFENCE) do
 		out[key] = num(output[key])
 	end
+	-- Each resistance's cap (75% unless the build raises it), so a resistance under it can say by how much.
+	local player = env() and env().player
+	local modDB = player and player.modDB
+	if modDB then
+		for _, elem in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+			local ok, max = pcall(function()
+				local over = modDB:Override(nil, elem .. "ResistMax")
+				if over then
+					return over
+				end
+				local sum = elem == "Chaos" and modDB:Sum("BASE", nil, "ChaosResistMax")
+					or modDB:Sum("BASE", nil, elem .. "ResistMax", "ElementalResistMax")
+				return math.min(data.misc.MaxResistCap, sum)
+			end)
+			if ok then
+				out[elem .. "ResistMax"] = num(max)
+			end
+		end
+	end
 	-- What Pover shows: the average hit (attacks: the main hand's, before accuracy) and the skill's whole DPS.
 	out.Hit = num(off.AverageHit) or num(off.MainHand and off.MainHand.AverageHit)
 		or num(off.OffHand and off.OffHand.AverageHit) or num(off.AverageDamage)
 	out.Dps = num(off.CombinedDPS) or num(off.TotalDPS)
+	-- A skill that hits once per use: PoB's number is the damage of one use. Its DPS is that times uses per
+	-- second (used back to back), so speed counts as it does for any other skill.
+	if perUse() and out.Dps then
+		out.PerUse = out.Dps
+		out.Dps = num(out.Dps * (num(off.Speed) or 0))
+	end
 	return out
 end
 
@@ -149,6 +176,8 @@ local function groups()
 	local list = arr()
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		local skills = arr()
+		local ids = arr()
+		local buffs = arr()
 		for _, activeSkill in ipairs(group.displaySkillList or { }) do
 			local ok, name = pcall(build.calcsTab.calcs.getActiveSkillDisplayName, activeSkill)
 			name = ok and clean(name) or ""
@@ -162,21 +191,35 @@ local function groups()
 				end
 			end
 			skills[#skills + 1] = name ~= "" and name or "?"
+			-- Its id: two skills of a group with one name ("Living Lightning", attack- and spell-triggered) differ in it.
+			ids[#ids + 1] = effect and effect.grantedEffect and effect.grantedEffect.id or ""
+			-- A buff, aura, banner or a skill that reserves spirit (a herald: its damage is the skill it triggers): shown
+			-- faint in the main skill's list. Else a buff dealing no damage itself.
+			local okb, b = pcall(function()
+				local t = activeSkill.skillTypes or { }
+				if t[SkillType.Persistent] or t[SkillType.HasReservation] or t[SkillType.Aura] or t[SkillType.Banner] then
+					return true
+				end
+				return (t[SkillType.Buff] and not (t[SkillType.Attack] or t[SkillType.Damage] or t[SkillType.Spell])) and true or false
+			end)
+			buffs[#buffs + 1] = okb and b or false
 		end
 		if #skills > 0 then
-			local supports = 0
+			local supports, unknown = 0, 0
 			for _, gem in ipairs(group.gemList or { }) do
 				local effect = gem.gemData and gem.gemData.grantedEffect
 				if effect and effect.support and gem.enabled ~= false then
 					supports = supports + 1
+				elseif not gem.gemData and gem.enabled ~= false and (gem.nameSpec or "") ~= "" then
+					-- A gem this Path of Building doesn't know (renamed or removed): it adds nothing.
+					unknown = unknown + 1
 				end
 			end
-			-- A buff or aura that deals no damage itself: shown faint in the main skill's list.
-			local ok, buff = pcall(function()
-				local types = group.displaySkillList[1].skillTypes or { }
-				return (types[SkillType.Buff] or types[SkillType.Aura] or types[SkillType.Persistent])
-					and not (types[SkillType.Attack] or types[SkillType.Damage] or types[SkillType.Spell]) and true or false
-			end)
+			-- The group faint when all its skills are.
+			local buff = true
+			for _, b in ipairs(buffs) do
+				buff = buff and b
+			end
 			list[#list + 1] = obj({
 				index = index,
 				label = clean(group.displayLabel or group.label) or ("#" .. index),
@@ -184,7 +227,10 @@ local function groups()
 				skills = skills,
 				active = group.mainActiveSkill or 1,
 				supports = supports,
-				buff = ok and buff or false,
+				unknown = unknown,
+				buff = buff,
+				buffs = buffs,
+				ids = ids,
 			})
 		end
 	end
@@ -328,24 +374,38 @@ local function modLines(item)
 				if text and text ~= "" then
 					local kind = list[2]
 					local explicit = list[2] == "explicit"
-					if modLine.extra then
-						-- PoB doesn't calculate it: without PoB's note, the kind says so.
+					-- PoB doesn't calculate it: without PoB's note, a flag says so (the line keeps its kind).
+					local unsupported = modLine.extra and true or nil
+					if unsupported then
 						text = text:gsub("%s*%(Not supported in PoB yet%)$", "")
-						kind = "unsupported"
-					elseif explicit then
+					end
+					if explicit then
 						kind = (modLine.fractured and "fractured") or (modLine.desecrated and "desecrated")
 							or (modLine.crafted and "crafted") or kind
 					end
 					-- An explicit line's side, when PoB knows it.
 					local affix = explicit and ((modLine.prefix and "prefix") or (modLine.suffix and "suffix")) or nil
 					for line in text:gmatch("[^\n]+") do
-						lines[#lines + 1] = obj({ text = line, kind = kind, explicit = explicit or nil, affix = affix })
+						lines[#lines + 1] = obj({
+							text = line, kind = kind, explicit = explicit or nil, affix = affix, unsupported = unsupported,
+						})
 					end
 				end
 			end
 		end
 	end
 	return lines
+end
+
+-- A weapon's own DPS as PoB's item tooltip has it (total, physical, elemental), from the hand it's in; nil for
+-- what isn't a weapon.
+local function weaponDps(item)
+	local data = item.weaponData and (item.weaponData[1] or item.weaponData[2])
+	local total = data and num(data.TotalDPS)
+	if not total or total <= 0 then
+		return nil
+	end
+	return obj({ total = total, physical = num(data.PhysicalDPS) or 0, elemental = num(data.ElementalDPS) or 0 })
 end
 
 -- Every item worn, for the Build page's inventory: every weapon set's, the equipment, flasks, charms, the jewels in
@@ -378,6 +438,7 @@ local function worn()
 				sockets = num(item.itemSocketCount),
 				runes = runes,
 				corrupted = item.corrupted and true or nil,
+				dps = weaponDps(item),
 			})
 		end
 	end
@@ -414,6 +475,14 @@ local function speedKind()
 		return nil
 	end
 	return (flags.attack and "attack") or (flags.spell and "spell") or nil
+end
+
+-- The main skill hits once per use (a travel skill like Whirling Blades): PoB shows its average damage, not a DPS.
+perUse = function()
+	local player = env() and env().player
+	local skill = player and player.mainSkill
+	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags
+	return flags and flags.showAverage and true or nil
 end
 
 -- ---------------------------------------------------------------- gems changed in Pover
@@ -637,6 +706,7 @@ local function summary()
 		weapon_set = activeWeaponSet(),
 		weapon_sets = weaponSetsUsed(),
 		speed_kind = speedKind(),
+		per_use = perUse(),
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,
@@ -762,6 +832,28 @@ local function applySelection(p)
 	end
 	if p.skill_set and build.skillsTab.skillSets[p.skill_set] then
 		build.skillsTab:SetActiveSkillSet(p.skill_set)
+	end
+	-- The character's level (a guide's step opened at its levels).
+	local level = tonumber(p.level)
+	if level and level >= 1 and level <= 100 and level == math.floor(level) and build.characterLevel ~= level then
+		build.characterLevel = level
+		build.characterLevelAutoMode = false
+		-- The resistance penalty of that level (poe2db's table), not PoB's endgame default: a levelling step's
+		-- resistances as the game shows them then.
+		local penalty = 0
+		for _, step in ipairs({ { 16, -10 }, { 33, -20 }, { 45, -30 }, { 54, -40 }, { 60, -50 }, { 65, -60 } }) do
+			if level >= step[1] then
+				penalty = step[2]
+			end
+		end
+		local config = build.configTab
+		config.input.resistancePenalty = penalty
+		local control = config.varControls and config.varControls.resistancePenalty
+		if control then
+			control:SelByValue(penalty, "val")
+		end
+		config:BuildModList()
+		build.buildFlag = true
 	end
 	local wanted = tonumber(p.weapon_set)
 	if wanted and wanted >= 1 and wanted <= weaponSetCount() and wanted == math.floor(wanted) then
@@ -1355,7 +1447,7 @@ local function gemColor(gemData)
 end
 
 -- One group's gems (p.group, else the main skill's), and what each support adds to the main skill: its boss DPS
--- and map hit without it.
+-- and map DPS without it (DPS on maps too: a support of speed adds nothing to a hit).
 function commands.skill(p)
 	needBuild()
 	local index = tonumber(p.group) or build.mainSocketGroup
@@ -1390,14 +1482,14 @@ function commands.skill(p)
 	for _, context in ipairs(contexts()) do
 		setContext(context)
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
-		local key = context == "map" and "Hit" or "Dps"
+		local key = "Dps"
 		local before = pick(base)[key]
 		for _, s in ipairs(supports) do
 			s.gem.enabled = false
 			local ok, out = pcall(calcFunc, nil, false, FAST)
 			s.gem.enabled = true
 			if ok then
-				s.out[context == "map" and "adds_hit" or "adds_dps"] = pct(pick(out)[key], before)
+				s.out[context == "map" and "adds_map" or "adds_dps"] = pct(pick(out)[key], before)
 			end
 		end
 	end

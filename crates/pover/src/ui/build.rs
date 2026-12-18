@@ -22,8 +22,8 @@ use crate::ui::build_stats::{self, Preview, stats_column};
 use crate::ui::inventory::{MAX_CELL, MIN_CELL};
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{
-    Segment, button, chip, choice, link, menu_panel, menu_row, panel, primary_button, section_title, segmented,
-    select_box, tip, toggle,
+    Segment, button, chip, choice, disabled_button, link, menu_panel, menu_row, panel, primary_button, section_title,
+    segmented, select_box, tip, toggle,
 };
 use crate::win32::window::open_external;
 
@@ -72,6 +72,16 @@ pub(crate) fn num(v: Option<f64>) -> String {
     v.map(pob::short_number).unwrap_or_else(|| "—".into())
 }
 
+/// The boss number's name. A skill that hits once per use has a DPS too: one use's damage times uses per second.
+pub(crate) fn boss_dps_label() -> &'static str {
+    tr!("Boss DPS")
+}
+
+/// "Pinnacle boss DPS".
+pub(crate) fn boss_kind_dps_label(kind: BossKind) -> String {
+    tr!("{} DPS", boss_label(kind))
+}
+
 pub(crate) fn boss_label(kind: BossKind) -> &'static str {
     match kind {
         BossKind::Boss => tr!("Map boss"),
@@ -95,7 +105,7 @@ pub(crate) fn delta(before: Option<f64>, after: Option<f64>) -> Option<(String, 
     if pc.abs() < 0.05 {
         return None;
     }
-    Some((format!("{pc:+.1}%"), if pc > 0. { theme::GOOD } else { theme::DANGER }))
+    Some((format!("{pc:+.1}%"), if pc > 0. { theme::good() } else { theme::danger() }))
 }
 
 /// What the skill's speed is counted in: attacks, casts, or uses.
@@ -123,7 +133,7 @@ pub(crate) fn focus_label(f: UpgradeFocus, speed_kind: Option<&str>) -> &'static
 }
 
 /// "1 support", "5 supports".
-fn supports(n: u32) -> String {
+pub(crate) fn supports(n: u32) -> String {
     if n == 1 { tr!("1 support").to_string() } else { tr!("{} supports", n) }
 }
 
@@ -143,7 +153,10 @@ pub(crate) fn saved_at(t: SystemTime) -> String {
 /// How to connect Path of Building, in three steps (each ticked once done when `ticks`): on the Build page until a
 /// build is calculated, and in the price check while no build is set.
 pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
-    let done = [s.pob.install.is_some(), !s.pob.builds.is_empty(), s.pob.summary.is_some()];
+    // A later step counts as done only once the ones before it are.
+    let installed = s.pob.install.is_some();
+    let saved = installed && !s.pob.builds.is_empty();
+    let done = [installed, saved, saved && s.pob.summary.is_some()];
     let steps = [
         tr!("Install Path of Building (PoE2) from pathofbuilding.community and open it once."),
         tr!("In it, make your build or import your character (Import/Export tab), and save it."),
@@ -151,30 +164,40 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
     ];
     let mut list = div().flex().flex_col().gap(px(3.));
     for (i, step) in steps.into_iter().enumerate() {
+        // Steps keep their number; one already done says so at its end.
         let ok = ticks && done[i];
+        // Not installed yet: where to get it, right after the step that says so.
+        let get = ticks && i == 0 && !installed;
         list = list.child(
             div()
                 .flex()
-                .items_start()
+                .when(get, |d| d.items_center())
+                .when(!get, |d| d.items_start())
                 .gap(px(6.))
                 .child(
                     div()
                         .w(px(16.))
                         .flex_none()
                         .text_size(px(12.))
-                        .text_color(rgb(if ok { theme::GOOD } else { theme::ACCENT }))
-                        .child(if ok { "✓".to_string() } else { format!("{}.", i + 1) }),
+                        .text_color(rgb(if ok { theme::faint() } else { theme::accent() }))
+                        .child(format!("{}.", i + 1)),
                 )
                 .child(
                     div()
-                        .flex_1()
+                        .when(!get, |d| d.flex_1())
                         .text_size(px(12.))
-                        .text_color(rgb(if ok { theme::MUTED } else { theme::TEXT }))
+                        .text_color(rgb(if ok { theme::muted() } else { theme::text() }))
                         .child(step),
-                ),
+                )
+                .when(ok, |d| {
+                    d.child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::good())).child(tr!("✓ done")))
+                })
+                .when(get, |d| {
+                    d.child(button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
+                }),
         );
     }
-    list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::FAINT)).child(tr!(
+    list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
         "Then price checks start with the lines your build uses, and an item copied with Ctrl+C shows what it would change. Path of Building runs hidden only while Pover needs it and stops when unused; without it, everything else works the same."
     )))
 }
@@ -195,7 +218,7 @@ pub(crate) fn dropdown(trigger: Stateful<Div>, menu: Option<Div>) -> Div {
 
 /// A thin line between the parts of a menu.
 fn separator() -> Div {
-    div().h(px(1.)).my(px(4.)).bg(rgb(theme::BORDER))
+    div().h(px(1.)).my(px(4.)).bg(rgb(theme::border()))
 }
 
 impl MainWindow {
@@ -228,11 +251,11 @@ impl MainWindow {
         let s = self.state.read(cx);
         let page = page
             .child(toolbar)
-            .children(s.pob.error.clone().map(|e| text(e, theme::DANGER)))
+            .children(s.pob.error.clone().map(|e| text(e, theme::danger())))
             .children(character_status(&s.pob.characters));
         let Some(summary) = s.pob.summary.clone() else {
             if s.pob.busy {
-                return page.child(text(tr!("Calculating…"), theme::WARN)).into_any_element();
+                return page.child(text(tr!("Calculating…"), theme::warn())).into_any_element();
             }
             let steps = pob_steps(s, true);
             let none = s.pob.builds.is_empty();
@@ -252,8 +275,7 @@ impl MainWindow {
 
         // The inventory as big as the workspace lets it be, the whole page on screen when it can be.
         let size = window.viewport_size();
-        // The sidebar is as wide as its longest label: wider in Portuguese.
-        let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
+        let side = crate::ui::main_window::SIDEBAR_W;
         let work = (f32::from(size.width) - side - 20. - build_stats::WIDTH - 10.).max(320.);
         let tall = f32::from(size.height) - 36. - 24. - 20. - 48. - 8. - 46. - 24. - 70.;
         let cell = ((work - 26.) / pover_core::inventory::WIDTH)
@@ -274,7 +296,10 @@ impl MainWindow {
             cx.notify();
         });
         let stats = stats_column(&summary, preview.as_ref(), clear);
-        page.children(changes)
+        // A guide's step opened here: which one, and the way back.
+        let strip = self.guide_build_strip(cx);
+        page.children(strip)
+            .children(changes)
             .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace))
             .into_any_element()
     }
@@ -288,7 +313,7 @@ impl MainWindow {
             Some(Preview {
                 kind: String::new(),
                 title: String::new(),
-                title_color: theme::TEXT,
+                title_color: theme::text(),
                 map: BeforeAfter { before: own.map.clone(), after: summary.map.clone() },
                 boss: BeforeAfter { before: own.boss.clone(), after: summary.boss.clone() },
             })
@@ -307,7 +332,7 @@ impl MainWindow {
                 Some(Preview {
                     kind: tr!("Trying in {}", tried.label),
                     title: edit.label.clone(),
-                    title_color: theme::TEXT,
+                    title_color: theme::text(),
                     map: tried.map.clone(),
                     boss: tried.boss.clone(),
                 })
@@ -359,6 +384,30 @@ impl MainWindow {
         }
         let last = last.unwrap_or_default();
         let busy = s.pob.busy || self.pages.pob_saving;
+        // What the last change did to the boss DPS, the map DPS and the effective HP, once calculated.
+        let effect =
+            s.pob.change_before.as_ref().zip(s.pob.summary.as_ref()).filter(|_| !busy).map(|((boss, map), now)| {
+                let moves: Vec<(String, (String, u32))> = [
+                    (boss_dps_label().to_string(), delta(boss.dps(), now.boss.dps())),
+                    (tr!("Map DPS").to_string(), delta(map.dps(), now.map.dps())),
+                    (tr!("Effective HP").to_string(), delta(boss.get("TotalEHP"), now.boss.get("TotalEHP"))),
+                ]
+                .into_iter()
+                .filter_map(|(label, d)| Some((label, d?)))
+                .collect();
+                if moves.is_empty() {
+                    div().child(small(tr!("no change to boss DPS, map DPS or effective HP"), theme::faint()))
+                } else {
+                    div().flex().items_center().gap(px(8.)).children(moves.into_iter().map(|(label, (t, c))| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .child(small(label, theme::faint()))
+                            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(c)).child(t))
+                    }))
+                }
+            });
         let file = s.pob_save_target().is_some();
         let confirm = self.pages.pob_save_confirm;
         let copy = cx.listener(|this, _, _, cx| {
@@ -373,9 +422,9 @@ impl MainWindow {
                 let _ = this.update(cx, |this, cx| match code {
                     Ok(code) => {
                         state.update(cx, |s, _| s.copy_text(code));
-                        this.toast(tr!("Build code copied: import it in Path of Building"), theme::GOOD, cx);
+                        this.toast(tr!("Build code copied: import it in Path of Building"), theme::good(), cx);
                     }
-                    Err(e) => this.toast(e, theme::DANGER, cx),
+                    Err(e) => this.toast(e, theme::danger(), cx),
                 });
             })
             .detach();
@@ -395,11 +444,24 @@ impl MainWindow {
                 div()
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::ACCENT_HI))
+                    .text_color(rgb(theme::accent_hi()))
                     .child(crate::ui::build_skills::changes_label(count)),
             )
-            .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::MUTED)))
-            .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::WARN)))
+            // The last change, whole on hover when it's longer than its room (the text itself is cut, with "…").
+            .child(
+                div()
+                    .id("pob-changes-last")
+                    .min_w(px(0.))
+                    .max_w(px(420.))
+                    .truncate()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .tooltip(tip(vec![last.clone().into()]))
+                    .child(last),
+            )
+            .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
+            .children(effect)
+            .child(div().flex_1())
             .child(button(
                 "pob-changes-undo",
                 tr!("Undo"),
@@ -430,14 +492,14 @@ impl MainWindow {
                 .gap(px(8.))
                 .pt(px(6.))
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::border()))
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(200.))
                         .child(small(
                             tr!("Path of Building is open. If it has this build open, open the build again there after saving: saving it in Path of Building first would undo what Pover saves."),
-                            theme::WARN,
+                            theme::warn(),
                         )),
                 )
                 .child(button("pob-changes-cancel", tr!("Cancel"), cancel))
@@ -453,8 +515,8 @@ impl MainWindow {
                 .py(px(6.))
                 .rounded(px(6.))
                 .border_1()
-                .border_color(rgb(theme::ACCENT_DIM))
-                .bg(gpui::rgba(theme::with_alpha(theme::ACCENT, 0.07)))
+                .border_color(rgb(theme::accent_dim()))
+                .bg(gpui::rgba(theme::with_alpha(theme::accent(), 0.07)))
                 .child(bar)
                 .children(warning),
         )
@@ -485,9 +547,9 @@ impl MainWindow {
                 match saved {
                     Ok(_) => {
                         state.update(cx, |s, cx| s.pob_saved_build(path, cx));
-                        this.toast(tr!("Saved in your build"), theme::GOOD, cx);
+                        this.toast(tr!("Saved in your build"), theme::good(), cx);
                     }
-                    Err(e) => this.toast(e, theme::DANGER, cx),
+                    Err(e) => this.toast(e, theme::danger(), cx),
                 }
                 cx.notify();
             });
@@ -502,6 +564,7 @@ impl MainWindow {
             self.pages.pob_menu_closed.is_some_and(|(m, t)| m == menu && t.elapsed() < Duration::from_millis(300));
         self.pages.pob_menu = if self.pages.pob_menu == Some(menu) || just_closed { None } else { Some(menu) };
         self.pages.pob_menu_closed = None;
+        self.pages.pob_skill_scroll_due = self.pages.pob_menu == Some(BuildMenu::Skill);
         cx.notify();
     }
 
@@ -514,14 +577,48 @@ impl MainWindow {
 
     /// A menu's box, closed by a click outside it.
     pub(crate) fn pob_menu_box(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        menu_panel().w(px(width)).occlude().on_mouse_down_out(cx.listener(|this, _, _, cx| this.pob_close_menu(cx)))
+        // A deep shadow: the menu reads as over the page, not cut into the stats behind it.
+        menu_panel()
+            .w(px(width))
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.55),
+                offset: gpui::point(px(0.), px(10.)),
+                blur_radius: px(28.),
+                spread_radius: px(2.),
+            }])
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.pob_close_menu(cx)))
     }
 
     /// No PoB found: where to get it, or which folder it's in.
     fn pob_setup(&mut self, cx: &mut Context<Self>) -> Div {
-        let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
+        let input = self.search_input("pob-dir", tr!("Path of Building (PoE2) folder"), cx);
+        // The folder set in the settings, in the box once (to fix by hand); the box exists by now.
+        if !self.pages.pob_dir_filled {
+            self.pages.pob_dir_filled = true;
+            if let Some(dir) = self.state.read(cx).config.pob.dir.clone() {
+                self.set_query("pob-dir", &dir.display().to_string(), cx);
+            }
+        }
+        let typed = self.query("pob-dir", cx);
         let s = self.state.read(cx);
-        let error = s.pob.install_error.clone();
+        // The folder in the box is the one just found wanting: "Use this folder" waits for another one.
+        // An empty box has no folder to use either.
+        let empty = typed.trim().is_empty();
+        let rejected = empty
+            || s.pob.install_error.is_some()
+                && s.config.pob.dir.as_ref().is_some_and(|d| d.display().to_string().trim() == typed.trim());
+        // The folder the error is about, or none given: then Pover looked in the usual places.
+        // A warning only about a folder picked: on a first start, Pover looking in the usual folders is a plain note.
+        let error = match (s.pob.install_error.clone(), s.config.pob.dir.as_ref()) {
+            (Some(e), Some(dir)) => Some((format!("{e}: {}", dir.display()), theme::warn())),
+            (Some(_), None) => Some((
+                tr!("Pover looked in Path of Building's usual folders and didn't find it. Installed somewhere else? Pick its folder:")
+                    .to_string(),
+                theme::muted(),
+            )),
+            (None, _) => None,
+        };
         let steps = pob_steps(s, true);
         panel()
             .child(section_title(tr!("Path of Building")))
@@ -529,35 +626,73 @@ impl MainWindow {
                 tr!(
                     "Pover calculates your build with your own Path of Building (PoE2): the hit damage of your main skill on maps, its DPS against bosses, and what an item would change. Install it, or tell Pover where it is."
                 ),
-                theme::MUTED,
+                theme::muted(),
             ))
-            .children(error.map(|e| text(e, theme::WARN)))
+            .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
+            .child(steps)
+            .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Its folder")))
+            .children(error.map(|(e, c)| text(e, c)))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .child(div().flex_1().child(input))
-                    .child(primary_button(
-                        "pob-dir-use",
-                        tr!("Use this folder"),
+                    // While the box holds the folder just found wanting, a plain greyed button (readable, not a
+                    // faded accent one): it waits for another folder.
+                    .child(button(
+                        "pob-dir-browse",
+                        tr!("Browse…"),
                         cx.listener(|this, _, _, cx| {
-                            let dir = this.query("pob-dir", cx);
-                            this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
+                            let typed = this.query("pob-dir", cx);
+                            let start = Some(std::path::PathBuf::from(typed.trim())).filter(|p| p.is_dir()).or_else(|| {
+                                std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+                            });
+                            let picked = crate::win32::shell::pick_folder(tr!("Path of Building's folder"), start);
+                            cx.spawn(async move |this, cx| {
+                                if let Ok(Some(dir)) = picked.await {
+                                    let _ = this.update(cx, |this, cx| {
+                                        let dir = dir.display().to_string();
+                                        this.set_query("pob-dir", &dir, cx);
+                                        this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
+                                    });
+                                }
+                            })
+                            .detach();
                         }),
                     ))
+                    .child(if rejected {
+                        disabled_button(
+                            "pob-dir-use-off",
+                            tr!("Use this folder"),
+                            if empty {
+                                tr!("Type or pick (Browse…) the folder Path of Building (PoE2) is installed in.").into()
+                            } else {
+                                tr!("Path of Building (PoE2) isn't in this folder: pick the folder it is installed in (Browse…), or type another.")
+                                    .into()
+                            },
+                        )
+                        .into_any_element()
+                    } else {
+                        primary_button(
+                            "pob-dir-use",
+                            tr!("Use this folder"),
+                            cx.listener(|this, _, _, cx| {
+                                let dir = this.query("pob-dir", cx);
+                                this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
+                            }),
+                        )
+                        .into_any_element()
+                    })
                     .child(button(
                         "pob-dir-find",
-                        tr!("Look again"),
+                        tr!("Find it automatically"),
                         cx.listener(|this, _, _, cx| {
                             this.set_query("pob-dir", "", cx);
                             this.state.update(cx, |s, cx| s.pob_set_dir("", cx));
                         }),
                     )),
             )
-            .child(link("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
-            .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
-            .child(steps)
     }
 
     /// The toolbar: the build, the main skill, the weapon set and the boss; the item copied in game, and the
@@ -611,6 +746,13 @@ impl MainWindow {
                     if g.supports > 0 {
                         parts.push(supports(g.supports));
                     }
+                    if g.unknown > 0 {
+                        parts.push(if g.unknown == 1 {
+                            tr!("1 gem Path of Building doesn't know").to_string()
+                        } else {
+                            tr!("{} gems Path of Building doesn't know", g.unknown)
+                        });
+                    }
                     parts.join(" · ")
                 })
                 .filter(|t| !t.is_empty());
@@ -646,7 +788,7 @@ impl MainWindow {
                         )
                     })
                     .collect();
-                bar = bar.child(small(tr!("Weapon set"), theme::FAINT)).child(segmented("pob-weapon-set", sets));
+                bar = bar.child(small(tr!("Weapon set"), theme::faint())).child(segmented("pob-weapon-set", sets));
             }
             let bosses: Vec<Segment> = BossKind::ALL
                 .iter()
@@ -658,7 +800,7 @@ impl MainWindow {
                     )
                 })
                 .collect();
-            bar = bar.child(small(tr!("Boss"), theme::FAINT)).child(segmented("pob-boss", bosses));
+            bar = bar.child(small(tr!("Boss"), theme::faint())).child(segmented("pob-boss", bosses));
         }
 
         // With changes kept, their bar says it (once is enough: here it would wrap the bar on narrow windows).
@@ -680,7 +822,7 @@ impl MainWindow {
         let right = div().ml_auto().flex().items_center().gap(px(8.));
         let right = right
             .when(busy || updating, |d| {
-                d.child(chip(if updating { tr!("Importing…") } else { tr!("Calculating…") }, theme::WARN))
+                d.child(chip(if updating { tr!("Importing…") } else { tr!("Calculating…") }, theme::warn()))
             })
             .when(summary.is_some(), |d| {
                 d.child(button(
@@ -708,7 +850,7 @@ impl MainWindow {
                             this.state.update(cx, |s, cx| s.pob_update_character(cx));
                         }),
                     )
-                    .when(armed, |b| b.text_color(rgb(theme::WARN)))
+                    .when(armed, |b| b.text_color(rgb(theme::warn())))
                     .tooltip(tip(sync_tip)),
                 )
             });
@@ -726,8 +868,26 @@ impl MainWindow {
         let from_file = s.config.pob.build.is_some();
         let popup = !s.config.pob.no_popup;
         let version = s.pob.install.as_ref().map(|i| i.version.clone());
+        // Opening the characters (below the builds) or their list arriving scrolls down to them.
+        let c = &s.pob.characters;
+        let shown =
+            self.pages.pob_characters.then(|| (c.listing, c.list.as_ref().map_or(0, Vec::len), c.error.is_some()));
+        if shown != self.pages.pob_menu_scrolled {
+            if shown.is_some() {
+                self.pages.pob_menu_scroll.scroll_to_bottom();
+            }
+            self.pages.pob_menu_scrolled = shown;
+        }
         let mut menu = self.pob_menu_box(400., cx).child(
-            div().id("pob-build-menu").max_h(px(560.)).overflow_y_scroll().flex().flex_col().gap(px(4.)).child(list),
+            div()
+                .id("pob-build-menu")
+                .max_h(px(560.))
+                .overflow_y_scroll()
+                .track_scroll(&self.pages.pob_menu_scroll)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(list),
         );
         if let Some(x) = &summary {
             let sets = build_sets(x, &self.state);
@@ -765,7 +925,7 @@ impl MainWindow {
             )))
             .children(
                 version
-                    .map(|v| div().px(px(8.)).pt(px(2.)).child(small(format!("Path of Building {v}"), theme::FAINT))),
+                    .map(|v| div().px(px(8.)).pt(px(2.)).child(small(format!("Path of Building {v}"), theme::faint()))),
             )
     }
 
@@ -789,7 +949,12 @@ impl MainWindow {
                     || b.name.to_lowercase().contains(&filter)
                     || b.folder.to_lowercase().contains(&filter)
             })
-            .take(40);
+            .take(40)
+            .collect::<Vec<_>>();
+        // Whole rows only (27 px each): a half-cut name is easily misread. Fewer while the characters are open, so
+        // the menu's header stays in view.
+        let rows = if characters.is_some() { 4 } else { 9 };
+        let more = shown.len().saturating_sub(rows);
         for (i, b) in shown {
             let on = current.as_ref() == Some(&b.path);
             let what = [
@@ -831,17 +996,21 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         "pob-rescan",
-                        tr!("Look again"),
+                        tr!("Refresh list"),
                         cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_find(cx))),
                     )),
             )
             .when(builds.is_empty(), |d| {
                 d.child(
-                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::MUTED)),
+                    div().px(px(4.)).child(text(tr!("No build saved by Path of Building in {}", dir), theme::muted())),
                 )
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
-            .child(list)
+            // A long list scrolls in its own box: the header, the filter and the import below stay in view.
+            .child(div().id("pob-builds-list").max_h(px(27. * rows as f32 - 1.)).overflow_y_scroll().child(list))
+            .when(more > 0, |d| {
+                d.child(div().px(px(8.)).child(small(tr!("{} more: scroll or filter", more), theme::faint())))
+            })
             .child(separator())
             .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(code_input)).child(button(
                 "pob-code-load",
@@ -884,6 +1053,7 @@ impl MainWindow {
         let listing = c.listing;
         let importing = c.importing.clone();
         let linked = s.pob.character_hash.clone();
+        let error = c.error.clone();
         let mut rows = div().flex().flex_col().gap(px(1.));
         for (i, ch) in list.iter().flatten().enumerate() {
             let what = [
@@ -899,16 +1069,30 @@ impl MainWindow {
             let busy_here = importing.as_deref() == Some(ch.name.as_str());
             let note = if busy_here { tr!("Importing…").to_string() } else { what };
             let name = ch.name.clone();
-            rows = rows.child(menu_row(
-                ("pob-character", i),
-                ch.name.clone(),
-                Some(note.into()),
-                this_build,
-                cx.listener(move |this, _, _, cx| {
-                    let name = name.clone();
-                    this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
-                }),
-            ));
+            // Two lines: the name, then class, level and league whole (a league name is long).
+            rows = rows.child(
+                div()
+                    .id(("pob-character", i))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .flex()
+                    .flex_col()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .when(this_build, |d| d.bg(gpui::rgba(theme::with_alpha(theme::accent(), 0.12))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(if this_build { theme::accent_hi() } else { theme::text() }))
+                            .child(ch.name.clone()),
+                    )
+                    .child(small(note, if busy_here { theme::accent() } else { theme::faint() }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let name = name.clone();
+                        this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
+                    })),
+            );
         }
         div()
             .flex()
@@ -916,21 +1100,26 @@ impl MainWindow {
             .gap(px(4.))
             .pl(px(12.))
             .child(
+                // The link on the right edge of "Your builds" above (same padding), level with the first line.
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(px(6.))
-                    .child(small(
-                        tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
-                        theme::FAINT,
-                    ))
-                    .child(div().flex_1())
+                    .pr(px(4.))
+                    .child(
+                        small(
+                            tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
+                            theme::faint(),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    )
                     .child(link(
                         "pob-characters",
                         if listing {
                             tr!("Listing…")
                         } else if list.is_some() {
-                            tr!("List again")
+                            tr!("Refresh list")
                         } else {
                             tr!("List my characters")
                         },
@@ -940,6 +1129,7 @@ impl MainWindow {
                     )),
             )
             .child(rows)
+            .children(error.map(|e| small(e, theme::warn())))
     }
 
     /// The main skill's menu: every group with an active skill, in PoB's order (buffs and auras faint), with the
@@ -950,13 +1140,28 @@ impl MainWindow {
         let Some(summary) = self.state.read(cx).pob.summary.clone() else { return div() };
         let groups: Vec<_> = summary.groups.iter().filter(|g| g.enabled).collect();
         let many = groups.len() > 12;
-        let mut list = div().flex().flex_col().gap(px(1.));
+        let mut list = div()
+            .id("pob-skill-menu")
+            .track_scroll(&self.pages.pob_skill_scroll)
+            // Exactly 16 rows (26 px and a 1 px gap each): scrolled to its end, or to bring a row into view, the list
+            // stops on a whole row, never on a strip of a cut-off one under the filter.
+            .max_h(px(16. * 27. - 1.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(1.));
+        // The row of the main skill, brought into view when the menu opens.
+        let (mut rows, mut main_row) = (0usize, None);
         for g in groups.iter().filter(|g| {
             filter.is_empty()
                 || g.label.to_lowercase().contains(&filter)
                 || g.skills.iter().any(|s| s.to_lowercase().contains(&filter))
         }) {
             let on = summary.main_group == Some(g.index);
+            if on {
+                main_row = Some(rows);
+            }
+            rows += 1 + if g.skills.len() > 1 { g.skills.len() } else { 0 };
             let index = g.index;
             let note = (g.supports > 0).then(|| SharedString::from(supports(g.supports)));
             list = list.child(
@@ -975,12 +1180,13 @@ impl MainWindow {
                 .when(g.buff && !on, |d| d.opacity(0.55)),
             );
             if g.skills.len() > 1 {
-                for (i, name) in g.skills.iter().enumerate() {
+                // A name the group has twice is told apart: "Living Lightning (attack)", "Living Lightning (spell)".
+                for (i, label) in g.skill_labels().into_iter().enumerate() {
                     let n = i as u32 + 1;
                     list = list.child(
                         menu_row(
                             ("pob-skill", g.index as usize * 100 + i),
-                            name.clone(),
+                            label,
                             None,
                             on && g.active == n,
                             cx.listener(move |this, _, _, cx| {
@@ -993,17 +1199,58 @@ impl MainWindow {
                                 });
                             }),
                         )
-                        .ml(px(16.)),
+                        .ml(px(16.))
+                        // A buff or reservation skill in a group that also deals damage (Herald of Chayula beside the
+                        // Dreamer's Wrath it triggers): faint on its own.
+                        .when(g.buffs.get(i).copied().unwrap_or(false) && !(on && g.active == n), |d| {
+                            d.opacity(0.55)
+                        }),
                     );
                 }
             }
         }
         if groups.is_empty() {
-            list = list.child(div().p(px(6.)).child(text(tr!("No skill to calculate in this build."), theme::MUTED)));
+            list = list.child(div().p(px(6.)).child(text(tr!("No skill to calculate in this build."), theme::muted())));
         }
+        if self.pages.pob_skill_scroll_due
+            && let Some(at) = main_row
+        {
+            // GPUI scrolls with the list's place from the frame before: on the menu's first frame it has none and
+            // the scroll is lost. So the scroll is asked for once a frame has placed the rows.
+            if self.pages.pob_skill_scroll.bounds_for_item(at).is_some() {
+                // The main skill's group at the top (its header first, never a cut-off group's skills above it),
+                // unless the list ends before: then as far down as it goes.
+                let max = self.pages.pob_skill_scroll.max_offset().height;
+                let top = px(at as f32 * 27.);
+                let top = if top > max { max } else { top };
+                self.pages.pob_skill_scroll.set_offset(gpui::point(px(0.), -top));
+                self.pages.pob_skill_scroll_due = false;
+            }
+            cx.notify();
+        }
+        // A scroll bar on the right while the list is longer than its box: the rows above or below are there to find.
+        // Its place is from the frame before: the wheel redraws the menu.
+        let handle = &self.pages.pob_skill_scroll;
+        let (view, max, at) = (handle.bounds().size.height, handle.max_offset().height, -handle.offset().y);
+        if view <= px(0.) && rows > 16 {
+            cx.notify();
+        }
+        let thumb = (view > px(0.) && max > px(0.)).then(|| {
+            let (view, max, at) = (f32::from(view), f32::from(max), f32::from(at).clamp(0., f32::from(max)));
+            let size = (view * view / (view + max)).max(24.);
+            div()
+                .absolute()
+                .right(px(-4.))
+                .top(px(at / max * (view - size)))
+                .w(px(3.))
+                .h(px(size))
+                .rounded_full()
+                .bg(rgb(theme::border_hi()))
+        });
+        let list = list.on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()));
         self.pob_menu_box(320., cx)
             .when(many, |d| d.child(filter_input))
-            .child(div().id("pob-skill-menu").max_h(px(440.)).overflow_y_scroll().child(list))
+            .child(div().relative().child(list).children(thumb))
     }
 }
 
@@ -1022,7 +1269,7 @@ fn build_sets(summary: &Summary, state: &gpui::Entity<crate::state::Pover>) -> O
             .items_start()
             .gap(px(6.))
             .px(px(4.))
-            .child(div().w(px(70.)).pt(px(4.)).flex_none().child(small(label.to_string(), theme::FAINT)))
+            .child(div().w(px(70.)).pt(px(4.)).flex_none().child(small(label.to_string(), theme::faint())))
             .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
     };
     let mut out = div().flex().flex_col().gap(px(4.));
@@ -1094,6 +1341,11 @@ impl MainWindow {
                 s.config.pob.dir = Some(std::env::temp_dir());
             }
             s.pob_open(cx);
+            // A first start without PoB: Pover looked in the usual folders (a folder without PoB stands in for them
+            // here, PoB being installed on this machine), and no folder was picked yet.
+            if page == "build-missing" {
+                s.config.pob.dir = None;
+            }
             // POVER_DEMO_BUILD=<file> loads that build instead of the most recent one.
             if let Some(file) = std::env::var_os("POVER_DEMO_BUILD") {
                 s.pob_load_file(file.into(), cx);
@@ -1114,8 +1366,8 @@ impl MainWindow {
                 s.pob.characters.list = Some(
                     [
                         ("Demo_Mapper", "Infernalist", 92, "Standard"),
-                        ("Demo_Second", "Gemling Legionnaire", 71, "Rise of the Abyssal"),
-                        ("Demo_Fresh", "Monk", 12, "Rise of the Abyssal"),
+                        ("Demo_Second", "Gemling Legionnaire", 71, "Conquerors of Wraeclast"),
+                        ("Demo_Fresh", "Monk", 12, "Conquerors of Wraeclast"),
                     ]
                     .into_iter()
                     .map(|(name, class, level, league)| pover_core::pob_account::Character {
@@ -1174,6 +1426,7 @@ impl MainWindow {
             "build-skill" => Some(BuildMenu::Skill),
             _ => None,
         };
+        p.pob_skill_scroll_due = p.pob_menu == Some(BuildMenu::Skill);
         p.pob_characters = page == "build-characters";
         if page == "build-item" {
             p.pob_item = Some("Gloves".into());
@@ -1221,20 +1474,20 @@ fn character_status(c: &Characters) -> Vec<Div> {
             } else {
                 tr!("Importing {} from pathofexile.com…", name)
             },
-            theme::WARN,
+            theme::warn(),
         ));
     }
     if let Some(e) = &c.error {
-        out.push(text(e.clone(), theme::DANGER));
+        out.push(text(e.clone(), theme::danger()));
     }
     if let Some((file, pob_open)) = &c.saved {
-        out.push(text(tr!("Imported and saved in Path of Building's builds as {}", file), theme::GOOD));
+        out.push(text(tr!("Imported and saved in Path of Building's builds as {}", file), theme::good()));
         if *pob_open {
             out.push(text(
                 tr!(
                     "Path of Building is open: open the build again there before saving it, or it saves its old copy over the import"
                 ),
-                theme::WARN,
+                theme::warn(),
             ));
         }
     }

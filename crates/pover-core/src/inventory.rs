@@ -189,6 +189,15 @@ pub fn base_art(base: &str) -> Option<&'static str> {
     BASES.get(base).map(|(_, art)| art.as_str()).filter(|a| !a.is_empty())
 }
 
+/// The picture of the longest base named inside a magic item's name ("Rawhide Belt of the Whelping").
+pub fn base_art_in(name: &str) -> Option<&'static str> {
+    BASES
+        .iter()
+        .filter(|(base, (_, art))| !art.is_empty() && name.contains(base.as_str()))
+        .max_by_key(|(base, _)| base.len())
+        .map(|(_, (_, art))| art.as_str())
+}
+
 /// A base's item class ("Spears").
 pub fn base_class(base: &str) -> Option<&'static str> {
     BASES.get(base).map(|(cls, _)| cls.as_str())

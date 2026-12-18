@@ -178,8 +178,25 @@ impl MapTracker {
 
     /// Finished runs of a map (time above zero) at or above an area level.
     pub fn stats(&self, map_id: &str, min_level: u32) -> MapStats {
+        self.stats_where(|r| r.map_id == map_id, min_level)
+    }
+
+    /// Every map's runs together.
+    pub fn stats_all(&self, min_level: u32) -> MapStats {
+        self.stats_where(|_| true, min_level)
+    }
+
+    /// Each map with runs, with its numbers.
+    pub fn stats_by_map(&self, min_level: u32) -> Vec<(String, MapStats)> {
+        let mut ids: Vec<&str> = self.history.runs.iter().map(|r| r.map_id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().map(|id| (id.to_string(), self.stats(id, min_level))).filter(|(_, s)| s.runs > 0).collect()
+    }
+
+    fn stats_where(&self, keep: impl Fn(&MapRun) -> bool, min_level: u32) -> MapStats {
         let runs: Vec<&MapRun> =
-            self.history.runs.iter().filter(|r| r.map_id == map_id && r.level >= min_level && r.secs > 0).collect();
+            self.history.runs.iter().filter(|r| keep(r) && r.level >= min_level && r.secs > 0).collect();
         if runs.is_empty() {
             return MapStats::default();
         }

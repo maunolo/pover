@@ -8,6 +8,7 @@ use crate::tr;
 pub enum LibraryGroup {
     Essentials,
     Weapons,
+    OffHand,
 }
 
 impl LibraryGroup {
@@ -15,6 +16,7 @@ impl LibraryGroup {
         match self {
             Self::Essentials => tr!("Essentials"),
             Self::Weapons => tr!("Weapons"),
+            Self::OffHand => tr!("Off-hand"),
         }
     }
 }
@@ -26,14 +28,14 @@ pub struct LibraryEntry {
     pub name: String,
     pub desc: String,
     pub text: String,
-    /// The item class it looks for, in English ("Bows"), for its icon.
+    /// The item class it looks for, in English ("Bows"), or the stat ("stat-life"): its icon.
     pub class: Option<&'static str>,
 }
 
 /// (id, name, description, search) of the essentials; the name and description in Pover's language.
 fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9] {
     [
-        ("lib-ms", tr!("Boots with movement speed"), tr!("Boots with movement speed."), r#""s: boo" "movement speed""#),
+        ("lib-ms", tr!("Movement speed boots"), tr!("Boots with movement speed."), r#""s: boo" "movement speed""#),
         (
             "lib-res",
             tr!("Elemental resistances"),
@@ -44,16 +46,16 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ("lib-life", tr!("Maximum life"), tr!("Gear with maximum life."), r#""to maximum life""#),
         (
             "lib-adds",
-            tr!("Adds physical and elemental damage"),
+            tr!("Phys & elemental damage"),
             tr!("Adds Physical Damage or Adds Elemental Damage (weapons, rings, gloves)."),
             r#""adds.*phy|adds.*(fi|co|li)""#,
         ),
         ("lib-aspd", tr!("Attack speed"), tr!("Gear with attack speed."), r#""ck sp""#),
         ("lib-cspd", tr!("Cast speed"), tr!("Gear with cast speed."), r#""st sp""#),
-        ("lib-gems", tr!("+ level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
+        ("lib-gems", tr!("+ Level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
         (
             "lib-spellskills",
-            tr!("+ level of spell skills"),
+            tr!("+ Level of spell skills"),
             tr!("\"+# to Level of all Spell Skills\" and per-element spell skills."),
             r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
         ),
@@ -108,7 +110,17 @@ pub fn entries() -> Vec<LibraryEntry> {
             name: name.to_string(),
             desc: desc.to_string(),
             text: text.to_string(),
-            class: (*id == "lib-ms").then_some("Boots"),
+            // What it looks for, as an icon: the boots, or the stat (`stat-` icons of the app).
+            class: Some(match *id {
+                "lib-ms" => "Boots",
+                "lib-res" => "stat-resistances",
+                "lib-chaosres" => "stat-chaos",
+                "lib-life" => "stat-life",
+                "lib-adds" => "stat-damage",
+                "lib-aspd" => "stat-attack-speed",
+                "lib-cspd" => "stat-cast-speed",
+                _ => "stat-skills",
+            }),
         })
         .collect();
     out.extend(ATTACK_CLASSES.iter().map(|(id, name, cls, class)| LibraryEntry {
@@ -121,7 +133,7 @@ pub fn entries() -> Vec<LibraryEntry> {
     }));
     out.extend(spell_classes().iter().map(|(id, name, text, desc)| LibraryEntry {
         id: format!("lib-w-{id}"),
-        group: LibraryGroup::Weapons,
+        group: if *id == "focus" { LibraryGroup::OffHand } else { LibraryGroup::Weapons },
         name: name.to_string(),
         desc: desc.to_string(),
         text: text.to_string(),
@@ -131,6 +143,40 @@ pub fn entries() -> Vec<LibraryEntry> {
             "sceptre" => "Sceptres",
             _ => "Foci",
         }),
+    }));
+    // The other off-hands: what each is worn for.
+    let off_hands: [(&str, &str, &str, &str, &'static str); 3] = [
+        (
+            "quiver",
+            "Quiver",
+            r#""s: qu" "adds.*phy|adds.*(fi|co|li)|ck sp|^\+.*ills$""#,
+            "Quivers",
+            tr!("Added damage to attacks, attack speed and +level of projectile skills."),
+        ),
+        (
+            "shield",
+            // 1.0 split Shields into Tower Shields, Crest Shields and Targes: none has "s: sh" (the old class) any
+            // more, so the search names the three (and the old class, for items from before).
+            "Tower & Crest Shields, Targes",
+            r#""s: (sh|tow|cre|targ)" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
+            "Shields",
+            tr!("Maximum life and elemental resistances."),
+        ),
+        (
+            "buckler",
+            "Buckler",
+            r#""s: bu" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
+            "Bucklers",
+            tr!("Maximum life and elemental resistances."),
+        ),
+    ];
+    out.extend(off_hands.iter().map(|(id, name, text, class, desc)| LibraryEntry {
+        id: format!("lib-w-{id}"),
+        group: LibraryGroup::OffHand,
+        name: name.to_string(),
+        desc: desc.to_string(),
+        text: text.to_string(),
+        class: Some(class),
     }));
     out
 }
@@ -182,7 +228,7 @@ mod tests {
     #[test]
     fn library_has_valid_searches() {
         let all = entries();
-        assert_eq!(all.len(), 9 + 11 + 4);
+        assert_eq!(all.len(), 9 + 11 + 4 + 3);
         let bow = all.iter().find(|e| e.id == "lib-w-bow").unwrap();
         assert_eq!(bow.text, r#""s: bow" "adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#);
         for e in &all {

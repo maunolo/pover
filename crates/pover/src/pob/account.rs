@@ -194,6 +194,11 @@ fn login(agent: &ureq::Agent, place: &PobPlace, renew: bool) -> Result<Login, Ac
 fn get(place: &PobPlace, url: &str) -> Result<String, AccountError> {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     busy()?;
+    // The benchmark never reaches the network.
+    #[cfg(debug_assertions)]
+    if crate::bench::offline() {
+        return Err(AccountError::Failed("benchmark: offline".into()));
+    }
     let agent = agent();
     let mut login = login(&agent, place, false)?;
     let mut renewed = false;

@@ -316,6 +316,9 @@ pub struct Selection {
     /// The weapon set in use, 1 to 3 (PoB's "Weapon Set" switch: its weapons and its weapon set passives).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon_set: Option<u8>,
+    /// The character's level (a guide's step opened at its levels).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
 }
 
 impl Selection {
@@ -333,7 +336,7 @@ impl Selection {
         macro_rules! take {
             ($($f:ident),*) => { $(if later.$f.is_some() { self.$f = later.$f.clone(); })* };
         }
-        take!(group, skill, loadout, spec, item_set, skill_set, boss, weapon_set);
+        take!(group, skill, loadout, spec, item_set, skill_set, boss, weapon_set, level);
     }
 }
 
@@ -769,11 +772,11 @@ pub struct Gem {
     pub color: Option<String>,
     #[serde(default)]
     pub lineage: bool,
-    /// A support's share of the main skill's boss DPS and map hit, in percent: how much less without it.
+    /// A support's share of the main skill's boss DPS and map DPS, in percent: how much less without it.
     #[serde(default)]
     pub adds_dps: Option<f64>,
     #[serde(default)]
-    pub adds_hit: Option<f64>,
+    pub adds_map: Option<f64>,
     /// The skill an item or a passive grants ("item", "passive"): PoB sets its level, so it can't be changed.
     #[serde(default)]
     pub granted: Option<String>,
@@ -906,9 +909,81 @@ pub struct SkillGroup {
     /// The support gems in it, enabled.
     #[serde(default)]
     pub supports: u32,
+    /// Gems in it Path of Building doesn't know (renamed or removed since the build was made): they add nothing.
+    #[serde(default)]
+    pub unknown: u32,
     /// A buff, aura or other persistent skill that doesn't deal damage itself.
     #[serde(default)]
     pub buff: bool,
+    /// Each skill a buff, aura, banner or one that reserves spirit (a herald), as `skills`: faint in the list.
+    #[serde(default)]
+    pub buffs: Vec<bool>,
+    /// Path of Building's id of each skill ("TriggeredLivingLightningAttackPlayerTwo"), as `skills`.
+    #[serde(default)]
+    pub ids: Vec<String>,
+}
+
+impl SkillGroup {
+    /// Its skills' names to show. A name the group has twice (Living Lightning, triggered by attacks and by spells)
+    /// takes the word its id has and the other's hasn't: "Living Lightning (Attack)", "Living Lightning (Spell)";
+    /// "War Banner", "War Banner (reservation)". Without one, a number: "Living Lightning (2)".
+    pub fn skill_labels(&self) -> Vec<String> {
+        // "TriggeredLivingLightningAttackPlayerTwo" → its words, less those every skill id has.
+        let words = |id: &str| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            for c in id.chars() {
+                if c.is_uppercase() || out.is_empty() {
+                    out.push(String::new());
+                }
+                if let Some(w) = out.last_mut() {
+                    w.push(c);
+                }
+            }
+            out.retain(|w| !matches!(w.as_str(), "Player" | "Two" | "Three" | "Triggered" | "Support"));
+            out
+        };
+        self.skills
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let same: Vec<usize> = (0..self.skills.len()).filter(|&j| self.skills[j] == *name).collect();
+                if same.len() < 2 {
+                    return name.clone();
+                }
+                let mine = words(self.ids.get(i).map_or("", String::as_str));
+                let others: Vec<Vec<String>> = same
+                    .iter()
+                    .filter(|&&j| j != i)
+                    .map(|&j| words(self.ids.get(j).map_or("", String::as_str)))
+                    .collect();
+                let own: Vec<&String> = mine.iter().filter(|w| others.iter().all(|o| !o.contains(w))).collect();
+                if !own.is_empty() {
+                    let suffix = own.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ");
+                    return format!("{name} ({})", skill_word(&suffix));
+                }
+                // The other one has a word of its own: this one is the plain one.
+                let all_told = others.iter().all(|o| o.iter().any(|w| !mine.contains(w)));
+                let ids_known = same.iter().all(|&j| self.ids.get(j).is_some_and(|id| !id.is_empty()));
+                if ids_known && all_told {
+                    return name.clone();
+                }
+                let n = same.iter().position(|&j| j == i).unwrap_or_default();
+                if n == 0 { name.clone() } else { format!("{name} ({})", n + 1) }
+            })
+            .collect()
+    }
+}
+
+/// A word of a skill's id that tells it from another of the same name, in Pover's language, capitalised as the game
+/// writes its own variants ("Living Bolt (Attack)").
+fn skill_word(word: &str) -> String {
+    match word {
+        "Attack" => crate::tr!("Attack").to_string(),
+        "Spell" => crate::tr!("Spell").to_string(),
+        "Active" => crate::tr!("Active").to_string(),
+        "Reservation" => crate::tr!("Reservation").to_string(),
+        other => other.to_string(),
+    }
 }
 
 fn yes() -> bool {
@@ -952,6 +1027,8 @@ pub struct Summary {
     pub weapon_sets: u8,
     /// The main skill attacks ("attack") or casts ("spell"): what its speed is.
     pub speed_kind: Option<String>,
+    /// The main skill hits once per use (PoB's "average damage" skills): its "DPS" is the damage of one use.
+    pub per_use: bool,
     pub boss_kind: BossKind,
     /// Against a normal monster at the character's level.
     pub map: Stats,
@@ -988,11 +1065,28 @@ pub struct BeforeAfter {
     pub after: Stats,
 }
 
+/// PoB's label of a slot, with its weapons named as the game does: "Weapon 1" is the main hand of the first weapon
+/// set, "Weapon 2 Swap" the off hand of the second.
+pub fn nice_slot_label(label: &str) -> String {
+    match label {
+        "Weapon 1" => crate::tr!("Main hand").to_string(),
+        "Weapon 2" => crate::tr!("Off hand").to_string(),
+        "Weapon 1 Swap" => crate::tr!("Main hand (set II)").to_string(),
+        "Weapon 2 Swap" => crate::tr!("Off hand (set II)").to_string(),
+        _ => label.to_string(),
+    }
+}
+
+fn slot_label<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|l| nice_slot_label(&l))
+}
+
 /// The item equipped in one slot it fits.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SlotCompare {
     /// PoB's slot name ("Ring 1", "Weapon 1", "Jewel 26725").
     pub slot: String,
+    #[serde(deserialize_with = "slot_label")]
     pub label: String,
     /// The item it would replace.
     #[serde(default)]
@@ -1029,22 +1123,24 @@ impl Compare {
 }
 
 impl SlotCompare {
-    /// How much the item helps in this slot: the boss DPS change in percent, plus half the map hit's and a
+    /// How much the item helps in this slot: the boss DPS change in percent, plus half the map DPS's and a
     /// quarter of the effective HP's.
     pub fn score(&self) -> f64 {
         self.score_for(UpgradeFocus::Balanced)
     }
 
     /// How much the item helps in this slot for what an upgrade should improve, in percent: for damage, the boss
-    /// DPS and half the map hit, plus a quarter of the effective HP's change when balanced; the speed; the crit
+    /// DPS and half the map DPS (the map hit when PoB has no DPS), plus a quarter of the effective HP's change when balanced; the speed; the crit
     /// chance and crit bonus; the effective HP.
     pub fn score_for(&self, focus: UpgradeFocus) -> f64 {
         let boss = |k: &str| change(self.boss.before.get(k), self.boss.after.get(k)).unwrap_or(0.0);
         let dps = change(self.boss.before.dps(), self.boss.after.dps()).unwrap_or(0.0);
-        let hit = change(self.map.before.hit(), self.map.after.hit()).unwrap_or(0.0);
+        let map = change(self.map.before.dps(), self.map.after.dps())
+            .or_else(|| change(self.map.before.hit(), self.map.after.hit()))
+            .unwrap_or(0.0);
         match focus {
-            UpgradeFocus::Balanced => dps + hit * 0.5 + boss("TotalEHP") * 0.25,
-            UpgradeFocus::Damage => dps + hit * 0.5,
+            UpgradeFocus::Balanced => dps + map * 0.5 + boss("TotalEHP") * 0.25,
+            UpgradeFocus::Damage => dps + map * 0.5,
             UpgradeFocus::Speed => boss("Speed"),
             UpgradeFocus::Crit => boss("CritChance") + boss("CritMultiplier"),
             UpgradeFocus::Defence => boss("TotalEHP"),
@@ -1059,6 +1155,7 @@ impl SlotCompare {
 pub struct GearSlot {
     /// PoB's slot name ("Ring 1", "Weapon 1").
     pub slot: String,
+    #[serde(deserialize_with = "slot_label")]
     pub label: String,
     #[serde(default)]
     pub item: Option<String>,
@@ -1095,10 +1192,21 @@ pub struct WornItem {
     /// The augment in each socket (its name; "" for none).
     pub runes: Vec<String>,
     pub corrupted: bool,
+    /// A weapon's own DPS, as Path of Building's item tooltip has it.
+    pub dps: Option<WeaponDps>,
 }
 
-/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated",
-/// "crafted" or "unsupported".
+/// A weapon's DPS: all of it, its physical and its elemental part.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct WeaponDps {
+    pub total: f64,
+    pub physical: f64,
+    pub elemental: f64,
+}
+
+/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated" or
+/// "crafted".
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ItemLine {
@@ -1108,6 +1216,8 @@ pub struct ItemLine {
     pub explicit: bool,
     /// Its side ("prefix", "suffix"), when PoB knows it.
     pub affix: Option<String>,
+    /// Path of Building doesn't calculate it (yet): it changes nothing in the build's numbers.
+    pub unsupported: bool,
 }
 
 /// What each line of an item would add to the build, in the order asked ([`Request::Lines`]).
@@ -1388,6 +1498,48 @@ pub fn short_number(v: f64) -> String {
         2
     };
     format!("{n:.digits$}{unit}")
+}
+
+#[cfg(test)]
+mod skill_label_tests {
+    use super::SkillGroup;
+
+    fn group(skills: &[&str], ids: &[&str]) -> SkillGroup {
+        SkillGroup {
+            index: 1,
+            label: String::new(),
+            enabled: true,
+            skills: skills.iter().map(|s| s.to_string()).collect(),
+            active: 1,
+            supports: 0,
+            unknown: 0,
+            buff: false,
+            buffs: Vec::new(),
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn skills_of_one_name_are_told_apart_by_their_ids() {
+        let g = group(
+            &["Ethereal Knives", "Living Lightning", "Living Bolt (Attack)", "Living Lightning"],
+            &[
+                "EtherealKnivesPlayer",
+                "TriggeredLivingLightningAttackPlayerTwo",
+                "LivingLightningZapAttackTwo",
+                "TriggeredLivingLightningSpellPlayerTwo",
+            ],
+        );
+        assert_eq!(
+            g.skill_labels(),
+            ["Ethereal Knives", "Living Lightning (Attack)", "Living Bolt (Attack)", "Living Lightning (Spell)"]
+        );
+        let g = group(&["War Banner", "War Banner"], &["WarBannerPlayer", "WarBannerReservationPlayer"]);
+        assert_eq!(g.skill_labels(), ["War Banner", "War Banner (Reservation)"]);
+        // No ids (an older answer): numbered.
+        let g = group(&["Convalescence", "Convalescence"], &[]);
+        assert_eq!(g.skill_labels(), ["Convalescence", "Convalescence (2)"]);
+    }
 }
 
 #[cfg(test)]

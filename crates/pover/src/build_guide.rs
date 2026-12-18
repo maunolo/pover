@@ -18,7 +18,6 @@ use pover_core::pob::{Request, Selection, TreeData};
 use pover_core::{pob, tr};
 
 use crate::net::{Api, NetError};
-use crate::pob::art::{self, Art};
 use crate::pob::tree::Drawing;
 use crate::state::{Pover, now_ms};
 
@@ -55,16 +54,24 @@ pub struct Guides {
     pub card: Option<crate::guide_game::StepCard>,
     /// Debug demo: the card and the notice stay at the parking spot, where they are captured.
     pub park: bool,
+    /// The step last opened in Build (Open in Build), while the Build page shows that build.
+    pub opened: Option<OpenedStep>,
+}
+
+/// A guide's step opened on the Build page: the guide and step, and the build's name once Path of Building loaded it
+/// (another build loaded there after it ends the link).
+#[derive(Clone)]
+pub struct OpenedStep {
+    pub guide: String,
+    pub step: usize,
+    pub build_name: Option<String>,
 }
 
 /// A tree version's drawing, asked of Path of Building for the steps' trees.
 pub enum GuideTree {
     Loading,
-    /// Drawn; its pictures come in after.
-    Ready {
-        drawing: Arc<Drawing>,
-        art: Arc<Art>,
-    },
+    /// Drawn; its pictures come in after (in the Build page's store, `PobState::art`).
+    Ready(Arc<Drawing>),
     Failed(String),
 }
 
@@ -470,8 +477,7 @@ impl Pover {
         if self.pob.install.is_none() && self.pob.client.is_none() {
             self.pob_find(cx);
         }
-        let (Some(client), Some(dir)) = (self.pob.client.clone(), self.pob.install.as_ref().map(|i| i.dir.clone()))
-        else {
+        let (Some(client), Some(_)) = (self.pob.client.clone(), self.pob.install.as_ref()) else {
             self.guides.trees.insert(
                 version.to_string(),
                 GuideTree::Failed(
@@ -495,27 +501,17 @@ impl Pover {
                 }
             };
             let _ = this.update(cx, |s, cx| {
-                s.guides
-                    .trees
-                    .insert(version.clone(), GuideTree::Ready { drawing: drawing.clone(), art: Arc::default() });
-                cx.notify();
-            });
-            // Its pictures, from Path of Building's folder: every passive's icon and frames, and the icons a choice
-            // gives.
-            let mut names: HashSet<String> = HashSet::new();
-            for n in &drawing.data.nodes {
-                names.extend(n.icon.iter().cloned());
-                names.extend(n.frames.iter().flatten().cloned());
-            }
-            names.extend(drawing.data.more_icons.iter().cloned());
-            let folder = dir.join(&drawing.data.folder);
-            let sheets = drawing.data.sheets.clone();
-            let art = cx.background_executor().spawn(async move { art::load(&folder, &sheets, &names) }).await;
-            let _ = this.update(cx, |s, cx| {
-                if let Some(GuideTree::Ready { art: a, .. }) = s.guides.trees.get_mut(&version) {
-                    *a = Arc::new(art);
-                    cx.notify();
+                s.guides.trees.insert(version.clone(), GuideTree::Ready(drawing.clone()));
+                // Its pictures, from Path of Building's folder: every passive's icon and frames, and the icons a
+                // choice gives.
+                let mut names: HashSet<String> = HashSet::new();
+                for n in &drawing.data.nodes {
+                    names.extend(n.icon.iter().cloned());
+                    names.extend(n.frames.iter().flatten().cloned());
                 }
+                names.extend(drawing.data.more_icons.iter().cloned());
+                s.tree_art_want(drawing, names, cx);
+                cx.notify();
             });
         })
         .detach();
@@ -534,6 +530,9 @@ impl Pover {
     pub fn guide_open_in_build(&mut self, id: &str, step: usize, cx: &mut Context<Self>) -> bool {
         let Some(g) = self.guides.list.iter().find(|g| g.id == id) else { return false };
         let sets = g.steps.get(step).and_then(|s| s.pob_sets).unwrap_or_default();
+        // At the step's last level (its first when the guide doesn't say where it ends), not the build's.
+        let level =
+            g.steps.get(step).and_then(|s| bg::title_end(s).or_else(|| bg::step_end(&g.steps, step)).or(s.start()));
         let (file, code, name) = (g.source.file.clone().map(PathBuf::from), g.source.code.clone(), g.name.clone());
         if file.as_ref().is_none_or(|f| !f.is_file()) && code.is_none() {
             return false;
@@ -546,14 +545,35 @@ impl Pover {
             spec: sets.spec,
             skill_set: sets.skill_set,
             item_set: sets.item_set,
+            level,
             ..Default::default()
         });
+        self.guides.opened = Some(OpenedStep { guide: id.to_string(), step, build_name: None });
         match (file.filter(|f| f.is_file()), code) {
             (Some(path), _) => self.pob_load_file(path, cx),
             (None, Some(code)) => self.pob_load_code_as(&code, name, cx),
             (None, None) => {}
         }
         true
+    }
+
+    /// The guide's step the Build page shows, if it still shows it: (guide, step). The first time the build is in,
+    /// its name is kept; another build loaded after it (another name) ends the link.
+    pub fn guide_opened_step(&mut self) -> Option<(&Guide, usize)> {
+        let o = self.guides.opened.as_mut()?;
+        if o.build_name.is_none() {
+            if self.pob.busy || self.pob.next_pick.is_some() {
+                return None;
+            }
+            o.build_name = Some(self.pob.build_name.clone()?);
+        }
+        if o.build_name != self.pob.build_name {
+            self.guides.opened = None;
+            return None;
+        }
+        let (id, step) = (o.guide.clone(), o.step);
+        let g = self.guides.list.iter().find(|g| g.id == id).filter(|g| step < g.steps.len())?;
+        Some((g, step))
     }
 
     /// Forgets the last message (the import box was edited).
