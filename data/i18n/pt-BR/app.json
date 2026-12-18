@@ -111,7 +111,7 @@
   "Click a line": "Clicar numa linha",
   "Price check: searches for that line, or drops it.": "Checagem de preço: põe essa linha na busca, ou a tira.",
   "Scroll min / max": "Rolar mín / máx",
-  "Price check: changes the bound. A click sets it to the item's value or clears it.": "Checagem de preço: muda o limite. Um clique põe o valor do item ou o apaga.",
+  "Price check: raises or lowers that min or max value. A click sets it to the item's value or clears it.": "Checagem de preço: sobe ou desce esse valor mínimo ou máximo. Um clique põe o valor do item ou o apaga.",
   "Drag the header": "Arrastar o topo",
   "Moves the campaign HUD or the price check.": "Move o HUD da campanha ou a checagem de preço.",
   "Tray icon": "Ícone da bandeja",

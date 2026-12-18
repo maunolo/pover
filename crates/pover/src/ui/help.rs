@@ -107,7 +107,7 @@ fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
         (Input::Mouse(tr!("Click a line")), tr!("Price check: searches for that line, or drops it.")),
         (
             Input::Mouse(tr!("Scroll over min or max")),
-            tr!("Price check: changes the bound. A click sets it to the item's value or clears it."),
+            tr!("Price check: raises or lowers that min or max value. A click sets it to the item's value or clears it."),
         ),
         (
             Input::Mouse(tr!("Double-click min or max")),
@@ -308,9 +308,10 @@ impl MainWindow {
         let open_dir = dir.clone();
         let links = panel()
             .child(section_title(tr!("Links")))
-            .children(links.into_iter().map(|(id, label, url)| {
-                link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.))
-            }))
+            // Two columns: the card ends with the column of keys beside it, its folder row in view.
+            .child(div().flex().flex_wrap().gap_y(px(6.)).children(links.into_iter().map(|(id, label, url)| {
+                div().w_1_2().child(link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.)))
+            })))
             // The label and the button on one line, the folder on its own below (a path breaks badly).
             .child(
                 div()

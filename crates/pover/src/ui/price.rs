@@ -1308,7 +1308,8 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(5.))
-                .child(small(who, theme::muted()).min_w(px(0.)).truncate())
+                // one_line, not truncate: a shrinking flex child keeps its "…" only this way.
+                .child(crate::ui::widgets::one_line(small(who, theme::muted()).min_w(px(0.))))
                 .when(l.own, |d| d.child(tag(tr!("yours · not counted"), theme::accent()).flex_none())),
         );
     if let Some(fee) = l.fee {
@@ -2159,7 +2160,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .child(div().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+                    .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who))
                     .when(l.own, |d| d.child(tag(tr!("yours · not counted"), theme::accent()).flex_none())),
             )
             // Fixed columns, so every row lines up (yours or not).
@@ -2422,7 +2423,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+                        .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who))
                         // The trade as listed only when it isn't one for one (the rate says that already).
                         .when(o.get != 1.0, |d| {
                             d.child(

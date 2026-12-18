@@ -522,11 +522,11 @@ fn money(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
 }
 
 /// A cost estimate, so two items' costs compare in one unit: exalted under a divine, else divines with the exalted
-/// beside them ("3.59 div (≈ 883 ex)").
+/// beside them ("3.59 div · 883 ex": no brackets, it often sits inside some).
 fn cost(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
     match rates {
         Some(r) if divine >= 1.0 && r.exalted > 0.0 => i18n::decimal(&format!(
-            "{} div (≈ {} ex)",
+            "{} div · {} ex",
             pover_core::trade::format_amount(divine),
             pover_core::trade::format_amount(divine * r.exalted)
         )),
@@ -3289,6 +3289,7 @@ impl MainWindow {
                 .child(step_button("cr-sock-down", "−", n > 0, count(n.saturating_sub(1), cx)))
                 .child(div().w(px(36.)).flex().justify_center().text_size(px(12.)).child(format!("{n}/{most}")))
                 .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)));
+            let mut list_host = None;
             for s in 0..n {
                 let aug = item.sockets[s].and_then(|a| augment::all().get(a));
                 let (name, color) = match aug {
@@ -3303,7 +3304,8 @@ impl MainWindow {
                 }
                 lines.push(tr!("Click to change it.").into());
                 let on = open == Some(s);
-                // The open socket's augment list hangs under its chip, over the page: the card below stays put.
+                // The open socket's augment list opens beside the card, over the modifier pool: the card's
+                // numbers it changes (defences, rune lines) stay in view.
                 let popover = on.then(|| {
                     let list = self.hand_augment_list(host, item, s, pt, cx);
                     div().h(px(0.)).child(
@@ -3341,9 +3343,17 @@ impl MainWindow {
                         .child(div().truncate().child(name))
                         .tooltip(tip(lines))
                         .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx)));
-                row = row.child(div().flex().flex_col().child(chip).children(popover));
+                if popover.is_some() {
+                    list_host = popover;
+                }
+                row = row.child(chip);
             }
-            props = props.child(prop_row(tr!("Sockets"), div().flex().flex_col().gap(px(4.)).child(row)));
+            // At the right edge of the card's value column, level with the chips.
+            let host_at = list_host.map(|p| div().absolute().top(px(-4.)).right(px(-14.)).w(px(0.)).child(p));
+            props = props.child(prop_row(
+                tr!("Sockets"),
+                div().relative().flex().flex_col().gap(px(4.)).child(row).children(host_at),
+            ));
         }
         props
     }

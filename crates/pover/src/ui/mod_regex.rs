@@ -737,9 +737,23 @@ impl MainWindow {
                         )),
                 )
             })
-            // The name on a line of its own (as wide as the panel), the buttons under it. Left empty, the name
-            // proposed is said in full (it can be longer than the box).
-            .child(name_input)
+            // A new search: the name and Save on one line, so Save stays in view on a long panel. Editing: the name
+            // on its own line, Update and Save as new under it. Left empty, the name proposed is said in full (it
+            // can be longer than the box).
+            .child(if can_save && editing.is_none() {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w(px(0.)).child(name_input))
+                    .child(primary_button(
+                        "mr-save",
+                        tr!("Save"),
+                        cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
+                    ))
+            } else {
+                div().child(name_input)
+            })
             .when(can_save && !typed_name, |d| {
                 d.child(small_label(tr!("Saved as \"{}\" unless you type a name.", suggested)))
             })
@@ -761,13 +775,6 @@ impl MainWindow {
                             cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
                         ))
                     })
-                    .when(can_save && editing.is_none(), |d| {
-                        d.child(primary_button(
-                            "mr-save",
-                            tr!("Save"),
-                            cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
-                        ))
-                    }),
             )
     }
 

@@ -40,9 +40,9 @@ enum Weight {
     Cheap,
 }
 
-/// One price, at the bottom right of its stash box (where Exile-UI puts it). The most valuable carry their rank
-/// (1 to 3) besides the gold, so 1,088 div and 1.8 div don't read alike.
-fn tag(text: String, unit: &'static str, font: f32, weight: Weight, rank: Option<usize>) -> Div {
+/// One price, at the bottom right of its stash box (where Exile-UI puts it). The most valuable are gold; their rank
+/// (1 to 3) sits in the box's top-left corner ([`rank_badge`]), so it takes no room from the price.
+fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
     let best = weight == Weight::Best;
     let color = match weight {
         Weight::Best => theme::gold(),
@@ -64,16 +64,6 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight, rank: Option
         .line_height(px(font * 1.25))
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(color))
-        .children(rank.map(|r| {
-            div()
-                .px(px(2.))
-                .rounded(px(2.))
-                .bg(rgb(theme::gold()))
-                .text_color(rgb(0x1a1408))
-                .text_size(px(font * 0.8))
-                .line_height(px(font * 1.0))
-                .child(format!("{r}"))
-        }))
         .child(
             div().flex().items_baseline().gap(px(2.)).child(text).child(
                 // The unit as large as the number: gold on the most valuable tags, grey on the others.
@@ -83,6 +73,23 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight, rank: Option
                     .child(unit),
             ),
         )
+}
+
+/// The rank of one of the most valuable (1 to 3), in its box's top-left corner: 1,088 div and 1.8 div don't read
+/// alike, and the price keeps the box's whole width.
+fn rank_badge(rank: usize, font: f32) -> Div {
+    div()
+        .absolute()
+        .top(px(1.))
+        .left(px(1.))
+        .px(px(3.))
+        .rounded(px(2.))
+        .bg(rgb(theme::gold()))
+        .text_color(rgb(0x1a1408))
+        .text_size(px(font))
+        .line_height(px(font * 1.15))
+        .font_weight(FontWeight::BOLD)
+        .child(format!("{rank}"))
 }
 
 impl Render for StashLayer {
@@ -141,12 +148,11 @@ impl Render for StashLayer {
             let size = slot.size as f32 * k;
             let rank = best.iter().position(|id| *id == slot.ninja_id).map(|i| i + 1);
             // Small enough to leave the item's picture readable, large enough to read while holding the key; and
-            // inside its own slot: a wide tag ("1 1,088 div") gets a smaller font, down to 8 px.
+            // inside its own slot: a wide tag ("1.1k div") gets a smaller font, down to 8 px.
             let wide = |font: f32| {
                 // Points and commas are narrow.
                 text.chars().chain(unit.chars()).map(|c| if matches!(c, '.' | ',') { 0.3 } else { 0.55 }).sum::<f32>()
                     * font
-                    + if rank.is_some() { font * 0.5 + 8. } else { 0. }
                     + 6.
             };
             let mut font = (size * 0.3).clamp(9., 13.);
@@ -164,7 +170,8 @@ impl Render for StashLayer {
                     .flex()
                     .items_end()
                     .justify_end()
-                    .child(tag(text, unit, font, weight(rank.is_some(), v, exalted), rank)),
+                    .children(rank.map(|r| rank_badge(r, (size * 0.3).clamp(9., 13.) * 0.85)))
+                    .child(tag(text, unit, font, weight(rank.is_some(), v, exalted))),
             );
         }
         overlay::fit(&self.slot, root)
@@ -187,7 +194,7 @@ fn remnant_tags(lines: &[RewardLine], h: i32, k: f32, s: &Pover) -> Div {
         let tag = match total {
             Some(v) => {
                 let (text, unit) = stash_tabs::price_tag(v, exalted);
-                tag(text, unit, font, weight(v > 0.0 && v >= best, v, exalted), None)
+                tag(text, unit, font, weight(v > 0.0 && v >= best, v, exalted))
             }
             None => div()
                 .px(px(3.))

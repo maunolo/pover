@@ -1656,15 +1656,16 @@ impl MainWindow {
                 div()
                     .pl(px(36.))
                     .flex()
-                    .flex_wrap()
+                    .items_start()
                     .gap_x(px(6.))
                     .text_size(px(11.))
                     .text_color(rgb(theme::faint()))
-                    .child(if key.trim().is_empty() {
+                    // The sentence wraps in its own box (a long translation stays inside the card), the link beside it.
+                    .child(div().flex_1().min_w(px(0.)).child(if key.trim().is_empty() {
                         tr!("Show / hide in game: no key set.").to_string()
                     } else {
                         tr!("Show / hide in game: {}", key)
-                    })
+                    }))
                     .child(crate::ui::widgets::link(
                         "o-hud-key",
                         if key.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
@@ -2042,7 +2043,8 @@ impl MainWindow {
                             )
                             .children(presets),
                     )
-                    .child(div().w(px(300.)).flex_none().child(macro_preview(&macros, &hotkey))),
+                    // The menu's own width in game, all of it inside the window.
+                    .child(div().w(px(340.)).flex_none().child(macro_preview(&macros, &hotkey))),
             )
     }
 }
@@ -2087,7 +2089,7 @@ fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
     });
     div().flex().flex_col().gap(px(4.)).child(section_title(tr!("In game"))).child(
         div()
-            .w(px(340.))
+            .w_full()
             .p(px(4.))
             .rounded(px(6.))
             .border_1()

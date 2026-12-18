@@ -1095,10 +1095,12 @@ impl MainWindow {
             .gap(px(4.))
             .pl(px(12.))
             .child(
+                // The link on the right edge of "Your builds" above (same padding), level with the first line.
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(px(6.))
+                    .pr(px(4.))
                     .child(
                         small(
                             tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
