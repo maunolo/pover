@@ -85,7 +85,7 @@ fn amount_label(v: f64) -> String {
 
 fn change_label(change: Option<f64>) -> (String, u32) {
     match change {
-        Some(c) if c.abs() < 0.05 => ("0%".into(), theme::muted()),
+        Some(c) if c.abs() < 0.05 => ("0.0%".into(), theme::muted()),
         Some(c) if c > 0.0 => (format!("+{c:.1}%"), theme::good()),
         Some(c) => (format!("{c:.1}%"), theme::danger()),
         None => ("—".into(), theme::faint()),

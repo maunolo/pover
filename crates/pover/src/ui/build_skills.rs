@@ -188,7 +188,7 @@ impl MainWindow {
         let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
             None => div().p(px(4.)).child(text(
-                tr!("Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it."),
+                tr!("Click a support to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
                 theme::faint(),
             )),
             Some((group, gem)) => {
@@ -314,7 +314,10 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .child(div().flex_1().child(small(tr!("Supports"), theme::faint())))
-                .child(small(tr!("adds to boss DPS"), theme::faint())),
+                .child(small(
+                    if crate::ui::build::per_use() { tr!("adds to boss damage") } else { tr!("adds to boss DPS") },
+                    theme::faint(),
+                )),
         );
         let count = gems.supports().count();
         for g in gems.supports() {
@@ -324,7 +327,7 @@ impl MainWindow {
         // Every support calculated and none moves the boss DPS (a movement or utility skill): said once.
         if count > 0 && gems.supports().all(|g| g.adds_dps.is_some_and(|v| v.abs() < 0.05)) {
             out = out.child(small(
-                tr!("None of these supports changes this skill's boss DPS: they help in other ways (area, projectiles, speed of use)."),
+                tr!("None of these supports changes this skill's boss damage: they help in other ways (area, projectiles, speed of use)."),
                 theme::faint(),
             ));
         }
@@ -482,7 +485,11 @@ impl MainWindow {
             Some(Ok(c)) => c,
         };
         out = out.child(small(
-            tr!("Boss DPS with each, compared with now · click one to try it in the stats"),
+            if crate::ui::build::per_use() {
+                tr!("Boss damage per use with each, compared with now · click one to try it in the stats")
+            } else {
+                tr!("Boss DPS with each, compared with now · click one to try it in the stats")
+            },
             theme::faint(),
         ));
         let shown: Vec<&SupportChoice> = matching(&list, &filter).collect();

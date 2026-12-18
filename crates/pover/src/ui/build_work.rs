@@ -19,7 +19,7 @@ use pover_core::trade::{self, ListedItem, SellerStatus};
 use crate::images::Picture;
 use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
 use crate::theme;
-use crate::ui::build::{BuildMenu, BuildView, boss_label, delta, dropdown, focus_label, num, pob_rarity, small, text};
+use crate::ui::build::{BuildMenu, BuildView, delta, dropdown, focus_label, num, pob_rarity, small, text};
 use crate::ui::icons;
 use crate::ui::inventory::{art, line_color, rarity};
 use crate::ui::item::rarity_color;
@@ -121,7 +121,7 @@ fn gain(label: &str, change: Option<(String, u32)>) -> Div {
 /// hit).
 fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
     let boss = |k: &str| delta(slot.boss.before.get(k), slot.boss.after.get(k));
-    let dps = gain(tr!("Boss DPS"), delta(slot.boss.before.dps(), slot.boss.after.dps()));
+    let dps = gain(crate::ui::build::boss_dps_label(), delta(slot.boss.before.dps(), slot.boss.after.dps()));
     let ehp = gain(tr!("Effective HP"), boss("TotalEHP"));
     let row = div().flex().py(px(6.)).border_t_1().border_b_1().border_color(rgb(theme::border()));
     match focus {
@@ -317,6 +317,7 @@ impl MainWindow {
         );
         let focus_menu = (self.pages.pob_menu == Some(BuildMenu::Focus)).then(|| self.pob_focus_menu(summary, cx));
         let s = self.state.read(cx);
+        let capped = s.config.pob.upgrade_max.is_some();
         let u = &s.pob.upgrades;
         let Some(slot) = u.slot.clone() else {
             return (Vec::new(), div().child(text(tr!("Click an item, then Find upgrades."), theme::muted())));
@@ -523,10 +524,17 @@ impl MainWindow {
             .children(problem)
             .child(grid)
             .when(none_better, |d| {
+                // "Raise the top price" only when there is one.
                 d.child(text(
-                    tr!(
-                        "None of these beats what you wear overall (gains and losses together): raise the top price, or search again later."
-                    ),
+                    if capped {
+                        tr!(
+                            "None of these beats what you wear overall (gains and losses together): raise the top price, or search again later."
+                        )
+                    } else {
+                        tr!(
+                            "None of these beats what you wear overall (gains and losses together): look for something else, or search again later."
+                        )
+                    },
                     theme::muted(),
                 ))
             })
@@ -794,7 +802,7 @@ fn slot_card(
                 .gap_x(px(16.))
                 .gap_y(px(6.))
                 .child(figure(tr!("Map hit").to_string(), m.after.hit(), m.before.hit()))
-                .child(figure(tr!("{} DPS", boss_label(boss)), b.after.dps(), b.before.dps()))
+                .child(figure(crate::ui::build::boss_kind_dps_label(boss), b.after.dps(), b.before.dps()))
                 .child(figure(tr!("Effective HP").to_string(), b.after.get("TotalEHP"), b.before.get("TotalEHP"))),
         )
         .when(count > 0, |d| {

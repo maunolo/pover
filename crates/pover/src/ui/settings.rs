@@ -23,6 +23,11 @@ use crate::win32::input;
 use crate::win32::window::open_external;
 
 /// "− value +" control for a number setting.
+/// Half of a row of two cards: the card fills it, so both end at the same height.
+fn column(card: Div) -> Div {
+    div().flex_1().min_w(px(0.)).flex().flex_col().child(card.flex_1())
+}
+
 fn stepper(
     id: &'static str,
     label: &'static str,
@@ -1064,7 +1069,15 @@ impl MainWindow {
             tr!("Items & window"),
             tr!("Price check"),
         ];
-        let current = self.pages.settings_section;
+        // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach
+        // the top.
+        let scroll = &self.pages.settings_scroll;
+        let at_bottom =
+            scroll.max_offset().height > px(0.) && -scroll.offset().y >= scroll.max_offset().height - px(2.);
+        let current = match self.pages.settings_section {
+            Some(k) if at_bottom && k > scroll.top_item() => Some(k),
+            _ => Some(scroll.top_item()),
+        };
         let index = div().flex().flex_wrap().gap(px(4.)).children(sections.into_iter().enumerate().map(|(k, name)| {
             let on = current == Some(k);
             div()
@@ -1102,9 +1115,10 @@ impl MainWindow {
             .child(languages)
             .child(log_panel)
             .child(hotkeys)
-            .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
+            // Cards side by side end at the same height.
+            .child(div().flex().gap(px(8.)).child(column(hud)).child(column(timer)))
             .child(build_guide)
-            .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
+            .child(div().flex().gap(px(8.)).child(column(items)).child(column(win)))
             .child(trade);
         div()
             .size_full()

@@ -159,9 +159,13 @@ fn line(
                     .text_color(rgb(theme::muted()))
                     .child(label.to_string()),
             )
+            // A fixed, right-aligned value column: values stay put when the changes appear beside them.
             .child(
                 div()
+                    .w(px(54.))
                     .flex_none()
+                    .flex()
+                    .justify_end()
                     .whitespace_nowrap()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))

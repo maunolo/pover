@@ -27,9 +27,9 @@ use crate::ui::widgets::{
 /// Key of the name box of the waystone builder.
 const WAYSTONE_NAME_KEY: &str = "ws-name";
 
-/// Name of a waystone search: "Waystones · Currency" (the farm profile).
+/// Name of a waystone search: "Waystones — Currency" (the farm profile), with the dash the other builders' names use.
 fn waystone_name(cfg: &MapInfoConfig) -> String {
-    format!("{} · {}", tr!("Waystones"), cfg.farm_profile)
+    format!("{} — {}", tr!("Waystones"), cfg.farm_profile)
 }
 
 fn all_ids(data: &GameData) -> Vec<String> {

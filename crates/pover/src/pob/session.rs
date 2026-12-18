@@ -314,6 +314,7 @@ impl Pover {
         self.pob.busy = false;
         match answer {
             Ok(summary) => {
+                crate::ui::build::set_per_use(summary.per_use);
                 self.pob.summary = Some(summary);
                 self.pob.error = None;
                 self.pob_upgrades_recompare(cx);

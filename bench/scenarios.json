@@ -478,14 +478,14 @@
    "id": "guide-open",
    "group": "guide",
    "demo": "page:guide-open",
-   "note": "Build guide: a step opened",
+   "note": "Build guide: Act 3 opened in Build (Open in Build clicked), the Build page's passive tree at that step",
    "size": "1400x900"
   },
   {
    "id": "guide-new",
    "group": "guide",
    "demo": "page:guide-new",
-   "note": "Build guide: creating a new guide",
+   "note": "Build guide: Start over clicked (a new character): the guide back to its first step",
    "size": "1400x900"
   },
   {
@@ -576,7 +576,7 @@
    "id": "item",
    "group": "overlay-item",
    "demo": "item",
-   "note": "Item info overlay on a rare bow (mod tiers, roll ranges)"
+   "note": "Item info overlay on a rare bow: its actions and links (the price check shows mod tiers and ranges)"
   },
   {
    "id": "waystone",

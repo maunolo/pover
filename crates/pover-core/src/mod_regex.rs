@@ -598,6 +598,31 @@ impl ModSearch {
 
 /// The search: `required` terms must always match, each already an "a|b" group (type, base, rarity, uses...);
 /// then the picked stats as the mode says.
+/// The extra words of the bases not picked whose name holds a picked base's ("runeforged" for "Runeforged
+/// Lizardscale Boots" when "Lizardscale Boots" is picked), lowercase, each once, but no word a picked base has.
+/// Only the rune words (Runeforged, Runemastered; "runiforj" for every Portuguese form): other words ("iron",
+/// "de") are also in modifier text, so leaving them out would drop items that should match.
+fn held_words(all: &[RegexBase], picked: &[&RegexBase], lang: Lang) -> Vec<String> {
+    let picked_names: Vec<String> = picked.iter().map(|b| b.name(lang).to_lowercase()).collect();
+    let mut words: Vec<String> = Vec::new();
+    for other in all.iter().filter(|o| !picked.iter().any(|b| b.en == o.en)) {
+        let name = other.name(lang).to_lowercase();
+        for own in picked_names.iter().filter(|own| name != **own && name.contains(own.as_str())) {
+            for word in name.replacen(own.as_str(), " ", 1).split_whitespace() {
+                let word = if word.starts_with("runiforj") { "runiforj" } else { word };
+                if !(word.starts_with("rune") || word.starts_with("runi")) {
+                    continue;
+                }
+                let taken = picked_names.iter().any(|p| p.split_whitespace().any(|w| w.starts_with(word)));
+                if !taken && !words.iter().any(|w| w == word) {
+                    words.push(word.to_string());
+                }
+            }
+        }
+    }
+    words
+}
+
 pub fn build_mod_search(required: &[String], picked: &[Picked], mode: ModMode, tokens: &ModTokens) -> ModSearch {
     let mut terms: Vec<String> = required.iter().filter(|t| !t.is_empty()).cloned().collect();
     let of = |side: Option<u8>| -> Vec<String> {
@@ -1021,6 +1046,9 @@ impl ModSelection {
         let bases = self.chosen_bases();
         if !bases.is_empty() {
             required.push(bases.iter().map(|b| tokens.base(&b.en)).collect::<Vec<_>>().join("|"));
+            // A base whose name holds a picked one ("Runeforged Lizardscale Boots") would light up too: its extra
+            // word is left out ("!runeforged"), unless a picked base has that word.
+            required.extend(held_words(&f.data.bases, &bases, lang).into_iter().map(|w| format!("!{w}")));
         }
         // A base token is only unique inside its class ("gold" is also in other items), so the class always goes
         // along.
@@ -1265,6 +1293,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Picking "Lizardscale Boots" leaves its Runeforged and Runemastered bases out; a picked one stays in.
+    #[test]
+    fn held_bases_are_left_out() {
+        let f = file("boots").unwrap();
+        let find = |en: &str| f.data.bases.iter().find(|b| b.en == en).unwrap();
+        let plain = find("Lizardscale Boots");
+        assert_eq!(held_words(&f.data.bases, &[plain], Lang::En), ["runeforged", "runemastered"]);
+        assert_eq!(held_words(&f.data.bases, &[plain], Lang::Pt), ["runiforj", "runimor"]);
+        let rune = find("Runeforged Lizardscale Boots");
+        assert_eq!(held_words(&f.data.bases, &[plain, rune], Lang::En), ["runemastered"]);
     }
 
     #[test]

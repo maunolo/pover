@@ -74,7 +74,7 @@
   "Class start": "Início da classe",
   "Clear": "Limpar",
   "Click a modifier to change it, ✕ removes it. Each change is calculated in the build; the changes bar undoes it.": "Clique em um modificador para mudá-lo; ✕ o remove. Cada mudança é calculada na build; a barra de mudanças a desfaz.",
-  "Click a support to see what could go in its place, best first for the boss DPS. Try one in the stats, then keep it.": "Clique em um suporte para ver o que poderia ir no lugar dele, os melhores para o DPS no chefe primeiro. Teste um nos atributos e depois mantenha-o.",
+  "Click a support to see what could go in its place, best first for boss damage. Try one in the stats, then keep it.": "Clique em um suporte para ver o que poderia ir no lugar dele, os melhores para o dano no chefe primeiro. Teste um nos atributos e depois mantenha-o.",
   "Click again to remove it": "Clique de novo para removê-lo",
   "Click an item for its mods and upgrades": "Clique em um item para ver seus modificadores e melhorias",
   "Click an item, then Find upgrades.": "Clique em um item e depois em Buscar melhorias.",
@@ -467,7 +467,7 @@
   "Off hand": "Mão secundária",
   "Main hand (set II)": "Mão principal (conjunto II)",
   "Off hand (set II)": "Mão secundária (conjunto II)",
-  "None of these supports changes this skill's boss DPS: they help in other ways (area, projectiles, speed of use).": "Nenhum destes suportes muda o DPS em chefes desta habilidade: eles ajudam de outras formas (área, projéteis, velocidade de uso).",
+  "None of these supports changes this skill's boss damage: they help in other ways (area, projectiles, speed of use).": "Nenhum destes suportes muda o dano em chefes desta habilidade: eles ajudam de outras formas (área, projéteis, velocidade de uso).",
   "Immune": "Imune",
   "Chaos (CI)": "Caos (IC)",
   "1 gem Path of Building doesn't know": "1 gema que o Path of Building não conhece",
@@ -477,5 +477,10 @@
   "Allocated (gold path, lit icons)": "Alocada (caminho dourado, ícones acesos)",
   "Damage per use": "Dano por uso",
   "{} more: scroll or filter": "mais {}: role ou filtre",
-  "Too long to save as one search. Save a search per type, or pick fewer modifiers.": "Longa demais para salvar como uma busca só. Salve uma busca por tipo ou escolha menos modificadores."
+  "Too long to save as one search. Save a search per type, or pick fewer modifiers.": "Longa demais para salvar como uma busca só. Salve uma busca por tipo ou escolha menos modificadores.",
+  "Boss damage per use": "Dano por uso no chefe",
+  "{} damage per use": "Dano por uso · {}",
+  "adds to boss damage": "soma ao dano no chefe",
+  "Boss damage per use with each, compared with now · click one to try it in the stats": "Dano por uso no chefe com cada um, comparado com agora · clique em um para testá-lo nos atributos",
+  "None of these beats what you wear overall (gains and losses together): look for something else, or search again later.": "Nenhum destes supera o que você usa no geral (ganhos e perdas juntos): procure outra coisa ou busque de novo mais tarde."
 }

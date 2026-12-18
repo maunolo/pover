@@ -14,7 +14,7 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::build::{boss_label, delta};
+use crate::ui::build::delta;
 use crate::ui::main_window::Tab;
 use crate::ui::widgets::chip;
 use crate::win32::window::open_external;
@@ -206,7 +206,11 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
                         .flex()
                         .gap(px(12.))
                         .child(change(tr!("Map hit").into(), b.map.before.hit(), b.map.after.hit()))
-                        .child(change(tr!("{} DPS", boss_label(boss)), b.boss.before.dps(), b.boss.after.dps()))
+                        .child(change(
+                            crate::ui::build::boss_kind_dps_label(boss),
+                            b.boss.before.dps(),
+                            b.boss.after.dps(),
+                        ))
                         .child(change(
                             tr!("Effective HP").into(),
                             b.boss.before.get("TotalEHP"),

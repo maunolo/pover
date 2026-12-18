@@ -696,8 +696,8 @@ impl MainWindow {
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
-                // Kept gear steps back, so the new pieces read without the colour.
-                .when(!fresh && !on && found.is_some() && !changed.is_empty(), |d| d.opacity(0.55))
+                // Kept gear steps back, so the new pieces read without the colour (always, as the legend says).
+                .when(!fresh && !on && found.is_some(), |d| d.opacity(0.55))
                 // A small slot (ring, amulet, belt) gets a dot, so its picture stays visible.
                 .when(fresh && w.min(h) < 40., |d| {
                     d.child(

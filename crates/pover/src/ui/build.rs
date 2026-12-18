@@ -72,6 +72,32 @@ pub(crate) fn num(v: Option<f64>) -> String {
     v.map(pob::short_number).unwrap_or_else(|| "—".into())
 }
 
+/// The loaded build's main skill hits once per use (a travel skill): its boss number is "damage per use", not a
+/// DPS. One build is loaded at a time; set whenever Path of Building answers.
+static PER_USE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_per_use(on: bool) {
+    PER_USE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The boss number's name: "Boss DPS", or "Boss damage per use".
+pub(crate) fn boss_dps_label() -> &'static str {
+    if PER_USE.load(std::sync::atomic::Ordering::Relaxed) { tr!("Boss damage per use") } else { tr!("Boss DPS") }
+}
+
+/// "Pinnacle boss DPS", or "Pinnacle boss damage per use".
+pub(crate) fn boss_kind_dps_label(kind: BossKind) -> String {
+    if PER_USE.load(std::sync::atomic::Ordering::Relaxed) {
+        tr!("{} damage per use", boss_label(kind))
+    } else {
+        tr!("{} DPS", boss_label(kind))
+    }
+}
+
+pub(crate) fn per_use() -> bool {
+    PER_USE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(crate) fn boss_label(kind: BossKind) -> &'static str {
     match kind {
         BossKind::Boss => tr!("Map boss"),

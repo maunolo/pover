@@ -1069,7 +1069,11 @@ impl MainWindow {
                         .flex()
                         .border_t_1()
                         .border_color(rgb(theme::border()))
-                        .child(cell(tr!("Boss DPS").into(), change(c.boss.before.dps(), c.boss.after.dps()), true))
+                        .child(cell(
+                            crate::ui::build::boss_dps_label().into(),
+                            change(c.boss.before.dps(), c.boss.after.dps()),
+                            true,
+                        ))
                         .child(cell(tr!("Map hit").into(), change(c.map.before.hit(), c.map.after.hit()), false))
                         .child(cell(
                             tr!("Effective HP").into(),

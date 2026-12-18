@@ -145,7 +145,8 @@ pub fn entries() -> Vec<LibraryEntry> {
         ),
         (
             "shield",
-            "Shield",
+            // 1.0's Shields class: Tower and Crest Shields, and Targes.
+            "Shield or Targe",
             r#""s: sh" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
             "Shields",
             tr!("Maximum life and elemental resistances."),

@@ -82,6 +82,12 @@ fn block(kind: &str) -> u8 {
 ///
 /// Block layout, not a flex column: a column measures a line's height before its width is known, so a long mod
 /// that wraps (in a tooltip) would run into the next line.
+/// The item card's width: wide enough that a long modifier ("Leech 8.52% of Physical Attack Damage as Life") keeps
+/// to one line.
+const CARD_W: f32 = 340.;
+/// How far the card keeps from the window's edges: clear of the title bar and the status bar.
+const CARD_MARGIN: f32 = 34.;
+
 pub fn item_card(item: &WornItem) -> Div {
     let color = rarity(item);
     let name = item.name.clone().unwrap_or_default();
@@ -209,7 +215,7 @@ impl MainWindow {
         let focus = self.state.read(cx).config.pob.upgrade_focus.get(&item.slot).copied().unwrap_or_default();
         let speed_kind = summary.speed_kind.clone();
         let mut card = div()
-            .w(px(300.))
+            .w(px(CARD_W))
             .p(px(10.))
             .rounded(px(6.))
             .border_1()
@@ -358,21 +364,15 @@ impl MainWindow {
         let card = open.map(|w| self.pob_item_card(summary, &w, cx));
         match (card, anchor) {
             (Some(card), Some((x, y))) => {
-                doll =
-                    doll.child(
-                        div().absolute().left(px(x)).top(px(y)).child(
-                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
-                        ),
-                    );
+                doll = doll.child(div().absolute().left(px(x)).top(px(y)).child(
+                    deferred(anchored().snap_to_window_with_margin(px(CARD_MARGIN)).child(card)).with_priority(1),
+                ));
             }
             (Some(card), None) => {
                 // A jewel or an item below the inventory: its card opens above the rows.
-                doll =
-                    doll.child(
-                        div().absolute().left(px(WIDTH * cell / 2. - 150.)).bottom(px(0.)).child(
-                            deferred(anchored().snap_to_window_with_margin(px(8.)).child(card)).with_priority(1),
-                        ),
-                    );
+                doll = doll.child(div().absolute().left(px(WIDTH * cell / 2. - CARD_W / 2.)).bottom(px(0.)).child(
+                    deferred(anchored().snap_to_window_with_margin(px(CARD_MARGIN)).child(card)).with_priority(1),
+                ));
             }
             _ => {}
         }
