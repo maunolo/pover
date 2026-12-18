@@ -583,17 +583,30 @@ impl MainWindow {
                     .items_center()
                     .gap(px(6.))
                     .child(div().flex_1().child(input))
-                    .child(div().when(rejected, |d| d.opacity(0.4)).child(primary_button(
-                        "pob-dir-use",
-                        tr!("Use this folder"),
-                        cx.listener(move |this, _, _, cx| {
-                            if rejected {
-                                return;
-                            }
-                            let dir = this.query("pob-dir", cx);
-                            this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
-                        }),
-                    )))
+                    // While the box holds the folder just found wanting, a plain greyed button (readable, not a
+                    // faded accent one): it waits for another folder.
+                    .child(if rejected {
+                        div()
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(theme::border()))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Use this folder"))
+                            .into_any_element()
+                    } else {
+                        primary_button(
+                            "pob-dir-use",
+                            tr!("Use this folder"),
+                            cx.listener(|this, _, _, cx| {
+                                let dir = this.query("pob-dir", cx);
+                                this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
+                            }),
+                        )
+                        .into_any_element()
+                    })
                     .child(button(
                         "pob-dir-find",
                         tr!("Look again"),
@@ -1120,6 +1133,9 @@ impl MainWindow {
         {
             self.pages.pob_skill_scroll.scroll_to_item(at);
             self.pages.pob_skill_scroll_due = false;
+            // GPUI scrolls with the rows' places from the frame before: the first frame of the menu has none, so
+            // one more frame does the scroll.
+            cx.notify();
         }
         self.pob_menu_box(320., cx).when(many, |d| d.child(filter_input)).child(list)
     }

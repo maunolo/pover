@@ -878,6 +878,21 @@ impl MainWindow {
         let mut list = div().flex().flex_col().pb(px(6.));
         let mut group: Option<&str> = None;
         for (i, st) in g.steps.iter().enumerate() {
+            // Levels the author's steps skip (Act 4 ends at 47, the maps start at 65): said, so the ranges don't
+            // read as a mistake.
+            if let Some(prev) = i.checked_sub(1)
+                && let (Some(end), Some(start)) = (bg::title_end(&g.steps[prev]), st.start())
+                && start > end + 1
+            {
+                list = list.child(
+                    div()
+                        .px(px(12.))
+                        .py(px(3.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Levels {}–{}: no step in this guide", end + 1, start - 1)),
+                );
+            }
             if !st.group.is_empty() && group != Some(st.group.as_str()) {
                 list = list.child(div().px(px(12.)).pt(px(10.)).pb(px(4.)).child(section_title(st.group.clone())));
                 group = Some(st.group.as_str());

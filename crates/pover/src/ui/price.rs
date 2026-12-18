@@ -744,8 +744,13 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
         // The Build page's mark: Path of Building says the line matters to the build.
         tags.push(tag("⚔", theme::accent()).into_any_element());
     }
+    // A line counted in a total and searched no other way has no min and max: its "in pDPS" takes their column, on
+    // every such line alike, instead of sitting after the text or wrapping under it as the text's length decides.
+    let bounds = searchable && (f.value.is_some() || f.min.is_some() || f.max.is_some());
+    let mut covered = None;
     if let Some(by) = f.covered_by {
-        tags.push(tag(covered_label(by), theme::faint()).into_any_element());
+        let t = tag(covered_label(by), theme::faint());
+        if bounds { tags.push(t.into_any_element()) } else { covered = Some(t) }
     }
     if !searchable && !prop {
         tags.push(tag(tr!("not on the trade site"), theme::faint()).into_any_element());
@@ -799,7 +804,6 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     } else {
         String::new()
     };
-    let bounds = searchable && (f.value.is_some() || f.min.is_some() || f.max.is_some());
     div()
         .id(("pc-line", i))
         .group("pc-line")
@@ -835,7 +839,7 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
             if bounds {
                 d.child(bound_box(i, false, f, lc)).child(bound_box(i, true, f, lc))
             } else {
-                d.child(div().w(px(BOX * 2. + 6.)).flex_none())
+                d.child(div().w(px(BOX * 2. + 6.)).flex_none().flex().justify_center().children(covered))
             }
         })
 }

@@ -13,7 +13,7 @@
   {
    "act": 1,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Hunting Grounds",
    "area": "g1_11",
    "how": "Derrote The Crowbell e use o Book of Specialisation.",
@@ -31,7 +31,7 @@
   {
    "act": 1,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Ogham Farmlands",
    "area": "g1_13_1",
    "how": "Pegue Una's Lute na cabana, entregue pra Una em Clearfell Encampment e use o Book of Specialisation.",
@@ -56,7 +56,7 @@
   {
    "act": 2,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Keth",
    "area": "g2_4_1",
    "how": "Derrote Kabala, Constrictor Queen e use o Book of Specialisation. Aproveite pra pegar o Kabala Clan Relic, que cai dos inimigos da área. Ele também pode cair em The Lost City.",
@@ -85,7 +85,7 @@
   {
    "act": 2,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Deshar",
    "area": "g2_8",
    "how": "Pegue a Final Letter no Fallen Dekhara, na base de uma das torres funerárias. Entregue a carta pra Shambrin na Ardura Caravan e use o Book of Specialisation.",
@@ -111,7 +111,7 @@
   {
    "act": 3,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Jungle Ruins",
    "area": "g3_3",
    "how": "Derrote Mighty Silverfist e use o Book of Specialisation.",
@@ -160,7 +160,7 @@
   {
    "act": 3,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Aggorat",
    "area": "g3_16",
    "how": "Pegue o Sacrificial Heart dos inimigos em Utzaal ou Aggorat. No altar de Blood Sacrifice, pegue a Sacrificial Dagger, coloque o coração no altar e interaja pra sacrificá-lo.",
@@ -169,7 +169,7 @@
   {
    "act": 4,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Journey's End",
    "area": "g4_2_2",
    "how": "Derrote Omniphobia, Fear Manifest na quest Dark Mists. Fale com Tujen em Kingsmarch e use o Mist-shrouded Tome.",
@@ -200,7 +200,7 @@
   {
    "act": 4,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Halls of the Dead",
    "area": "g4_4_2",
    "how": "Trial of the Ancestors: derrote Yama The White em Halls of the Dead e pegue a Silver Coin. Atravesse o portal, fale com Navali, receba a Tattoo of Hinekora e use-a.",
@@ -242,7 +242,7 @@
   {
    "act": 5,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "The Grand Arena",
    "area": "g5_6",
    "how": "Dear Veronica: derrote Thrax, Cyclops of Trarthus, na The Grand Arena. Em The Hideaway, fale com Cedrus ou Elwynian, pegue o Book of Specialisation e use-o.",
@@ -260,7 +260,7 @@
   {
    "act": 5,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Den of Pleasure",
    "area": "g5_4",
    "how": "Pleasure and Pain: derrote Armando, the Showman, no Theater of Flesh. Pegue o Book of Specialisation que ele deixa e use-o.",
@@ -269,7 +269,7 @@
   {
    "act": 6,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Oriana's Dream",
    "area": "g6_5",
    "how": "Derrote Oriana, the Fractured, na Church of the Fractured. Pegue o Book of Specialisation e use-o.",
@@ -278,7 +278,7 @@
   {
    "act": 6,
    "cat": "passive",
-   "title": "+2 pontos passivos",
+   "title": "+2 Pontos de Habilidade Passiva",
    "where": "Nexus of Nightmare",
    "area": "g6_6_2",
    "how": "Derrote The Beast. Em Ziggurat Refuge, fale com Doryani, pegue o Book of Specialisation e use-o.",

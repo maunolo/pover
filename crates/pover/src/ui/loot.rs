@@ -627,6 +627,8 @@ impl MainWindow {
             // At the top of the column: the column can be taller than the part of it the page shows.
             self.pages.loot_scroll.scroll_to_top_of_item(at);
             self.pages.loot_scrolled = shown.clone();
+            // The scroll needs the rows' places of a frame drawn before: one more frame, in case none comes.
+            cx.notify();
         }
         let mut lists = div()
             .id("loot-lists")

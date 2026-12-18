@@ -270,7 +270,7 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .gap(px(3.))
-                    .pl(px(56.))
+                    .pl(px(78.))
                     .pr(px(10.))
                     .pb(px(8.))
                     .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()))
