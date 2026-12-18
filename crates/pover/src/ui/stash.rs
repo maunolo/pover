@@ -139,9 +139,20 @@ impl Render for StashLayer {
                 continue;
             }
             let size = slot.size as f32 * k;
-            // Small enough to leave the item's picture readable, large enough to read while holding the key.
-            let font = (size * 0.3).clamp(9., 13.);
             let rank = best.iter().position(|id| *id == slot.ninja_id).map(|i| i + 1);
+            // Small enough to leave the item's picture readable, large enough to read while holding the key; and
+            // inside its own slot: a wide tag ("1 1,088 div") gets a smaller font, down to 8 px.
+            let wide = |font: f32| {
+                // Points and commas are narrow.
+                text.chars().chain(unit.chars()).map(|c| if matches!(c, '.' | ',') { 0.3 } else { 0.55 }).sum::<f32>()
+                    * font
+                    + if rank.is_some() { font * 0.5 + 8. } else { 0. }
+                    + 6.
+            };
+            let mut font = (size * 0.3).clamp(9., 13.);
+            while font > 8. && wide(font) > size {
+                font -= 0.5;
+            }
             root = root.child(
                 div()
                     .absolute()
@@ -222,6 +233,50 @@ impl StashStrip {
 /// Tabs most players use, always in the strip; the others wait behind More.
 const COMMON_TABS: usize = 8;
 
+/// A switch in the strip: a small on/off track before its name, as the switches in Pover's settings.
+fn strip_toggle(id: (&'static str, usize), label: impl Into<gpui::SharedString>, on: bool) -> gpui::Stateful<Div> {
+    let track = div()
+        .w(px(22.))
+        .h(px(12.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .px(px(2.))
+        .rounded_full()
+        .bg(rgb(if on { theme::accent() } else { theme::raised() }))
+        .border_1()
+        .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
+        .when(on, |d| d.justify_end())
+        .child(div().size(px(7.)).rounded_full().bg(rgb(if on { theme::accent_ink() } else { theme::muted() })));
+    div()
+        .id(id)
+        .h(px(24.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(4.))
+        .cursor_pointer()
+        .text_size(px(12.))
+        .text_color(rgb(theme::text()))
+        .hover(|d| d.bg(rgb(theme::panel_hi())))
+        .child(track)
+        .child(label.into())
+}
+
+/// A league's name short enough for the strip: its initials past 16 letters ("Conquerors of Wraeclast" → "CoW").
+fn short_league(name: &str) -> String {
+    if name.chars().count() <= 16 {
+        return name.to_string();
+    }
+    name.split_whitespace()
+        .filter_map(|w| {
+            let c = w.chars().next()?;
+            Some(if matches!(w, "of" | "the" | "and") { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() })
+        })
+        .collect()
+}
+
 fn strip_button(id: (&'static str, usize), label: impl Into<gpui::SharedString>, on: bool) -> gpui::Stateful<Div> {
     div()
         .id(id)
@@ -276,26 +331,23 @@ impl Render for StashStrip {
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_pick_tab(id, cx))),
             );
         }
-        // A switch with its state in words: the game draws a tab in a folder lower.
+        // A switch: the game draws a tab in a folder lower.
         let state = self.state.clone();
-        let folder_label = if in_folder { tr!("In a folder: on") } else { tr!("In a folder: off") };
-        let folder = strip_button(("stash-folder", 0), folder_label, in_folder)
-            .border_1()
-            .border_color(rgb(if in_folder { theme::accent_dim() } else { theme::border_hi() }))
+        let folder = strip_toggle(("stash-folder", 0), tr!("In a folder"), in_folder)
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_folder(cx)));
         // Cheap tags hidden, or not (Settings has the exact amount).
         let min = s.config.stash.min;
         let state = self.state.clone();
-        // Its state in words, as the folder switch: cheap tags still showing read as the switch being off.
+        // A switch as the folder's: on, the amount Settings has.
         let cheap_label = if min > 0.0 {
-            tr!("Hide under {} ex: on", pover_core::trade::format_number(min))
+            tr!("Hide under {} ex", pover_core::trade::format_number(min))
         } else {
-            tr!("Hide under 1 ex: off").to_string()
+            tr!("Hide under 1 ex").to_string()
         };
-        let cheap = strip_button(("stash-min", 0), cheap_label, min > 0.0)
-            .border_1()
-            .border_color(rgb(if min > 0.0 { theme::accent_dim() } else { theme::border_hi() }))
+        let cheap = strip_toggle(("stash-min", 0), cheap_label, min > 0.0)
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_min(cx)));
+        // The rate the tags were worked out with, so "203 ex" and "1.8 div" can be weighed.
+        let rate = s.market.rates.as_ref().map(|r| r.exalted).filter(|ex| *ex > 0.0);
         let bottom = div()
             .flex()
             .items_center()
@@ -304,17 +356,32 @@ impl Render for StashStrip {
             .child(folder)
             .child(cheap)
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
-            // What to do, what a tag is (one item's price: the stack isn't read) and what the gold ones mean.
+            // What to do, what a tag is (one item's price: the stack isn't read) and what its colours mean.
             .child(div().flex_1())
             // Readable over a bright stash: full text colour, and no reminder of the key being held.
-            .child(
+            .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(tr!(
+                "Pick the tab you have open · one item's price · gold 1–3: most valuable · grey: under 1 ex"
+            )))
+            .children(rate.map(|ex| {
                 div()
+                    .flex_none()
                     .text_size(px(11.5))
-                    .text_color(rgb(theme::text()))
-                    .child(tr!("Pick the tab you have open · one item's price · gold 1–3: most valuable")),
-            )
+                    .font_family(theme::FONT_MONO)
+                    .text_color(rgb(theme::gold()))
+                    .child(format!("1 div = {} ex", pover_core::trade::format_amount(ex.round())))
+            }))
+            // The league, short (its initials) with the whole name under the pointer, and room after it.
             .when(!league.is_empty(), |d| {
-                d.child(div().text_size(px(11.5)).text_color(rgb(theme::muted())).child(tr!("League: {}", league)))
+                d.child(
+                    div()
+                        .id("stash-league")
+                        .flex_none()
+                        .pr(px(4.))
+                        .text_size(px(11.5))
+                        .text_color(rgb(theme::muted()))
+                        .tooltip(crate::ui::widgets::tip(vec![league.clone().into()]))
+                        .child(tr!("League: {}", short_league(&league))),
+                )
             });
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }

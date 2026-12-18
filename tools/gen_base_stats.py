@@ -5,7 +5,9 @@ For every base of data/craft-mods.json, from the game's base item data as Path o
 (src/Data/Bases/*.lua):
 - armour, evasion, energy shield and Runic Ward ("ward"), and a shield's block chance;
 - how many augment sockets it can have ("sockets", the base's socket limit);
-- the most quality it takes from currency ("quality": 20 on armour and weapons).
+- the most quality it takes from currency ("quality": 20 on armour and weapons);
+- a weapon's damage ("phys", "fire", "cold", "lightning", "chaos": [min, max]), critical hit chance ("crit", in
+  percent) and attacks per second ("aps").
 
 Only the values a base has are written. Bases without any (rings, amulets, jewels...) are left out.
 
@@ -37,6 +39,8 @@ FILES = ["body", "helmet", "gloves", "boots", "shield", "focus", "quiver", "axe"
          "dagger", "flail", "mace", "sceptre", "spear", "staff", "sword", "talisman", "traptool", "wand"]
 # PoB's keys → ours.
 DEFENCES = {"Armour": "armour", "Evasion": "evasion", "EnergyShield": "es", "Ward": "ward", "BlockChance": "block"}
+# A weapon's damage types in PoB ("PhysicalMin", "PhysicalMax"...) → ours.
+DAMAGE = {"Physical": "phys", "Fire": "fire", "Cold": "cold", "Lightning": "lightning", "Chaos": "chaos"}
 
 
 def fetch(url):
@@ -63,6 +67,17 @@ def read_bases(text):
             for key, value in re.findall(r"(\w+) = (-?[\d.]+)", armour.group(1)):
                 if key in DEFENCES and float(value) > 0:
                     stats[DEFENCES[key]] = number(value)
+        weapon = re.search(r"\n\s*weapon = \{([^}]*)\}", block)
+        if weapon:
+            values = dict(re.findall(r"(\w+) = (-?[\d.]+)", weapon.group(1)))
+            for key, ours in DAMAGE.items():
+                lo, hi = values.get(key + "Min"), values.get(key + "Max")
+                if lo and hi and float(hi) > 0:
+                    stats[ours] = [number(lo), number(hi)]
+            if values.get("CritChanceBase"):
+                stats["crit"] = number(values["CritChanceBase"])
+            if values.get("AttackRateBase"):
+                stats["aps"] = number(values["AttackRateBase"])
         sockets = re.search(r"\n\s*socketLimit = (\d+),", block)
         if sockets and int(sockets.group(1)) > 0:
             stats["sockets"] = int(sockets.group(1))

@@ -541,5 +541,12 @@
   "Where to look first: {}, the support adding the least boss DPS ({}), or one with a dash.": "Por onde começar: {}, o suporte que menos adiciona DPS contra chefes ({}), ou um com traço.",
   "Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it.": "Clique em um suporte à esquerda para ver o que poderia ir no lugar dele, os melhores primeiro para dano em chefes. Experimente um nas estatísticas e depois mantenha.",
   "Item level {}": "Nível do item {}",
-  "Type or pick (Browse…) the folder Path of Building (PoE2) is installed in.": "Digite ou escolha (Procurar…) a pasta onde o Path of Building (PoE2) está instalado."
+  "Type or pick (Browse…) the folder Path of Building (PoE2) is installed in.": "Digite ou escolha (Procurar…) a pasta onde o Path of Building (PoE2) está instalado.",
+  "Where to look first: {} add no damage Path of Building can count. Start there, or with {} ({}), the support adding the least.": "Por onde começar: {} não somam dano que o Path of Building consiga contar. Comece por eles, ou por {} ({}), o suporte que menos soma.",
+  "Where to look first: {} add no damage Path of Building can count.": "Por onde começar: {} não somam dano que o Path of Building consiga contar.",
+  "Where to look first: {}, the support adding the least boss DPS ({}).": "Por onde começar: {}, o suporte que menos soma DPS no chefe ({}).",
+  "A buff, aura or banner: it deals no damage of its own, so it has no DPS. Click to see its gems.": "Um buff, aura ou estandarte: não causa dano próprio, então não tem DPS. Clique para ver as gemas.",
+  "Dimmed: buffs, auras and banners, no damage of their own. Still a click to see their gems.": "Esmaecidos: buffs, auras e estandartes, sem dano próprio. Um clique ainda mostra as gemas.",
+  "Whisper the seller": "Sussurrar ao vendedor",
+  "The copied item's modifiers": "Os modificadores do item copiado"
 }

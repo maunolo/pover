@@ -68,8 +68,10 @@ pub fn in_text(text: &str, pt_text: bool) -> String {
                 if pt_text {
                     join_article(&mut out, pt);
                 } else {
+                    // A proper name in an English sentence: without its Portuguese article, which would read as a
+                    // stray capital mid-sentence ("to O Vale Vermelho" → "to Vale Vermelho").
                     drop_the(&mut out, pt);
-                    out.push_str(pt);
+                    out.push_str(without_article(pt));
                 }
                 at += en.len();
             }
@@ -83,8 +85,8 @@ pub fn in_text(text: &str, pt_text: bool) -> String {
     out
 }
 
-/// In English text, a Portuguese name with its own article ("A Tumba da Consorte") takes the place of the English
-/// "the" before it: "enter the Tomb of the Consort" → "enter A Tumba da Consorte", not "the A Tumba".
+/// In English text, the English "the" before a Portuguese name that has its own article ("A Tumba da Consorte") goes,
+/// as the article does: "enter the Tomb of the Consort" → "enter Tumba da Consorte", not "the A Tumba".
 fn drop_the(out: &mut String, name: &str) {
     if !name.split_once(' ').is_some_and(|(a, _)| matches!(a, "O" | "A" | "Os" | "As")) {
         return;
@@ -96,6 +98,11 @@ fn drop_the(out: &mut String, name: &str) {
     if out[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) {
         out.truncate(start);
     }
+}
+
+/// "O Vale Vermelho" → "Vale Vermelho"; a name without an article stays.
+fn without_article(name: &str) -> &str {
+    name.split_once(' ').filter(|(a, _)| matches!(*a, "O" | "A" | "Os" | "As")).map_or(name, |(_, rest)| rest)
 }
 
 /// Puts a Portuguese name after `out`, its article ("O Vale Vermelho") joined to the word before it: "de" → "do",
@@ -173,11 +180,11 @@ mod tests {
         // English text: the names only, the game words stay.
         assert_eq!(
             in_text("Activate the waypoint and follow the river to The Red Vale", false),
-            "Activate the waypoint and follow the river to O Vale Vermelho"
+            "Activate the waypoint and follow the river to Vale Vermelho"
         );
-        // The English "the" gives way to the name's own article; "the" inside a word stays.
-        assert_eq!(in_text("enter the Tomb of the Consort", false), "enter A Tumba da Consorte");
-        assert_eq!(in_text("Breathe Tomb of the Consort", false), "Breathe A Tumba da Consorte");
+        // The English "the" and the Portuguese article both go: a bare proper name; "the" inside a word stays.
+        assert_eq!(in_text("enter the Tomb of the Consort", false), "enter Tumba da Consorte");
+        assert_eq!(in_text("Breathe Tomb of the Consort", false), "Breathe Tumba da Consorte");
         // Not inside another word.
         assert_eq!(in_text("Kethian", true), "Kethian");
     }

@@ -2,8 +2,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    WindowControlArea, div, px, rgb, rgba,
+    Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::data::BonusCategory;
 use pover_core::progress::{bonus_key, optional_key};
@@ -63,63 +63,72 @@ impl Render for Hud {
         let act = act.or_else(|| view.current.map(|st| st.act));
 
         let (prev, next, hide) = (self.state.clone(), self.state.clone(), self.state.clone());
-        let header = div()
-            .h(sz(26.))
-            .px(sz(8.))
-            .flex()
-            .items_center()
-            .gap(sz(6.))
-            .border_b_1()
-            .border_color(rgb(theme::border()))
-            .child(
-                div()
-                    .id("hud-drag")
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(sz(6.))
-                    .overflow_hidden()
-                    .window_control_area(WindowControlArea::Drag)
-                    .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
-                    .children(act.map(|a| {
-                        div()
-                            .text_size(sz(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::text()))
-                            .child(tr!("Act {}", a))
-                    }))
-                    .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
-                        format!("· {area_name}")
-                    } else {
-                        area_name
-                    })),
-            )
-            .child(
-                // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
-                div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
-                    let act_now = view.current.map(|st| st.act);
-                    let in_act: Vec<usize> = view
-                        .steps
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, st)| Some(st.act) == act_now)
-                        .map(|(i, _)| i)
-                        .collect();
-                    match in_act.iter().position(|&i| i == view.index) {
-                        Some(n) => format!("{}/{}", n + 1, in_act.len()),
-                        None => format!("{}/{}", (view.index + 1).min(view.total), view.total),
-                    }
-                }),
-            )
-            .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
-            .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
-            .child(icon_button("hud-hide", "×", move |_, _, cx| {
-                hide.update(cx, |s, cx| {
-                    s.hud_hidden = true;
-                    cx.notify();
-                })
-            }));
+        let header =
+            div()
+                .h(sz(26.))
+                .px(sz(8.))
+                .flex()
+                .items_center()
+                .gap(sz(6.))
+                .border_b_1()
+                .border_color(rgb(theme::border()))
+                .child(
+                    div()
+                        .id("hud-drag")
+                        .flex_1()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .gap(sz(6.))
+                        .overflow_hidden()
+                        .window_control_area(WindowControlArea::Drag)
+                        .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
+                        .children(act.map(|a| {
+                            div()
+                                .text_size(sz(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(tr!("Act {}", a))
+                        }))
+                        .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
+                            format!("· {area_name}")
+                        } else {
+                            area_name
+                        })),
+                )
+                .child(
+                    // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
+                    div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
+                        let act_now = view.current.map(|st| st.act);
+                        let in_act: Vec<usize> = view
+                            .steps
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, st)| Some(st.act) == act_now)
+                            .map(|(i, _)| i)
+                            .collect();
+                        match in_act.iter().position(|&i| i == view.index) {
+                            Some(n) => tr!("step {} of {}", n + 1, in_act.len()),
+                            None => tr!("step {} of {}", (view.index + 1).min(view.total), view.total),
+                        }
+                    }),
+                )
+                .child(
+                    div().id("hud-prev-tip").tooltip(crate::ui::widgets::tip(vec![tr!("Previous step").into()])).child(
+                        icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))),
+                    ),
+                )
+                .child(
+                    div().id("hud-next-tip").tooltip(crate::ui::widgets::tip(vec![tr!("Next step").into()])).child(
+                        icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))),
+                    ),
+                )
+                .child(icon_button("hud-hide", "×", move |_, _, cx| {
+                    hide.update(cx, |s, cx| {
+                        s.hud_hidden = true;
+                        cx.notify();
+                    })
+                }));
 
         let mut body = div().px(sz(10.)).py(sz(8.)).flex().flex_col().gap(sz(4.));
         match view.current {
@@ -139,6 +148,16 @@ impl Render for Hud {
                 let line = |text: String, color: u32| {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
                 };
+                // The character well past the step's area (a guide left behind, a new character on an old run):
+                // say so, and how to catch up.
+                let area_top =
+                    s.data.area(&step.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32);
+                if let (Some(c), Some(top)) = (level.char_level, area_top)
+                    && c >= top + 6
+                {
+                    body = body
+                        .child(line(tr!("Level {}: this step is for level {} · › to catch up", c, top), theme::warn()));
+                }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
                 let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
                     let state = self.state.clone();

@@ -102,13 +102,21 @@ pub(crate) fn item_lines<'a>(
     item_lines_tiered(lines, size, first, |_| None)
 }
 
-/// [`item_lines`], each line with its modifier's tier first in what it is beside it ("T2 · fractured") when `tier`
-/// knows it.
+/// A modifier line's tier on the card. A hybrid modifier's lines ("+73 to Evasion Rating" and "+25 to maximum
+/// Energy Shield") are one modifier: the tier is on its first line, and a bar at the left joins them.
+#[derive(Clone)]
+enum LineTier {
+    One(String),
+    First(String),
+    Rest,
+}
+
+/// [`item_lines`], each line with its modifier's tier beside it ("T2") when `tier` knows it.
 fn item_lines_tiered<'a>(
     lines: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
     size: f32,
     first: bool,
-    tier: impl Fn(&str) -> Option<String>,
+    tier: impl Fn(&str) -> Option<LineTier>,
 ) -> Vec<Div> {
     let mut out = Vec::new();
     let mut last = None;
@@ -120,9 +128,16 @@ fn item_lines_tiered<'a>(
             }
             last = Some(b);
         }
+        let t = tier(text);
+        let hybrid = matches!(t, Some(LineTier::First(_) | LineTier::Rest));
+        let badge = match t {
+            Some(LineTier::One(s) | LineTier::First(s)) => Some(s),
+            _ => None,
+        };
         out.push(
             div()
                 .pt(px(2.))
+                .when(hybrid, |d| d.border_l_2().border_color(rgb(theme::border_hi())).pl(px(5.)))
                 .flex()
                 .items_baseline()
                 .gap(px(6.))
@@ -142,7 +157,7 @@ fn item_lines_tiered<'a>(
                     }
                     .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
                 )
-                .children(tier(text).map(|t| {
+                .children(badge.map(|t| {
                     div()
                         .flex_none()
                         .px(px(3.))
@@ -167,14 +182,21 @@ fn item_lines_tiered<'a>(
 const CARD_W: f32 = 340.;
 /// How far the card keeps from the window's edges: clear of the title bar and the status bar.
 const CARD_MARGIN: f32 = 34.;
+/// Where a card that would run past the window's top lands instead: below the page's tab bar (Equipment · Passive
+/// tree · Skills and its hint), not over it.
+const CARD_TOP: f32 = 138.;
+
+fn card_margins() -> gpui::Edges<gpui::Pixels> {
+    gpui::Edges { top: px(CARD_TOP), right: px(CARD_MARGIN), bottom: px(CARD_MARGIN), left: px(CARD_MARGIN) }
+}
 
 pub fn item_card(item: &WornItem) -> Div {
     card_of(item, false)
 }
 
-/// An item's key numbers, as the hand editor reads it: item level, quality, its defences with all that adds to
-/// them; and each modifier line's tier ("T2"), by its text.
-fn key_numbers(item: &WornItem) -> (Vec<String>, HashMap<String, String>) {
+/// An item's key numbers, as the hand editor reads it: item level and quality, then its defences with all that adds
+/// to them; and each modifier line's tier ("T2"), by its text.
+fn key_numbers(item: &WornItem) -> (Vec<String>, Vec<String>, HashMap<String, LineTier>) {
     let mut facts = Vec::new();
     if let Some(l) = item.item_level.filter(|l| *l > 0) {
         facts.push(tr!("Item level {}", l).to_string());
@@ -182,23 +204,44 @@ fn key_numbers(item: &WornItem) -> (Vec<String>, HashMap<String, String>) {
     if let Some(q) = item.quality.filter(|q| *q > 0) {
         facts.push(format!("{} +{q}%", i18n::game_word("quality")));
     }
+    let mut defences = Vec::new();
     let mut tiers = HashMap::new();
     if let Some(b) = pover_core::build_item::BuildItem::read(item) {
         for d in b.craft.defences() {
             let v = d.value.round() as i64;
             let unit = if d.defence == pover_core::craft::Defence::Block { "%" } else { "" };
-            facts.push(format!("{} {v}{unit}", i18n::game_word(d.defence.word())));
+            defences.push(format!("{} {v}{unit}", i18n::game_word(d.defence.word())));
         }
         if !b.unique {
             for m in &b.craft.mods {
                 let Some((t, _)) = m.def.and_then(|id| b.craft.kind().tier(id)) else { continue };
-                for line in b.craft.lines_of(m) {
-                    tiers.insert(line, format!("T{t}"));
+                let lines = b.craft.lines_of(m);
+                let hybrid = lines.len() > 1;
+                for (i, line) in lines.into_iter().enumerate() {
+                    let mark = match (hybrid, i) {
+                        (false, _) => LineTier::One(format!("T{t}")),
+                        (true, 0) => LineTier::First(format!("T{t}")),
+                        _ => LineTier::Rest,
+                    };
+                    tiers.insert(line, mark);
                 }
             }
         }
     }
-    (facts, tiers)
+    (facts, defences, tiers)
+}
+
+/// A row of facts ("Item level 82 · Quality +20%"), each kept whole: a line wraps between them, never inside one.
+fn fact_row(facts: &[String]) -> Div {
+    let last = facts.len().saturating_sub(1);
+    div().pt(px(3.)).flex().flex_wrap().font_family(theme::FONT_MONO).text_size(px(11.)).children(
+        facts.iter().enumerate().map(|(i, f)| {
+            div()
+                .whitespace_nowrap()
+                .text_color(rgb(theme::muted()))
+                .child(if i < last { format!("{f} · ") } else { f.clone() })
+        }),
+    )
 }
 
 /// The card of an item: its name, base and lines; `full`, also its key numbers and its modifiers' tiers.
@@ -206,20 +249,13 @@ fn card_of(item: &WornItem, full: bool) -> Div {
     let color = rarity(item);
     let name = item.name.clone().unwrap_or_default();
     let base = item.base.clone().filter(|b| *b != name);
-    let (facts, tiers) = if full { key_numbers(item) } else { Default::default() };
+    let (facts, defences, tiers) = if full { key_numbers(item) } else { Default::default() };
     let mut out = div()
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
         .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)))
-        .when(!facts.is_empty(), |d| {
-            d.child(
-                div()
-                    .pt(px(3.))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::muted()))
-                    .child(facts.join(" · ")),
-            )
-        });
+        .when(!facts.is_empty(), |d| d.child(fact_row(&facts)))
+        // The defences on a line of their own: what the item gives, apart from what it is.
+        .when(!defences.is_empty(), |d| d.child(fact_row(&defences)));
     out = out.children(item_lines_tiered(
         item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str(), l.unsupported)),
         12.,
@@ -495,10 +531,11 @@ impl MainWindow {
                 );
             }
             if picked.as_deref() == Some(slot.as_str()) {
-                // A slot in the lower half opens its card upward from its bottom edge: the card stays over the
-                // Equipment panel, never past its bottom and over the jewel row.
+                // A slot in the lower half opens its card upward from the inventory's bottom edge: the card stays
+                // over the Equipment panel, never past its bottom and over the jewel row, and a tall card never
+                // climbs over the tab bar above (as one opening up from the gloves would).
                 let low = p.y + p.h / 2. > HEIGHT / 2.;
-                anchor = Some(((p.x + p.w) * cell + 8., if low { (p.y + p.h) * cell } else { p.y * cell }, low));
+                anchor = Some(((p.x + p.w) * cell + 8., if low { HEIGHT * cell } else { p.y * cell }, low));
             }
         }
 
@@ -526,14 +563,14 @@ impl MainWindow {
             (Some(card), Some((x, y, low))) => {
                 let corner = if low { gpui::Corner::BottomLeft } else { gpui::Corner::TopLeft };
                 doll = doll.child(div().absolute().left(px(x)).top(px(y)).child(
-                    deferred(anchored().anchor(corner).snap_to_window_with_margin(px(CARD_MARGIN)).child(card))
+                    deferred(anchored().anchor(corner).snap_to_window_with_margin(card_margins()).child(card))
                         .with_priority(1),
                 ));
             }
             (Some(card), None) => {
                 // A jewel or an item below the inventory: its card opens above the rows.
                 doll = doll.child(div().absolute().left(px(WIDTH * cell / 2. - CARD_W / 2.)).bottom(px(0.)).child(
-                    deferred(anchored().snap_to_window_with_margin(px(CARD_MARGIN)).child(card)).with_priority(1),
+                    deferred(anchored().snap_to_window_with_margin(card_margins()).child(card)).with_priority(1),
                 ));
             }
             _ => {}

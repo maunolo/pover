@@ -147,6 +147,12 @@ pub(crate) fn level_range(steps: &[Step], i: usize) -> String {
     }
 }
 
+/// A step by its number and its author's name, the same on the page, the card and the notices: "Step 3 · Act 3" (the
+/// guide's level band, never read as the game's act).
+pub(crate) fn step_name(g: &Guide, i: usize) -> String {
+    tr!("Step {} · {}", i + 1, bg::short_title(&g.steps[i].title))
+}
+
 pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
     if n == 1 { one.to_string() } else { many }
 }
@@ -318,7 +324,7 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
                 theme::warn(),
                 Some(format!(
                     "{} · {}",
-                    tr!("you: {}", l),
+                    tr!("you: {} (below this step)", l),
                     count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n))
                 )),
             )
@@ -340,7 +346,8 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
                     div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgba(theme::with_alpha(color, 0.6)))
                 }),
             ))
-            .children(pos.map(|p| {
+            // The mark only inside the step: pinned to an end it would read as that level.
+            .children(pos.filter(|_| inside).map(|p| {
                 div()
                     .absolute()
                     .top(px(0.))
@@ -631,16 +638,11 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Works with")))
-                // Plain words, not buttons: the sources a link or code can come from, a dot after each but the last (a
-                // wrapped line never starts with one).
-                .child(div().flex().flex_wrap().items_center().gap(px(6.)).text_size(px(12.)).children(
-                    sites.iter().enumerate().map(|(k, s)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(div().text_color(rgb(theme::muted())).child(s.to_string()))
-                            .when(k + 1 < sites.len(), |d| d.child(div().text_color(rgb(theme::faint())).child("·")))
+                // Plain words, not buttons: the sources a link or code can come from, spaced apart (no dot that a
+                // wrapped line could end or start with).
+                .child(div().flex().flex_wrap().items_center().gap_x(px(16.)).gap_y(px(4.)).text_size(px(12.)).children(
+                    sites.iter().map(|s| {
+                        div().whitespace_nowrap().text_color(rgb(theme::muted())).child(s.to_string())
                     }),
                 ))
                 .child(small(
@@ -1145,7 +1147,7 @@ impl MainWindow {
                                     }),
                             )
                             // Wraps to a second line rather than losing its last count, and only between counts
-                            // ("+2 ascendancy" stays whole).
+                            // ("+2 ascendancy" stays whole); spaced apart, no dot that could end a line.
                             .child({
                                 let color = if missing { theme::warn() } else { theme::muted() };
                                 let parts: Vec<String> = if missing {
@@ -1153,22 +1155,24 @@ impl MainWindow {
                                 } else {
                                     summary.split(" · ").map(str::to_string).collect()
                                 };
-                                let last = parts.len().saturating_sub(1);
-                                div().flex().flex_wrap().children(parts.into_iter().enumerate().map(move |(n, p)| {
-                                    small(if n < last { format!("{p} · ") } else { p }, color)
-                                        .when(!missing, |d| d.whitespace_nowrap())
-                                }))
+                                div().flex().flex_wrap().gap_x(px(9.)).children(
+                                    parts
+                                        .into_iter()
+                                        .map(move |p| small(p, color).when(!missing, |d| d.whitespace_nowrap())),
+                                )
                             }),
                     )
-                    // A step with no level says what it needs, not a bare "?".
-                    .child(
-                        div()
-                            .flex_none()
-                            .when(!missing, |d| d.font_family(theme::FONT_MONO))
-                            .text_size(px(11.))
-                            .text_color(rgb(if missing { theme::warn() } else { theme::muted() }))
-                            .child(if missing { tr!("set level").to_string() } else { level_range(&g.steps, i) }),
-                    )
+                    // A step with no level: its line under the name says so, once.
+                    .when(!missing, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::muted()))
+                                .child(level_range(&g.steps, i)),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(i);
                         cx.notify();
@@ -1203,8 +1207,13 @@ impl MainWindow {
         let i = self.pages.guide.step.filter(|&i| i < n).or(now).unwrap_or(0);
         let Some(step) = g.steps.get(i) else { return div() };
         let id = g.id.clone();
-        let title = bg::short_title(&step.title);
-        let mut sub = tr!("Step {} of {}", i + 1, n);
+        // The guide's own step, named by its author ("Act 3" is a level band, not the game's act).
+        let title = step_name(g, i);
+        let mut sub = if step.start().is_some() {
+            tr!("The guide's levels {} · step {} of {}", level_range(&g.steps, i), i + 1, n)
+        } else {
+            tr!("Step {} of {}", i + 1, n)
+        };
         if !step.group.is_empty() {
             sub.push_str(" · ");
             sub.push_str(&step.group);
@@ -1228,7 +1237,7 @@ impl MainWindow {
         let from = match (own, theirs) {
             (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::faint()),
             (Some(_), None) => small(tr!("yours"), theme::faint()),
-            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::muted()),
+            (None, Some(_)) => small(tr!("the guide's value · type another to change it"), theme::muted()),
             (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()),
         };
         let reset_id = id.clone();
@@ -1289,7 +1298,7 @@ impl MainWindow {
             .when_some(now.filter(|&k| k != i), |d, k| {
                 d.child(crate::ui::widgets::link(
                     "guide-back",
-                    tr!("Back to my step: {}", bg::short_title(&g.steps[k].title)),
+                    tr!("Back to my step: {}", step_name(g, k)),
                     cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(k);
                         cx.notify();

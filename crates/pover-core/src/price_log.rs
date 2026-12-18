@@ -62,24 +62,11 @@ impl PriceRecord {
         }
     }
 
-    /// "2.5 div – 4 div", when the listings differ.
+    /// "2.5 div – 4 div", when the listings differ: each end with its unit, as the price window writes it
+    /// ("0.91 ex – 1.23 ex", "120 ex – 1.5 div").
     pub fn range_label(&self) -> Option<String> {
         match (self.low, self.high) {
-            (Some(lo), Some(hi)) if hi > lo => {
-                // Every range the same way: at most one decimal, the unit once ("3.5 – 6 div", "2 – 4 ex").
-                if let Some(rate) = self.div_rate.filter(|r| *r > 0.0 && lo >= *r) {
-                    let short = |v: f64| {
-                        let t = format!("{:.1}", v);
-                        t.trim_end_matches('0').trim_end_matches('.').to_string()
-                    };
-                    return Some(format!("{} – {} div", short(lo / rate), short(hi / rate)));
-                }
-                let (a, b) = (self.money(lo), self.money(hi));
-                match (a.rsplit_once(' '), b.rsplit_once(' ')) {
-                    (Some((na, ua)), Some((_, ub))) if ua == ub => Some(format!("{na} – {b}")),
-                    _ => Some(format!("{a} – {b}")),
-                }
-            }
+            (Some(lo), Some(hi)) if hi > lo => Some(format!("{} – {}", self.money(lo), self.money(hi))),
             _ => None,
         }
     }
@@ -148,7 +135,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(r.value_label(), "≈ 3 div");
-        assert_eq!(r.range_label().as_deref(), Some("2 – 5 div"));
+        assert_eq!(r.range_label().as_deref(), Some("2 div – 5 div"));
         assert_eq!(r.title(), "Doom Loop, Gold Ring");
         r.value = Some(45.0);
         assert_eq!(r.value_label(), "≈ 45 ex");

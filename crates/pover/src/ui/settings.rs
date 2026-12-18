@@ -401,6 +401,10 @@ impl MainWindow {
         };
         let log_status = match (&log_file, &log_error) {
             (_, Some(e)) => div().text_color(rgb(theme::danger())).child(e.clone()),
+            // The path once: in the box when it was typed, here when it was found.
+            (Some(f), None) if c.log.file.as_deref() == Some(f.as_path()) => {
+                div().text_color(rgb(theme::good())).child(tr!("● Following this file"))
+            }
             (Some(f), None) => div().text_color(rgb(theme::good())).child(tr!("Following {}", f.display())),
             (None, None) => div().text_color(rgb(theme::warn())).child(tr!("Looking for Client.txt…")),
         };
@@ -672,7 +676,7 @@ impl MainWindow {
         // ---- items
         // Each toggle with a line on what it does, as the other cards have.
         let explain =
-            |text: &'static str| div().pl(px(42.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
+            |text: &'static str| div().pl(px(36.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         let items = panel()
             .child(section_title(tr!("Items & waystones")))
             .child(toggle(
@@ -716,38 +720,36 @@ impl MainWindow {
                 .into_any_element(),
             );
         }
-        let statuses = ListingStatus::ALL.into_iter().map(|status| {
-            choice(
-                ElementId::Name(format!("tr-st-{}", status.label()).into()),
-                status_label(status),
-                c.trade.status == status,
-                set_trade(&st, move |c| c.trade.status = status),
-            )
-        });
-        let listed = ListedWithin::ALL.into_iter().map(|listed| {
-            choice(
-                ElementId::Name(format!("tr-ls-{}", listed.label()).into()),
-                listed_label(listed),
-                c.trade.listed == listed,
-                set_trade(&st, move |c| c.trade.listed = listed),
-            )
-        });
-        let priced = PricedIn::ALL.into_iter().map(|priced| {
-            choice(
-                ElementId::Name(format!("tr-pr-{}", priced.label()).into()),
-                priced_label(priced),
-                c.trade.priced_in == priced,
-                set_trade(&st, move |c| c.trade.priced_in = priced),
-            )
-        });
-        let pays = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")].into_iter().map(|(id, label)| {
-            choice(
-                ElementId::Name(format!("tr-pay-{id}").into()),
-                label,
-                c.trade.exchange_currency == id,
-                set_trade(&st, move |c| c.trade.exchange_currency = id.into()),
-            )
-        });
+        // One pick out of a few: joined boxes, as "Filters start at" below.
+        use crate::ui::widgets::{OnClick, Segment, segmented};
+        let statuses: Vec<Segment> = ListingStatus::ALL
+            .into_iter()
+            .map(|status| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.status = status));
+                (status_label(status).into(), c.trade.status == status, click)
+            })
+            .collect();
+        let listed: Vec<Segment> = ListedWithin::ALL
+            .into_iter()
+            .map(|listed| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.listed = listed));
+                (listed_label(listed).into(), c.trade.listed == listed, click)
+            })
+            .collect();
+        let priced: Vec<Segment> = PricedIn::ALL
+            .into_iter()
+            .map(|priced| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.priced_in = priced));
+                (priced_label(priced).into(), c.trade.priced_in == priced, click)
+            })
+            .collect();
+        let pays: Vec<Segment> = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")]
+            .into_iter()
+            .map(|(id, label)| {
+                let click: OnClick = Box::new(set_trade(&st, move |c| c.trade.exchange_currency = id.into()));
+                (label.into(), c.trade.exchange_currency == id, click)
+            })
+            .collect();
         // The same choices as the price check window's.
         let spreads: Vec<crate::ui::widgets::Segment> = [0u32, 5, 10, 20, 30]
             .into_iter()
@@ -801,6 +803,9 @@ impl MainWindow {
             ))
             .when(c.trade.enabled, |d| {
                 d.child(row(tr!("League"), div().flex().flex_wrap().gap(px(4.)).children(league_picks)))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                        "Auto: the current softcore trade league, and the next one once it ends. A league picked by name stays until it ends."
+                    )))
                     .children(data_note.map(|(text, color)| {
                         div().text_size(px(12.)).text_color(rgb(color)).child(text)
                     }))
@@ -813,11 +818,11 @@ impl MainWindow {
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Your own listings are marked and left out of the estimate. Pover finds your account (Name#1234) when a listing of the character you play shows up; you can also type it."
                     )))
-                    .child(row(tr!("Listings"), div().flex().flex_wrap().gap(px(4.)).children(statuses)))
-                    .child(row(tr!("Listed"), div().flex().flex_wrap().gap(px(4.)).children(listed)))
-                    .child(row(tr!("Priced in"), div().flex().flex_wrap().gap(px(4.)).children(priced)))
+                    .child(row(tr!("Listings"), div().flex().child(segmented("tr-st", statuses))))
+                    .child(row(tr!("Listed"), div().flex().child(segmented("tr-ls", listed))))
+                    .child(row(tr!("Priced in"), div().flex().child(segmented("tr-pr", priced))))
                     .child(row(tr!("Filters start at"), div().flex().child(crate::ui::widgets::segmented("tr-spread", spreads))))
-                    .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
+                    .child(row(tr!("Bulk items priced in"), div().flex().child(segmented("tr-pay", pays))))
                     .child(toggle(
                         "tr-build",
                         tr!("Start with the lines your build uses (Path of Building)"),

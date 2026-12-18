@@ -14,7 +14,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, icon_button, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
 use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
 
@@ -98,9 +98,13 @@ fn searched_line(line: &str) -> Div {
         Some((l[..at].to_string(), bound))
     });
     match split {
-        Some((text, bound)) => div().flex().items_baseline().gap(px(8.)).child(small(text, theme::text())).child(
-            div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound),
-        ),
+        // The text in a column of its own, so every bound starts at the same x.
+        Some((text, bound)) => div()
+            .flex()
+            .items_baseline()
+            .gap(px(8.))
+            .child(small(text, theme::text()).w(px(420.)).flex_none())
+            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound)),
         None => small(line.to_string(), theme::text()),
     }
 }
@@ -308,7 +312,8 @@ impl MainWindow {
         let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
         let url = r.url.clone();
         let del = st.clone();
-        // The ✕ asks once more: a check deleted can't come back.
+        // Delete sits in the opened row, away from the row's link and chevron, and asks once more: a check
+        // deleted can't come back.
         let del_key = format!("hist-del:{id}");
         let del_armed = self.armed(&del_key);
         let summary = div()
@@ -354,7 +359,8 @@ impl MainWindow {
                                     .child(r.name.clone()),
                             )
                             .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::accent()).text_size(px(9.5))))
-                            .children(other_league.map(|l| chip(l, theme::warn()).text_size(px(9.5)))),
+                            // Another league is information, not a problem: a quiet tag.
+                            .children(other_league.map(|l| chip(l, theme::muted()).text_size(px(9.5)))),
                     )
                     .child(small(about.join(" · "), theme::faint()).truncate()),
             )
@@ -387,27 +393,6 @@ impl MainWindow {
                     .items_center()
                     .gap(px(2.))
                     .child(link(("hist-site", id as usize), tr!("Trade site ↗"), move |_, _, _| open_external(&url)))
-                    .child(if del_armed {
-                        div().text_color(rgb(theme::danger())).child(link(
-                            ("hist-del", id as usize),
-                            tr!("Delete? Click again"),
-                            cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                if this.confirmed(&del_key, cx) {
-                                    del.update(cx, |s, cx| s.delete_price_record(id, cx));
-                                }
-                            }),
-                        ))
-                    } else {
-                        div().child(icon_button(
-                            ("hist-del", id as usize),
-                            "✕",
-                            cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.confirmed(&del_key, cx);
-                            }),
-                        ))
-                    }),
             )
             .child(
                 div()
@@ -474,7 +459,24 @@ impl MainWindow {
                     .when_some(settings, |d, settings| {
                         d.child(small(tr!("Search settings"), theme::faint()).pt(px(4.))).child(settings)
                     })
-                    .child(small(search.join(" · "), theme::muted()).pt(px(2.))),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .pt(px(2.))
+                            .child(small(search.join(" · "), theme::muted()).flex_1())
+                            .child(div().text_color(rgb(theme::danger())).child(link(
+                                ("hist-del", id as usize),
+                                if del_armed { tr!("Delete? Click again") } else { tr!("Delete this check") },
+                                cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    if this.confirmed(&del_key, cx) {
+                                        del.update(cx, |s, cx| s.delete_price_record(id, cx));
+                                    }
+                                }),
+                            ))),
+                    ),
             );
         }
         row

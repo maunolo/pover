@@ -47,7 +47,7 @@ pub fn is_current_mod(id: &str) -> bool {
 /// Short name of a modifier for lists ("Extra fire damage"), in Pover's language; the game text is the fallback.
 pub fn short_label(id: &str) -> Option<&'static str> {
     Some(match id {
-        UNKNOWN_MOD => tr!("Unrecognized modifiers"),
+        UNKNOWN_MOD => tr!("Modifiers Pover can't read yet"),
         "001" => tr!("Item quantity (old)"),
         "002" => tr!("Item rarity (old)"),
         "003" => tr!("Gold"),
@@ -255,7 +255,7 @@ impl<'a> MapMatcher<'a> {
             return short_label(pid).map_or_else(|| prop.to_string(), str::to_string);
         }
         if id == UNKNOWN_MOD {
-            return tr!("Unrecognized modifiers").into();
+            return tr!("Modifiers Pover can't read yet").into();
         }
         self.defs.iter().find(|(d, _)| d.id == id).and_then(|(d, _)| d.game_text()).unwrap_or_else(|| id.to_string())
     }

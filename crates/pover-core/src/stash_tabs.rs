@@ -194,12 +194,9 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
         _ => (divine, "div"),
     };
     // The same look for every size: two significant digits under 1 ("0.18", "0.1"), "<0.1" below, one decimal under 10, none
-    // from 10 ("10", "52"), a thousands separator from 1,000 and "k" from 10,000; no trailing zeros.
-    let text = if v >= 10_000.0 {
+    // from 10 ("10", "52") and "k" from 1,000 ("1.1k"), so a tag fits its stash box; no trailing zeros.
+    let text = if v >= 999.5 {
         format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
-    } else if v >= 1000.0 {
-        let n = v.round() as u64;
-        format!("{},{:03}", n / 1000, n % 1000)
     } else if v >= 9.95 {
         format!("{:.0}", v.round())
     } else if v >= 1.0 {
@@ -302,7 +299,7 @@ mod tests {
         let ex = Some(400.0);
         assert_eq!(price_tag(2.345, ex), ("2.3".into(), "div"));
         assert_eq!(price_tag(2.0, ex), ("2".into(), "div"));
-        assert_eq!(price_tag(1088.2, ex), ("1,088".into(), "div"));
+        assert_eq!(price_tag(1088.2, ex), ("1.1k".into(), "div"));
         assert_eq!(price_tag(0.1, ex), ("40".into(), "ex"));
         assert_eq!(price_tag(0.8, ex), ("320".into(), "ex"));
         assert_eq!(price_tag(1.0, ex), ("1".into(), "div"));

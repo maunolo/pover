@@ -209,5 +209,16 @@
   "The last profile can't be deleted. New adds another.": "O último perfil não pode ser apagado. Novo cria outro.",
   "In game: {}": "No jogo: {}",
   "No map run recorded yet": "Nenhum mapa registrado ainda",
-  "Run a map to start: Pover notes each map's time and deaths on its own when you enter it. Your slowest and deadliest maps then show here.": "Faça um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele. Seus mapas mais lentos e mais mortais aparecem aqui depois."
+  "Run a map to start: Pover notes each map's time and deaths on its own when you enter it. Your slowest and deadliest maps then show here.": "Faça um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele. Seus mapas mais lentos e mais mortais aparecem aqui depois.",
+  "Modifiers Pover can't read yet": "Modificadores que o Pover ainda não lê",
+  "Click to switch. Hidden: left out of the popup, and it adds no risk.": "Clique para alternar. Oculto: fica fora da janela, e não soma risco.",
+  "IN THE POPUP ⓘ": "NA JANELA ⓘ",
+  "In the waystone popup": "Na janela do waystone",
+  "Lines new in a patch: each counts in the verdict with these skulls": "Linhas novas de um patch: cada uma conta no veredito com estas caveiras",
+  "Lines new in a patch: rate them all at once here, each counts in the verdict with these skulls.": "Linhas novas de um patch: avalie todas de uma vez aqui; cada uma conta no veredito com estas caveiras.",
+  "Shown or Hidden in the waystone popup": "Visível ou Oculto na janela do waystone",
+  "Shown: the popup lists the modifier. Hidden: left out, and it adds no risk. Always: waystone properties, always listed.": "Visível: a janela lista o modificador. Oculto: fica de fora, e não soma risco. Sempre: propriedades do waystone, sempre listadas.",
+  "No runs yet": "Nenhuma corrida ainda",
+  "Shown": "Visível",
+  "Hidden": "Ocultos"
 }

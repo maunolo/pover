@@ -190,10 +190,12 @@ fn choice_frame(
         .border_1()
         .border_color(rgb(if on { theme::accent() } else { theme::border() }))
         .bg(if on {
-            rgba(theme::with_alpha(theme::accent(), 0.14))
+            // A fill strong enough to tell on blue (Frost) and violet (Twilight) surfaces too, not only the border.
+            rgba(theme::with_alpha(theme::accent(), 0.24))
         } else {
             rgba(theme::with_alpha(theme::panel(), 1.0))
         })
+        .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
         .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
         .text_size(px(12.))
         .cursor_pointer()
@@ -292,7 +294,7 @@ pub fn segmented(id: &'static str, options: Vec<Segment>) -> Div {
                 .flex()
                 .items_center()
                 .when(i < last, |d| d.border_r_1().border_color(rgb(theme::border_hi())))
-                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.16)) } else { rgba(0) })
+                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.24)) } else { rgba(0) })
                 .text_size(px(12.))
                 .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                 .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))

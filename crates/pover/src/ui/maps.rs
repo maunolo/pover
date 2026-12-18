@@ -26,7 +26,13 @@ use crate::ui::widgets::{
 thread_local! {
     /// The profile list that is open: Some(true) the risk one, Some(false) the farm one.
     static PROFILE_MENU: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The catalog was opened or closed by hand: until then it starts open while the profiles rate only a few
+    /// modifiers (the catalog is where most ratings are made, and the page has the room).
+    static CATALOG_TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+/// Up to this many modifiers rated in the two profiles together, the catalog starts open.
+const FEW_RATINGS: usize = 8;
 
 /// The Map runs list's first row: every map together.
 const ALL_MAPS: &str = "*all";
@@ -51,7 +57,7 @@ fn label(data: &GameData, id: &str) -> String {
 /// The game text of a modifier ("Monsters deal #% of Damage as Extra Fire").
 fn example(data: &GameData, id: &str) -> Option<String> {
     if id == pover_core::map::UNKNOWN_MOD {
-        return Some(tr!("New in a patch, or not in Pover's list yet: rate them all at once here.").into());
+        return Some(tr!("Lines new in a patch: rate them all at once here, each counts in the verdict with these skulls.").into());
     }
     data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.game_text())
 }
@@ -569,7 +575,13 @@ impl MainWindow {
                 })
                 .filter(|(id, _, v)| *v > 0 && (!risk || !id.starts_with("p-")))
                 .collect();
-            rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            // Avoid: the most feared first. Find: in the catalog's order, so the two read alike side by side.
+            if risk {
+                rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            } else {
+                let at = |id: &str| ids.iter().position(|i| i == id).unwrap_or(usize::MAX);
+                rows.sort_by_key(|r| at(&r.0));
+            }
             let mut candidates: Vec<(String, String, MapModType)> = if picker_open {
                 ids.iter()
                     .filter(|id| !(risk && id.starts_with("p-")))
@@ -621,7 +633,20 @@ impl MainWindow {
                     .py(px(2.))
                     .rounded(px(3.))
                     .hover(|d| d.bg(rgb(theme::panel_hi())))
-                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(div().truncate().text_size(px(12.)).child(name.clone()))
+                            // Not a modifier of its own: said what the rating does.
+                            .when(id == pover_core::map::UNKNOWN_MOD, |d| {
+                                d.child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!(
+                                    "Lines new in a patch: each counts in the verdict with these skulls"
+                                )))
+                            }),
+                    )
                     .when_some(min_input, |d, input| {
                         d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
                             .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
@@ -728,7 +753,16 @@ impl MainWindow {
     }
 
     fn catalog(&mut self, cx: &mut Context<Self>) -> Div {
-        let open = self.pages.catalog_open;
+        let few = {
+            let s = self.state.read(cx);
+            let cfg = &s.config.map_info;
+            all_ids(s.data)
+                .iter()
+                .filter(|id| skulls(pover_core::map::rank(cfg, id)) > 0 || interest(cfg, id) > 0)
+                .count()
+                <= FEW_RATINGS
+        };
+        let open = self.pages.catalog_open || (few && !CATALOG_TOUCHED.with(|t| t.get()));
         let header = div()
             .id("catalog-h")
             .flex()
@@ -737,8 +771,9 @@ impl MainWindow {
             .cursor_pointer()
             .child(div().text_color(rgb(theme::faint())).child(if open { "▾" } else { "▸" }))
             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Full modifier catalog")))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.pages.catalog_open = !this.pages.catalog_open;
+            .on_click(cx.listener(move |this, _, _, cx| {
+                CATALOG_TOUCHED.with(|t| t.set(true));
+                this.pages.catalog_open = !open;
                 cx.notify();
             }));
         if !open {
@@ -867,21 +902,32 @@ impl MainWindow {
                                             .id(ElementId::Name(format!("eye:{id}").into()))
                                             .px(px(6.))
                                             .text_color(rgb(theme::faint()))
-                                            .child(tr!("◉ Always"))
+                                            .child(tr!("Always"))
                                             .tooltip(tip(vec![tr!("Waystone properties always show.").into()])),
                                     )
                                 })
                                 .when(!prop, |d| {
+                                    // A small select of two: Shown or Hidden, the chevron says it changes.
                                     d.child(
                                         div()
                                             .id(ElementId::Name(format!("eye:{id}").into()))
                                             .cursor_pointer()
+                                            .h(px(20.))
                                             .px(px(6.))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(rgb(theme::border_hi()))
+                                            .bg(rgb(theme::panel_hi()))
                                             .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
-                                            .hover(|d| d.text_color(rgb(theme::accent())))
-                                            .child(if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") })
+                                            .hover(|d| d.border_color(rgb(theme::accent())))
+                                            .child(if hidden { tr!("Hidden") } else { tr!("Shown") })
+                                            .child(div().text_size(px(9.)).text_color(rgb(theme::muted())).child("▾"))
                                             .tooltip(tip(vec![
-                                                tr!("Click to show it in the waystone popup or leave it out.").into(),
+                                                tr!("Shown or Hidden in the waystone popup").into(),
+                                                tr!("Click to switch. Hidden: left out of the popup, and it adds no risk.").into(),
                                             ]))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
@@ -924,7 +970,16 @@ impl MainWindow {
                     .child(div().flex_1().child(tr!("MODIFIER")))
                     .child(div().w(px(64.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
-                    .child(div().w(px(76.)).child(tr!("IN THE POPUP")))
+                    .child(
+                        div()
+                            .id("cat-popup-h")
+                            .w(px(76.))
+                            .child(tr!("IN THE POPUP ⓘ"))
+                            .tooltip(tip(vec![
+                                tr!("In the waystone popup").into(),
+                                tr!("Shown: the popup lists the modifier. Hidden: left out, and it adds no risk. Always: waystone properties, always listed.").into(),
+                            ])),
+                    )
                     .child(div().w(px(56.))),
             )
             .children(rows)
@@ -1427,13 +1482,15 @@ impl MainWindow {
                     d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
                 })
                 .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(tr!("All maps")))
-                .child(
-                    div()
+                // No runs yet: said once here, rather than a "0" on every map under it.
+                .child(match s.maps.stats_all(0).runs {
+                    0 => div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("No runs yet")),
+                    n => div()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(10.))
                         .text_color(rgb(theme::muted()))
-                        .child(format!("{}", s.maps.stats_all(0).runs)),
-                )
+                        .child(format!("{n}")),
+                })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.pages.atlas_pick = None;
                     this.pages.atlas_follow = false;
@@ -1441,19 +1498,24 @@ impl MainWindow {
                 }))
         });
 
-        // Once there are runs, the maps never run are faded, so the ones played stand out.
+        // Once there are runs, the maps played come first (most run on top) and the others are faded, so the ones
+        // played stand out; before any, no counts at all (the "All maps" row says there are none).
         let any_runs = s.maps.stats_all(0).runs > 0;
-        let list = data
+        let mut maps: Vec<_> = data
             .atlas
             .iter()
             .filter(|m| {
                 q.is_empty() || m.name.to_lowercase().contains(&q) || m.boss.as_ref().is_some_and(|b| b.contains(&q))
             })
-            .map(|m| {
+            .map(|m| (m, s.maps.stats(&m.id, 0).runs))
+            .collect();
+        maps.sort_by_key(|(_, runs)| std::cmp::Reverse(*runs));
+        let list = maps
+            .into_iter()
+            .map(|(m, runs)| {
                 let id = m.id.clone();
                 let on = selected.as_deref() == Some(m.id.as_str());
                 let here = current.as_deref() == Some(m.id.as_str());
-                let runs = s.maps.stats(&m.id, 0).runs;
                 div()
                     .id(ElementId::Name(format!("atlas:{}", m.id).into()))
                     .flex()
@@ -1488,8 +1550,8 @@ impl MainWindow {
                             )),
                     )
                     .when(here, |d| d.child(chip(tr!("You are here"), theme::good())))
-                    // Its run count, as on "All maps" (0 faint).
-                    .child(
+                    // Its run count, as on "All maps" (0 faint), once there are runs at all.
+                    .when(any_runs, |d| d.child(
                         div()
                             .id(ElementId::Name(format!("atlas-n:{}", m.id).into()))
                             .font_family(theme::FONT_MONO)
@@ -1497,7 +1559,7 @@ impl MainWindow {
                             .text_color(rgb(if runs > 0 { theme::muted() } else { theme::faint() }))
                             .child(format!("{runs}"))
                             .tooltip(tip(vec![tr!("{} runs", runs).into()])),
-                    )
+                    ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.atlas_pick = Some(id.clone());
                         this.pages.atlas_follow = false;

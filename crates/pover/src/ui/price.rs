@@ -234,6 +234,8 @@ struct LineCtx {
     /// The filter chips shown, and how to show or fold them.
     filters_open: bool,
     toggle_filters: Rc<dyn Fn(&mut App)>,
+    /// The DPS and defences are searched at 20% quality: their lines say so in a tag.
+    at_quality20: bool,
 }
 
 /// Click handler that changes the open check (the Search button runs it again).
@@ -893,6 +895,10 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     if !searchable && !prop {
         tags.push(tag(tr!("not on the trade site"), theme::faint()).into_any_element());
     }
+    // A DPS or defence line raised to 20% quality: said in a tag, so the line itself stays short.
+    if lc.at_quality20 && f.quality_swap.is_some() {
+        tags.push(tag(tr!("at 20% quality"), theme::info()).into_any_element());
+    }
 
     // A Portuguese client: each line as it writes it.
     let shown = match &lc.game {
@@ -1035,8 +1041,15 @@ fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -
             .flex_col()
             .py(px(3.))
             .when(!sections.is_empty(), |d| d.border_t_1().border_color(rgb(theme::border())));
-        if !section.label().is_empty() {
-            sec = sec.child(section_label(section.label()));
+        // "Totals" holding only the open prefix and suffix counts is named for them.
+        let open_affixes_only = section == Section::Total
+            && filters[i..]
+                .iter()
+                .take_while(|f| f.section == section)
+                .all(|f| matches!(&f.target, Target::Stat(id) if id.contains("empty")));
+        let label = if open_affixes_only { tr!("Open affixes") } else { section.label() };
+        if !label.is_empty() {
+            sec = sec.child(section_label(label));
         }
         // Properties not searched for sit two to a row under the searched ones: a click picks one (and gives it its
         // own row, with its min and max).
@@ -1296,7 +1309,7 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                 .items_center()
                 .gap(px(5.))
                 .child(small(who, theme::muted()).min_w(px(0.)).truncate())
-                .when(l.own, |d| d.child(tag(tr!("yours"), theme::accent()).flex_none())),
+                .when(l.own, |d| d.child(tag(tr!("yours · not counted"), theme::accent()).flex_none())),
         );
     if let Some(fee) = l.fee {
         foot = foot.child(small(tr!("gold fee {}", pover_core::trade::format_amount(fee as f64)), theme::faint()));
@@ -1917,10 +1930,10 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             }),
         ));
     }
-    // Folded under one line by default: the choices that differ from the defaults, and a click shows the chips.
+    // Folded under one line by default: the choices made, and a click shows the chips.
     let mut summary: Vec<String> = Vec::new();
     if q.by_base && q.category.is_some() && q.name.is_none() && q.rarity == Some("nonunique") {
-        summary.push(tr!("Same base").to_string());
+        summary.push(tr!("Same base").to_lowercase());
     }
     if q.name.is_none() && q.rarity.is_some_and(|r| r != "unique" && r != "nonunique") {
         summary.push(
@@ -1929,30 +1942,28 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                 Some("magic") => tr!("Magic only"),
                 _ => tr!("Normal only"),
             }
-            .to_string(),
+            .to_lowercase(),
         );
     }
     if q.corrupted.is_some() {
-        summary.push(corrupted.to_string());
+        summary.push(corrupted.to_lowercase());
     }
-    if p.status != ListingStatus::default() {
-        summary.push(p.status.label().to_string());
-    }
-    if p.listed != ListedWithin::AnyTime {
-        summary.push(tr!("Listed: {}", p.listed.label().to_lowercase()));
-    }
-    if p.priced != PricedIn::Any {
-        summary.push(tr!("Priced in {}", p.priced.label().to_lowercase()));
-    }
+    // Then always the listings, their age and their currency, in that order and the same case, whatever changed:
+    // "instant buyout · last 3 days · exalted or divine · at 20% quality".
+    summary.push(match p.status {
+        ListingStatus::Any => tr!("any listing").to_string(),
+        status => status.label().to_lowercase(),
+    });
+    summary.push(match p.listed {
+        ListedWithin::AnyTime => tr!("any age").to_string(),
+        listed => listed.label().to_lowercase(),
+    });
+    summary.push(p.priced.label().to_lowercase());
     if q.has_quality20() && q.at_quality20 {
-        summary.push(tr!("At 20% quality").to_string());
+        summary.push(tr!("at 20% quality").to_string());
     }
-    summary.extend(q.toggles.iter().filter(|t| t.enabled).map(|t| toggle_label(t.label).to_string()));
-    let summary = if summary.is_empty() {
-        tr!("{} · any age · any currency", p.status.label().to_lowercase())
-    } else {
-        summary.join(" · ")
-    };
+    summary.extend(q.toggles.iter().filter(|t| t.enabled).map(|t| toggle_label(t.label).to_lowercase()));
+    let summary = summary.join(" · ");
     let open = lc.filters_open;
     let toggle = lc.toggle_filters.clone();
     view = view.child(
@@ -2105,6 +2116,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .unwrap_or_else(|| tr!("no price").into());
         let ex = l.price.as_ref().and_then(|pr| exalted_hint(market, pr.amount, &pr.currency));
         let who = l.character.clone().unwrap_or_else(|| l.seller.clone());
+        let own = l.own;
         let hover_st = st.clone();
         let hover_id = l.id.clone();
         let mut line = div()
@@ -2124,7 +2136,9 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::gold()))
+                    // The player's own listing: left out of the estimate, so its price is struck and dimmed.
+                    .text_color(rgb(if own { theme::faint() } else { theme::gold() }))
+                    .when(own, |d| d.line_through())
                     .child(price),
             )
             .child(
@@ -2146,7 +2160,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .items_center()
                     .gap(px(5.))
                     .child(div().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
-                    .when(l.own, |d| d.child(tag(tr!("yours"), theme::accent()).flex_none())),
+                    .when(l.own, |d| d.child(tag(tr!("yours · not counted"), theme::accent()).flex_none())),
             )
             // Fixed columns, so every row lines up (yours or not).
             .child(
@@ -2232,7 +2246,30 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .child(head(tr!("ilvl"), Some(30.), true))
         .child(head(tr!("Listed"), Some(34.), true))
         .child(div().w(px(64.)).flex_none());
-    div().flex().flex_col().gap(px(2.)).child(header).child(div().when(stale, |d| d.opacity(0.5)).child(list))
+    // Under the rows: what the seller dots mean, the order the rows come in, and how an instant buyout is bought.
+    let key = |color: u32, label: &'static str| {
+        div().flex().items_center().gap(px(4.)).child(dot(color)).child(small(label, theme::faint()).text_size(px(10.)))
+    };
+    let legend = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(10.))
+        .px(px(4.))
+        .pt(px(3.))
+        .child(key(theme::good(), tr!("online")))
+        .child(key(theme::warn(), tr!("away")))
+        .child(small(tr!("in the trade site's order"), theme::faint()).text_size(px(10.)))
+        .when(all_instant && !p.listings.is_empty(), |d| {
+            d.child(small(tr!("instant buyout: buy it on the trade site"), theme::faint()).text_size(px(10.)))
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .child(header)
+        .child(div().when(stale, |d| d.opacity(0.5)).child(list))
+        .child(legend)
 }
 
 fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
@@ -2256,6 +2293,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .child(small(tr!("Pay with"), theme::faint()))
             .children(pays)
             .child(div().w(px(6.)))
+            .child(small(tr!("Sellers"), theme::faint()))
             .child(choice("pc-online", "Online", online, edit_and_search(st, |p| p.status = ListingStatus::Online)))
             .child(choice("pc-any", tr!("Any"), !online, edit_and_search(st, |p| p.status = ListingStatus::Any))),
     );
@@ -2357,6 +2395,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         }
         // Price, seller, then the stock right-aligned in a column of its own, the age, and a small Whisper: the
         // price and the stock are what the rows compare.
+        let shown = r.offers.len().min(20);
         let rows = r.offers.iter().take(20).enumerate().map(|(i, o)| {
             let who = o.character.clone().unwrap_or_else(|| o.seller.clone());
             div()
@@ -2422,7 +2461,29 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         }),
                 )
         });
-        view = view.child(div().id("pc-offers").max_h(px(320.)).overflow_y_scroll().flex().flex_col().children(rows));
+        // More rows than fit: the last one fades out over the bottom edge, so it reads as "scroll for more" and
+        // not as a row cut in half.
+        view = view.child(
+            div()
+                .relative()
+                .child(
+                    div()
+                        .id("pc-offers")
+                        .max_h(px(320.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .pb(px(if shown > 11 { 18. } else { 0. }))
+                        .children(rows),
+                )
+                .when(shown > 11, |d| {
+                    d.child(div().absolute().left_0().right_0().bottom_0().h(px(30.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.97)), 1.),
+                    )))
+                }),
+        );
     }
     view
 }
@@ -2517,6 +2578,7 @@ impl Render for PricePopup {
                 .into_any_element()
         });
         let mut lc = LineCtx {
+            at_quality20: false,
             filters_open: self.filters_open,
             toggle_filters: Rc::new(move |cx| {
                 let _ = me4.update(cx, |this, cx| {
@@ -2551,6 +2613,7 @@ impl Render for PricePopup {
         if i18n::game_lang() == Lang::Pt {
             lc.game = s.market.pt.clone();
         }
+        lc.at_quality20 = p.query.as_ref().is_some_and(|q| q.at_quality20);
         lc.build_note = build_note(p, s, &st).map(IntoElement::into_any_element);
         let body = if p.lineage.is_some() {
             lineage_view(p, &s.market, &s.league_slug())

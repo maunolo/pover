@@ -735,8 +735,12 @@ impl MainWindow {
         let view = &mut self.pages.pob_tree;
         view.size = (w, h);
         if view.place.is_none() || view.placed_for.as_ref() != Some(&key) {
+            // Fitted under the options bar at the top (it never covers the build's passives when it opens).
+            const BAR: f32 = 40.;
             view.set_place(
-                frame(&drawing, &now, Frame::Yours, w, h).or_else(|| frame(&drawing, &now, Frame::Whole, w, h)),
+                frame(&drawing, &now, Frame::Yours, w, h - BAR)
+                    .map(|p| Place { y: p.y - BAR / 2. / p.zoom, ..p })
+                    .or_else(|| frame(&drawing, &now, Frame::Whole, w, h)),
             );
             view.placed_for = Some(key);
             view.laid.set(None);
@@ -1442,10 +1446,16 @@ impl MainWindow {
         let buttons = div()
             .id("guide-tree-buttons")
             .absolute()
-            .right(px(8.))
-            .bottom(px(8.))
+            .right(px(6.))
+            .bottom(px(6.))
             .flex()
             .gap(px(4.))
+            // On a strip of their own: no passive shows between the buttons.
+            .p(px(3.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
             .child(button("guide-tree-in", "+", tr!("Closer").into(), |v| v.zoom(1.5, None)))
             .child(button("guide-tree-out", "−", tr!("Further").into(), |v| v.zoom(1. / 1.5, None)))
             .child(button("guide-tree-new", "◎", tr!("This step's passives").into(), |v| v.show(Frame::Planned)))

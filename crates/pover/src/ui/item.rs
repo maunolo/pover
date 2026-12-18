@@ -435,6 +435,16 @@ fn profile_pill(
         .on_click(on_click)
 }
 
+/// What to do with the waystone, in a word or two: its risk weighed against the farm criteria it meets.
+fn advice(v: &Verdict) -> &'static str {
+    match (v.risk, v.farm_hits > 0) {
+        (RiskLevel::High, false) => tr!("skip it"),
+        (RiskLevel::High, true) | (RiskLevel::Medium, _) => tr!("run with care"),
+        (_, true) => tr!("worth running"),
+        (_, false) => tr!("safe to run"),
+    }
+}
+
 fn waystone(
     s: &Pover,
     info: &MapInfo,
@@ -457,38 +467,45 @@ fn waystone(
         Some(t) => format!("{} · {count}", tr!("Area level {}", 64 + t)),
         None => count,
     });
-    let mut card = div().flex().flex_col().gap(px(6.)).child(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                div()
-                    .px(px(6.))
-                    .h(px(18.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(3.))
-                    .bg(rgb(risk_color(v.risk)))
-                    .text_color(rgb(theme::bg()))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(v.risk.title()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
-            )
-            // The item's state, as the game writes it (red text): not a chip like the verdict's.
-            .when(info.corrupted, |d| {
-                d.child(div().text_color(rgb(theme::danger())).text_size(px(11.)).child(tr!("Corrupted")))
-            }),
-    );
+    // The verdict first, on a row of its own: the risk, then what to do with it, weighed against the farm. Then the
+    // waystone, its tier and area level on one line.
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .px(px(6.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(3.))
+                        .bg(rgb(risk_color(v.risk)))
+                        .text_color(rgb(theme::bg()))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{} · {}", v.risk.title(), advice(v))),
+                )
+                .child(div().flex_1())
+                // The item's state, as the game writes it (red text): not a chip like the verdict's.
+                .when(info.corrupted, |d| {
+                    d.child(div().text_color(rgb(theme::danger())).text_size(px(11.)).child(tr!("Corrupted")))
+                }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_baseline()
+                .gap_x(px(8.))
+                .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
+        );
     card = card.child(profiles);
     let tiles: Vec<&str> = info.summary.iter().take(3).map(|st| st.prop.as_str()).collect();
     if !info.summary.is_empty() {
@@ -521,7 +538,14 @@ fn waystone(
                         tr!("{} dangerous modifiers", v.key.len())
                     }),
             )
-            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())));
+            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())))
+            // What the number in the chip means, once (as the ★ legend does for the tiles).
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("☠ 1–3: how much your risk profile fears it")),
+            );
     }
     if v.farm_hits > 0 || !v.wanted.is_empty() {
         // A property already on a tile (with its ★) isn't listed again.
@@ -594,6 +618,7 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
     let page = item.lookup_name().to_string();
     let mods = modifiers_page(item);
     let raw = raw.to_string();
+    let corrupted = item.corrupted;
     let (p1, p2) = (page.clone(), page);
     div()
         .flex()
@@ -622,11 +647,14 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
                     let mods = mods.clone();
                     move || open_external(&poe2db_url(&mods))
                 })))
-                .child(
-                    div()
-                        .flex_1()
-                        .child(tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
-                ),
+                // A corrupted item can't be crafted any more: no Craft of Exile.
+                .when(!corrupted, |d| {
+                    d.child(
+                        div()
+                            .flex_1()
+                            .child(tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
+                    )
+                }),
         )
 }
 
@@ -696,19 +724,46 @@ impl Render for ItemPopup {
             }
         }
         if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
-            let lines: Vec<&String> = item
+            // Each modifier's first line with its tier as the Price check writes it ("P3", "S4"), when the copy
+            // has it (Ctrl+Alt+C).
+            let lines: Vec<(Option<String>, &String)> = item
                 .mods
                 .iter()
                 .filter(|m| {
                     matches!(m.kind, ModKind::Prefix | ModKind::Suffix | ModKind::Explicit | ModKind::Desecrated)
                 })
-                .flat_map(|m| m.lines.iter())
+                .flat_map(|m| {
+                    let tier = m.tier.map(|t| match m.kind {
+                        ModKind::Prefix => format!("P{t}"),
+                        ModKind::Suffix => format!("S{t}"),
+                        _ => format!("T{t}"),
+                    });
+                    m.lines.iter().enumerate().map(move |(n, l)| (tier.clone().filter(|_| n == 0), l))
+                })
                 .collect();
+            let tiers = lines.iter().any(|(t, _)| t.is_some());
             // Three lines; a fourth is shown rather than counted ("+1 more" would take its room).
             let shown = if lines.len() == 4 { 4 } else { 3 };
-            for line in lines.iter().take(shown) {
+            for (tier, line) in lines.iter().take(shown) {
                 let text = game.map_or_else(|| line.to_string(), |d| d.pt_stat(line, None));
-                rolled.push(div().text_size(px(11.5)).text_color(rgb(0x8ea8ff)).child(text));
+                rolled.push(
+                    div()
+                        .flex()
+                        .gap(px(5.))
+                        .text_size(px(11.5))
+                        .when(tiers, |d| {
+                            d.child(
+                                div()
+                                    .w(px(20.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::muted()))
+                                    .children(tier.clone()),
+                            )
+                        })
+                        .child(div().flex_1().min_w(px(0.)).text_color(rgb(0x8ea8ff)).child(text)),
+                );
             }
             if lines.len() > shown {
                 rolled.push(
@@ -833,9 +888,9 @@ impl Render for ItemPopup {
                     // What a click on them does, under them (a column beside them would be too narrow to read).
                     let row = div().flex().flex_col().gap(px(2.)).child(row).child(
                         div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("Click a profile to switch · add profiles on the Maps page")
+                            tr!("Click a profile to judge with your next one · edit them on the Maps page")
                         } else {
-                            tr!("Click a profile to make more on the Maps page")
+                            tr!("The verdict uses these profiles · click one to edit it on the Maps page")
                         }),
                     );
                     d.child(waystone(s, info, v, expanded, row, toggle))

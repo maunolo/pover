@@ -276,5 +276,9 @@
   "+ Library": "+ Biblioteca",
   "Any: items with at least one pick. All: items with every pick.": "Qualquer: itens com pelo menos uma escolha. Todas: itens com todas as escolhas.",
   "No prefix-and-suffix choice here: the modifiers of these item types aren't split into prefixes and suffixes in Pover's list.": "Sem a opção de prefixo e sufixo aqui: os modificadores destes tipos de item não estão separados em prefixos e sufixos na lista do Pover.",
-  "Add to all types": "Adicionar a todos os tipos"
+  "Add to all types": "Adicionar a todos os tipos",
+  "Movement speed boots": "Botas com velocidade",
+  "Phys & elemental damage": "Dano físico e elemental",
+  "</> Hide what each piece finds": "</> Ocultar o que cada pedaço encontra",
+  "</> What each piece finds": "</> O que cada pedaço encontra"
 }

@@ -70,7 +70,7 @@ impl Render for QuickMenu {
                         .rounded(px(3.))
                         .bg(rgb(if selected { theme::accent() } else { theme::raised() }))
                         .text_color(rgb(if selected { theme::accent_ink() } else { theme::muted() }))
-                        .font_family(theme::FONT_MONO)
+                        // The interface font: the code font draws its 4 open, unlike the other digits.
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(format!("{}", i + 1)),
@@ -89,7 +89,7 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's text under its name, as code: one line cut with "…", and all of it on the
+                        // A search's text under its name, as code: two lines cut with "…", and all of it on the
                         // one picked, wrapped where a search may break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
@@ -104,7 +104,7 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                crate::ui::widgets::one_line(code).child(e.detail.clone())
+                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
                             })
                         }),
                 )
@@ -141,21 +141,19 @@ impl Render for QuickMenu {
                                 ""
                             }),
                         ),
-                    // How long the search is only when it is too long for the game's box (250), and Enter on
+                    // How long the search is against the game's box (250): red when it doesn't fit. Then Enter on
                     // the one picked.
                     MenuKind::Regex => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .when(e.detail.len() > 250, |d| {
-                            d.child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(rgb(theme::danger()))
-                                    .child(format!("{}/250", e.detail.len())),
-                            )
-                        })
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.))
+                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::faint() }))
+                                .child(format!("{}/250", e.detail.len())),
+                        )
                         .child(
                             div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
                                 "↵"
@@ -198,7 +196,6 @@ impl Render for QuickMenu {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
                         .child(format!("{}", entries.len() + 1)),

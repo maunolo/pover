@@ -356,7 +356,55 @@ pub struct BaseStats {
     pub block: f64,
     pub sockets: u32,
     pub quality: u32,
+    /// A weapon's damage, [min, max] by type; zero where it has none.
+    pub phys: [f64; 2],
+    pub fire: [f64; 2],
+    pub cold: [f64; 2],
+    pub lightning: [f64; 2],
+    pub chaos: [f64; 2],
+    /// A weapon's critical hit chance, in percent.
+    pub crit: f64,
+    /// A weapon's attacks per second.
+    pub aps: f64,
 }
+
+/// A weapon's numbers as its tooltip shows them, with its modifiers, augments and quality.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WeaponStats {
+    pub phys: [f64; 2],
+    /// Fire, cold and lightning together.
+    pub ele: [f64; 2],
+    pub chaos: [f64; 2],
+    pub aps: f64,
+    pub crit: f64,
+}
+
+impl WeaponStats {
+    fn dps_of(&self, d: [f64; 2]) -> f64 {
+        (d[0] + d[1]) / 2.0 * self.aps
+    }
+    pub fn pdps(&self) -> f64 {
+        self.dps_of(self.phys)
+    }
+    pub fn edps(&self) -> f64 {
+        self.dps_of(self.ele)
+    }
+    pub fn cdps(&self) -> f64 {
+        self.dps_of(self.chaos)
+    }
+    pub fn dps(&self) -> f64 {
+        self.pdps() + self.edps() + self.cdps()
+    }
+}
+
+static LOCAL_ADDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) (Physical|Fire|Cold|Lightning|Chaos) Damage$").unwrap()
+});
+static LOCAL_INC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(\d+(?:\.\d+)?)% (increased|reduced) (Physical Damage|Attack Speed|Critical Hit Chance)$").unwrap()
+});
+static LOCAL_CRIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\+(\d+(?:\.\d+)?)% to Critical Hit Chance$").unwrap());
 
 #[derive(Deserialize)]
 struct RawBaseStats {
@@ -1598,10 +1646,8 @@ impl CraftItem {
             .collect()
     }
 
-    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
-        let stats = base_stats(&self.base);
-        let mut flat = [0.0; 5];
-        let mut inc = [0.0; 5];
+    /// The lines of the item's modifiers, enchantments and augments, without those of `skip`.
+    fn local_lines(&self, skip: Option<DefenceSource>) -> Vec<String> {
         let mut lines: Vec<String> = Vec::new();
         for (i, m) in self.mods.iter().enumerate() {
             if skip != Some(DefenceSource::Mod(i)) && m.unrevealed.is_none() {
@@ -1618,6 +1664,80 @@ impl CraftItem {
                 lines.extend(self.socket_lines(s));
             }
         }
+        lines
+    }
+
+    /// A weapon's damage, attack speed and critical hit chance, with its modifiers, augments and quality, as Path of
+    /// Building works them out: (base + added) × (1 + (increased + quality) %) for physical damage, added damage for
+    /// the others, base × (1 + increased %) for speed and crit. `None` for items that aren't weapons.
+    pub fn weapon(&self) -> Option<WeaponStats> {
+        self.weapon_values(None)
+    }
+
+    /// The weapon's base numbers, without modifiers or quality.
+    pub fn weapon_base(&self) -> Option<WeaponStats> {
+        let b = base_stats(&self.base);
+        (b.aps > 0.0).then(|| WeaponStats {
+            phys: b.phys,
+            ele: [b.fire[0] + b.cold[0] + b.lightning[0], b.fire[1] + b.cold[1] + b.lightning[1]],
+            chaos: b.chaos,
+            aps: b.aps,
+            crit: b.crit,
+        })
+    }
+
+    /// How much one source adds to the weapon's total damage per second (0 for other items).
+    pub fn dps_gain(&self, source: DefenceSource) -> f64 {
+        match (self.weapon_values(None), self.weapon_values(Some(source))) {
+            (Some(with), Some(without)) => with.dps() - without.dps(),
+            _ => 0.0,
+        }
+    }
+
+    fn weapon_values(&self, skip: Option<DefenceSource>) -> Option<WeaponStats> {
+        let b = base_stats(&self.base);
+        if b.aps <= 0.0 {
+            return None;
+        }
+        // Added damage by type (physical, fire, cold, lightning, chaos), then increased physical, speed and crit.
+        let mut added = [[0.0f64; 2]; 5];
+        let (mut inc_phys, mut inc_speed, mut inc_crit, mut flat_crit) = (0.0, 0.0, 0.0, 0.0);
+        for line in self.local_lines(skip) {
+            if let Some(c) = LOCAL_ADDS.captures(&line) {
+                let i = ["Physical", "Fire", "Cold", "Lightning", "Chaos"].iter().position(|t| *t == &c[3]).unwrap_or(0);
+                added[i][0] += c[1].parse::<f64>().unwrap_or(0.0);
+                added[i][1] += c[2].parse::<f64>().unwrap_or(0.0);
+            } else if let Some(c) = LOCAL_INC.captures(&line) {
+                let v = c[1].parse::<f64>().unwrap_or(0.0) * if &c[2] == "reduced" { -1.0 } else { 1.0 };
+                match &c[3] {
+                    "Physical Damage" => inc_phys += v,
+                    "Attack Speed" => inc_speed += v,
+                    _ => inc_crit += v,
+                }
+            } else if let Some(c) = LOCAL_CRIT.captures(&line) {
+                flat_crit += c[1].parse::<f64>().unwrap_or(0.0);
+            }
+        }
+        let quality = if skip == Some(DefenceSource::Quality) { 0.0 } else { f64::from(self.item_quality) };
+        let more = 1.0 + (inc_phys + quality) / 100.0;
+        let phys = [round_half_up((b.phys[0] + added[0][0]) * more), round_half_up((b.phys[1] + added[0][1]) * more)];
+        let types = [b.fire, b.cold, b.lightning];
+        let ele = (0..2).map(|k| (0..3).map(|t| types[t][k] + added[t + 1][k]).sum::<f64>()).collect::<Vec<_>>();
+        let r2 = |x: f64| (x * 100.0).round() / 100.0;
+        Some(WeaponStats {
+            phys,
+            ele: [ele[0], ele[1]],
+            chaos: [b.chaos[0] + added[4][0], b.chaos[1] + added[4][1]],
+            aps: r2(b.aps * (1.0 + inc_speed / 100.0)),
+            crit: r2((b.crit + flat_crit) * (1.0 + inc_crit / 100.0)),
+        })
+    }
+
+    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
+        let stats = base_stats(&self.base);
+        let mut flat = [0.0; 5];
+        let mut inc = [0.0; 5];
+        let lines = self.local_lines(skip);
         for line in &lines {
             for (d, f, p) in local_defence(line) {
                 flat[d as usize] += f;
@@ -4295,6 +4415,34 @@ Twice Corrupted";
         );
         assert!(item("rings", 82).defences().is_empty());
         assert_eq!(item("rings", 82).socket_limit(), 0);
+    }
+
+    #[test]
+    fn weapon_damage_with_mods_and_quality() {
+        let bow = item("bows", 82);
+        assert_eq!(bow.base, "Crude Bow");
+        let base = bow.weapon_base().unwrap();
+        // Crude Bow: 6-9 physical, 1.2 attacks per second, 5% crit.
+        assert_eq!((base.phys, base.aps, base.crit), ([6.0, 9.0], 1.2, 5.0));
+        assert_eq!(bow.weapon().unwrap().pdps(), 9.0);
+        let mut rng = Rng::new(42);
+        let adds = top_tier("bows", "Adds # to # Physical Damage");
+        let inc = top_tier("bows", "#% increased Physical Damage");
+        let speed = top_tier("bows", "#% increased Attack Speed");
+        let it = bow.with_mod(adds, false, false, &mut rng).unwrap();
+        let it = it.with_mod(inc, false, false, &mut rng).unwrap();
+        let it = it.with_mod(speed, false, false, &mut rng).unwrap().with_quality(20).unwrap();
+        let value = |id: usize| it.mods.iter().find(|m| m.def == Some(id)).unwrap().values.clone();
+        let (a, i, s) = (value(adds), value(inc)[0], value(speed)[0]);
+        let w = it.weapon().unwrap();
+        // (base + added) × (1 + (increased + quality) / 100), rounded; speed: base × (1 + increased / 100).
+        let more = 1.0 + (i + 20.0) / 100.0;
+        assert_eq!(w.phys, [((6.0 + a[0]) * more + 0.5).floor(), ((9.0 + a[1]) * more + 0.5).floor()]);
+        assert_eq!(w.aps, ((1.2 * (1.0 + s / 100.0)) * 100.0).round() / 100.0);
+        assert!((w.pdps() - (w.phys[0] + w.phys[1]) / 2.0 * w.aps).abs() < 1e-9);
+        assert!(it.dps_gain(DefenceSource::Quality) > 0.0);
+        assert!(item("rings", 82).weapon().is_none());
+        assert!(item("body_armours_str", 82).weapon().is_none());
     }
 
     #[test]

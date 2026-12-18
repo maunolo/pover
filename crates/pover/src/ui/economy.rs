@@ -30,6 +30,18 @@ thread_local! {
 /// Under this many traded, a big change may be a handful of trades: the row's trend is faded and says so.
 const LOW_VOLUME: f64 = 100.0;
 
+/// An amount of divine orbs for the table's columns: two decimals under 10 (so "0.50" and "0.53" line up), whole
+/// and grouped from 10 up ("1,088"), two significant digits under 0.01.
+fn div_label(d: f64) -> String {
+    if d >= 10.0 {
+        format_amount(d.round())
+    } else if d >= 0.01 {
+        format!("{d:.2}")
+    } else {
+        amount_label(d)
+    }
+}
+
 /// A row's value and the same in the other unit, in the unit picked above the table.
 fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String>) {
     let ex = rates.filter(|r| r.exalted > 0.0).map(|r| divine * r.exalted);
@@ -39,11 +51,11 @@ fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String
         // Big amounts whole, small ones with their decimals (a few exalted orbs).
         (1, Some(ex)) => {
             let n = if ex >= 100.0 { format_amount(ex.round()) } else { amount_label(ex) };
-            (format!("{n} ex"), (divine > 0.0).then(|| format!("{} div", amount_label(divine))))
+            (format!("{n} ex"), (divine > 0.0).then(|| format!("{} div", div_label(divine))))
         }
         (2, Some(ex)) => {
             let n = if ex >= 100.0 { format_amount(ex.round()) } else { amount_label(ex) };
-            (format!("{} div", amount_label(divine)), (divine > 0.0).then(|| format!("{n} ex")))
+            (format!("{} div", div_label(divine)), (divine > 0.0).then(|| format!("{n} ex")))
         }
         _ => (value_label(divine, rates), other_unit(divine, rates)),
     }
@@ -445,15 +457,26 @@ impl MainWindow {
                 .into_any_element(),
             );
         }
-        let cats = grouped.into_iter().zip(group_names).filter(|(c, _)| !c.is_empty()).map(|(chips, name)| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(4.))
-                .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).mr(px(2.)).child(name.to_uppercase()))
-                .children(chips)
-        });
+        // The first group starts the line unlabelled: its first chip already says "Currency".
+        let cats = grouped.into_iter().zip(group_names).enumerate().filter(|(_, (c, _))| !c.is_empty()).map(
+            |(g, (chips, name))| {
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.))
+                    .when(g > 0, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(theme::faint()))
+                                .mr(px(2.))
+                                .child(name.to_uppercase()),
+                        )
+                    })
+                    .children(chips)
+            },
+        );
 
         // ---- rows
         let items = shown_items(m, &query, &cat, favorites, self.pages.eco_sort);
@@ -504,14 +527,8 @@ impl MainWindow {
                         })
                     })
                     .collect();
-                // Said whole, with what is converted: "1 Divine Orb = 246 ex · 22.3 chaos".
-                let what = match unit.as_str() {
-                    "divine" => "Divine Orb".to_string(),
-                    "exalted" => "Exalted Orb".to_string(),
-                    "chaos" => "Chaos Orb".to_string(),
-                    other => m.ninja_item(other).map(|i| i.name.clone()).unwrap_or_default(),
-                };
-                (format!("{} {what} = {}", amount_label(a), parts.join(" · ")), theme::gold())
+                // The amount and the currency are typed and picked on the line above: the answer follows them.
+                (parts.join(" · "), theme::gold())
             }
         };
         let unit_chips: Vec<_> = units
@@ -536,12 +553,12 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(6.))
+            .child(section_title(tr!("Convert")))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Convert")))
                     .child(div().w(px(70.)).flex_none().child(amount_input))
                     .child(div().flex().flex_wrap().gap(px(4.)).children(unit_chips)),
             )
@@ -550,6 +567,18 @@ impl MainWindow {
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
+                    // Read in order: what is typed above, "=", then the answer.
+                    .when(asked, |d| d.child(
+                        div()
+                            .w(px(70.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(13.))
+                            .text_color(rgb(theme::faint()))
+                            .child("="),
+                    ))
                     .when(asked, |d| {
                         d.child(
                             div()
@@ -582,8 +611,17 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(div().flex_1().min_w(px(0.)).children(rate_cards))
-                .child(div().w(px(1.)).h(px(44.)).bg(rgb(theme::border())))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(section_title(tr!("Exchange rates")))
+                        .children(rate_cards),
+                )
+                .child(div().w(px(1.)).h(px(64.)).bg(rgb(theme::border())))
                 .child(converter),
         );
 
@@ -687,9 +725,15 @@ impl MainWindow {
                     .child(if few {
                         div().w(px(60.)).h(px(16.)).flex().items_end().child(
                             div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
-                        )
+                        ).into_any_element()
                     } else {
-                        spark_bars(&item.spark, 60., 16., trend).when(low, |d| d.opacity(0.45))
+                        // Faded: under 100 traded, said on hover and in the line under the table.
+                        div().id(("eco-spark", i)).child(spark_bars(&item.spark, 60., 16., trend)).when(low, |d| {
+                            d.opacity(0.45).tooltip(tip(vec![
+                                tr!("Low volume").into(),
+                                tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
+                            ]))
+                        }).into_any_element()
                     })
                     .child(
                         div()
@@ -866,9 +910,9 @@ impl MainWindow {
             ))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(
                 if VALUE_UNIT.with(|v| v.get()) == 0 {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs.")
+                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs. A faded trend: under 100 traded, so a few trades can move it.")
                 } else {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Click a row for its history.")
+                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Click a row for its history. A faded trend: under 100 traded, so a few trades can move it.")
                 },
             )))
     }

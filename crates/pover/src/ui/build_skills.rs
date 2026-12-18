@@ -252,10 +252,29 @@ impl MainWindow {
         let mut supports: Vec<&Gem> = gems.supports().filter(|g| g.enabled && !flat(g)).collect();
         supports.sort_by(|a, b| a.adds_dps.unwrap_or(f64::MAX).total_cmp(&b.adds_dps.unwrap_or(f64::MAX)));
         if gems.editable && gems.supports().any(|g| g.enabled) {
-            let first = supports.first().map(|g| {
-                tr!("Where to look first: {}, the support adding the least boss DPS ({}), or one with a dash.", g.name, percent(g.adds_dps).0)
-                    .to_string()
-            });
+            // The supports with a dash first: they add no damage Path of Building can count, so they're the first
+            // to look at; then the one adding the least.
+            let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
+            let least = supports.first();
+            let first = match (dashed.is_empty(), least) {
+                (false, Some(g)) => Some(
+                    tr!(
+                        "Where to look first: {} add no damage Path of Building can count. Start there, or with {} ({}), the support adding the least.",
+                        dashed.join(", "),
+                        g.name,
+                        percent(g.adds_dps).0
+                    )
+                    .to_string(),
+                ),
+                (false, None) => Some(
+                    tr!("Where to look first: {} add no damage Path of Building can count.", dashed.join(", ")).to_string(),
+                ),
+                (true, Some(g)) => Some(
+                    tr!("Where to look first: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
+                        .to_string(),
+                ),
+                (true, None) => None,
+            };
             out = out.child(
                 div()
                     .flex()
@@ -278,6 +297,7 @@ impl MainWindow {
         let main = summary.main_group;
         let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).take(8).collect();
         if !others.is_empty() {
+            let any_buff = others.iter().any(|g| g.buff);
             let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));
             for g in others {
                 let index = g.index;
@@ -301,10 +321,20 @@ impl MainWindow {
                                 .child(g.label.clone()),
                         )
                         .child(small(note, theme::faint()))
+                        .when(g.buff, |d| d.tooltip(tip(vec![tr!("A buff, aura or banner: it deals no damage of its own, so it has no DPS. Click to see its gems.").into()])))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let pick = (Some(index) != main).then_some(index);
                             this.state.update(cx, |s, cx| s.pob_skill_group(pick, cx));
                         })),
+                );
+            }
+            if any_buff {
+                list = list.child(
+                    div()
+                        .pt(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Dimmed: buffs, auras and banners, no damage of their own. Still a click to see their gems.")),
                 );
             }
             out = out.child(list);

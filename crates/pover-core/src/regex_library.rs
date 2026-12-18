@@ -35,7 +35,7 @@ pub struct LibraryEntry {
 /// (id, name, description, search) of the essentials; the name and description in Pover's language.
 fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9] {
     [
-        ("lib-ms", tr!("Boots with movement speed"), tr!("Boots with movement speed."), r#""s: boo" "movement speed""#),
+        ("lib-ms", tr!("Movement speed boots"), tr!("Boots with movement speed."), r#""s: boo" "movement speed""#),
         (
             "lib-res",
             tr!("Elemental resistances"),
@@ -46,7 +46,7 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ("lib-life", tr!("Maximum life"), tr!("Gear with maximum life."), r#""to maximum life""#),
         (
             "lib-adds",
-            tr!("Physical & elemental damage"),
+            tr!("Phys & elemental damage"),
             tr!("Adds Physical Damage or Adds Elemental Damage (weapons, rings, gloves)."),
             r#""adds.*phy|adds.*(fi|co|li)""#,
         ),

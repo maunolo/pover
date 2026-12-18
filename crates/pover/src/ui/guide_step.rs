@@ -29,7 +29,7 @@ use crate::ui::build_tree::{self, OWN, dot_label, planned};
 use crate::ui::guide::{TreeRoom, count, new_tag};
 use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
 use crate::ui::main_window::{MainWindow, Tab};
-use crate::ui::widgets::{button, chip, icon_button, section_title};
+use crate::ui::widgets::{button, icon_button, section_title};
 use crate::win32::window::open_external;
 
 pub(crate) type Pics = HashMap<Picture, PathBuf>;
@@ -559,10 +559,10 @@ impl MainWindow {
                         .rounded(px(4.))
                         .border_1()
                         .border_color(rgb(theme::border()))
-                        .child(gem_icon(name, 14., pics).opacity(0.6))
-                        // A plain ✕ rather than a line through: easier to read.
-                        .child(div().text_size(px(10.)).text_color(rgb(theme::danger())).child("✕"))
-                        .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(name.clone())),
+                        .child(gem_icon(name, 14., pics).opacity(0.5))
+                        // Grey with a minus, as "−3 gems" in the list: nothing to click, nothing dangerous.
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child("−"))
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(name.clone())),
                 );
             }
             list = list.child(
@@ -750,7 +750,7 @@ impl MainWindow {
                                     .border_1()
                                     .border_color(rgba(theme::with_alpha(OWN, 0.8))),
                             )
-                            .child(tr!("class start")),
+                            .child(tr!("class start (the path begins here)")),
                     ),
             )
             .when(open, |d| {
@@ -783,21 +783,23 @@ impl MainWindow {
     fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let before = i.checked_sub(1).map(|p| &g.steps[p]);
-        // The first step's gear is all new: nothing came before it.
-        let changed: HashSet<String> = if before.is_some() {
-            bg::changes(before, step).items.into_iter().collect()
-        } else {
-            step.items.iter().map(|it| it.slot.clone()).collect()
-        };
+        // The first step marks nothing new, as its gems: nothing came before it.
+        let changed: HashSet<String> =
+            if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
         let items: Vec<WornItem> = step.items.iter().map(worn).collect();
         let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
         let two_charm_rows = items.iter().any(|w| matches!(w.slot.as_str(), "Charm 4" | "Charm 5" | "Charm 6"));
         let layout = Layout { weapon_set: 1, two_charm_rows };
-        // The item picked: the player's, else the first new one.
+        // The item picked: the player's, else the first new one (the first step's first item).
         let picked = match &self.pages.guide.item {
             Some((s, slot)) if *s == i => Some(slot.clone()),
-            _ => step.items.iter().find(|it| changed.contains(&it.slot)).map(|it| it.slot.clone()),
+            _ => step
+                .items
+                .iter()
+                .find(|it| changed.contains(&it.slot))
+                .or_else(|| step.items.first().filter(|_| before.is_none()))
+                .map(|it| it.slot.clone()),
         };
         let cell = match below {
             None => (GEAR_W - 24.) / WIDTH,
@@ -852,30 +854,21 @@ impl MainWindow {
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
-                // Kept gear steps back, so the new pieces read without the colour (always, as the legend says).
-                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.55))
-                // A small slot (ring, amulet, belt) gets its tag over the corner, so its picture stays visible.
-                .when(fresh && w.min(h) < 40., |d| {
+                // Kept gear steps well back, so the new pieces read without the colour (as the legend says).
+                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.32))
+                // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
+                // pictures covered the art or spilled over the next slot).
+                .when(fresh, |d| {
                     d.child(
-                        // The big slots' tag, on a backing so it reads over the slot's border.
-                        div().absolute().top(px(-7.)).right(px(-7.)).rounded(px(3.)).bg(rgb(theme::bg())).child(
-                            chip(tr!("NEW"), theme::good())
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(7.5))
-                                .px(px(2.))
-                                .py(px(0.)),
-                        ),
-                    )
-                })
-                .when(fresh && w.min(h) >= 40., |d| {
-                    d.child(
-                        div().absolute().bottom(px(1.)).right(px(1.)).child(
-                            chip(tr!("NEW"), theme::good())
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(7.5))
-                                .px(px(2.))
-                                .py(px(0.)),
-                        ),
+                        div()
+                            .absolute()
+                            .top(px(3.))
+                            .right(px(3.))
+                            .size(px(8.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(rgb(theme::bg()))
+                            .bg(rgb(theme::good())),
                     )
                 });
             match found {
@@ -904,14 +897,16 @@ impl MainWindow {
         for (k, w) in rest.iter().enumerate() {
             extra = extra.child(slot_view(k, "guide-inv-more", &w.slot, cell * 1.2, cell * 1.2, cx));
         }
-        let legend = div()
-            .flex()
-            .gap(px(12.))
-            .text_size(px(11.))
-            .text_color(rgb(theme::faint()))
-            .child(dot_label(theme::good(), tr!("new at this step").into()))
-            // Kept gear is drawn dimmed: a grey dot, never the accent. The first step keeps nothing.
-            .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())));
+        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step marks nothing: no legend.
+        let legend = has_before.then(|| {
+            div()
+                .flex()
+                .gap(px(12.))
+                .text_size(px(11.))
+                .text_color(rgb(theme::faint()))
+                .child(dot_label(theme::good(), tr!("new at this step").into()))
+                .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()))
+        });
         let inventory = div()
             .flex()
             .flex_col()
@@ -919,7 +914,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(doll)
             .when(!rest.is_empty(), |d| d.child(extra))
-            .child(legend);
+            .children(legend);
         let open = picked.as_deref().and_then(|s| step.items.iter().find(|it| it.slot == s));
         let card = open.map(|it| item_box(it, changed.contains(&it.slot)));
         let body = match below {
@@ -931,7 +926,11 @@ impl MainWindow {
                 .child(inventory)
                 .child(div().flex_1().min_w(px(0.)).max_w(px(380.)).children(card)),
         };
-        let right = tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()));
+        let right = if has_before {
+            tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
+        } else {
+            count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
+        };
         let footer = open.map(|it| {
             let text = it.to_text();
             let unique =
@@ -1194,20 +1193,21 @@ impl MainWindow {
             return bar.child(small(tr!("This is the guide's last step."), theme::faint()));
         };
         let ch = bg::changes(g.steps.get(i), next);
-        let dot = || small("·", theme::faint());
+        // Spaced apart, no dots: a wrapped line never ends or starts with one.
         let mut row = div()
             .flex_1()
             .min_w(px(0.))
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(6.))
+            .gap_x(px(10.))
+            .gap_y(px(3.))
             .child(small(tr!("Next:"), theme::muted()))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(bg::short_title(&next.title)))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::ui::guide::step_name(g, i + 1)))
             .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
         let shown = 3;
-        for (k, name) in ch.new_gems.iter().take(shown).enumerate() {
-            row = row.when(k == 0, |d| d.child(dot())).child(
+        for name in ch.new_gems.iter().take(shown) {
+            row = row.child(
                 div()
                     .flex()
                     .items_center()
@@ -1220,12 +1220,11 @@ impl MainWindow {
             row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::faint()));
         }
         if let Some(text) = crate::ui::guide_game::passive_text(self.state.read(cx), g, i + 1) {
-            row = row.child(dot()).child(small(text, theme::muted()));
+            row = row.child(small(text, theme::muted()).whitespace_nowrap());
         }
         if !ch.items.is_empty() {
-            row = row
-                .child(dot())
-                .child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
+            row =
+                row.child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {

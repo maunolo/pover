@@ -450,10 +450,10 @@ pub fn format_number(v: f64) -> String {
 
 // ---------------------------------------------------------------- item → query
 
-/// A DPS as the line shows it: its tenth when it has one ("83.6"), so the exact minimum (83) reads as its floor.
+/// A DPS as the line shows it: whole, as the trade site's minimum box takes it ("83" for 83.7), so the line and
+/// the exact minimum under it show the same number.
 fn dps_number(v: f64) -> String {
-    let t = format!("{v:.1}");
-    t.strip_suffix(".0").map(str::to_string).unwrap_or(t)
+    format!("{:.0}", v.floor())
 }
 
 /// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
@@ -1299,8 +1299,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 } else {
                     damage_text(label, &hits, "pdps", raised)
                 };
-                let text = crate::tr!("{} (at 20% quality)", line);
-                f.quality_swap = Some((raised, text));
+                // The price window tags the line "at 20% quality" while it searches the raised value.
+                f.quality_swap = Some((raised, line));
             }
         }
     }
@@ -2133,7 +2133,7 @@ Corrupted";
         assert!(q.has_quality20());
         assert_eq!(
             prop(&q, "pdps").quality_swap,
-            Some((76.5, "Physical Damage: 43-85 · 76.5 pDPS (at 20% quality)".into()))
+            Some((76.5, "Physical Damage: 43-85 · 76 pDPS".into()))
         );
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
@@ -2142,7 +2142,7 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76.5 pDPS (at 20% quality)")
+            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76 pDPS")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
@@ -2177,7 +2177,7 @@ Item Level: 80
         )
         .unwrap();
         let q = build_query(&plate, &d, 0.1);
-        assert_eq!(prop(&q, "ar").quality_swap, Some((544.0, "Armour: 544 (at 20% quality)".into())));
+        assert_eq!(prop(&q, "ar").quality_swap, Some((544.0, "Armour: 544".into())));
         assert_eq!(
             quality_kinds("#% increased Armour, Evasion and Energy Shield", false, true),
             [false, true, true, true]

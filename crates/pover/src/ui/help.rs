@@ -26,7 +26,7 @@ type Binding = fn(&Hotkeys) -> &String;
 
 /// (group, name, binding, what it does), most used first in each group.
 fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 12] {
-    let (prices, menus, campaign) = (tr!("Prices"), tr!("Menus and chat"), tr!("Campaign"));
+    let (prices, menus, campaign, guide) = (tr!("Prices"), tr!("Menus and chat"), tr!("Campaign"), tr!("Build guide"));
     [
         (
             prices,
@@ -71,7 +71,7 @@ fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 12] {
         (campaign, tr!("Previous step"), |h| &h.prev, tr!("Moves the campaign guide one step back.")),
         (campaign, tr!("Next step"), |h| &h.next, tr!("Moves the campaign guide one step forward.")),
         (
-            campaign,
+            guide,
             tr!("Build guide step"),
             |h| &h.build_step,
             tr!("Shows the Guide page's step in game: its gems, passives and gear."),
@@ -114,7 +114,7 @@ fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
             tr!("Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after."),
         ),
         (Input::Mouse(tr!("Drag the header")), tr!("Moves the campaign HUD or the price check.")),
-        (Input::Mouse(tr!("The ‹ › buttons")), tr!("Campaign HUD and Guide page: the previous or next step, by hand.")),
+        (Input::Mouse(tr!("The ‹ › buttons")), tr!("The Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand.")),
         (Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Crafting: undoes a step, or takes it again.")),
         (
             Input::Mouse(tr!("Double-click a currency")),
@@ -189,12 +189,14 @@ fn keycap(key: &str) -> Div {
         .rounded(px(3.))
         .border_1()
         .when(off, |d| d.border_dashed())
-        .border_color(rgb(if off { theme::accent() } else { theme::border_hi() }))
+        .border_color(rgb(theme::border_hi()))
         .bg(rgb(if off { theme::panel() } else { theme::panel_hi() }))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(if off { theme::accent_hi() } else { theme::text() }))
-        .child(if off { tr!("Set a key…").to_string() } else { key.to_string() })
+        .text_color(rgb(if off { theme::muted() } else { theme::text() }))
+        // Unset reads as Settings writes it, muted: a click on it opens Settings there.
+        .when(off, |d| d.font_family(theme::FONT_UI))
+        .child(if off { tr!("Not set").to_string() } else { key.to_string() })
 }
 
 /// One row: the key in a fixed column (`w` wide), then the name and what it does.

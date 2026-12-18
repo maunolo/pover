@@ -1298,7 +1298,39 @@ impl MainWindow {
                 }
             }
             row = row.child(text);
-            row
+            // How a step gets done by hand: the current one has its button; the others say what a click does.
+            if current {
+                let next = self.state.clone();
+                row = row.child(
+                    div()
+                        .id(("step-done", i))
+                        .flex_none()
+                        .h(px(22.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(theme::accent_dim()))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::accent_hi()))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.18))))
+                        .child(tr!("✓ Done"))
+                        .tooltip(tip(vec![tr!("Marks this step done and moves on to the next one.").into()]))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            next.update(cx, |s, cx| s.guide_next(cx))
+                        }),
+                );
+                row
+            } else {
+                row.tooltip(tip(vec![if done {
+                    tr!("Click: go back to this step").into()
+                } else {
+                    tr!("Click: make this your step (the ones before count as done)").into()
+                }]))
+            }
         });
 
         let list = div()
@@ -1432,7 +1464,7 @@ impl MainWindow {
                     .pt(px(4.))
                     .border_t_1()
                     .border_color(rgb(theme::border()))
-                    .child(section_title(tr!("Act")))
+                    .child(section_title(tr!("Act {}", s.timer.state.current_act.max(1))))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -1509,6 +1541,8 @@ impl MainWindow {
                     .rounded(px(2.))
                     .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else { 0.30 })))
                     .when(on, |d| d.border_1().border_color(rgb(theme::text())))
+                    // High contrast: every cell outlined in its own colour, so the dim fills still read.
+                    .when(!on && theme::outlines(), |d| d.border_1().border_color(rgb(shade)))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
@@ -1606,15 +1640,36 @@ impl MainWindow {
     fn hud_card(&self, cx: &mut Context<Self>) -> Div {
         let s = self.state.read(cx);
         let st = &self.state;
+        let key = s.config.hotkeys.toggle_hud.clone();
         panel()
             .child(section_title(tr!("In game")))
             .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
             .child(
                 div()
-                    .pl(px(42.))
+                    .pl(px(36.))
                     .text_size(px(11.))
                     .text_color(rgb(theme::faint()))
                     .child(tr!("The current step and the timer in a small window over the game.")),
+            )
+            // How to show or hide it from the game: its key, or where to set one.
+            .child(
+                div()
+                    .pl(px(36.))
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(px(6.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(if key.trim().is_empty() {
+                        tr!("Show / hide in game: no key set.").to_string()
+                    } else {
+                        tr!("Show / hide in game: {}", key)
+                    })
+                    .child(crate::ui::widgets::link(
+                        "o-hud-key",
+                        if key.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
+                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
+                    )),
             )
     }
 }
@@ -1855,6 +1910,41 @@ impl MainWindow {
                 }))
         });
         let add = st.clone();
+        // The menu's free keys, greyed: one click gives the next one a macro.
+        let free = (macros.len()..9).map(|k| {
+            let st = st.clone();
+            div()
+                .id(("mc-free", k))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .h(px(26.))
+                .rounded(px(4.))
+                .cursor_pointer()
+                .text_color(rgb(theme::faint()))
+                .hover(|d| d.bg(rgb(theme::panel_hi())).text_color(rgb(theme::accent())))
+                .child(
+                    div()
+                        .w(px(22.))
+                        .flex_none()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .child(format!("{}", k + 1)),
+                )
+                .child(div().text_size(px(12.)).child(tr!("Free key · + Add a macro")))
+                .on_click(move |_, _, cx| {
+                    st.update(cx, |s, cx| {
+                        if s.config.macros.len() < 9 {
+                            s.config.macros.push(ChatMacro {
+                                label: tr!("New macro").into(),
+                                command: "/".into(),
+                                ..Default::default()
+                            });
+                            s.config_changed(cx);
+                        }
+                    })
+                })
+        });
         div()
             .id("macros-page")
             .size_full()
@@ -1875,10 +1965,11 @@ impl MainWindow {
                             .pr(px(8.))
                             .text_size(px(11.))
                             .text_color(rgb(if macros.len() >= 9 { theme::warn() } else { theme::faint() }))
+                            // Nothing to save by hand: every edit is kept as it is typed.
                             .child(if macros.len() >= 9 {
-                                tr!("All 9 keys taken").to_string()
+                                tr!("All 9 keys taken · changes save on their own").to_string()
                             } else {
-                                tr!("{} of 9 keys", macros.len())
+                                tr!("{} of 9 keys · changes save on their own", macros.len())
                             }),
                     )
                     .child(div().when(macros.len() >= 9, |d| d.opacity(0.45)).child(primary_button(
@@ -1924,25 +2015,34 @@ impl MainWindow {
                         cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
                     )),
             )
-            .child(
-                panel()
-                    .gap(px(4.))
-                    .child(head)
-                    .children(rows)
-                    .when(macros.len() > 9, |d| {
-                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                            "The menu's keys go up to 9: move a macro up to give it one."
-                        )))
-                    }),
-            )
-            .children(presets)
-            .child(macro_preview(&macros, &hotkey))
-            // Nothing to save by hand: every edit is kept as it is typed.
+            // The list and, beside it, the menu as the game will show it.
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
-                    .child(tr!("✓ Changes save on their own.")),
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .child(
+                                panel()
+                                    .gap(px(4.))
+                                    .child(head)
+                                    .children(rows)
+                                    .children(free)
+                                    .when(macros.len() > 9, |d| {
+                                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                                            "The menu's keys go up to 9: move a macro up to give it one."
+                                        )))
+                                    }),
+                            )
+                            .children(presets),
+                    )
+                    .child(div().w(px(300.)).flex_none().child(macro_preview(&macros, &hotkey))),
             )
     }
 }

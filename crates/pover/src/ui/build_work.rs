@@ -12,7 +12,7 @@ use gpui::{
 };
 use pover_core::inventory;
 use pover_core::item::ModKind;
-use pover_core::pob::{self, BossKind, SlotCompare, StatChange, Summary, UpgradeFocus};
+use pover_core::pob::{self, SlotCompare, StatChange, Summary, UpgradeFocus};
 use pover_core::tr;
 use pover_core::trade::{self, ListedItem, SellerStatus};
 
@@ -141,15 +141,25 @@ fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
 }
 
 /// A weapon's DPS on its card, as the game's tooltip puts it first: the total, then its physical and elemental parts.
+/// All whole numbers, and the parts add up to the total ("297 = 96 physical + 201 elemental").
 fn dps_line((total, physical, elemental): (f64, f64, f64)) -> Div {
-    let n = |v: f64| trade::format_number((v * 10.).round() / 10.);
+    let n = |v: f64| trade::format_number(v.round());
+    let whole = total.round();
+    let phys = physical.round();
+    // The parts are the whole: the elemental part is what's left once rounded, so the sum reads right.
+    let ele = if physical > 0. && elemental > 0. && (physical + elemental - total).abs() < 0.5 {
+        whole - phys
+    } else {
+        elemental.round()
+    };
     let mut parts = Vec::new();
     if physical > 0. {
-        parts.push(tr!("{} physical", n(physical)).to_string());
+        parts.push(tr!("{} physical", n(phys)).to_string());
     }
     if elemental > 0. {
-        parts.push(tr!("{} elemental", n(elemental)).to_string());
+        parts.push(tr!("{} elemental", n(ele)).to_string());
     }
+    let parts = if parts.len() > 1 { vec![format!("= {}", parts.join(" + "))] } else { parts };
     div()
         .flex()
         .items_baseline()
@@ -163,9 +173,9 @@ fn dps_line((total, physical, elemental): (f64, f64, f64)) -> Div {
                 .text_size(px(12.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::text()))
-                .child(n(total)),
+                .child(n(whole)),
         )
-        .when(!parts.is_empty(), |d| d.child(small(parts.join(" · "), theme::muted())))
+        .when(!parts.is_empty(), |d| d.child(small(parts.join(" "), theme::muted())))
 }
 
 /// A card of the upgrades: the item's picture, name and base, a badge, what it changes, its mods, and a foot.
@@ -325,7 +335,7 @@ impl MainWindow {
                     cx.notify();
                 });
                 head = head.child(crumb("pob-crumb-compare", tr!("Copied item").to_string()).on_click(close));
-                self.pob_compare_view(summary, width, cx)
+                self.pob_compare_view(width, cx)
             }
         };
         div()
@@ -705,7 +715,9 @@ impl MainWindow {
             .child(small(price.1, theme::faint()))
             .children(converted.map(|c| small(c, theme::muted())))
             .child(div().flex_1())
-            .when(l.instant && site.is_none(), |d| d.child(small(tr!("Instant buyout"), theme::muted())))
+            // How it's bought, said beside its button: an instant buyout on the trade site, or a whisper to the seller.
+            .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::muted())))
+            .when(whisper.is_some(), |d| d.child(small(tr!("Whisper the seller"), theme::muted())))
             .children(site.map(|url| {
                 button(("pob-up-buy", i), tr!("Buy on trade"), move |_, _, cx| {
                     open_external(&url);
@@ -754,11 +766,10 @@ impl MainWindow {
 
     /// The item copied in game: its name, then each slot it fits with what it would change there, the slot tried
     /// in the stats lit (the best one until another is clicked).
-    fn pob_compare_view(&mut self, summary: &Summary, width: f32, cx: &mut Context<Self>) -> Div {
+    fn pob_compare_view(&mut self, width: f32, cx: &mut Context<Self>) -> Div {
         let s = self.state.read(cx);
         let comparing = s.pob.comparing;
         let result = s.pob.compare.clone();
-        let boss = summary.boss_kind;
         let open = self.pages.pob_changes.clone();
         let picked = self.pages.pob_preview.clone();
         let body = div().flex().flex_col().gap(px(10.));
@@ -797,9 +808,40 @@ impl MainWindow {
             let is_best = best.as_deref() == Some(slot.slot.as_str()) && c.slots.len() > 1;
             let lit = shown.as_deref() == Some(slot.slot.as_str());
             let all = open.as_deref() == Some(slot.slot.as_str());
-            grid = grid.child(slot_card(i, slot, boss, is_best, lit, all, cx));
+            grid = grid.child(slot_card(i, slot, is_best, lit, all, cx));
         }
-        body.child(head).child(grid)
+        // Under the cards: the copied item's own modifiers, as the upgrade cards show a listing's. What changes is
+        // above; what makes it change is here.
+        let copied = self.state.read(cx).pob.compare_item.clone().and_then(|t| pover_core::item::parse_item(&t));
+        let mods = copied.filter(|p| !p.mods.is_empty()).map(|p| {
+            let lines: Vec<(String, &'static str)> = p
+                .mods
+                .iter()
+                .flat_map(|m| {
+                    let origin = if m.fractured {
+                        Some("fractured")
+                    } else if m.desecrated {
+                        Some("desecrated")
+                    } else if m.crafted {
+                        Some("crafted")
+                    } else {
+                        None
+                    };
+                    let kind = listed_kind(m.kind, origin);
+                    m.lines.iter().map(move |l| (l.clone(), kind))
+                })
+                .collect();
+            div()
+                .px(px(12.))
+                .py(px(10.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel()))
+                .child(crate::ui::widgets::section_title(tr!("The copied item's modifiers")))
+                .children(item_lines(lines.iter().map(|(t, k)| (t.as_str(), *k, false)), 12., false))
+        });
+        body.child(head).child(grid).children(mods)
     }
 }
 
@@ -825,7 +867,6 @@ fn upgrade_status(u: &Upgrades) -> Option<Div> {
 fn slot_card(
     index: usize,
     slot: &SlotCompare,
-    boss: BossKind,
     best: bool,
     lit: bool,
     all: bool,
@@ -905,8 +946,9 @@ fn slot_card(
                 .flex_wrap()
                 .gap_x(px(16.))
                 .gap_y(px(6.))
+                // Named and ordered as on the upgrade cards: Boss DPS, Map DPS, Effective HP.
+                .child(figure(crate::ui::build::boss_dps_label().to_string(), b.after.dps(), b.before.dps()))
                 .child(figure(tr!("Map DPS").to_string(), m.after.dps(), m.before.dps()))
-                .child(figure(crate::ui::build::boss_kind_dps_label(boss), b.after.dps(), b.before.dps()))
                 .child(figure(tr!("Effective HP").to_string(), b.after.get("TotalEHP"), b.before.get("TotalEHP"))),
         )
         .when(count > 0, |d| {

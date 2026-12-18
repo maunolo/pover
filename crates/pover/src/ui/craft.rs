@@ -72,6 +72,8 @@ const REPEAT_MAX: u32 = 1000;
 /// Side of a currency slot, and of its picture.
 const SLOT: f32 = 44.;
 const SLOT_ICON: f32 = 36.;
+/// A Conquerors of Wraeclast tile: wider, for its whole name on two lines.
+const MARK_SLOT: f32 = 62.;
 
 /// Most base pictures the base menu asks for at once (Body Armours have over 300 bases).
 const MENU_PICTURES: usize = 80;
@@ -519,6 +521,19 @@ fn money(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
     i18n::decimal(&value_label(divine, rates))
 }
 
+/// A cost estimate, so two items' costs compare in one unit: exalted under a divine, else divines with the exalted
+/// beside them ("3.59 div (≈ 883 ex)").
+fn cost(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
+    match rates {
+        Some(r) if divine >= 1.0 && r.exalted > 0.0 => i18n::decimal(&format!(
+            "{} div (≈ {} ex)",
+            pover_core::trade::format_amount(divine),
+            pover_core::trade::format_amount(divine * r.exalted)
+        )),
+        _ => money(divine, rates),
+    }
+}
+
 fn percent(p: f64) -> String {
     if p <= 0.0 {
         "—".into()
@@ -697,6 +712,16 @@ fn slot_label(action: &Action, kind: &KindDef) -> String {
         _ => return short_name(&game_name(&action.item_name(kind))),
     };
     word.to_string()
+}
+
+/// A Conquerors of Wraeclast mark's name under its tile: the whole name ("Scarlet Hide", "Sanguar Thread"), or a
+/// Bloodvial's faction ("Komaki"), in the client's language.
+fn mark_label(action: &Action, kind: &KindDef) -> String {
+    let en = action.item_name(kind);
+    match en.strip_prefix("Bloodvial of ") {
+        Some(faction) => faction.to_string(),
+        None => game_name(&en),
+    }
 }
 
 /// A currency's name without its common words, in English or Portuguese: "Perfect Essence of the Body" → "Body",
@@ -2038,25 +2063,37 @@ impl MainWindow {
                 d.group_hover(group.clone(), |s| s.border_color(rgb(theme::accent_dim())))
             })
             .child(div().when(!usable, |d| d.opacity(0.55)).child(icon_in(file, &en, SLOT_ICON, !usable)));
-        // Its short name under the picture, so the currencies that look alike tell apart without a hover.
-        let label = one_line(
+        // Its short name under the picture, so the currencies that look alike tell apart without a hover. The
+        // Conquerors' marks differ only by a word ("Scarlet Hide", "Undying Hide"): their whole name, on two lines
+        // of a wider tile.
+        let mark = matches!(action, Action::Mark(..));
+        let tile_w = if mark { MARK_SLOT } else { SLOT };
+        let colour = if selected {
+            theme::gold()
+        } else if usable {
+            theme::muted()
+        } else {
+            theme::faint()
+        };
+        let label = if mark {
             div()
-                .w(px(SLOT))
+                .w(px(tile_w))
                 .text_center()
                 .text_size(px(9.))
-                .text_color(rgb(if selected {
-                    theme::gold()
-                } else if usable {
-                    theme::muted()
-                } else {
-                    theme::faint()
-                }))
-                .child(slot_label(&action, kind)),
-        );
+                .line_height(px(11.))
+                .overflow_hidden()
+                .line_clamp(2)
+                .text_color(rgb(colour))
+                .child(mark_label(&action, kind))
+        } else {
+            one_line(
+                div().w(px(SLOT)).text_center().text_size(px(9.)).text_color(rgb(colour)).child(slot_label(&action, kind)),
+            )
+        };
         div()
             .id(ElementId::Name(format!("cr-slot:{action:?}").into()))
             .group(group)
-            .w(px(SLOT))
+            .w(px(tile_w))
             .flex_none()
             .flex()
             .flex_col()
@@ -2428,6 +2465,54 @@ impl MainWindow {
             let fold = self.craft_fold("cr-runes", picked(&MetaRune::ALL.map(Action::Rune)));
             secs = secs.child(self.craft_fold_head("cr-runes", rune_title.into(), None, fold, cx)).when(!fold, |d| d.child(list));
         }
+        // Omens, by the step they change.
+        let groups: [(OmenFor, String); 6] = [
+            (OmenFor::Exalted, game_name("Exalted Orb")),
+            (OmenFor::Chaos, game_name("Chaos Orb")),
+            (OmenFor::Annulment, game_name("Orb of Annulment")),
+            (OmenFor::Essence, tr!("Perfect essence").to_string()),
+            (OmenFor::Divine, game_name("Divine Orb")),
+            (OmenFor::Desecration, i18n::game_word("abyssal_bone")),
+        ];
+        // Whether the currency an omen changes works on the item now (none does on a corrupted item).
+        let [_, _, _, _, exa, cha, ann, div_orb, _, _, _] = orbs(grade);
+        let works = |on: OmenFor| -> bool {
+            match on {
+                OmenFor::Exalted => why(&exa).is_none(),
+                OmenFor::Chaos => why(&cha).is_none(),
+                OmenFor::Annulment => why(&ann).is_none(),
+                OmenFor::Divine => why(&div_orb).is_none(),
+                OmenFor::Essence => kind
+                    .essence_names(item.rarity, Crafted::Essence)
+                    .into_iter()
+                    .any(|n| why(&Action::Essence(n.to_string())).is_none()),
+                OmenFor::Desecration => Bone::ALL.into_iter().any(|b| why(&Action::Desecrate(b)).is_none()),
+                OmenFor::Reveal => true,
+            }
+        };
+        let shown_groups: Vec<(OmenFor, String)> = groups
+            .into_iter()
+            .filter(|(on, _)| !((*on == OmenFor::Desecration && kind.bone().is_none()) || near == Some(*on)))
+            .collect();
+        // Omens whose orb can't be used now join the sections folded away (unless one of them is on).
+        let omen_dead = |on: OmenFor| {
+            !show_unusable && !works(on) && !Omen::TOGGLES.iter().any(|o| o.works_on() == on && omens.contains(o))
+        };
+        let live_groups: Vec<(OmenFor, String)> = shown_groups.iter().filter(|(on, _)| !omen_dead(*on)).cloned().collect();
+        let omen_title = if near.is_some() { tr!("Other omens").to_string() } else { i18n::game_word_plural("omen") };
+        if live_groups.len() < shown_groups.len() {
+            unusable += 1;
+            hidden.push(if live_groups.is_empty() {
+                omen_title.clone()
+            } else {
+                shown_groups
+                    .iter()
+                    .filter(|(on, _)| omen_dead(*on))
+                    .map(|(_, l)| tr!("omens for {}", l).to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            });
+        }
         // The sections folded away, named, with a switch to show them.
         if unusable > 0 {
             let label = if show_unusable { tr!("Hide unusable") } else { tr!("Show") };
@@ -2457,36 +2542,11 @@ impl MainWindow {
         }
         p = p.child(secs);
 
-        // Omens, by the step they change.
-        let groups: [(OmenFor, String); 6] = [
-            (OmenFor::Exalted, game_name("Exalted Orb")),
-            (OmenFor::Chaos, game_name("Chaos Orb")),
-            (OmenFor::Annulment, game_name("Orb of Annulment")),
-            (OmenFor::Essence, tr!("Perfect essence").to_string()),
-            (OmenFor::Divine, game_name("Divine Orb")),
-            (OmenFor::Desecration, i18n::game_word("abyssal_bone")),
-        ];
-        // Whether the currency an omen changes works on the item now (none does on a corrupted item).
-        let [_, _, _, _, exa, cha, ann, div_orb, _, _, _] = orbs(grade);
-        let works = |on: OmenFor| -> bool {
-            match on {
-                OmenFor::Exalted => why(&exa).is_none(),
-                OmenFor::Chaos => why(&cha).is_none(),
-                OmenFor::Annulment => why(&ann).is_none(),
-                OmenFor::Divine => why(&div_orb).is_none(),
-                OmenFor::Essence => kind
-                    .essence_names(item.rarity, Crafted::Essence)
-                    .into_iter()
-                    .any(|n| why(&Action::Essence(n.to_string())).is_none()),
-                OmenFor::Desecration => Bone::ALL.into_iter().any(|b| why(&Action::Desecrate(b)).is_none()),
-                OmenFor::Reveal => true,
-            }
-        };
+        if live_groups.is_empty() {
+            return p;
+        }
         let mut list = div().flex().flex_col().gap(px(5.));
-        for (on, label) in groups {
-            if (on == OmenFor::Desecration && kind.bone().is_none()) || near == Some(on) {
-                continue;
-            }
+        for (on, label) in live_groups {
             let usable = works(on);
             let toggles: Vec<Stateful<Div>> = Omen::TOGGLES
                 .into_iter()
@@ -2496,10 +2556,9 @@ impl MainWindow {
             list =
                 list.child(small(label, theme::faint())).child(div().flex().flex_wrap().gap(px(4.)).children(toggles));
         }
-        let title = if near.is_some() { tr!("Other omens").to_string() } else { i18n::game_word_plural("omen") };
         let fold = self.craft_fold("cr-omens", false);
         let note = tr!("on until the orb they change is used").to_string();
-        p.child(self.craft_fold_head("cr-omens", title.into(), Some(note), fold, cx)).when(!fold, |d| d.child(list))
+        p.child(self.craft_fold_head("cr-omens", omen_title.into(), Some(note), fold, cx)).when(!fold, |d| d.child(list))
     }
 
     /// The item in the middle, with its picture: currency is dropped on it. Its modifiers show their tiers; an
@@ -2894,10 +2953,13 @@ impl MainWindow {
         } else {
             theme::text()
         };
+        // An essence's modifier has no tier: its badge says where it came from instead.
+        let essence_badge = tier.is_none() && m.mark.is_none() && def.is_some_and(|d| d.essence);
         let tier_chip = match tier {
             Some((t, _)) => chip(format!("T{t}"), tier_color(t)),
             None if m.mark.is_some() => chip("◆", MARK),
-            None => chip("?", theme::faint()),
+            None if essence_badge => chip(tr!("Ess"), ESSENCE),
+            None => chip("—", theme::faint()),
         };
         let mut marks: Vec<(String, u32)> = Vec::new();
         if m.fractured {
@@ -2932,6 +2994,13 @@ impl MainWindow {
         for (d, v) in item.defence_gain(DefenceSource::Mod(i)) {
             marks.push((gain_text(d, v), if v < 0.0 { theme::warn() } else { theme::good() }));
         }
+        // And to a weapon's damage per second.
+        let dps = item.dps_gain(DefenceSource::Mod(i));
+        if dps.abs() >= 0.05 {
+            let sign = if dps < 0.0 { "−" } else { "+" };
+            let text = tr!("{}{} DPS", sign, i18n::decimal(&format!("{:.1}", dps.abs()))).to_string();
+            marks.push((text, if dps < 0.0 { theme::warn() } else { theme::good() }));
+        }
         // A Forgemark or Bloodmark in place of a modifier: what the Forgemaster's Bench makes of it.
         let (lines, color, note) = match m.mark.filter(|_| def.is_none()) {
             Some(mark) => {
@@ -2956,7 +3025,7 @@ impl MainWindow {
             .items_start()
             .gap(px(6.))
             .child(tag.pt(px(2.)))
-            .child(div().w(px(26.)).flex_none().child(tier_chip))
+            .child(div().w(px(30.)).flex_none().whitespace_nowrap().child(tier_chip))
             .child(
                 div()
                     .flex_1()
@@ -3454,9 +3523,9 @@ impl MainWindow {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::gold()))
                                     .child(if priced {
-                                        tr!("≈ {}", money(total, rates))
+                                        tr!("≈ {}", cost(total, rates))
                                     } else {
-                                        tr!("≥ {}", money(total, rates))
+                                        tr!("≥ {}", cost(total, rates))
                                     }),
                             )
                         })
@@ -3682,17 +3751,17 @@ impl MainWindow {
                 // Each try uses up the omens too: in the cost when poe.ninja prices them, else the cost says so.
                 let line = tries.map(|n| match (price, omen_price) {
                     (Some(p), _) if counted.is_empty() => {
-                        tr!("About 1 in {} tries from this item (≈ {})", format_number(n), money(p * n, rates))
+                        tr!("About 1 in {} tries from this item (≈ {})", format_number(n), cost(p * n, rates))
                     }
                     (Some(p), Some(q)) => tr!(
                         "About 1 in {} tries from this item (≈ {} with the omens)",
                         format_number(n),
-                        money((p + q) * n, rates)
+                        cost((p + q) * n, rates)
                     ),
                     (Some(p), None) => tr!(
                         "About 1 in {} tries from this item (≈ {}, orbs only)",
                         format_number(n),
-                        money(p * n, rates)
+                        cost(p * n, rates)
                     ),
                     (None, _) => tr!("About 1 in {} tries from this item", format_number(n)),
                 });
@@ -3862,6 +3931,8 @@ impl MainWindow {
                         let can = d.lvl <= item.ilvl;
                         let star = targets.contains(&id);
                         let p = odds.as_ref().and_then(|o| o.per_mod.get(&id)).copied().unwrap_or(0.0);
+                        // The tier the item has now: tinted, and named.
+                        let here = item.mods.iter().any(|m| m.def == Some(id));
                         list = list.child(
                             div()
                                 .flex()
@@ -3869,6 +3940,8 @@ impl MainWindow {
                                 .gap(px(6.))
                                 .pl(px(16.))
                                 .min_h(px(20.))
+                                .rounded(px(3.))
+                                .when(here, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                                 .text_size(px(11.5))
                                 .text_color(rgb(if can { theme::muted() } else { theme::faint() }))
                                 .child(
@@ -3894,9 +3967,17 @@ impl MainWindow {
                                     div()
                                         .flex_1()
                                         .min_w(px(0.))
-                                        .text_size(px(12.))
-                                        .text_color(rgb(if can { theme::text() } else { theme::faint() }))
-                                        .child(hybrid(game_ranged(&d.text, pt))),
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .child(
+                                            div()
+                                                .min_w(px(0.))
+                                                .text_size(px(12.))
+                                                .text_color(rgb(if can { theme::text() } else { theme::faint() }))
+                                                .child(hybrid(game_ranged(&d.text, pt))),
+                                        )
+                                        .when(here, |c| c.child(chip(tr!("on item"), theme::accent_hi()))),
                                 )
                                 .child(
                                     div().w(px(44.)).flex_none().flex().justify_end().font_family(theme::FONT_MONO).child(
@@ -4087,42 +4168,89 @@ fn remove_button(host: Host, i: usize, cx: &mut Context<MainWindow>) -> Stateful
     .tooltip(tip(vec![tr!("Remove this modifier").into()]))
 }
 
-/// The item's own defences (those its base has): the base's value and the item's, with its modifiers, augments and
-/// quality. `None` for items without any (jewellery).
+/// One row of the item's numbers: its name, the item's value (lit when it isn't the base's) and the base's.
+fn stat_row(label: String, value: String, base: Option<String>, changed: bool) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(label))
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(if changed { theme::accent_hi() } else { theme::text() }))
+                .child(value),
+        )
+        .child(
+            small(base.map(|b| tr!("base {}", b).to_string()).unwrap_or_default(), theme::faint())
+                .w(px(72.))
+                .flex_none()
+                .flex()
+                .justify_end(),
+        )
+}
+
+/// A weapon's numbers: damage by type, attacks per second, critical hit chance, then its damage per second.
+fn weapon_rows(item: &CraftItem) -> Vec<Div> {
+    let (Some(w), Some(b)) = (item.weapon(), item.weapon_base()) else { return Vec::new() };
+    let range = |d: [f64; 2]| i18n::decimal(&format!("{}–{}", format_number(d[0]), format_number(d[1])));
+    let fixed = |v: f64| i18n::decimal(&format!("{v:.2}"));
+    let one = |v: f64| i18n::decimal(&format!("{v:.1}"));
+    let mut rows = Vec::new();
+    for (label, now, was) in [
+        (tr!("Physical Damage"), w.phys, b.phys),
+        (tr!("Elemental Damage"), w.ele, b.ele),
+        (tr!("Chaos Damage"), w.chaos, b.chaos),
+    ] {
+        if now[1] > 0.0 {
+            let base = (was[1] > 0.0).then(|| range(was));
+            rows.push(stat_row(label.to_string(), range(now), base, now != was));
+        }
+    }
+    rows.push(stat_row(tr!("Attacks per Second").to_string(), fixed(w.aps), Some(fixed(b.aps)), w.aps != b.aps));
+    rows.push(stat_row(
+        tr!("Critical Hit Chance").to_string(),
+        format!("{}%", fixed(w.crit)),
+        Some(format!("{}%", fixed(b.crit))),
+        w.crit != b.crit,
+    ));
+    // Damage per second, by type when there is more than one, then the total.
+    let parts: Vec<String> = [(w.pdps(), tr!("physical")), (w.edps(), tr!("elemental")), (w.cdps(), tr!("chaos"))]
+        .into_iter()
+        .filter(|(v, _)| *v > 0.0)
+        .map(|(v, name)| format!("{} {name}", one(v)))
+        .collect();
+    let total = stat_row(tr!("DPS").to_string(), one(w.dps()), Some(one(b.dps())), (w.dps() - b.dps()).abs() >= 0.05);
+    rows.push(
+        div().pt(px(2.)).mt(px(2.)).border_t_1().border_color(rgb(theme::border())).child(total).when(parts.len() > 1, |d| {
+            d.child(div().flex().justify_end().child(small(parts.join(" + "), theme::faint())))
+        }),
+    );
+    rows
+}
+
+/// The item's own defences (those its base has), or a weapon's damage: the base's value and the item's, with its
+/// modifiers, augments and quality. `None` for items without any (jewellery).
 pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
     let values = item.defences();
-    if values.is_empty() {
+    let weapon = weapon_rows(item);
+    if values.is_empty() && weapon.is_empty() {
         return None;
     }
-    let rows = values.into_iter().map(|v| {
-        let changed = (v.value - v.base).abs() >= 0.5;
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(12.))
-                    .text_color(rgb(theme::muted()))
-                    .child(i18n::game_word(v.defence.word())),
+    let rows = values
+        .into_iter()
+        .map(|v| {
+            let changed = (v.value - v.base).abs() >= 0.5;
+            stat_row(
+                i18n::game_word(v.defence.word()),
+                defence_text(v.defence, v.value),
+                Some(defence_text(v.defence, v.base)),
+                changed,
             )
-            .child(
-                div()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if changed { theme::accent_hi() } else { theme::text() }))
-                    .child(defence_text(v.defence, v.value)),
-            )
-            .child(
-                small(tr!("base {}", defence_text(v.defence, v.base)), theme::faint())
-                    .w(px(72.))
-                    .flex_none()
-                    .flex()
-                    .justify_end(),
-            )
-    });
+        })
+        .chain(weapon);
     Some(
         div()
             .flex()

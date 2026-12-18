@@ -50,6 +50,8 @@ impl Numbers<'_> {
 #[derive(Clone, Copy)]
 enum Change {
     Ratio,
+    /// In percent like the cards above ("-8.8%"), or as the difference when there was none before (0 to 47 Armour).
+    RatioOr(fn(f64) -> String),
     Plain(fn(f64) -> String),
 }
 
@@ -60,6 +62,9 @@ fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> Stri
     }
     match how {
         Change::Ratio => delta(was, now),
+        Change::RatioOr(diff) => delta(was, now).or_else(|| {
+            (w == 0.).then(|| (diff(n - w), if n > w { theme::good() } else { theme::danger() }))
+        }),
         Change::Plain(diff) => Some((diff(n - w), if n > w { theme::good() } else { theme::danger() })),
     }
 }
@@ -441,7 +446,7 @@ pub(crate) fn stats_column(
         });
 
     let plain =
-        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed_short));
+        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::RatioOr(signed_short));
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
     let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
@@ -450,8 +455,9 @@ pub(crate) fn stats_column(
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))
-        // In points like the other defences ("−2.1K"): every defence line tells its change the same way.
-        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::Plain(signed_short)))
+        // In percent like the other defences and the cards ("-8.8%"): every big number tells its change the same way;
+        // the percentage stats (crit, movement, block) in points.
+        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::RatioOr(signed_short)))
         .children(
             plain(tr!("Armour"), "Armour", theme::text()).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
         )

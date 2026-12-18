@@ -56,6 +56,11 @@ fn kind_id(kind: ModKind) -> &'static str {
     }
 }
 
+thread_local! {
+    /// "What each piece finds" is open under the search.
+    static SHOW_PIECES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Keys of the inputs.
 const USES_KEY: &str = "mr-uses";
 const ILVL_KEY: &str = "mr-ilvl";
@@ -112,7 +117,7 @@ impl MainWindow {
         let kind = sel.kind;
         let text = |n: u32| if n > 0 { n.to_string() } else { String::new() };
         let mut boxes: Vec<(String, &str, String)> =
-            sel.mods.iter().map(|(key, min)| (min_key(kind, key), tr!("min"), text(*min))).collect();
+            sel.mods.iter().map(|(key, min)| (min_key(kind, key), tr!("any"), text(*min))).collect();
         match kind {
             ModKind::Tablet => boxes.push((USES_KEY.into(), tr!("any"), text(sel.min_uses))),
             ModKind::Base => boxes.push((ILVL_KEY.into(), tr!("any"), text(sel.min_item_level))),
@@ -495,7 +500,9 @@ impl MainWindow {
         if !(on && l.has_min()) {
             return row;
         }
-        row.child(div().w(px(60.)).flex_none().child(self.search_input(&min_key(kind, &l.key), tr!("min"), cx)))
+        // A minimum: "≥" before the box, empty for any (as every level and minimum box on the page says).
+        row.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child("≥"))
+            .child(div().w(px(60.)).flex_none().child(self.search_input(&min_key(kind, &l.key), tr!("any"), cx)))
             .child(small_label(tr!("up to {}", max_text(l.max))).w(px(64.)).flex_none())
     }
 
@@ -638,6 +645,46 @@ impl MainWindow {
                 })
         };
         let can_save = !search.is_empty() && !search.over;
+        // What each piece of the search finds, as on the Waystones builder: behind a link, under the search.
+        let show_pieces = SHOW_PIECES.with(|s| s.get());
+        let pieces = (!search.is_empty()).then(|| {
+            let rows: Vec<Div> = if show_pieces {
+                sel.pieces(lang())
+                    .into_iter()
+                    .map(|(term, what)| {
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(8.))
+                            .text_size(px(11.))
+                            .child(
+                                div()
+                                    .w(px(110.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_color(rgb(theme::gold()))
+                                    .child(term),
+                            )
+                            .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::muted())).child(what))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().flex().child(link(
+                    "mr-pieces",
+                    if show_pieces { tr!("</> Hide what each piece finds") } else { tr!("</> What each piece finds") },
+                    cx.listener(|_, _, _, cx| {
+                        SHOW_PIECES.with(|s| s.set(!s.get()));
+                        cx.notify();
+                    }),
+                )))
+                .children(rows)
+        });
         panel()
             // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
@@ -652,6 +699,7 @@ impl MainWindow {
             ))
             // The search first, as on the Vendor builder; what it finds and is made of under it.
             .child(card)
+            .children(pieces)
             .child(small_label(hint))
             .when(
                 !sel.bases.is_empty()

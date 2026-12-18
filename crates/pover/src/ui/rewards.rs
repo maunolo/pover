@@ -69,7 +69,8 @@ impl MainWindow {
             .gap(px(8.))
             .child(stat_card(
                 format!("{}/{}", passive.0, passive.1),
-                total_label(tr!("Passive points"), passive.2),
+                // Each book gives as many weapon set points: one count for both.
+                total_label(tr!("Passive points, and as many weapon set points"), passive.2),
                 theme::gold(),
             ))
             .child(stat_card(
@@ -92,8 +93,9 @@ impl MainWindow {
                     .when(missed > 0, |d| d.cursor_pointer().hover(|d| d.opacity(0.85)))
                     .child(stat_card(
                         format!("{missed}"),
-                        if missed > 0 { tr!("Missed so far · click to see them") } else { tr!("Missed so far") },
-                        if missed > 0 { theme::danger() } else { theme::faint() },
+                        if missed > 0 { tr!("Missed so far · click to see them") } else { tr!("Nothing missed so far") },
+                        // Good news in green: grey would read as disabled.
+                        if missed > 0 { theme::danger() } else { theme::good() },
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if missed > 0 {
@@ -288,8 +290,9 @@ impl MainWindow {
             .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(
                 kind_label(r),
                 match (r.kind, kind_label(r) == tr!("Unlock")) {
-                    (BonusKind::Other, true) => theme::info(),
-                    (BonusKind::Other, false) => theme::tag_quest(),
+                    // Hues no other kind uses: blue is Resist's, yellow Passive's.
+                    (BonusKind::Other, true) => theme::text(),
+                    (BonusKind::Other, false) => 0xfdba74,
                     _ => color,
                 },
             )))
@@ -358,7 +361,7 @@ impl MainWindow {
                         .rounded(px(3.))
                         .text_size(px(11.))
                         // Quiet until pointed at: ten of these must not be the loudest thing on the page.
-                        .text_color(rgb(theme::faint()))
+                        .text_color(rgb(theme::muted()))
                         .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                         .child(tr!("Step →"))
                         .tooltip(tip(vec![tr!("Go to this step in the guide").into()]))

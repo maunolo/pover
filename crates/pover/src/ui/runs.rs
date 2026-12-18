@@ -12,7 +12,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{
-    button, chip, disabled_button, panel, primary_button, progress_bar, section_title, stat_card,
+    button, chip, disabled_button, link, panel, primary_button, progress_bar, section_title, stat_card,
 };
 use crate::win32::{shell, window::open_external};
 
@@ -26,6 +26,9 @@ fn diff_color(diff: f64) -> u32 {
         theme::muted()
     }
 }
+
+/// Width of the time columns (current, record, difference).
+const TIME_W: f32 = 110.;
 
 fn cell(text: impl Into<gpui::SharedString>, w: f32, color: u32) -> Div {
     div()
@@ -50,6 +53,7 @@ impl MainWindow {
         let view = s.guide.view(data, &s.config.guide);
         let history: Vec<TimerRun> = s.timer.state.history.clone();
         let current_act = s.timer.state.current_act;
+        let tcfg = s.config.timer.clone();
 
         // One row per act of the campaign, whether or not the guide has its steps yet.
         struct ActRow {
@@ -91,7 +95,8 @@ impl MainWindow {
             .child(if run.is_some() {
                 stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
             } else {
-                stat_card(tr!("Not started"), tr!("Starts when you enter Act 1, or press Start"), theme::muted())
+                // A value like the other cards, the state in words under it.
+                stat_card("—".to_string(), tr!("Current act · not started: enter Act 1, or press Start"), theme::faint())
             })
             .child(match &best {
                 Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
@@ -193,11 +198,12 @@ impl MainWindow {
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
             .child(div().w(px(50.)).child(tr!("Act")))
-            .child(div().flex_1().child(tr!("Progress")))
+            .child(div().flex_1().max_w(px(360.)).child(tr!("Progress")))
+            .child(div().flex_1())
             .child(div().w(px(96.)).mr(px(16.)).flex().justify_end().child(tr!("Steps")))
-            .child(div().w(px(70.)).child(tr!("Current")))
-            .child(div().w(px(70.)).child(tr!("Record")))
-            .child(div().w(px(80.)).child(tr!("Difference")));
+            .child(div().w(px(TIME_W)).child(tr!("Current")))
+            .child(div().w(px(TIME_W)).child(tr!("Record")))
+            .child(div().w(px(TIME_W)).child(tr!("Difference")));
         let table_rows = acts.iter().map(|r| {
             // The act being timed: none before the first run starts.
             let on = run.is_some() && r.act == view.current.map(|st| st.act).unwrap_or(0) && !view.finished;
@@ -226,7 +232,8 @@ impl MainWindow {
                         .text_color(rgb(if on { theme::accent() } else { theme::text() }))
                         .child(tr!("Act {}", r.act)),
                 )
-                .child(div().flex_1().min_w(px(0.)).map(|d| {
+                // The bar stays short: the times are what a speedrunner reads.
+                .child(div().flex_1().max_w(px(360.)).min_w(px(0.)).map(|d| {
                     if r.total > 0 {
                         d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
                     } else {
@@ -235,6 +242,7 @@ impl MainWindow {
                             .child(tr!("Timed, but the guide has no steps for this act yet"))
                     }
                 }))
+                .child(div().flex_1())
                 .child(
                     // A gutter after the count: it doesn't run into the times.
                     div()
@@ -249,18 +257,18 @@ impl MainWindow {
                 )
                 // An empty value is a faint dash in every column.
                 .child(if r.secs > 0.0 {
-                    cell(format_seconds(r.secs), 70., theme::text())
+                    cell(format_seconds(r.secs), TIME_W, theme::text())
                 } else {
-                    cell("—", 70., theme::faint())
+                    cell("—", TIME_W, theme::faint())
                 })
                 .child(if r.rec > 0.0 {
-                    cell(format_seconds(r.rec), 70., theme::muted())
+                    cell(format_seconds(r.rec), TIME_W, theme::muted())
                 } else {
-                    cell("—", 70., theme::faint())
+                    cell("—", TIME_W, theme::faint())
                 })
                 .child(cell(
                     diff.map(format_signed).unwrap_or_else(|| "—".into()),
-                    80.,
+                    TIME_W,
                     diff.map(diff_color).unwrap_or(theme::faint()),
                 ))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -269,7 +277,37 @@ impl MainWindow {
                     }
                 }))
         });
-        let table = panel().gap(px(2.)).child(head).children(table_rows);
+        // When the timer stops on its own, as set in Settings, and where a run ends.
+        let mut pauses = vec![tr!("at the login screen")];
+        if tcfg.pause_in_hideout {
+            pauses.push(tr!("in your hideout"));
+        }
+        if tcfg.pause_on_focus_loss {
+            pauses.push(tr!("while the game isn't in front"));
+        }
+        let idle = tcfg.pause_afk.then(|| tr!("after {} s idle", tcfg.afk_seconds));
+        let mut pauses: Vec<String> = pauses.into_iter().map(str::to_string).collect();
+        pauses.extend(idle);
+        let rules = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(6.))
+            .px(px(6.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::faint()))
+            .child(tr!("The timer pauses {}. A run ends when you leave Act {}.", pauses.join(", "), last_act))
+            .child(link(
+                "runs-rules",
+                tr!("Change in Settings"),
+                cx.listener(|this, _, _, cx| {
+                    this.tab = crate::ui::main_window::Tab::Settings;
+                    this.pages.settings_section = Some(crate::ui::settings::section::HUD);
+                    this.pages.settings_scroll.scroll_to_top_of_item(crate::ui::settings::section::HUD);
+                    cx.notify();
+                }),
+            ));
+        let table = panel().gap(px(2.)).child(head).children(table_rows).child(div().pt(px(4.)).child(rules));
 
         // Chart: current run against the record, per act.
         let bars: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 || r.rec > 0.0).collect();
@@ -383,6 +421,33 @@ impl MainWindow {
             } else {
                 tr!("Runs and time per act").to_string()
             }))
+            // Before any run: the chart it will hold, greyed, so the page shows what it gives.
+            .when(!has_runs, |d| {
+                const GHOST: [f32; 6] = [52., 70., 44., 78., 58., 30.];
+                d.child(
+                    div().h(px(96.)).pt(px(8.)).flex().items_end().justify_around().opacity(0.45).children(
+                        (1..=last_act).map(|a| {
+                            let h = GHOST[(a as usize - 1) % GHOST.len()];
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(4.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_end()
+                                        .gap(px(3.))
+                                        .child(div().w(px(16.)).h(px(h)).rounded_t(px(2.)).bg(rgb(theme::border_hi())))
+                                        .child(
+                                            div().w(px(16.)).h(px(h * 0.85)).rounded_t(px(2.)).bg(rgb(theme::raised())),
+                                        ),
+                                )
+                                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a)))
+                        }),
+                    ),
+                )
+            })
             .when(history.is_empty(), |d| {
                 d.child(
                     div()

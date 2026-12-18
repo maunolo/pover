@@ -1088,6 +1088,19 @@ impl ModSelection {
         build_mod_search(&required, &picked, self.mode, tokens)
     }
 
+    /// Each piece of the search beside what it stands for: a picked base or type, then each picked modifier (with
+    /// its minimum), so a short piece like "ze i" can be checked.
+    pub fn pieces(&self, lang: Lang) -> Vec<(String, String)> {
+        let Some(f) = self.file() else { return Vec::new() };
+        let tokens = f.tokens(lang);
+        let bases = self.chosen_bases().into_iter().map(|b| {
+            let what = if self.kind == ModKind::Base { b.name(lang).to_string() } else { type_name(b, lang) };
+            (tokens.base(&b.en), what)
+        });
+        let mods = self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
+        bases.chain(mods).filter(|(t, _)| !t.is_empty()).collect()
+    }
+
     /// Name for a saved search: the bases or types, then the first modifier in a few words.
     pub fn suggested_name(&self, lang: Lang) -> String {
         let mut head: Vec<String> = self

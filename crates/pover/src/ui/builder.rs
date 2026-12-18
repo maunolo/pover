@@ -45,6 +45,11 @@ pub(crate) struct BuilderState {
 /// Chips shown before "+N more".
 const CHIPS_SHOWN: usize = 6;
 
+thread_local! {
+    /// "What each piece finds" is open under the searches.
+    static SHOW_PIECES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Picks as chips that wrap onto whole rows (never cut mid-row): the first ones, then "+N more" to see the rest (and
 /// "Show fewer" back), so a long list can't push the search out of view.
 pub(crate) fn pick_chips(
@@ -246,7 +251,7 @@ impl MainWindow {
         for (key, min) in
             [(min_key("boots", "+# to maximum Life"), "80"), (min_key("boots", "#% increased Movement Speed"), "25")]
         {
-            self.search_input(&key, tr!("min"), cx);
+            self.search_input(&key, tr!("any"), cx);
             self.set_query(&key, min, cx);
         }
     }
@@ -320,7 +325,7 @@ impl MainWindow {
             self.set_query(&key, &value, cx);
         }
         for (key, value) in mins {
-            self.search_input(&key, tr!("min"), cx);
+            self.search_input(&key, tr!("any"), cx);
             self.set_query(&key, &value, cx);
         }
         self.search_input("builder-name", tr!("Name (optional)"), cx);
@@ -657,25 +662,24 @@ impl MainWindow {
         if !on {
             return row;
         }
-        // The part that goes in the search (with the minimum when one is set).
-        let term = self
-            .builder_min(&t.id, &m.text, cx)
-            .and_then(|n| t.min_token(i, n))
-            .unwrap_or_else(|| t.token(i).unwrap_or_default().to_string());
-        // Fixed columns (min, All types, snippet) so they line up from one modifier to the next.
-        let mut min = div().w(px(64.)).flex_none();
+        // Fixed columns (min, all types) so they line up from one modifier to the next. The piece of the search each
+        // pick makes is listed under the searches ("What each piece finds"), not on every row.
+        // A minimum: "≥" before the box, empty for any (as every level and minimum box on the page says).
+        let mut min = div().w(px(78.)).flex_none().flex().items_center().gap(px(4.));
         if t.min_token(i, 1).is_some() {
-            min = min.child(self.search_input(&min_key(&t.id, &m.text), tr!("min"), cx));
+            min = min
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child("≥"))
+                .child(div().flex_1().child(self.search_input(&min_key(&t.id, &m.text), tr!("any"), cx)));
         }
         row = row.child(min);
-        // An action, framed like one: it adds the modifier to the other types picked.
-        let mut everywhere = div().w(px(112.)).flex_none();
+        // A small action, framed like one: it adds the modifier to the other types picked (its name on hover).
+        let mut everywhere = div().w(px(28.)).flex_none();
         if multi {
             let text = m.text.clone();
             everywhere = everywhere.child(
                 button(
                     ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    tr!("Add to all types"),
+                    "⇉",
                     cx.listener(move |this, _, _, cx| {
                         let n = this.pages.builder.add_everywhere(&text);
                         let msg = match n {
@@ -687,7 +691,7 @@ impl MainWindow {
                         cx.notify();
                     }),
                 )
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .px(px(6.))
                 .py(px(1.))
                 .tooltip(tip(vec![
@@ -697,19 +701,7 @@ impl MainWindow {
                 ])),
             );
         }
-        // The text the search uses for it, readable: in a box like the search's.
-        row.child(everywhere).child(
-            div()
-                .flex_none()
-                .w(px(170.))
-                .px(px(4.))
-                .rounded(px(3.))
-                .bg(rgb(theme::bg()))
-                .font_family(theme::FONT_MONO)
-                .text_size(px(11.))
-                .text_color(rgb(theme::accent_hi()))
-                .child(term),
-        )
+        row.child(everywhere)
     }
 
     /// One search, ready to copy: title, length, the text and what is wrong with it.
@@ -947,6 +939,51 @@ impl MainWindow {
                 cx.notify();
             }),
         );
+        // Each pick's piece of the search beside its modifier, to check what a short piece like "ze i" finds.
+        let show_pieces = SHOW_PIECES.with(|s| s.get());
+        let mut piece_rows: Vec<Div> = Vec::new();
+        if show_pieces {
+            for (t, picks) in self.builder_picks(cx) {
+                for p in picks {
+                    let Some(i) = t.mods.iter().position(|m| m.text == p.text) else { continue };
+                    let term = p.min.and_then(|n| t.min_token(i, n)).or_else(|| t.token(i).map(str::to_string));
+                    let Some(term) = term else { continue };
+                    piece_rows.push(
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(8.))
+                            .text_size(px(11.))
+                            .child(
+                                div()
+                                    .w(px(110.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_color(rgb(theme::gold()))
+                                    .child(term),
+                            )
+                            .child(div().flex_1().min_w_0().text_color(rgb(theme::muted())).child(if multi {
+                                format!("{} · {}", p.text, type_label(t))
+                            } else {
+                                p.text.clone()
+                            })),
+                    );
+                }
+            }
+        }
+        let pieces = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(div().flex().child(link(
+                "bld-pieces",
+                if show_pieces { tr!("</> Hide what each piece finds") } else { tr!("</> What each piece finds") },
+                cx.listener(|_, _, _, cx| {
+                    SHOW_PIECES.with(|s| s.set(!s.get()));
+                    cx.notify();
+                }),
+            )))
+            .children(piece_rows);
         let editing_line = editing.as_ref().map(|old| {
             div()
                 .flex()
@@ -995,27 +1032,9 @@ impl MainWindow {
                         .child(join),
                 )
             })
-            // The search first (what the page makes, and what is wrong with it), then what it is made of.
+            // The search first (what the page makes, and what is wrong with it), its levels, then name and Save.
             .children(cards)
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
             .child(levels)
-            .child(picked_chips)
-            .when(multi && !joined, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                            "Save keeps one search with a variant per type. Or save a search for each type:"
-                        )))
-                        .child(button(
-                            "bld-save-each",
-                            tr!("Save each"),
-                            cx.listener(|this, _, _, cx| this.builder_save(true, cx)),
-                        )),
-                )
-            })
             .children(editing_line)
             .child(name_input)
             .when(blocked, |d| {
@@ -1060,6 +1079,26 @@ impl MainWindow {
                                 cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
                             ))
                         }),
+                )
+            })
+            // What the searches find and are made of, under Save (which stays near the top, in view).
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
+            .child(pieces)
+            .child(picked_chips)
+            .when(multi && !joined, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                            "Save keeps one search with a variant per type. Or save a search for each type:"
+                        )))
+                        .child(button(
+                            "bld-save-each",
+                            tr!("Save each"),
+                            cx.listener(|this, _, _, cx| this.builder_save(true, cx)),
+                        )),
                 )
             })
     }

@@ -382,7 +382,8 @@ impl MainWindow {
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Loot filter")))
             .child(div().flex_1())
-            .child(
+            // Before an import there's no copy to find a newer one of: the import list has its own "Look again".
+            .when(v.has_filter, |d| d.child(
                 div()
                     .id("loot-refresh-tip")
                     .tooltip(tip(vec![
@@ -397,7 +398,7 @@ impl MainWindow {
                             this.state.update(cx, |s, cx| s.loot_open(cx));
                         }),
                     )),
-            );
+            ));
         let mut page = div()
             .id("loot-page")
             .size_full()
@@ -491,7 +492,12 @@ impl MainWindow {
                         .id("loot-old")
                         .cursor_pointer()
                         .child(chip(tr!("⚠ made before 1.0"), theme::warn()))
-                        .tooltip(tip(vec![tr!("Click for what it means").into()]))
+                        // What can go wrong, then the fix: said on hover, the fix's button a click away.
+                        .tooltip(tip(vec![
+                            tr!("Made before Path of Exile 2 1.0").into(),
+                            tr!("1.0 split shields into Targes, Bucklers and Tower & Crest Shields, and added currencies: an older filter's rules can miss them, so some drops show plain or not at all.").into(),
+                            tr!("Fix: get a fresh copy on FilterBlade (Save & Sync), then Look for a newer copy. Your edits stay. Click for more.").into(),
+                        ]))
                         .on_click(cx.listener(|_, _, _, cx| {
                             CARD_OPEN.with(|c| c.set(true));
                             cx.notify();
@@ -572,6 +578,14 @@ impl MainWindow {
                                 tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade (Save & Sync, then start the game once): when it is in the game's folder, an Update button shows here and keeps your edits."),
                                 theme::warn(),
                             ).flex_1())
+                            // The fix's last step right here: after the fresh copy, look for it.
+                            .child(button(
+                                "loot-old-look",
+                                tr!("↻ Look for a newer copy"),
+                                cx.listener(|this, _, _, cx| {
+                                    this.state.update(cx, |s, cx| s.loot_open(cx));
+                                }),
+                            ))
                             .child(link(
                                 "loot-old-hide",
                                 tr!("Hide this note"),
@@ -968,11 +982,11 @@ impl MainWindow {
                 menu_row(
                     ("loot-list", i),
                     r.name.clone(),
-                    // Its edits when it has some, else how many bases its tiers name.
+                    // How many bases its tiers name, every row alike; its edits after, when it has some.
                     Some(match r.edits {
                         0 => tr!("{} bases", r.bases).into(),
-                        1 => tr!("1 edit").into(),
-                        n => tr!("{} edits", n).into(),
+                        1 => tr!("{} bases · 1 edit", r.bases).into(),
+                        n => tr!("{} bases · {} edits", r.bases, n).into(),
                     }),
                     on,
                     cx.listener(move |this, _, _, cx| {
@@ -1228,18 +1242,25 @@ impl MainWindow {
         };
         let others: Vec<(usize, &Tier)> = list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name).collect();
         let (specials, plain): (Vec<_>, Vec<_>) = others.into_iter().partition(|(_, o)| special(o));
+        // The catch-all stays on the tiers' row (after a divider); the hidden tiers' looks get a row of their own.
+        let (hidden, catch_all): (Vec<_>, Vec<_>) =
+            specials.into_iter().partition(|(_, o)| o.visibility == Visibility::Hide);
         let n_plain = plain.len();
-        let mut hidden_said = false;
-        for (k, (j, other)) in plain.into_iter().chain(specials).enumerate() {
+        let n_shown = n_plain + catch_all.len();
+        let any_hidden = !hidden.is_empty();
+        let mut hidden_row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(note(tr!("Hidden tiers' looks:"), theme::muted()));
+        for (k, (j, other)) in plain.into_iter().chain(catch_all).chain(hidden).enumerate() {
             let c = change(Style::whole(&other.style));
-            if k == n_plain && k > 0 {
+            if k == n_plain && k > 0 && k < n_shown {
                 like = like.child(div().w(px(1.)).h(px(18.)).mx(px(4.)).bg(rgb(theme::border_hi())));
             }
-            if other.visibility == Visibility::Hide && !hidden_said {
-                hidden_said = true;
-                like = like.child(small(tr!("as hidden tiers look:"), theme::faint()));
-            }
-            like = like.child(
+            let target = if k >= n_shown { &mut hidden_row } else { &mut like };
+            *target = std::mem::replace(target, div()).child(
                 div()
                     .id(ElementId::Name(format!("loot-like-{i}-{j}").into()))
                     .flex()
@@ -1254,28 +1275,71 @@ impl MainWindow {
                     })),
             );
         }
-        let mut off: Vec<(&str, &'static str, Style)> = Vec::new();
-        if t.style.plays() {
-            off.push(("mute", tr!("No sound"), Style { sound: Some(("None".into(), 0)), ..Style::default() }));
-        }
-        if t.style.shown_icon().is_some() {
-            let icon = Some((-1, String::new(), String::new()));
-            off.push(("noicon", tr!("No minimap icon"), Style { icon, ..Style::default() }));
-        }
-        if t.style.shown_effect().is_some() {
-            off.push(("nobeam", tr!("No beam"), Style { effect: Some(("None".into(), false)), ..Style::default() }));
-        }
-        let off = off.into_iter().map(|(key, text, style)| {
-            let c = change(style);
-            button(
-                ElementId::Name(format!("loot-{key}-{i}").into()),
-                text,
-                cx.listener(move |this, _, _, cx| {
-                    this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
-                }),
-            )
+        // Its sound, minimap icon and beam, each with its state: on (a click takes it away) or already off.
+        let parts: [(&str, bool, &'static str, &'static str, Style); 3] = [
+            (
+                "mute",
+                t.style.plays(),
+                tr!("♪ Remove the sound"),
+                tr!("No sound"),
+                Style { sound: Some(("None".into(), 0)), ..Style::default() },
+            ),
+            (
+                "noicon",
+                t.style.shown_icon().is_some(),
+                tr!("◆ Remove the minimap icon"),
+                tr!("No minimap icon"),
+                Style { icon: Some((-1, String::new(), String::new())), ..Style::default() },
+            ),
+            (
+                "nobeam",
+                t.style.shown_effect().is_some(),
+                tr!("┃ Remove the beam"),
+                tr!("No beam"),
+                Style { effect: Some(("None".into(), false)), ..Style::default() },
+            ),
+        ];
+        let off = parts.into_iter().map(|(key, on, remove, none, style)| {
+            if on {
+                let c = change(style);
+                button(
+                    ElementId::Name(format!("loot-{key}-{i}").into()),
+                    remove,
+                    cx.listener(move |this, _, _, cx| {
+                        this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
+                    }),
+                )
+                .into_any_element()
+            } else {
+                // Already off: said as a state, not a button (the edits list undoes it).
+                div()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(theme::border()))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::faint()))
+                    .child(format!("✓ {none}"))
+                    .into_any_element()
+            }
         });
-        div().flex().flex_col().gap(px(6.)).child(like).child(div().flex().flex_wrap().gap(px(6.)).children(off))
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(like)
+            .when(any_hidden, |d| d.child(hidden_row))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(note(tr!("Sound, icon, beam:"), theme::muted()))
+                    .children(off),
+            )
     }
 
     /// Debug demo: "loot" opens the page; the others import the first filter in the game's folder
