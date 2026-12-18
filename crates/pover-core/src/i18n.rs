@@ -111,7 +111,7 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     ("bloodmark", "Bloodmark", "Bloodmarks", "Marca de Sangue", "Marcas de Sangue"),
     ("bloodforged", "Bloodforged", "Bloodforged", "Forjado em Sangue", "Forjados em Sangue"),
-    ("reforging_bench", "Reforging Bench", "Reforging Benches", "Bancada de Reforja", "Bancadas de Reforja"),
+    ("reforging_bench", "Forgemaster's Bench", "Forgemaster's Benches", "Bancada de Reforja", "Bancadas de Reforja"),
     // Where the game picks its loot filter.
     ("filter_option", "Options → Game → Item Filter", "", "Opções → Jogo → Filtro de Itens", ""),
 ];

@@ -20,7 +20,7 @@ use crate::theme;
 use crate::ui::builder::{group_name, pick_line};
 use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
-use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, section_title};
+use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, regex_text, section_title};
 
 /// The searches, names and modifiers in the game client's language (Settings → Language).
 fn lang() -> Lang {
@@ -604,7 +604,7 @@ impl MainWindow {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.))
                         .text_color(rgb(theme::accent_hi()))
-                        .child(search.text.clone()),
+                        .child(regex_text(&search.text)),
                 )
                 .when(over, |d| {
                     d.child(

@@ -35,20 +35,26 @@ fn colour(c: [u8; 4]) -> Rgba {
     rgba(u32::from_be_bytes(c))
 }
 
-/// An item's label as the game draws it with this look, small.
+/// An item's label as the game draws it with this look, small. A hidden tier's has a plain outline (the game
+/// draws nothing), still readable.
 fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
     let size = style.font_size.unwrap_or(32) as f32;
+    let border = match style.border {
+        Some(c) if !hidden => colour(c),
+        _ if hidden => rgb(theme::border_hi()).into(),
+        _ => rgba(0),
+    };
     div()
         .flex_none()
         .px(px(6.))
         .py(px(2.))
         .border_1()
-        .border_color(style.border.map(colour).unwrap_or(rgba(0)))
+        .border_color(border)
         .bg(style.background.map(colour).unwrap_or(rgba(0x000000b4)))
         .text_color(style.text.map(colour).unwrap_or(rgba(0xc8c8c8ff)))
-        .text_size(px((size * 0.42).clamp(10., 19.)))
+        .text_size(px((size * 0.42).clamp(12., 19.)))
         .font_weight(FontWeight::SEMIBOLD)
-        .when(hidden, |d| d.opacity(0.4))
+        .when(hidden, |d| d.opacity(0.6))
         .child(text.into())
 }
 
@@ -571,8 +577,17 @@ impl MainWindow {
     ) -> Div {
         let box_ = panel().child(section_title(tr!("Tiers"))).child(div().flex_none().child(search));
         let shown = v.list.as_ref().map(|l| l.list.clone());
+        // The list shown is in view, even when it is far down (an item checked from its list).
+        if shown != self.pages.loot_scrolled
+            && let Some(at) =
+                v.lists.iter().filter(|(_, _, m)| *m).position(|(l, _, _)| Some(l.as_str()) == shown.as_deref())
+        {
+            self.pages.loot_scroll.scroll_to_item(at);
+            self.pages.loot_scrolled = shown.clone();
+        }
         let mut lists = div()
             .id("loot-lists")
+            .track_scroll(&self.pages.loot_scroll)
             .w(px(210.))
             .flex_none()
             .max_h(px(560.))
@@ -688,7 +703,7 @@ impl MainWindow {
             let change = Change::Show { list: list.list.clone(), tier: t.name.clone(), show: hidden };
             head = head.child(toggle(
                 id("show"),
-                tr!("Shown"),
+                if hidden { tr!("Hidden") } else { tr!("Shown") },
                 !hidden,
                 cx.listener(move |this, _, _, cx| {
                     this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
@@ -754,7 +769,17 @@ impl MainWindow {
                             Some(f) => {
                                 img(f).size(px(18.)).flex_none().object_fit(ObjectFit::Contain).into_any_element()
                             }
-                            None => div().size(px(18.)).flex_none().into_any_element(),
+                            // No picture for this base (or not yet): a mark, so the slot doesn't look broken.
+                            None => div()
+                                .size(px(18.))
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(10.))
+                                .text_color(rgb(theme::faint()))
+                                .child("◇")
+                                .into_any_element(),
                         })
                         .child(base.clone())
                         .on_click(cx.listener(move |this, _, _, cx| {

@@ -141,7 +141,11 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
             let unit = if h.against == "divine" { "div" } else { h.against.as_str() };
             let first = recent.first().map(|p| p.0.clone()).unwrap_or_default();
             let last = recent.last().map(|p| p.0.clone()).unwrap_or_default();
-            let trend = if values.last() >= values.first() { theme::good() } else { theme::danger() };
+            let trend = match (values.first(), values.last()) {
+                (Some(a), Some(b)) if (b - a).abs() <= a.abs() * 0.0005 => theme::muted(),
+                (Some(a), Some(b)) if b > a => theme::good(),
+                _ => theme::danger(),
+            };
             card = card
                 .child(bars(&values, 248., 70., trend))
                 .child(
@@ -417,7 +421,8 @@ impl MainWindow {
                 let on = picked.is_some_and(|p| p.id == item.id);
                 let fav = favorites.contains(&item.id);
                 let (change, color) = change_label(item.change);
-                let trend = if item.change.unwrap_or(0.0) >= 0.0 { theme::good() } else { theme::danger() };
+                // The line takes the change's colour: grey when flat.
+                let trend = if item.change.is_some() { color } else { theme::muted() };
                 let (id, category, details) = (item.id.clone(), item.category.clone(), item.details_id.clone());
                 let st = st.clone();
                 div()

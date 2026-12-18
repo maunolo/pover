@@ -14,7 +14,6 @@
   "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the page gets them all.": "{} é uma liga privada: o site de trade só faz buscas nela para os membros, com login, então a busca abre no seu navegador. Escolha as linhas antes; a página recebe todas.",
   "Open on the trade site ↗": "Abrir no site de trade ↗",
   "Retry": "Tentar de novo",
-
   "Any {}": "Qualquer {}",
   "one-hand sword": "espada de uma mão",
   "two-hand sword": "espada de duas mãos",
@@ -48,7 +47,6 @@
   "waystone": "{g:waystone:l}",
   "tablet": "{g:tablet:l}",
   "relic": "{g:relic:l}",
-
   "fractured": "{g:fractured:l}",
   "desecrated": "{g:desecrated:l}",
   "not {} ⇄": "não {} ⇄",
@@ -63,7 +61,6 @@
   "score": "nota",
   "Click a line to search for it · scroll over min or max, or double-click it to type": "Clique numa linha para buscá-la · role sobre mín ou máx, ou dê clique duplo para digitar",
   "Score 0–10: how much a modifier tends to add to the price": "Nota 0–10: quanto um modificador costuma somar ao preço",
-
   "Requires {}": "Requer {}",
   "Item level {}": "{g:item_level} {}",
   "1 augment socket": "1 soquete de aprimoramento",
@@ -73,7 +70,6 @@
   "gold fee {}": "taxa de ouro {}",
   "click the listing again to close": "clique de novo para fechar",
   "click the listing to keep it": "clique para manter aberto",
-
   "Augments": "Aprimoramentos",
   "Empty": "Vazio",
   "Empty socket": "Soquete vazio",
@@ -81,7 +77,6 @@
   "As copied": "Como copiado",
   "could not tell which augments these are": "não deu para saber quais aprimoramentos são estes",
   "lv {}": "nv {}",
-
   "Filters start at": "Margem dos filtros",
   "exact": "exata",
   "Searching…": "Buscando…",
@@ -102,7 +97,6 @@
   "Search again": "Buscar de novo",
   "Search on the trade site": "Buscar no site de trade",
   "Trade site ↗": "Site de trade ↗",
-
   "Same base": "Mesma base",
   "Rare only": "Só {g:rare:pl:l}",
   "Magic only": "Só {g:magic:pl:l}",
@@ -114,12 +108,10 @@
   "Priced in {}": "Preço em {}",
   "At 20% quality": "Com 20% de {g:quality:l}",
   "Unidentified unique: which one is it?": "{g:unique} sem identificar: qual é?",
-
   "Instant": "Imediato",
   "Whisper": "Sussurrar",
   "Loading…": "Carregando…",
   "Load 10 more": "Carregar mais 10",
-
   "Bulk exchange": "Troca em massa",
   "Pay with": "Pagar com",
   "Any": "Qualquer",
@@ -127,7 +119,6 @@
   "No online seller on the trade site for this currency. Most currency trades at the in-game Currency Exchange, at about the poe.ninja rate above.": "Nenhum vendedor online no site de trade para esta moeda. A maioria das moedas é trocada no câmbio de moedas do jogo, perto da cotação do poe.ninja acima.",
   "No online seller for this currency right now. Try another currency, or Any.": "Nenhum vendedor online para esta moeda agora. Tente outra moeda, ou Qualquer.",
   "{} for {} · stock {}": "{} por {} · estoque {}",
-
   "Price check": "Checagem de preço",
   "Rarity": "Raridade",
   "Quantity": "Quantidade",
@@ -143,7 +134,6 @@
   "Show all modifiers ({}) ⌄": "Mostrar todos os modificadores ({}) ⌄",
   "Modifiers": "Modificadores",
   "click to switch": "clique para trocar",
-
   "Economy": "Economia",
   "Search an item (e.g. divine, soul core, omen)": "Buscar um item (ex.: divine, soul core, omen)",
   "Prices are off. Turn on \"Price check and poe.ninja prices\" in Settings.": "Os preços estão desligados. Ative a checagem de preço e os preços do poe.ninja em Configurações.",
@@ -172,7 +162,6 @@
   "Low {} · high {} {}": "Mín. {} · máx. {} {}",
   "No history yet.": "Ainda sem histórico.",
   "Open on poe.ninja ↗": "Abrir no poe.ninja ↗",
-
   "Currency": "{g:currency}",
   "Fragments": "{g:fragment:pl}",
   "Runes": "{g:rune:pl}",
@@ -187,7 +176,6 @@
   "Delirium": "{g:delirium}",
   "Breach": "{g:breach}",
   "poe.ninja has no history for this item": "o poe.ninja não tem histórico deste item",
-
   "Price checks": "Checagens de preço",
   "Today": "Hoje",
   "Yesterday": "Ontem",
@@ -206,7 +194,6 @@
   "Checked {}": "Checado em {}",
   "private league": "liga privada",
   "nothing listed": "nada anunciado",
-
   "Paid in {}": "Pago em {}",
   "request dropped": "pedido descartado",
   "loading stopped": "carregamento interrompido",
@@ -215,7 +202,6 @@
   "The site answered {}": "O site respondeu {}",
   "No answer: {}": "Sem resposta: {}",
   "bad answer: {}": "resposta inválida: {}",
-
   "Instant + online": "Imediato + online",
   "Instant buyout": "Compra imediata",
   "Online in person": "Online, em pessoa",
@@ -227,7 +213,6 @@
   "Last month": "Último mês",
   "Any currency": "Qualquer moeda",
   "Exalted or divine": "Exalted ou divine",
-
   "Enchants": "Encantamentos",
   "Implicit": "Implícito",
   "Prefixes": "Prefixos",
@@ -242,7 +227,6 @@
   "medium confidence": "confiança média",
   "high confidence": "confiança alta",
   "{}w": "{}sem",
-
   "Abyss": "{g:abyss}",
   "Ritual": "{g:ritual}",
   "Runes II": "{g:rune:pl} II",
@@ -260,16 +244,13 @@
   "No poe.ninja prices for this tab": "Sem preços do poe.ninja para esta aba",
   "STASH PRICES": "PREÇOS NO BAÚ",
   "poe.ninja: {}": "poe.ninja: {}",
-
   "{} or normal ⇄": "{} ou normal ⇄",
   "{} only ⇄": "só {} ⇄",
-
   "No poe.ninja prices for these rewards": "Sem preços do poe.ninja para estas recompensas",
   "REMNANT PRICES": "PREÇOS DOS REMANESCENTES",
   "each line: its quantity × the poe.ninja price": "cada linha: a quantidade × o preço do poe.ninja",
   "Read the Remnant reward window (reads the screen)": "Ler a janela de recompensas dos Remanescentes (lê a tela)",
   "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen.": "Com a janela de Combinações de Runoformas aberta, a mesma tecla mostra o preço do poe.ninja de cada recompensa ao lado da linha. Quando a tecla desce, o Pover copia só essa parte da tela, lê com o reconhecimento de texto do Windows e descarta a imagem na hora: nada é guardado nem salvo. Desligado por padrão: a GGG não disse se ferramentas podem ler a tela.",
-
   "Path of Building is weighing the lines for your build…": "O Path of Building está pesando as linhas para a sua build…",
   "⚔ Started with the lines your build uses (Path of Building)": "⚔ Começou com as linhas que a sua build usa (Path of Building)",
   "Hide": "Ocultar",
@@ -279,5 +260,6 @@
   "Not using it? Settings → Price check turns this off.": "Não usa? Configurações → Consulta de preço desliga isso.",
   "Start with the lines your build uses (Path of Building)": "Começar com as linhas que a sua build usa (Path of Building)",
   "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual.": "Equipamentos raros e mágicos: o seu Path of Building pesa cada linha para a build da página Build, e a consulta começa com as que importam, marcadas com ⚔. Sem uma build lá, ou quando nada no item ajuda, as consultas começam como sempre.",
-  "poe.ninja value": "Valor no poe.ninja"
+  "poe.ninja value": "Valor no poe.ninja",
+  "DPS at 20% quality, as the trade site counts it": "DPS com 20% de qualidade, como o site de trocas conta"
 }

@@ -548,7 +548,8 @@ fn is_property(f: &Filter) -> bool {
 /// Text color of a modifier line: (selected, not selected).
 fn mod_colors(f: &Filter) -> (u32, u32) {
     match f.group {
-        FilterGroup::Pseudo => (theme::accent_hi(), 0x5c9a92),
+        // Totals follow the theme's accent, dimmed when not picked.
+        FilterGroup::Pseudo => (theme::accent_hi(), theme::mix(theme::accent(), theme::muted(), 0.45)),
         FilterGroup::Crafted => (0xc3ccff, 0x8f99c9),
         FilterGroup::Rune | FilterGroup::Enchant => (0x9fd3e6, 0x78a4b3),
         FilterGroup::Fractured => (0xdcc48e, 0xa39370),
@@ -917,7 +918,7 @@ fn listed_color(l: &ListedLine) -> u32 {
         (Some("fractured"), _) => 0xdcc48e,
         (_, ModKind::Desecrated) => 0xb9a5f7,
         (_, ModKind::Implicit | ModKind::Rune | ModKind::Enchant) => 0x9fd3e6,
-        (_, ModKind::Unique) => 0xe8a15a,
+        (_, ModKind::Unique) => 0xe5803c,
         _ => 0x8ea8ff,
     }
 }
@@ -967,6 +968,11 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
             parts.push(format!("eDPS {}", format_number(ele.round())));
         }
         props.push(center(parts.join(" · "), theme::gold()));
+        // The trade site's numbers count the weapon at 20% quality, whatever it has.
+        props.push(
+            center(tr!("DPS at 20% quality, as the trade site counts it").to_string(), theme::faint())
+                .text_size(px(10.5)),
+        );
     }
     if !it.requirements.is_empty() {
         let req = if game.is_some() { item_lang::pt_requirements(&it.requirements) } else { it.requirements.clone() };
@@ -1133,20 +1139,26 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>) -> Div {
     if let Some(socket) = a.open {
         let entry = |key: usize, name: String, color: u32, effect: String, level: String, pick: Option<usize>| {
             let current = a.picks.get(socket).copied().flatten() == pick;
+            // Name and level on a line, the whole effect under it (no word cut off).
             div()
                 .id(("pc-aug", key))
                 .flex()
-                .items_center()
-                .gap(px(8.))
+                .flex_col()
                 .px(px(6.))
-                .py(px(2.))
+                .py(px(3.))
                 .rounded(px(3.))
                 .cursor_pointer()
                 .when(current, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
                 .hover(|d| d.bg(rgb(theme::panel_hi())))
-                .child(div().w(px(150.)).flex_none().truncate().text_size(px(11.5)).text_color(rgb(color)).child(name))
-                .child(small(effect, theme::muted()).flex_1().min_w(px(0.)).truncate())
-                .child(small(level, theme::faint()).flex_none())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(color)).child(name))
+                        .child(small(level, theme::faint()).flex_none()),
+                )
+                .when(!effect.is_empty(), |d| d.child(small(effect, theme::muted())))
                 .on_click(act(st, move |s, cx| s.price_set_augment(Some(socket), pick, cx)))
         };
         let mut list = vec![entry(0, tr!("Empty socket").into(), theme::faint(), String::new(), String::new(), None)];
@@ -1483,8 +1495,11 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     if !q.filters.is_empty() {
         let scores: Vec<Option<LineScore>> = q.filters.iter().map(|f| line_score(f, &p.item.item_class)).collect();
         let scored = scores.iter().any(Option::is_some);
-        let column =
-            |label: &'static str, w: f32| small(label, theme::faint()).w(px(w)).flex_none().flex().justify_center();
+        // The column names are the item's: hidden while a listing covers it.
+        let covered = preview.is_some();
+        let column = |label: &'static str, w: f32| {
+            small(if covered { "" } else { label }, theme::faint()).w(px(w)).flex_none().flex().justify_center()
+        };
         view = view
             .child(
                 div()

@@ -8,6 +8,7 @@ use crate::tr;
 pub enum LibraryGroup {
     Essentials,
     Weapons,
+    OffHand,
 }
 
 impl LibraryGroup {
@@ -15,6 +16,7 @@ impl LibraryGroup {
         match self {
             Self::Essentials => tr!("Essentials"),
             Self::Weapons => tr!("Weapons"),
+            Self::OffHand => tr!("Off-hand"),
         }
     }
 }
@@ -121,7 +123,7 @@ pub fn entries() -> Vec<LibraryEntry> {
     }));
     out.extend(spell_classes().iter().map(|(id, name, text, desc)| LibraryEntry {
         id: format!("lib-w-{id}"),
-        group: LibraryGroup::Weapons,
+        group: if *id == "focus" { LibraryGroup::OffHand } else { LibraryGroup::Weapons },
         name: name.to_string(),
         desc: desc.to_string(),
         text: text.to_string(),

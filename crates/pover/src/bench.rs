@@ -160,7 +160,7 @@ pub fn start(state: &Entity<Pover>, cx: &mut App) {
         // Quiet for 1.5 s in a row (no request out, no build being calculated), 45 s at most.
         let mut quiet_since: Option<Instant> = None;
         while started.elapsed() < Duration::from_secs(45) {
-            let busy = state.read_with(cx, |s, _| s.pob.busy).unwrap_or(false) || !crate::net::idle();
+            let busy = state.read_with(cx, |s, _| pob_busy(s)).unwrap_or(false) || !crate::net::idle();
             match (busy, quiet_since) {
                 (true, _) => quiet_since = None,
                 (false, None) => quiet_since = Some(Instant::now()),
@@ -201,6 +201,22 @@ pub fn start(state: &Entity<Pover>, cx: &mut App) {
         let _ = cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+/// Path of Building still has work out: a calculation, the Skills tab's gems, supports or tried change, or a demo
+/// step waiting for one of them.
+fn pob_busy(s: &Pover) -> bool {
+    let (p, k) = (&s.pob, &s.pob.skills);
+    p.busy
+        || k.loading
+        || k.ranking
+        || (k.trying.is_some() && k.tried.is_none())
+        || k.demo.is_some()
+        || p.tree.demo.is_some()
+        || p.tree.loading
+        || p.tree.waiting
+        // A passive pointed at: its numbers from PoB.
+        || (p.tree.hover.is_some() && p.tree.tried.is_none())
 }
 
 /// Saves the given windows: the main one as `<name>.png`, each overlay as `<name>~<kind>.png`.

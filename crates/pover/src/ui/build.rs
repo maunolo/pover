@@ -143,7 +143,10 @@ pub(crate) fn saved_at(t: SystemTime) -> String {
 /// How to connect Path of Building, in three steps (each ticked once done when `ticks`): on the Build page until a
 /// build is calculated, and in the price check while no build is set.
 pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
-    let done = [s.pob.install.is_some(), !s.pob.builds.is_empty(), s.pob.summary.is_some()];
+    // A later step counts as done only once the ones before it are.
+    let installed = s.pob.install.is_some();
+    let saved = installed && !s.pob.builds.is_empty();
+    let done = [installed, saved, saved && s.pob.summary.is_some()];
     let steps = [
         tr!("Install Path of Building (PoE2) from pathofbuilding.community and open it once."),
         tr!("In it, make your build or import your character (Import/Export tab), and save it."),
@@ -151,6 +154,7 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
     ];
     let mut list = div().flex().flex_col().gap(px(3.));
     for (i, step) in steps.into_iter().enumerate() {
+        // Steps keep their number; one already done says so at its end.
         let ok = ticks && done[i];
         list = list.child(
             div()
@@ -162,8 +166,8 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                         .w(px(16.))
                         .flex_none()
                         .text_size(px(12.))
-                        .text_color(rgb(if ok { theme::good() } else { theme::accent() }))
-                        .child(if ok { "✓".to_string() } else { format!("{}.", i + 1) }),
+                        .text_color(rgb(if ok { theme::faint() } else { theme::accent() }))
+                        .child(format!("{}.", i + 1)),
                 )
                 .child(
                     div()
@@ -171,7 +175,10 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                         .text_size(px(12.))
                         .text_color(rgb(if ok { theme::muted() } else { theme::text() }))
                         .child(step),
-                ),
+                )
+                .when(ok, |d| {
+                    d.child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::good())).child(tr!("✓ done")))
+                }),
         );
     }
     list.child(div().pt(px(2.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
@@ -514,9 +521,21 @@ impl MainWindow {
 
     /// No PoB found: where to get it, or which folder it's in.
     fn pob_setup(&mut self, cx: &mut Context<Self>) -> Div {
+        // The folder set in the settings, in the box once (to fix by hand).
+        if !self.pages.pob_dir_filled {
+            self.pages.pob_dir_filled = true;
+            if let Some(dir) = self.state.read(cx).config.pob.dir.clone() {
+                self.set_query("pob-dir", &dir.display().to_string(), cx);
+            }
+        }
         let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
         let s = self.state.read(cx);
-        let error = s.pob.install_error.clone();
+        // The folder the error is about, or none given: then Pover looked in the usual places.
+        let error = match (s.pob.install_error.clone(), s.config.pob.dir.as_ref()) {
+            (Some(e), Some(dir)) => Some(format!("{e}: {}", dir.display())),
+            (Some(_), None) => Some(tr!("Pover didn't find Path of Building (PoE2) in its usual folders.").to_string()),
+            (None, _) => None,
+        };
         let steps = pob_steps(s, true);
         panel()
             .child(section_title(tr!("Path of Building")))
@@ -721,8 +740,26 @@ impl MainWindow {
         let from_file = s.config.pob.build.is_some();
         let popup = !s.config.pob.no_popup;
         let version = s.pob.install.as_ref().map(|i| i.version.clone());
+        // Opening the characters (below the builds) or their list arriving scrolls down to them.
+        let c = &s.pob.characters;
+        let shown =
+            self.pages.pob_characters.then(|| (c.listing, c.list.as_ref().map_or(0, Vec::len), c.error.is_some()));
+        if shown != self.pages.pob_menu_scrolled {
+            if shown.is_some() {
+                self.pages.pob_menu_scroll.scroll_to_bottom();
+            }
+            self.pages.pob_menu_scrolled = shown;
+        }
         let mut menu = self.pob_menu_box(400., cx).child(
-            div().id("pob-build-menu").max_h(px(560.)).overflow_y_scroll().flex().flex_col().gap(px(4.)).child(list),
+            div()
+                .id("pob-build-menu")
+                .max_h(px(560.))
+                .overflow_y_scroll()
+                .track_scroll(&self.pages.pob_menu_scroll)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(list),
         );
         if let Some(x) = &summary {
             let sets = build_sets(x, &self.state);
@@ -879,6 +916,7 @@ impl MainWindow {
         let listing = c.listing;
         let importing = c.importing.clone();
         let linked = s.pob.character_hash.clone();
+        let error = c.error.clone();
         let mut rows = div().flex().flex_col().gap(px(1.));
         for (i, ch) in list.iter().flatten().enumerate() {
             let what = [
@@ -915,11 +953,14 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(small(
-                        tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
-                        theme::faint(),
-                    ))
-                    .child(div().flex_1())
+                    .child(
+                        small(
+                            tr!("Imported from pathofexile.com with Path of Building's sign-in, into its own build."),
+                            theme::faint(),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    )
                     .child(link(
                         "pob-characters",
                         if listing {
@@ -935,6 +976,7 @@ impl MainWindow {
                     )),
             )
             .child(rows)
+            .children(error.map(|e| small(e, theme::warn())))
     }
 
     /// The main skill's menu: every group with an active skill, in PoB's order (buffs and auras faint), with the
@@ -1109,8 +1151,8 @@ impl MainWindow {
                 s.pob.characters.list = Some(
                     [
                         ("Demo_Mapper", "Infernalist", 92, "Standard"),
-                        ("Demo_Second", "Gemling Legionnaire", 71, "Rise of the Abyssal"),
-                        ("Demo_Fresh", "Monk", 12, "Rise of the Abyssal"),
+                        ("Demo_Second", "Gemling Legionnaire", 71, "Conquerors of Wraeclast"),
+                        ("Demo_Fresh", "Monk", 12, "Conquerors of Wraeclast"),
                     ]
                     .into_iter()
                     .map(|(name, class, level, league)| pover_core::pob_account::Character {

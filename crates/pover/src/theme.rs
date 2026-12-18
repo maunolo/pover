@@ -97,7 +97,7 @@ const EMBER: Palette = Palette {
 };
 
 /// Deep violet surfaces with a lavender accent.
-const ABYSS: Palette = Palette {
+const TWILIGHT: Palette = Palette {
     bg: 0x111019,
     side: 0x0c0b12,
     panel: 0x17151f,
@@ -145,13 +145,13 @@ const CONTRAST: Palette = Palette {
     side: 0x000000,
     panel: 0x0c0c0e,
     panel_hi: 0x17181b,
-    raised: 0x2a2c31,
-    border: 0x3a3d44,
-    border_hi: 0x5c606a,
+    raised: 0x2f3238,
+    border: 0x50545d,
+    border_hi: 0x7d828d,
     card: 0x08080a,
     text: 0xffffff,
-    muted: 0xcfd4dc,
-    faint: 0x98a0ad,
+    muted: 0xe3e7ed,
+    faint: 0xb9c0cb,
     accent: 0x3ee6d0,
     accent_hi: 0x7ff3e3,
     accent_ink: 0x001f1b,
@@ -167,7 +167,7 @@ const CONTRAST: Palette = Palette {
 pub const PRESETS: &[Preset] = &[
     Preset { id: "slate", palette: SLATE },
     Preset { id: "ember", palette: EMBER },
-    Preset { id: "abyss", palette: ABYSS },
+    Preset { id: "twilight", palette: TWILIGHT },
     Preset { id: "frost", palette: FROST },
     Preset { id: "contrast", palette: CONTRAST },
 ];

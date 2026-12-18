@@ -20,7 +20,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
-    button, chip, choice, icon_button, link, panel, primary_button, section_title, stat_card, toggle,
+    button, chip, choice, icon_button, link, panel, primary_button, regex_text, section_title, stat_card, toggle,
 };
 
 /// Every modifier id the profiles can rate: properties first, then the game's modifiers.
@@ -718,7 +718,7 @@ impl MainWindow {
                         .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
                             d.child(link(
                                 ElementId::Name(format!("neutral:{id}").into()),
-                                tr!("Neutral"),
+                                tr!("Clear"),
                                 cx.listener(move |this, _, _, cx| {
                                     this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
                                 }),
@@ -952,67 +952,69 @@ impl MainWindow {
         let len = result.text.chars().count();
         let text = result.text.clone();
         let empty = text.is_empty();
-        let result_box = panel()
-            .child(section_title(tr!("Search summary")))
-            .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
-            .child(div().flex().child(link(
-                "s-show",
-                if show { tr!("</> Hide the search") } else { tr!("</> See the search") },
-                cx.listener(|this, _, _, cx| {
-                    this.pages.show_search = !this.pages.show_search;
-                    cx.notify();
-                }),
-            )))
-            .when(show, |d| {
-                d.child(
-                    div()
-                        .px(px(8.))
-                        .py(px(6.))
-                        .rounded(px(4.))
-                        .bg(rgb(theme::bg()))
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(12.))
-                        .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
-                        .child(if empty { tr!("Nothing to search yet…").to_string() } else { result.text.clone() }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.))
-                        .text_size(px(11.))
-                        .child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
-                                .child(format!("{len} / {SEARCH_LIMIT}")),
-                        )
-                        .when(!left_out.is_empty(), |d| {
-                            d.child(
-                                div().text_color(rgb(theme::warn())).child(tr!(
+        let result_box =
+            panel()
+                .child(section_title(tr!("Search summary")))
+                .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
+                .child(div().flex().child(link(
+                    "s-show",
+                    if show { tr!("</> Hide the search") } else { tr!("</> See the search") },
+                    cx.listener(|this, _, _, cx| {
+                        this.pages.show_search = !this.pages.show_search;
+                        cx.notify();
+                    }),
+                )))
+                .when(show, |d| {
+                    d.child(
+                        div()
+                            .px(px(8.))
+                            .py(px(6.))
+                            .rounded(px(4.))
+                            .bg(rgb(theme::bg()))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(12.))
+                            .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
+                            .child(if empty {
+                                div().child(tr!("Nothing to search yet…"))
+                            } else {
+                                regex_text(&result.text)
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .text_size(px(11.))
+                            .child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
+                                    .child(format!("{len} / {SEARCH_LIMIT}")),
+                            )
+                            .when(!left_out.is_empty(), |d| {
+                                d.child(div().text_color(rgb(theme::warn())).child(tr!(
                                     "Left out (no unique text, or over the limit): {}.",
                                     left_out.join(", ")
-                                )),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up.")),
-                )
-            })
-            .child(div().flex().child(if empty {
-                button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
-            } else {
-                primary_button(
-                    "s-copy",
-                    tr!("Copy search"),
-                    cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
-                )
-                .into_any_element()
-            }))
-            .children(extra);
+                                )))
+                            }),
+                    )
+                    .child(
+                        div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                            "In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up."
+                        )),
+                    )
+                })
+                .child(div().flex().child(if empty {
+                    button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
+                } else {
+                    primary_button(
+                        "s-copy",
+                        tr!("Copy search"),
+                        cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+                    )
+                    .into_any_element()
+                }))
+                .children(extra);
 
         div()
             .flex()
@@ -1307,7 +1309,7 @@ impl MainWindow {
                     .child(stat_card(
                         if stats.runs > 0 { format_mss(stats.best_secs) } else { "—".into() },
                         tr!("Best time"),
-                        theme::good(),
+                        if stats.runs > 0 { theme::good() } else { theme::text() },
                     ))
                     .child(stat_card(
                         if stats.runs > 0 { format!("{}%", stats.death_rate()) } else { "—".into() },

@@ -425,12 +425,14 @@ impl MainWindow {
                         .child(tr!("Star one to keep it in your library and the quick menu.")),
                 ),
         );
-        for group in [LibraryGroup::Essentials, LibraryGroup::Weapons] {
+        for group in [LibraryGroup::Essentials, LibraryGroup::Weapons, LibraryGroup::OffHand] {
             let items = ready.iter().filter(|e| e.group == group).map(|e| {
                 let fav = is_favorite(saved, &e.text);
                 let (copy_text, star_entry) = (e.text.clone(), e.clone());
+                // Wide enough for four a row at the default size; a long name wraps instead of being cut.
                 div()
-                    .w(px(232.))
+                    .w(px(262.))
+                    .min_h(px(28.))
                     .flex()
                     .items_center()
                     .gap(px(6.))
@@ -459,8 +461,11 @@ impl MainWindow {
                                 }
                             })),
                     )
-                    .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
-                    .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(e.name.clone()))
+                    // Only weapons and off-hands have a picture each: the essentials span several item kinds.
+                    .when(group != LibraryGroup::Essentials, |d| {
+                        d.child(type_icon(e.class.and_then(icon), 14., theme::muted()))
+                    })
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).line_height(px(15.)).child(e.name.clone()))
                     .child(link(
                         ElementId::Name(format!("lib-copy:{}", e.id).into()),
                         tr!("Copy"),

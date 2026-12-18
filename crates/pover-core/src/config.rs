@@ -36,7 +36,7 @@ pub struct Config {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppearanceConfig {
-    /// The preset's id ("slate", "ember", "abyss", "frost", "contrast"); an unknown one means the default.
+    /// The preset's id ("slate", "ember", "twilight", "frost", "contrast"); an unknown one means the default.
     pub theme: String,
     /// "#rrggbb" in place of the preset's accent; `None` = the preset's own.
     pub accent: Option<String>,
@@ -408,14 +408,12 @@ impl Default for RegexConfig {
         };
         Self {
             saved: vec![
-                seed("seed-ms", "Boots with movement speed", &[r#""movement speed""#]),
-                seed(
-                    "seed-res",
-                    "Elemental resistances",
-                    &[r#""to (fire|cold|lightning) res""#, r#""all elemental res""#],
-                ),
+                // The same searches as the ready-made ones of the same names (crate::regex_library), so these show
+                // starred there.
+                seed("seed-ms", "Boots with movement speed", &[r#""s: boo" "movement speed""#]),
+                seed("seed-res", "Elemental resistances", &[r#""(fire|cold|lightning) res|all elemental res""#]),
                 seed("seed-life", "Maximum life", &[r#""to maximum life""#]),
-                seed("seed-lvl", "+ level of gems", &[r#""level of all""#]),
+                seed("seed-lvl", "+ level of skills", &[r#""^\+.*ills$""#]),
             ],
             quick: QuickRegexConfig::default(),
         }

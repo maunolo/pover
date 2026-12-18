@@ -72,7 +72,7 @@ fn row(label: &'static str, control: impl IntoElement) -> Div {
 fn preset_name(id: &str) -> String {
     match id {
         "ember" => tr!("Ember"),
-        "abyss" => tr!("Twilight"),
+        "twilight" => tr!("Twilight"),
         "frost" => tr!("Frost"),
         "contrast" => tr!("High contrast"),
         _ => tr!("Slate"),
@@ -830,7 +830,50 @@ impl MainWindow {
             let on = p.id == preset || (p.id == "slate" && !theme::PRESETS.iter().any(|q| q.id == preset));
             let pal = theme::palette(p.id, accent);
             let (st, id) = (st.clone(), p.id);
-            let dot = |c: u32| div().size(px(12.)).rounded(px(6.)).bg(rgb(c));
+            let bar = |c: u32, w: f32, h: f32| div().w(px(w)).h(px(h)).rounded(px(h / 2.)).bg(rgb(c));
+            // A window in small: the side bar, a panel with a title, a line of text and the main button.
+            let preview = div()
+                .h(px(46.))
+                .flex()
+                .rounded(px(4.))
+                .overflow_hidden()
+                .border_1()
+                .border_color(rgb(pal.border))
+                .child(
+                    div()
+                        .w(px(20.))
+                        .h_full()
+                        .bg(rgb(pal.side))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .p(px(4.))
+                        .child(bar(pal.accent, 12., 3.))
+                        .child(bar(pal.faint, 10., 3.))
+                        .child(bar(pal.faint, 12., 3.)),
+                )
+                .child(
+                    div().flex_1().p(px(4.)).bg(rgb(pal.bg)).child(
+                        div()
+                            .h_full()
+                            .p(px(4.))
+                            .rounded(px(3.))
+                            .bg(rgb(pal.panel))
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(bar(pal.text, 44., 3.))
+                            .child(bar(pal.muted, 60., 3.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(3.))
+                                    .child(bar(pal.accent, 22., 6.))
+                                    .child(bar(pal.gold, 6., 6.))
+                                    .child(bar(pal.good, 6., 6.)),
+                            ),
+                    ),
+                );
             div()
                 .id(ElementId::Name(format!("theme-{}", p.id).into()))
                 .w(px(132.))
@@ -844,21 +887,7 @@ impl MainWindow {
                 .bg(rgb(pal.bg))
                 .cursor_pointer()
                 .hover(|d| d.border_color(rgb(theme::border_hi())))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(4.))
-                        .p(px(6.))
-                        .rounded(px(4.))
-                        .bg(rgb(pal.panel))
-                        .border_1()
-                        .border_color(rgb(pal.border))
-                        .child(dot(pal.accent))
-                        .child(dot(pal.text))
-                        .child(dot(pal.muted))
-                        .child(dot(pal.good))
-                        .child(dot(pal.gold)),
-                )
+                .child(preview)
                 .child(
                     div()
                         .flex()
@@ -933,7 +962,22 @@ impl MainWindow {
                     .items_center()
                     .gap(px(10.))
                     .child(swatches)
-                    .child(div().w(px(96.)).child(hex_field)),
+                    .child(div().w(px(96.)).child(hex_field))
+                    // The accent in use, whichever way it was picked.
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("now {}", theme::to_hex(theme::accent()))),
+                    )
+                    .when(accent.is_some(), |d| {
+                        let st = st.clone();
+                        let preset = preset.clone();
+                        d.child(link("accent-reset", tr!("Use the theme's own"), move |_, _, cx| {
+                            st.update(cx, |s, cx| s.set_theme(&preset, None, cx))
+                        }))
+                    }),
             )))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Colours change at once, in this window and the in-game overlays. Item rarities keep the game's colours."

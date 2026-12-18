@@ -128,7 +128,8 @@ fn update_label(g: &Guide) -> Option<String> {
 /// A step's levels: "24–35", "65+", or "?" when it has none.
 pub(crate) fn level_range(steps: &[Step], i: usize) -> String {
     let Some(start) = steps[i].start() else { return "?".into() };
-    match bg::step_end(steps, i) {
+    // The author's own end when the title gives one, so the range reads as the title does.
+    match bg::title_end(&steps[i]).or_else(|| bg::step_end(steps, i)) {
         Some(end) if end > start => format!("{start}–{end}"),
         Some(_) => start.to_string(),
         None => format!("{start}+"),
@@ -140,7 +141,7 @@ pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
 }
 
 /// What a step has, or changes from the one before: "3 skills · 2 supports", "+3 gems · −2 · 2 items".
-fn step_summary(steps: &[Step], i: usize) -> String {
+fn step_summary(steps: &[Step], i: usize, passives: usize) -> String {
     let step = &steps[i];
     let mut parts = Vec::new();
     if i == 0 {
@@ -162,10 +163,10 @@ fn step_summary(steps: &[Step], i: usize) -> String {
             parts.push(count(ch.new_gems.len(), tr!("+1 gem"), tr!("+{} gems", ch.new_gems.len())));
         }
         if !ch.gone_gems.is_empty() {
-            parts.push(format!("−{}", ch.gone_gems.len()));
+            parts.push(count(ch.gone_gems.len(), tr!("−1 gem"), tr!("−{} gems", ch.gone_gems.len())));
         }
-        if !ch.new_nodes.is_empty() {
-            parts.push(count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())));
+        if passives > 0 {
+            parts.push(count(passives, tr!("+1 passive"), tr!("+{} passives", passives)));
         }
         if !ch.items.is_empty() {
             parts.push(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())));
@@ -340,7 +341,7 @@ impl MainWindow {
         let size = window.viewport_size();
         let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
         let width = (f32::from(size.width) - side - 20. - 270. - 10. - 2.).max(500.);
-        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 130.).clamp(300., 620.);
+        let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 216.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
         let step = self.guide_step_view(width, tree_h, cx);
         page.child(div().flex().items_start().gap(px(10.)).child(steps).child(step)).into_any_element()
@@ -884,8 +885,11 @@ impl MainWindow {
             let you = now == Some(i);
             let done = now.is_some_and(|n| bg::step_done(&g.steps, i, n));
             let missing = st.start().is_none();
-            let summary =
-                if missing { tr!("No level in its name: set one").to_string() } else { step_summary(&g.steps, i) };
+            let summary = if missing {
+                tr!("Level not set: open the step to set it").to_string()
+            } else {
+                step_summary(&g.steps, i, crate::ui::guide_game::passive_count(s, g, i))
+            };
             list = list.child(
                 div()
                     .id(("guide-step", i))
@@ -926,7 +930,7 @@ impl MainWindow {
                                             .text_size(px(13.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(rgb(if done && !on { theme::muted() } else { theme::text() }))
-                                            .child(st.title.clone()),
+                                            .child(bg::short_title(&st.title)),
                                     )
                                     .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
                                     .when(updated.contains(&st.title.as_str()), |d| {
@@ -982,14 +986,14 @@ impl MainWindow {
         let i = self.pages.guide.step.filter(|&i| i < n).or(now).unwrap_or(0);
         let Some(step) = g.steps.get(i) else { return div() };
         let id = g.id.clone();
-        let title = step.title.clone();
+        let title = bg::short_title(&step.title);
         let mut sub = tr!("Step {} of {}", i + 1, n);
         if !step.group.is_empty() {
             sub.push_str(" · ");
             sub.push_str(&step.group);
         }
         let start = step.start();
-        let end = bg::step_end(&g.steps, i);
+        let end = bg::title_end(step).or_else(|| bg::step_end(&g.steps, i));
         let (own, theirs) = (step.level_set, step.level);
         let you = now == Some(i);
 
@@ -1192,7 +1196,7 @@ Start with Twister and Whirling Slash: your spear does the work until ^x7CC4FFLi
 Pick up ^x7CC4FFFangs of Frost^7 after the first Act 3 town and use it for the Jungle bosses; Lightning Spear stays your clear skill.
 - Link ^x7CC4FFChain I^7 to Lightning Spear as soon as you have it.
 - Your first ascendancy points go in ^xB79CFFMystic Harvest^7.
-- Cap your ^xF87171lightning resistance^7 before the Act 3 boss.
+- Cap your ^xFACC15lightning resistance^7 before the Act 3 boss.
 
 ^xE8B04AGem links^7
 Lightning Spear: Rapid Attacks, Lightning Penetration, Chain, then Lightning Exposure from Act 4.

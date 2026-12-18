@@ -307,8 +307,9 @@ fn change(before: Option<f64>, after: Option<f64>) -> (String, u32) {
     match (before, after) {
         (Some(b), Some(a)) if b > 0. => {
             let v = (a / b - 1.) * 100.;
+            // No change: said so, not left blank.
             if v.abs() < 0.05 {
-                ("—".into(), theme::faint())
+                ("0%".into(), theme::faint())
             } else {
                 (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() })
             }
@@ -748,8 +749,13 @@ impl MainWindow {
         if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
             // Set III's only when the build has it.
             let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
-            let each: Vec<String> =
-                [p.set1, p.set2, p.set3].iter().take(sets).map(|n| format!("{n}/{}", p.set_max)).collect();
+            // Each set named: "I 14/24 · II 14/24".
+            let each: Vec<String> = [p.set1, p.set2, p.set3]
+                .iter()
+                .take(sets)
+                .enumerate()
+                .map(|(k, n)| format!("{} {n}/{}", roman(k as u8 + 1), p.set_max))
+                .collect();
             tally.push_str(&format!("  ·  {} {}", tr!("Weapon sets"), each.join(" · ")));
         }
         if p.ascendancy_max > 0 {

@@ -314,6 +314,13 @@ impl Pover {
         }
     }
 
+    /// The character's level against the area's; none in towns and hideouts (the log gives them a level, but
+    /// nothing there fights back).
+    pub fn level_info(&self) -> pover_core::level::LevelInfo {
+        let town = self.game.area_id.as_deref().is_some_and(pover_core::data::GameData::is_town);
+        pover_core::level::LevelInfo::new(self.game.char_level, self.game.area_level.filter(|_| !town))
+    }
+
     pub fn character(&self) -> &str {
         self.game.character.as_deref().unwrap_or("")
     }

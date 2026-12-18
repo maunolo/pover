@@ -28,19 +28,27 @@ fn open_price_demo(s: &mut Pover, item: ParsedItem, offscreen: bool, pobhelp: bo
 const BOW: &str = "Item Class: Bows
 Rarity: Rare
 Grim Bane
-Expert Shortbow
+Snakewood Shortbow
 --------
-Physical Damage: 40-80
+Quality: +12% (augmented)
+Physical Damage: 43-80 (augmented)
 Critical Hit Chance: 5.00%
+Attacks per Second: 1.30 (augmented)
 --------
-Requires: Level 55, 30 Dex
+Requires: Level 65, 121 Dex
 --------
-Item Level: 70
+Sockets: S S 
 --------
-{ Prefix Modifier \"Tempered\" (Tier: 2) }
+Item Level: 79
+--------
+{ Prefix Modifier \"Tempered\" (Tier: 3) }
 Adds 12(10-15) to 22(20-25) Physical Damage
-{ Suffix Modifier \"of the Hunt\" }
-+15% to Critical Hit Chance";
+{ Prefix Modifier \"Cruel\" (Tier: 4) }
+62(60-79)% increased Physical Damage
+{ Suffix Modifier \"of the Panther\" (Tier: 4) }
++23(21-24) to Dexterity
+{ Suffix Modifier \"of Skill\" (Tier: 4) }
+8(8-10)% increased Attack Speed";
 
 const DIVINE: &str = "Item Class: Stackable Currency
 Rarity: Currency
@@ -77,17 +85,25 @@ Raridade: Raro
 Ruína Sombria
 Arco Curto de Madeira de Cobra
 --------
-Dano Físico: 40-80
+Qualidade: +12% (aumentado)
+Dano Físico: 43-80 (aumentado)
 Chance de Golpe Crítico: 5.00%
+Ataques por Segundo: 1.30 (aumentado)
 --------
-Requer: Nível 55, 30 Des
+Requer: Nível 65, 121 Des
 --------
-Nível do Item: 70
+Encaixes: S S 
 --------
-{ Modificador de Prefixo \"Temperado\" (Nível: 2) }
+Nível do Item: 79
+--------
+{ Modificador de Prefixo \"Temperado\" (Nível: 3) }
 Adiciona de 12(10-15) a 22(20-25) de dano físico
-{ Modificador de Sufixo \"da Caçada\" }
-Chance de golpe crítico aumentada em 15%";
+{ Modificador de Prefixo \"Cruel\" (Nível: 4) }
+Dano físico aumentado em 62(60-79)%
+{ Modificador de Sufixo \"da Pantera\" (Nível: 4) }
++23(21-24) à Destreza
+{ Modificador de Sufixo \"da Habilidade\" (Nível: 4) }
+Velocidade de ataque aumentada em 8(8-10)%";
 
 const WAYSTONE_PT: &str = "Classe do Item: Pedras-guia
 Raridade: Raro
@@ -122,7 +138,7 @@ fn sample_checks(s: &mut Pover) {
             rarity: rarity.into(),
             item_class: class.into(),
             item_level: (rarity != "Currency").then_some(81),
-            league: "Rise of the Abyssal".into(),
+            league: "Conquerors of Wraeclast".into(),
             value: value.map(|v| v.0),
             low: value.map(|v| v.1),
             high: value.map(|v| v.2),
@@ -138,17 +154,17 @@ fn sample_checks(s: &mut Pover) {
             ..Default::default()
         };
     let mut list = vec![
-        check("Doom Loop", "Gold Ring", "Unique", "Rings", 30 * 24 * hour, Some((780.0, 520.0, 1300.0))),
-        check("Storm Coil", "Expert Shortbow", "Rare", "Bows", 26 * hour, None),
+        check("Andvarius", "Gold Ring", "Unique", "Rings", 30 * 24 * hour, Some((780.0, 520.0, 1300.0))),
+        check("Storm Coil", "Snakewood Shortbow", "Rare", "Bows", 26 * hour, None),
         check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, Some((120.0, 115.0, 128.0))),
-        check("Grim Bane", "Expert Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),
+        check("Grim Bane", "Snakewood Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),
         check("Behemoth Bite", "Vicious Talisman", "Rare", "Talismans", hour / 2, Some((3.0, 2.0, 4.0))),
     ];
     list[2].bulk = true;
     list[2].lines = vec!["Paid in exalted".into()];
     list[4].confidence = Some(Confidence::Medium);
     list[4].listed = 6;
-    let mut private = check("Gloom Veil", "Expert Hood", "Rare", "Helmets", hour / 6, None);
+    let mut private = check("Gloom Veil", "Deerstalker Hood", "Rare", "Helmets", hour / 6, None);
     private.private = true;
     private.league = "Demo League (PL12345)".into();
     list.push(private);
@@ -163,6 +179,21 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
         state.update(cx, |s, _| sample_checks(s));
     }
     let page = what.split(',').find_map(|p| p.trim().strip_prefix("page:").map(str::to_string));
+    // The campaign page on its first step: the character in The Riverbank, whatever the game log last said.
+    if page.as_deref() == Some("campaign") {
+        let state = state.clone();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(2500)).await;
+            let _ = state.update(cx, |s, cx| {
+                s.game.area_id = Some("g1_1".into());
+                s.game.area_level = Some(1);
+                s.game.char_level = Some(1);
+                s.game.on_login = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     if let (Some(page), Some(main)) = (page, state.read(cx).windows.main) {
         let _ = main.update(cx, |view, _, cx| view.demo_page(&page, cx));
     }
@@ -379,8 +410,11 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                                 s.config.hud.enabled = true;
                                 s.config.hud.hide_outside_campaign = false;
                                 s.config.hud.position = Some((x, y));
-                                s.game.area_id = Some("g1_2".into());
+                                // Spires of Deshar (Act 2, area level 30), with the campaign on its step.
+                                s.game.area_id = Some("g2_9_2".into());
                                 s.game.area_level = Some(30);
+                                let now = crate::state::now_ms();
+                                s.guide.on_area(s.data, &s.config.guide, "g2_9_2", true, now);
                                 s.game.on_login = false;
                             }
                             let Some(g) = s.guide_followed().cloned() else { return };
@@ -388,10 +422,21 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                                 s.guide_tree_want(&v, cx);
                             }
                             match part.as_str() {
+                                // The card of the step the character is on, as the HUD's line opens it.
                                 "build-card" | "build-card-compact" => {
-                                    s.guides.card = Some(StepCard { guide: g.id.clone(), step: 2 })
+                                    let step = s.guide_step_now().unwrap_or(0);
+                                    s.guides.card = Some(StepCard { guide: g.id.clone(), step })
                                 }
-                                "build-notice" => s.guide_notice(g.id.clone(), 2, NoticeKind::Level),
+                                // The notice of the next step, on reaching its level.
+                                "build-notice" => {
+                                    let next = s
+                                        .guide_step_now()
+                                        .and_then(|i| pover_core::build_guide::next_step(&g.steps, i));
+                                    if let Some(n) = next {
+                                        s.game.char_level = g.steps[n].start().or(s.game.char_level);
+                                        s.guide_notice(g.id.clone(), n, NoticeKind::Level);
+                                    }
+                                }
                                 "build-notice-area" => {
                                     s.game.char_level = Some(33);
                                     s.guide_notice(g.id.clone(), 3, NoticeKind::Area { area_level: 36 });

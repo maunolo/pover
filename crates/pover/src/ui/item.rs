@@ -37,9 +37,11 @@ impl ItemPopup {
 pub fn rarity_color(rarity: &str) -> u32 {
     match rarity {
         "Magic" => 0x8ea8ff,
-        "Rare" => 0xf2d675,
-        "Unique" => 0xe8a15a,
-        "Currency" | "Gem" => 0x7cd6c8,
+        "Rare" => 0xfbe57a,
+        "Unique" => 0xe5803c,
+        // The game's colours: currency tan, gems teal.
+        "Currency" => 0xc8b98f,
+        "Gem" => 0x7cd6c8,
         _ => theme::text(),
     }
 }

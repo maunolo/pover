@@ -1879,10 +1879,10 @@ impl CraftItem {
             return Err(tr!("The item was destroyed."));
         }
         if self.twice && !action.is_reveal() && *action != Action::Sacrifice {
-            return Err(tr!("A twice corrupted item can't be changed but by an Orb of Sacrifice."));
+            return Err(tr!("Only an Orb of Sacrifice can still change a twice corrupted item."));
         }
         if self.corrupted && !action.is_reveal() && !action.for_corrupted() {
-            return Err(tr!("A corrupted item can't be changed but by Vaal currency from Atziri's Temple."));
+            return Err(tr!("Only Vaal currency from Atziri's Temple can still change a corrupted item."));
         }
         if !self.corrupted && action.for_corrupted() {
             return Err(tr!("Needs a corrupted item."));

@@ -72,7 +72,8 @@ function Start-Scenario($s) {
   $env:POVER_NET_MODE = $Mode
   $env:POVER_GAME_FOLDER = Join-Path $inputs "game"
   $env:POVER_WORKER_EXE = $Exe
-  if (Test-Path (Join-Path $inputs "build.xml")) { $env:POVER_DEMO_BUILD = Join-Path $inputs "build.xml" }
+  $build = Get-ChildItem (Join-Path $inputs "build") -Filter *.xml -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($build) { $env:POVER_DEMO_BUILD = $build.FullName }
   $p = Start-Process -FilePath $Exe -PassThru -WindowStyle Hidden
   [pscustomobject]@{ s = $s; p = $p; started = Get-Date; home = $h }
 }

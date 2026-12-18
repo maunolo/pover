@@ -77,7 +77,9 @@ fn gem_icon(name: &str, color: Option<&str>, size: f32, pics: &Pictures) -> Div 
 fn percent(v: Option<f64>) -> (String, u32) {
     match v {
         Some(v) if v.abs() >= 0.05 => (format!("{v:+.1}%"), if v > 0. { theme::good() } else { theme::danger() }),
-        _ => ("—".into(), theme::faint()),
+        // Calculated: no change (a dash is only for no number).
+        Some(_) => ("0%".into(), theme::faint()),
+        None => ("—".into(), theme::faint()),
     }
 }
 
@@ -318,6 +320,13 @@ impl MainWindow {
         for g in gems.supports() {
             let on = socket == Some((group, g.index));
             out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
+        }
+        // Every support calculated and none moves the boss DPS (a movement or utility skill): said once.
+        if count > 0 && gems.supports().all(|g| g.adds_dps.is_some_and(|v| v.abs() < 0.05)) {
+            out = out.child(small(
+                tr!("None of these supports changes this skill's boss DPS: they help in other ways (area, projectiles, speed of use)."),
+                theme::faint(),
+            ));
         }
         if !gems.editable {
             let why = if gems.no_supports {

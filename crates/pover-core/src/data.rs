@@ -338,9 +338,13 @@ impl GameData {
         self.area_index.get(&id.to_lowercase()).map(|&i| &self.areas[i])
     }
 
-    /// English area name, or the id itself when the area is unknown.
+    /// An area's English name, or its id when the data doesn't know it; a hideout the data doesn't list is "Hideout" (not its id, "hideoutsummit").
     pub fn area_name<'a>(&'a self, id: &'a str) -> &'a str {
-        self.area(id).map(|a| a.name.as_str()).unwrap_or(id)
+        match self.area(id) {
+            Some(a) => a.name.as_str(),
+            None if id.starts_with("hideout") => crate::tr!("Hideout"),
+            None => id,
+        }
     }
 
     /// Act (1..6) of an area; 8 = endgame. Unknown areas of later acts are read from the id (`g5_`, `g6_`).

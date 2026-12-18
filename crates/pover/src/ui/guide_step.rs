@@ -41,7 +41,7 @@ pub(crate) const TREE_MIN: f32 = 240.;
 /// An ascendancy's passives (their chips).
 pub(crate) const ASCENDANCY: u32 = 0xb79cff;
 /// The most lines of a step's note under its columns (the rest is in All notes).
-const NOTE_LINES: usize = 10;
+const NOTE_LINES: usize = 4;
 
 /// A gem's picture in a small frame (the frame alone until the picture is in).
 pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
@@ -55,7 +55,14 @@ pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
         .bg(rgb(theme::bg()));
     match file {
         Some(f) => frame.child(img(f).size_full().rounded(px(size * 0.22)).object_fit(ObjectFit::Cover)),
-        None => frame,
+        // No picture for this gem: a gem mark, not an empty box (it read as a checkbox).
+        None => frame
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(size * 0.55))
+            .text_color(rgb(theme::muted()))
+            .child("◆"),
     }
 }
 
@@ -687,7 +694,21 @@ impl MainWindow {
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
-                .when(fresh, |d| {
+                // A small slot (ring, amulet, belt) gets a dot, so its picture stays visible.
+                .when(fresh && w.min(h) < 40., |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(2.))
+                            .right(px(2.))
+                            .size(px(7.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(rgb(theme::bg()))
+                            .bg(rgb(theme::good())),
+                    )
+                })
+                .when(fresh && w.min(h) >= 40., |d| {
                     d.child(
                         div().absolute().bottom(px(1.)).right(px(1.)).child(
                             chip("NEW", theme::good())
@@ -933,45 +954,55 @@ impl MainWindow {
                     .child(note_line(("guide-notes-line", k), line)),
             );
         }
-        Some(
-            div()
-                .id("guide-notes")
-                .absolute()
-                .top(px(0.))
-                .right(px(0.))
-                .bottom(px(0.))
-                .w(px(440.))
-                .flex()
-                .flex_col()
-                .rounded_r(px(6.))
-                .border_l_1()
-                .border_color(rgb(theme::border_hi()))
-                .bg(rgb(theme::panel()))
-                .shadow_lg()
-                .occlude()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .px(px(14.))
-                        .py(px(10.))
-                        .border_b_1()
-                        .border_color(rgb(theme::border()))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
-                        .child(div().flex_1().child(small(from, theme::faint())))
-                        .child(icon_button(
-                            "guide-notes-close",
-                            "✕",
-                            cx.listener(|this, _, _, cx| {
-                                this.pages.guide.notes = false;
-                                cx.notify();
-                            }),
-                        )),
-                )
-                .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::border())).child(chips))
-                .child(body),
-        )
+        let drawer = div()
+            .id("guide-notes")
+            .absolute()
+            .top(px(0.))
+            .right(px(0.))
+            .bottom(px(0.))
+            .w(px(440.))
+            .flex()
+            .flex_col()
+            .rounded_r(px(6.))
+            .border_l_1()
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::panel()))
+            .shadow_lg()
+            .occlude()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(14.))
+                    .py(px(10.))
+                    .border_b_1()
+                    .border_color(rgb(theme::border()))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tr!("Author notes")))
+                    .child(div().flex_1().child(small(from, theme::faint())))
+                    .child(icon_button(
+                        "guide-notes-close",
+                        "✕",
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.guide.notes = false;
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .child(div().px(px(14.)).py(px(8.)).border_b_1().border_color(rgb(theme::border())).child(chips))
+            .child(body);
+        // The step behind is dimmed, and a click on it closes the drawer.
+        let scrim = div()
+            .id("guide-notes-scrim")
+            .absolute()
+            .inset_0()
+            .rounded(px(6.))
+            .bg(rgba(theme::with_alpha(theme::bg(), 0.6)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.pages.guide.notes = false;
+                cx.notify();
+            }));
+        Some(div().id("guide-notes-layer").absolute().inset_0().child(scrim).child(drawer))
     }
 
     /// The next step in a line: where it starts, its new gems, passives and items, how many levels away it is.
@@ -990,7 +1021,7 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(small(tr!("Next:"), theme::muted()))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(next.title.clone()))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(bg::short_title(&next.title)))
             .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
         let shown = 3;
         for (k, name) in ch.new_gems.iter().take(shown).enumerate() {
@@ -1006,11 +1037,9 @@ impl MainWindow {
         if ch.new_gems.len() > shown {
             row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::faint()));
         }
-        if !ch.new_nodes.is_empty() {
-            row = row.child(dot()).child(small(
-                count(ch.new_nodes.len(), tr!("+1 passive"), tr!("+{} passives", ch.new_nodes.len())),
-                theme::muted(),
-            ));
+        let n = crate::ui::guide_game::passive_count(self.state.read(cx), g, i + 1);
+        if n > 0 {
+            row = row.child(dot()).child(small(count(n, tr!("+1 passive"), tr!("+{} passives", n)), theme::muted()));
         }
         if !ch.items.is_empty() {
             row = row

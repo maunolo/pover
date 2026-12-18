@@ -763,6 +763,13 @@ local function applySelection(p)
 	if p.skill_set and build.skillsTab.skillSets[p.skill_set] then
 		build.skillsTab:SetActiveSkillSet(p.skill_set)
 	end
+	-- The character's level (a guide's step opened at its levels).
+	local level = tonumber(p.level)
+	if level and level >= 1 and level <= 100 and level == math.floor(level) and build.characterLevel ~= level then
+		build.characterLevel = level
+		build.characterLevelAutoMode = false
+		build.buildFlag = true
+	end
 	local wanted = tonumber(p.weapon_set)
 	if wanted and wanted >= 1 and wanted <= weaponSetCount() and wanted == math.floor(wanted) then
 		local items = build.itemsTab

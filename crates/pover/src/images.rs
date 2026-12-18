@@ -22,6 +22,12 @@ const SMALL_SIDE: u32 = 96;
 const POE2DB: &str = "https://cdn.poe2db.tw/image/";
 
 /// The address of a picture the trade site lists ("/gen/image/…png").
+/// Items the trade site lists without a picture (they can't be traded on the exchange): their art on poe2db.
+const UNLISTED: [(&str, &str); 2] = [
+    ("Albino Rhoa Feather", "Art/2DItems/Currency/CurrencyRhoaFeather.webp"),
+    ("Exotic Coinage", "Art/2DItems/Currency/Expedition/BarterRefreshCurrency.webp"),
+];
+
 fn official(image: &str) -> Option<String> {
     let url = if image.starts_with('/') { format!("{OFFICIAL}{image}") } else { image.to_string() };
     url.starts_with("https://").then_some(url)
@@ -81,6 +87,7 @@ impl Images {
                 }
                 let live = self.currency.as_ref().and_then(|(_, names)| names.get(name).cloned());
                 live.or_else(|| official(craft::data().pictures.get(name)?))
+                    .or_else(|| UNLISTED.iter().find(|(n, _)| n == name).map(|(_, path)| format!("{POE2DB}{path}")))
             }
         }
     }

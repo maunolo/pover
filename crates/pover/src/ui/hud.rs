@@ -6,7 +6,6 @@ use gpui::{
     WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::data::BonusCategory;
-use pover_core::level::LevelInfo;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
 use pover_core::timer::{TimerStatus, format_seconds};
@@ -58,7 +57,7 @@ impl Render for Hud {
         let area_id = s.game.area_id.clone().unwrap_or_default();
         let area_name = s.data.area_name(&area_id).to_string();
         let act = s.data.act_of(&area_id).filter(|a| *a <= s.data.last_act());
-        let level = LevelInfo::new(s.game.char_level, s.game.area_level);
+        let level = s.level_info();
         let view = s.guide.view(s.data, &s.config.guide);
 
         let (prev, next, hide) = (self.state.clone(), self.state.clone(), self.state.clone());

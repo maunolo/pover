@@ -316,6 +316,9 @@ pub struct Selection {
     /// The weapon set in use, 1 to 3 (PoB's "Weapon Set" switch: its weapons and its weapon set passives).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon_set: Option<u8>,
+    /// The character's level (a guide's step opened at its levels).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u32>,
 }
 
 impl Selection {
@@ -333,7 +336,7 @@ impl Selection {
         macro_rules! take {
             ($($f:ident),*) => { $(if later.$f.is_some() { self.$f = later.$f.clone(); })* };
         }
-        take!(group, skill, loadout, spec, item_set, skill_set, boss, weapon_set);
+        take!(group, skill, loadout, spec, item_set, skill_set, boss, weapon_set, level);
     }
 }
 
@@ -988,11 +991,28 @@ pub struct BeforeAfter {
     pub after: Stats,
 }
 
+/// PoB's label of a slot, with its weapons named as the game does: "Weapon 1" is the main hand of the first weapon
+/// set, "Weapon 2 Swap" the off hand of the second.
+pub fn nice_slot_label(label: &str) -> String {
+    match label {
+        "Weapon 1" => crate::tr!("Main hand").to_string(),
+        "Weapon 2" => crate::tr!("Off hand").to_string(),
+        "Weapon 1 Swap" => crate::tr!("Main hand (set II)").to_string(),
+        "Weapon 2 Swap" => crate::tr!("Off hand (set II)").to_string(),
+        _ => label.to_string(),
+    }
+}
+
+fn slot_label<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|l| nice_slot_label(&l))
+}
+
 /// The item equipped in one slot it fits.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SlotCompare {
     /// PoB's slot name ("Ring 1", "Weapon 1", "Jewel 26725").
     pub slot: String,
+    #[serde(deserialize_with = "slot_label")]
     pub label: String,
     /// The item it would replace.
     #[serde(default)]
@@ -1059,6 +1079,7 @@ impl SlotCompare {
 pub struct GearSlot {
     /// PoB's slot name ("Ring 1", "Weapon 1").
     pub slot: String,
+    #[serde(deserialize_with = "slot_label")]
     pub label: String,
     #[serde(default)]
     pub item: Option<String>,

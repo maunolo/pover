@@ -247,8 +247,8 @@ pub(crate) fn stats_column(
                 .gap(px(8.))
                 .child(
                     div().flex_1().min_w(px(0.)).flex().flex_col().child(small(p.kind.clone(), theme::muted())).child(
+                        // Wraps: the whole change is read here ("Garukhan's Resolve in place of Chain III").
                         div()
-                            .truncate()
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(p.title_color))
@@ -357,8 +357,15 @@ pub(crate) fn stats_column(
 
     let plain =
         |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed));
+    // Chaos Inoculation leaves 1 life by design: not a danger sign.
+    let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
+    let life = if ci {
+        plain(tr!("Life (Chaos Inoculation)"), "Life", theme::muted())
+    } else {
+        plain(tr!("Life"), "Life", 0xe05d5d)
+    };
     let defence = card(tr!("Defence"), None)
-        .children(plain(tr!("Life"), "Life", 0xe05d5d))
+        .children(life)
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))

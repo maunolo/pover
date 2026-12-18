@@ -80,10 +80,21 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
 }
 
 /// An item of the step with its picture: a unique by its name, else its slot.
+/// A slot in the game's words: Path of Building's "Ring 1" is the left ring, "Weapon 1" the main hand.
+fn slot_name(slot: &str) -> String {
+    match slot {
+        "Ring 1" => tr!("Left ring").to_string(),
+        "Ring 2" => tr!("Right ring").to_string(),
+        "Ring 3" => tr!("Third ring").to_string(),
+        s => pover_core::pob::nice_slot_label(s),
+    }
+}
+
 fn item_chip(item: &StepItem, pics: &Pics) -> Div {
     let w = worn(item);
     let file = art(&w).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
-    let unique = item.rarity == Rarity::Unique && !item.name.is_empty();
+    // A unique or rare by its name (in its rarity's colour), anything else by its slot in the game's words.
+    let unique = matches!(item.rarity, Rarity::Unique | Rarity::Rare) && !item.name.is_empty();
     div()
         .flex()
         .items_center()
@@ -102,7 +113,7 @@ fn item_chip(item: &StepItem, pics: &Pics) -> Div {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(if unique { crate::ui::inventory::rarity(&w) } else { theme::text() }))
-                .child(if unique { item.name.clone() } else { item.slot.clone() }),
+                .child(if unique { item.name.clone() } else { slot_name(&item.slot) }),
         )
 }
 
@@ -119,7 +130,7 @@ fn labeled(label: &str, body: impl IntoElement) -> Div {
 /// The labels' column, wide enough for the longest label in the language shown (a section title runs about 8 px a
 /// letter), so a long one doesn't break in two.
 fn label_w() -> f32 {
-    [tr!("Take out"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Drop")]
+    [tr!("Take out"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Stop using")]
         .iter()
         .map(|t| t.chars().count() as f32 * 8.)
         .fold(64., f32::max)
@@ -172,8 +183,17 @@ fn wanted(g: &Guide, i: usize) -> Vec<Picture> {
     out
 }
 
+/// How many passives a step takes: the points of its tree as Path of Building draws it (the class's starts left out),
+/// else the nodes it adds.
+pub(crate) fn passive_count(s: &Pover, g: &Guide, i: usize) -> usize {
+    match passives(s, g, i) {
+        Some(p) => p.points + p.ascendancy,
+        None => bg::changes(i.checked_sub(1).map(|p| &g.steps[p]), &g.steps[i]).new_nodes.len(),
+    }
+}
+
 /// The step's passives, when Path of Building has drawn its tree.
-fn passives(s: &Pover, g: &Guide, i: usize) -> Option<StepPassives> {
+pub(crate) fn passives(s: &Pover, g: &Guide, i: usize) -> Option<StepPassives> {
     let version = &g.steps.get(i)?.tree.as_ref()?.version;
     match s.guides.trees.get(version) {
         Some(GuideTree::Ready { drawing, .. }) => crate::ui::guide_step::step_passives(drawing, g, i).map(|(_, p)| p),
@@ -203,6 +223,7 @@ fn step_card(
     compact: bool,
     pics: &Pics,
     p: Option<&StepPassives>,
+    next_passives: usize,
     state: &Entity<Pover>,
 ) -> Div {
     let steps = &g.steps;
@@ -242,7 +263,9 @@ fn step_card(
                         .flex()
                         .items_baseline()
                         .gap(px(8.))
-                        .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(step.title.clone()))
+                        .child(
+                            div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(bg::short_title(&step.title)),
+                        )
                         .child(
                             small(tr!("level {}", level_range(steps, i)), theme::muted()).font_family(theme::FONT_MONO),
                         ),
@@ -388,21 +411,20 @@ fn step_card(
         if nch.new_gems.len() > 3 {
             what = what.child(small(tr!("+{} more", nch.new_gems.len() - 3), theme::faint()));
         }
-        if !nch.new_nodes.is_empty() {
-            let n = nch.new_nodes.len();
-            what = what
-                .child(small("·", theme::faint()))
-                .child(small(count(n, tr!("+1 passive"), tr!("+{} passives", n)), theme::muted()));
+        // The counts on a line of their own, under the gems (never one alone on a wrapped line).
+        let mut counts = Vec::new();
+        if next_passives > 0 {
+            let n = next_passives;
+            counts.push(count(n, tr!("+1 passive"), tr!("+{} passives", n)));
         }
         if !nch.items.is_empty() {
             let n = nch.items.len();
-            what = what
-                .child(small("·", theme::faint()))
-                .child(small(count(n, tr!("1 item"), tr!("{} items", n)), theme::muted()));
+            counts.push(count(n, tr!("1 item"), tr!("{} items", n)));
         }
+        let counts = (!counts.is_empty()).then(|| small(counts.join(" · "), theme::muted()));
         let title = match next.start() {
-            Some(l) => tr!("{} at level {}", next.title, l),
-            None => next.title.clone(),
+            Some(l) => tr!("{} at level {}", bg::short_title(&next.title), l),
+            None => bg::short_title(&next.title),
         };
         card = card.child(
             section()
@@ -418,7 +440,8 @@ fn step_card(
                         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .children(to_go.map(|t| small(t, theme::faint()))),
                 )
-                .child(what),
+                .when(!nch.new_gems.is_empty(), |d| d.child(what))
+                .children(counts),
         );
     }
     let (prev, next) = (state.clone(), state.clone());
@@ -508,13 +531,13 @@ pub(crate) fn notice_view(
                 Some(l) => tr!("New build step · level {}", l),
                 None => tr!("New build step").to_string(),
             },
-            format!("{} · {}", step.title, tr!("level {}", level_range(steps, i))),
+            format!("{} · {}", bg::short_title(&step.title), tr!("level {}", level_range(steps, i))),
         ),
         NoticeKind::Area { area_level } => (
             tr!("Next build step here · area level {}", area_level),
             match (start, level) {
-                (Some(s), Some(l)) => tr!("{} starts at level {}: you're {}", step.title, s, l),
-                _ => step.title.clone(),
+                (Some(s), Some(l)) => tr!("{} starts at level {}: you're {}", bg::short_title(&step.title), s, l),
+                _ => bg::short_title(&step.title),
             },
         ),
     };
@@ -565,7 +588,7 @@ pub(crate) fn notice_view(
                 for n in &ch.gone_gems {
                     row = row.child(gem_chip(n, false, true, pics));
                 }
-                rows = rows.child(labeled(tr!("Drop"), row));
+                rows = rows.child(labeled(tr!("Stop using"), row));
             }
         }
         NoticeKind::Area { .. } => {
@@ -664,7 +687,17 @@ impl Render for GuideCard {
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted(&g, i), cx));
         let s = self.state.read(cx);
         let p = passives(s, &g, i);
-        let content = step_card(&g, i, s.game.char_level, s.config.build_guide.compact, &pics, p.as_ref(), &self.state);
+        let next_passives = if i + 1 < g.steps.len() { passive_count(s, &g, i + 1) } else { 0 };
+        let content = step_card(
+            &g,
+            i,
+            s.game.char_level,
+            s.config.build_guide.compact,
+            &pics,
+            p.as_ref(),
+            next_passives,
+            &self.state,
+        );
         overlay::fit(&self.slot, content)
     }
 }
@@ -740,7 +773,12 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
             .cursor_pointer()
             .children(main_skill(step).map(|n| gem_icon(n, 16. * k, pics)))
             .child(div().text_color(rgb(theme::muted())).child(tr!("Build:")))
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::accent())).child(step.title.clone()))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::accent()))
+                    .child(bg::short_title(&step.title)),
+            )
             .children(next.map(|l| div().text_color(rgb(theme::faint())).child(format!("· {}", tr!("next at {}", l)))))
             .hover(|d| d.bg(rgb(theme::panel_hi())))
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_card_toggle(cx)))

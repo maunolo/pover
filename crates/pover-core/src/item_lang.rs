@@ -455,6 +455,8 @@ fn fill_pt(c: &StatCand, text: &str) -> Option<String> {
 
 /// Labels of Pover's own lines that items don't have as "Key: value" lines, English → Portuguese.
 const EXTRA_LABELS: &[(&str, &str)] = &[
+    // The client's own "Sockets" line.
+    ("Augment Sockets", "Encaixes"),
     ("Total DPS", "DPS Total"),
     ("Elemental DPS", "DPS Elemental"),
     ("Physical DPS", "DPS Físico"),

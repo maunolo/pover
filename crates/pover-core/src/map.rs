@@ -249,8 +249,9 @@ impl<'a> MapMatcher<'a> {
 
     /// Label of a modifier: the game text of its first pattern.
     pub fn label(&self, id: &str) -> String {
-        if let Some((_, prop)) = MAP_PROPS.iter().find(|(pid, _)| *pid == id) {
-            return prop.to_string();
+        // A property by the same short name everywhere (the tiles, the farm criteria, the profiles).
+        if let Some((pid, prop)) = MAP_PROPS.iter().find(|(pid, _)| *pid == id) {
+            return short_label(pid).map_or_else(|| prop.to_string(), str::to_string);
         }
         if id == UNKNOWN_MOD {
             return tr!("Unknown modifiers").into();

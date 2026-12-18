@@ -41,7 +41,11 @@ if ($ClientTxt -and (Test-Path $ClientTxt)) {
 $builds = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Path of Building (PoE2)\Builds"
 $build = Get-ChildItem $builds -Filter *.xml -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($build) {
-  Copy-Item $build.FullName (Join-Path $inputs "build.xml") -Force
+  # Under its own name: the Build page shows the file's name.
+  $dir = Join-Path $inputs "build"
+  if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+  New-Item -ItemType Directory $dir | Out-Null
+  Copy-Item $build.FullName $dir -Force
   "build: $($build.Name)"
 } else {
   Write-Warning "no Path of Building build found; the Build page scenarios will show no build"

@@ -785,7 +785,7 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
     // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
     // class.
-    c("shields", "Off-hand", "Shields", "Escudos", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
+    c("shields", "Off-hand", "Shields & Targes", "Escudos e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),
@@ -1060,7 +1060,7 @@ impl ModSelection {
         build_mod_search(&required, &picked, self.mode, tokens)
     }
 
-    /// Name for a saved search: the bases or types, then the modifiers.
+    /// Name for a saved search: the bases or types, then the first modifier in a few words.
     pub fn suggested_name(&self, lang: Lang) -> String {
         let mut head: Vec<String> = self
             .chosen_bases()
@@ -1073,16 +1073,26 @@ impl ModSelection {
         {
             head.push(cls.name(lang).into());
         }
-        let mods: Vec<String> = self.picked().iter().map(|l| l.text(lang).to_string()).collect();
-        let short = |l: &[String], sep: &str| {
-            if l.len() > 2 { format!("{} +{}", l[..2].join(sep), l.len() - 2) } else { l.join(sep) }
+        let mods: Vec<String> = self.picked().iter().map(|l| short_mod(l.text(lang))).collect();
+        // Short enough for the name field: two type names (one long base name), and the first modifier.
+        let keep = if self.kind == ModKind::Base { 1 } else { 2 };
+        let short = |l: &[String], keep: usize, sep: &str| {
+            if l.len() > keep { format!("{} +{}", l[..keep].join(sep), l.len() - keep) } else { l.join(sep) }
         };
-        let name = [short(&head, ", "), short(&mods, " + ")]
+        let name = [short(&head, keep, ", "), short(&mods, 1, " + ")]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" — ");
-        let name: String = name.chars().take(80).collect();
+        // Long names end on a whole word, with an ellipsis.
+        let name = if name.chars().count() > 44 {
+            let cut: String = name.chars().take(43).collect();
+            let cut =
+                cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head).trim_end_matches([' ', ',', '—', '+']);
+            format!("{cut}…")
+        } else {
+            name
+        };
         if name.is_empty() { self.kind.label().into() } else { name }
     }
 }
@@ -1094,6 +1104,41 @@ fn toggle(list: &mut Vec<String>, id: &str) {
         }
         None => list.push(id.into()),
     }
+}
+
+/// A modifier in a few words for a name: "#% increased Rarity of Items found in Map" -> "Rarity of Items".
+fn short_mod(text: &str) -> String {
+    const SKIP: [&str; 16] = [
+        "to",
+        "increased",
+        "reduced",
+        "more",
+        "less",
+        "additional",
+        "de",
+        "a",
+        "à",
+        "ao",
+        "às",
+        "aos",
+        "aumento",
+        "aumentado",
+        "mais",
+        "menos",
+    ];
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .skip_while(|w| !w.chars().any(char::is_alphabetic) || SKIP.contains(&w.to_lowercase().as_str()))
+        .take(3)
+        .collect();
+    let words = match words.last() {
+        // Don't end on a joining word ("Rarity of").
+        Some(w) if words.len() > 1 && w.chars().count() <= 3 && w.chars().all(char::is_lowercase) => {
+            &words[..words.len() - 1]
+        }
+        _ => &words[..],
+    };
+    if words.is_empty() { text.to_string() } else { words.join(" ") }
 }
 
 #[cfg(test)]
@@ -1318,7 +1363,9 @@ mod tests {
         // Portuguese client: its own patterns.
         let pt = sel.search(Lang::Pt).text;
         assert!(pt.contains(r#""m: an""#) && pt.contains(r#""de: r""#) && pt.contains("do item: "), "{pt}");
-        assert!(sel.suggested_name(Lang::En).starts_with("Gold Ring — "));
+        assert_eq!(sel.suggested_name(Lang::En), "Gold Ring — Fire Resistance +1");
+        assert_eq!(short_mod("#% increased Rarity of Items found in Map"), "Rarity of Items");
+        assert_eq!(short_mod("+# to maximum Life"), "maximum Life");
     }
 
     #[test]

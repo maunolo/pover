@@ -12,7 +12,7 @@ use gpui::{
 };
 use pover_core::config::{ChatMacro, Config};
 use pover_core::data::{CAMPAIGN_ACTS, MapModType, StepKind};
-use pover_core::level::{LevelInfo, LevelState};
+use pover_core::level::LevelState;
 use pover_core::mod_regex::ModKind;
 use pover_core::progress::{bonus_key, optional_key};
 use pover_core::rewards::{bonuses_of, rewards_of};
@@ -223,6 +223,14 @@ pub(crate) struct Pages {
     /// Loot filter: the tier list shown, the base picked to move (its list, the base, its tier), the tier whose
     /// look is being changed, the list of filters to import is open, the list of edits is open.
     pub loot_list: Option<String>,
+    /// The tier lists' scroll, and the list it was last brought into view for.
+    pub loot_scroll: gpui::ScrollHandle,
+    pub loot_scrolled: Option<String>,
+    /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
+    pub pob_menu_scroll: gpui::ScrollHandle,
+    pub pob_menu_scrolled: Option<(bool, usize, bool)>,
+    /// The Build page's setup box got the folder set in the settings.
+    pub pob_dir_filled: bool,
     pub loot_pick: Option<(String, String, String)>,
     pub loot_look: Option<String>,
     pub loot_import: bool,
@@ -276,6 +284,11 @@ impl Default for Pages {
             pob_saving: false,
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
+            loot_scroll: Default::default(),
+            loot_scrolled: None,
+            pob_menu_scroll: Default::default(),
+            pob_menu_scrolled: None,
+            pob_dir_filled: false,
             hk_recording: None,
             loot_list: None,
             loot_pick: None,
@@ -610,8 +623,8 @@ impl MainWindow {
         if page == "builder-traps" {
             let b = &mut self.pages.builder;
             b.toggle_type("traps");
-            b.toggle_mod("traps", "#% increased Trap Damage");
-            b.toggle_mod("traps", "+# to Level of all Trap Skill Gems");
+            b.toggle_mod("traps", "+# to Level of all Trap Skills");
+            b.toggle_mod("traps", "+# to Trap Limit");
         }
         self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {
@@ -1049,8 +1062,11 @@ impl MainWindow {
                 .rounded(px(4.))
                 .cursor_pointer()
                 .hover(|d| d.bg(rgb(theme::panel())))
+                // Every row has the bar's room, so the current one doesn't shift.
+                .border_l_2()
+                .border_color(rgba(0))
                 .when(current, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
+                    d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_color(rgb(theme::accent()))
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx)))
                 .child(
@@ -1068,7 +1084,15 @@ impl MainWindow {
                         }))
                         .child(if done { "✓".to_string() } else { format!("{}", i + 1) }),
                 )
-                .child(div().w(px(64.)).flex_none().child(kind_tag(&st.kind)));
+                // On the page's own colour: the current row's tint would turn the tag's grey.
+                .child(
+                    div()
+                        .w(px(64.))
+                        .flex_none()
+                        .flex()
+                        .items_start()
+                        .child(div().rounded(px(3.)).bg(rgb(theme::bg())).child(kind_tag(&st.kind))),
+                );
             let mut text = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(
                 div()
                     .flex()
@@ -1308,12 +1332,17 @@ impl MainWindow {
 
     fn level_card(&self, cx: &mut Context<Self>) -> Div {
         let s = self.state.read(cx);
-        let info = LevelInfo::new(s.game.char_level, s.game.area_level);
+        let info = s.level_info();
         let color = level_color(&info.state);
-        let line = match (info.char_level, info.area_level) {
-            (Some(c), Some(a)) => tr!("Lv. {} · Area {} · {}", c, a, info.state_label()),
-            (Some(c), None) => tr!("Lv. {}", c),
-            _ => tr!("Waiting for the game log").to_string(),
+        // The levels, then what they mean on a line of its own (the card is narrow).
+        let (line, verdict) = match (info.char_level, info.area_level) {
+            (Some(c), Some(a)) => (tr!("Lv. {} · Area {}", c, a), Some(info.state_label())),
+            // In a town or hideout the game gives no area level to compare with.
+            (Some(c), None) if s.game.area_id.is_some() => {
+                (tr!("Lv. {}", c), Some(tr!("No area level in towns and hideouts")))
+            }
+            (Some(c), None) => (tr!("Lv. {}", c), None),
+            _ => (tr!("Waiting for the game log").to_string(), None),
         };
         let scale = div().flex().gap(px(2.)).children((-6..=4).map(|d: i32| {
             let on = info.diff == Some(d)
@@ -1359,9 +1388,15 @@ impl MainWindow {
                     .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { color }))
                     .child(line),
             )
+            .children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
             .when(info.diff.is_some(), |d| d.child(scale))
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Recommended: {}", rec)))
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Suggested character level: {}", rec)),
+                )
             })
     }
 

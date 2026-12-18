@@ -272,7 +272,7 @@ pub struct Tree {
     pub drawing: Option<Arc<Drawing>>,
     pub now: Option<Arc<Now>>,
     pub error: Option<String>,
-    loading: bool,
+    pub(crate) loading: bool,
     /// The passive changes in, in order: shown at once, even before PoB has them.
     pub edits: Vec<Edit>,
     /// The changes PoB has: what it keeps when the next ones fail.
@@ -652,7 +652,12 @@ impl Pover {
             .data
             .nodes
             .iter()
-            .filter(|n| n.kind == NodeKind::Notable && n.ascendancy.is_none() && now.next.contains_key(&n.id))
+            .filter(|n| {
+                n.kind == NodeKind::Notable
+                    && n.ascendancy.is_none()
+                    && !now.alloc.contains_key(&n.id)
+                    && !now.path(n.id).is_empty()
+            })
             .min_by_key(|n| (now.path(n.id).len(), n.id));
         let Some(id) = near.map(|n| n.id) else { return };
         self.pob.tree.demo = None;

@@ -85,7 +85,7 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 7] {
     ]
 }
 
-/// A key as a small key cap, or "off" when not set.
+/// A key as a small key cap, or "Not set".
 fn keycap(key: &str) -> Div {
     let off = key.trim().is_empty();
     div()
@@ -99,7 +99,7 @@ fn keycap(key: &str) -> Div {
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
         .text_color(rgb(if off { theme::faint() } else { theme::text() }))
-        .child(if off { tr!("off").to_string() } else { key.to_string() })
+        .child(if off { tr!("Not set").to_string() } else { key.to_string() })
 }
 
 /// One row: the key in a fixed column, then the name and what it does.
@@ -158,6 +158,7 @@ impl MainWindow {
             .children(links.into_iter().map(|(id, label, url)| {
                 link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.))
             }))
+            // The label and the button on one line, the folder on its own below (a path breaks badly).
             .child(
                 div()
                     .pt(px(4.))
@@ -165,21 +166,18 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .child(div().text_size(px(12.)).child(tr!("Settings, saved searches and runs")))
-                            .child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(rgb(theme::faint()))
-                                    .child(dir),
-                            ),
+                        div().flex_1().min_w(px(0.)).text_size(px(12.)).child(tr!("Settings, saved searches and runs")),
                     )
                     .child(button("help-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .truncate()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(dir),
             );
 
         div()

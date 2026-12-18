@@ -18,7 +18,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
-use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, section_title};
+use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, regex_text, section_title};
 
 /// What the builder holds while the window lives. Save turns it into saved searches, which keep these picks so
 /// they can be opened here again.
@@ -75,15 +75,22 @@ impl BuilderState {
         added
     }
 
-    /// Picked modifiers of a type.
-    pub fn picked(&self, type_id: &str) -> &[String] {
-        self.picks.get(type_id).map(Vec::as_slice).unwrap_or_default()
+    /// Picked modifiers of a type that it can roll (a search saved with older data may name others).
+    pub fn picked(&self, type_id: &str) -> Vec<String> {
+        let Some(t) = catalog().get(type_id) else { return Vec::new() };
+        let list = self.picks.get(type_id).map(Vec::as_slice).unwrap_or_default();
+        list.iter().filter(|m| t.index_of(m).is_some()).cloned().collect()
     }
 
     /// The joined search is on (it takes two types or more).
     pub fn joins(&self) -> bool {
         self.joined && self.types.len() > 1
     }
+}
+
+/// A type's name on its chip and title: Shields take the classes 1.0 split them into.
+fn type_label(t: &ItemType) -> String {
+    if t.class == "Shields" { tr!("Shields & Targes").to_string() } else { t.name.clone() }
 }
 
 /// Keys of the level inputs.
@@ -431,7 +438,7 @@ impl MainWindow {
                 let chips = catalog().types.iter().filter(|t| &t.group == g).map(|t| {
                     let on = b.types.contains(&t.id);
                     let n = b.picked(&t.id).len();
-                    let name = if t.upcoming { tr!("{} (new)", t.name) } else { t.name.clone() };
+                    let name = if t.upcoming { tr!("{} (new)", type_label(t)) } else { type_label(t) };
                     let label = if on && n > 0 { format!("{name} · {n}") } else { name };
                     let id = t.id.clone();
                     icon_choice(
@@ -532,7 +539,7 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(section_title(tr!("Modifiers on {}", t.name)))
+                    .child(section_title(tr!("Modifiers on {}", type_label(t))))
                     .when(t.upcoming, |d| d.child(chip(tr!("next league"), theme::warn())))
                     .child(div().flex_1())
                     .child(
@@ -606,7 +613,6 @@ impl MainWindow {
             div()
                 .flex_none()
                 .w(px(150.))
-                .truncate()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(10.))
                 .text_color(rgb(theme::faint()))
@@ -663,7 +669,7 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(theme::accent_hi()))
-                    .child(s.text.clone()),
+                    .child(regex_text(&s.text)),
             )
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
             .when(s.too_long(), |d| {

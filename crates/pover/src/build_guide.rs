@@ -534,6 +534,9 @@ impl Pover {
     pub fn guide_open_in_build(&mut self, id: &str, step: usize, cx: &mut Context<Self>) -> bool {
         let Some(g) = self.guides.list.iter().find(|g| g.id == id) else { return false };
         let sets = g.steps.get(step).and_then(|s| s.pob_sets).unwrap_or_default();
+        // At the step's last level (its first when the guide doesn't say where it ends), not the build's.
+        let level =
+            g.steps.get(step).and_then(|s| bg::title_end(s).or_else(|| bg::step_end(&g.steps, step)).or(s.start()));
         let (file, code, name) = (g.source.file.clone().map(PathBuf::from), g.source.code.clone(), g.name.clone());
         if file.as_ref().is_none_or(|f| !f.is_file()) && code.is_none() {
             return false;
@@ -546,6 +549,7 @@ impl Pover {
             spec: sets.spec,
             skill_set: sets.skill_set,
             item_set: sets.item_set,
+            level,
             ..Default::default()
         });
         match (file.filter(|f| f.is_file()), code) {

@@ -524,7 +524,9 @@ impl MainWindow {
             .child(grid)
             .when(none_better, |d| {
                 d.child(text(
-                    tr!("None of these beats what you wear: raise the top price, or search again later."),
+                    tr!(
+                        "None of these beats what you wear overall (gains and losses together): raise the top price, or search again later."
+                    ),
                     theme::muted(),
                 ))
             })
@@ -617,7 +619,12 @@ impl MainWindow {
             name: l.item.name.clone(),
             name_color: color,
             base: Some(l.item.base.clone()).filter(|b| *b != l.item.name),
-            badge: Some((format!("#{}", i + 1), theme::accent())),
+            // A rank only for a real upgrade; one worse overall says so.
+            badge: match up.score(focus) {
+                Some(s) if s > 0.0 => Some((format!("#{}", i + 1), theme::accent())),
+                Some(_) => Some((tr!("worse").to_uppercase(), theme::faint())),
+                None => None,
+            },
             middle,
             lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_color(x.kind, x.origin))).collect(),
             foot: Some(foot),

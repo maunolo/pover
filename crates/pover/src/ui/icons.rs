@@ -81,7 +81,7 @@ icons![
 pub fn icon(name: &str) -> Option<&'static str> {
     let mut key = name.trim().to_lowercase().replace(' ', "-");
     // The classes 1.0 split Shields into share its icon.
-    if matches!(key.as_str(), "tower-shields" | "crest-shields" | "targes") {
+    if matches!(key.as_str(), "tower-shields" | "crest-shields" | "targes" | "shields-&-targes") {
         key = "shields".into();
     }
     ICONS.iter().find(|(n, _, _)| *n == key).map(|(_, path, _)| *path)

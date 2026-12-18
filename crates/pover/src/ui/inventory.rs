@@ -42,6 +42,10 @@ pub(crate) fn art(item: &WornItem) -> Option<&'static str> {
         .then(|| inventory::unique_art(item.name.as_deref()?))
         .flatten()
         .or_else(|| inventory::base_art(item.base.as_deref()?))
+        // A magic item's base is inside its name ("Rawhide Belt of the Whelping").
+        .or_else(|| {
+            (item.rarity.as_deref() == Some("MAGIC")).then(|| inventory::base_art_in(item.name.as_deref()?)).flatten()
+        })
 }
 
 /// The colour of PoB's rarity, as the item popup draws it.

@@ -26,6 +26,7 @@ def load(run: Path) -> dict:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
     runs = [Path(a) for a in sys.argv[1:]]
     if not runs:
         print(__doc__)

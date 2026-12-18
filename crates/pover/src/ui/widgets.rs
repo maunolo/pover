@@ -339,16 +339,20 @@ pub fn menu_row(
         .cursor_pointer()
         .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
         .hover(|d| d.bg(rgb(theme::panel_hi())))
+        // The name keeps its room (up to a point); a long note is what gets cut.
         .child(
             div()
-                .flex_1()
-                .min_w(px(0.))
+                .flex_shrink_0()
+                .max_w(px(240.))
                 .truncate()
                 .text_size(px(12.))
                 .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
                 .child(label.into()),
         )
-        .children(note.map(|n| div().flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(n)))
+        // On the right, cut at its end ("…") when there is no room.
+        .child(div().flex_1().min_w(px(0.)).flex().justify_end().children(
+            note.map(|n| div().min_w(px(0.)).truncate().text_size(px(11.)).text_color(rgb(theme::faint())).child(n)),
+        ))
         .on_click(on_click)
 }
 
@@ -427,11 +431,11 @@ pub fn link(
 /// Thin horizontal bar filled to `pct` (0–100).
 pub fn progress_bar(pct: f32, color: u32) -> Div {
     div()
-        .h(px(4.))
+        .h(px(6.))
         .w_full()
-        .rounded(px(2.))
+        .rounded(px(3.))
         .bg(rgb(theme::raised()))
-        .child(div().h_full().rounded(px(2.)).w(gpui::relative(pct.clamp(0., 100.) / 100.)).bg(rgb(color)))
+        .child(div().h_full().rounded(px(3.)).w(gpui::relative(pct.clamp(0., 100.) / 100.)).bg(rgb(color)))
 }
 
 /// Rounded label with a colored text and a faint background of the same color.
@@ -444,6 +448,54 @@ pub fn chip(text: impl Into<SharedString>, color: u32) -> Div {
         .text_color(rgb(color))
         .text_size(px(11.))
         .child(text.into())
+}
+
+/// Pieces of a search where a line may break: after a space between quoted terms and after an "or" (`|`) outside
+/// brackets. A piece still longer than `MAX` also breaks after its inner `|`, so it never runs out of the box.
+pub fn regex_pieces(text: &str) -> Vec<String> {
+    const MAX: usize = 44;
+    let mut out = Vec::new();
+    let (mut cur, mut depth, mut quoted) = (String::new(), 0i32, false);
+    for c in text.chars() {
+        cur.push(c);
+        match c {
+            '"' => quoted = !quoted,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = (depth - 1).max(0),
+            _ => {}
+        }
+        let at_break = (c == ' ' && !quoted) || (c == '|' && depth == 0);
+        if at_break {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out.into_iter()
+        .flat_map(|p| {
+            if p.chars().count() <= MAX {
+                return vec![p];
+            }
+            let mut parts = Vec::new();
+            let mut cur = String::new();
+            for c in p.chars() {
+                cur.push(c);
+                if c == '|' {
+                    parts.push(std::mem::take(&mut cur));
+                }
+            }
+            if !cur.is_empty() {
+                parts.push(cur);
+            }
+            parts
+        })
+        .collect()
+}
+
+/// A search shown in a box: it wraps only between its terms or "or"s (see `regex_pieces`), never inside one.
+pub fn regex_text(text: &str) -> Div {
+    div().flex().flex_wrap().children(regex_pieces(text).into_iter().map(|p| div().whitespace_nowrap().child(p)))
 }
 
 /// Uppercase section title.
@@ -626,7 +678,15 @@ pub fn tip(lines: Vec<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyVie
 
 #[cfg(test)]
 mod tests {
-    use super::title_target;
+    use super::{regex_pieces, title_target};
+
+    #[test]
+    fn searches_break_only_between_terms() {
+        let p = regex_pieces(r#""s: boo" "(6[6-9]|[7-9]\d)% inc|nt sp""#);
+        assert_eq!(p, vec![r#""s: boo" "#, r#""(6[6-9]|[7-9]\d)% inc|"#, r#"nt sp""#]);
+        assert_eq!(regex_pieces("").len(), 0);
+        assert_eq!(p.concat(), r#""s: boo" "(6[6-9]|[7-9]\d)% inc|nt sp""#);
+    }
 
     fn hl(t: &str) -> Option<&str> {
         title_target(t, None).map(|r| &t[r])

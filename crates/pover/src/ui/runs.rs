@@ -49,7 +49,7 @@ impl MainWindow {
         let history: Vec<TimerRun> = s.timer.state.history.clone();
         let current_act = s.timer.state.current_act;
 
-        // One row per act that has steps or a time (the guide may not have an act's steps yet).
+        // One row per act of the campaign, whether or not the guide has its steps yet.
         struct ActRow {
             act: u32,
             secs: f64,
@@ -71,7 +71,6 @@ impl MainWindow {
                     first_step: steps.first().map(|(_, st)| st.id.clone()),
                 }
             })
-            .filter(|r| r.total > 0 || r.secs > 0.0 || r.rec > 0.0)
             .collect();
         let compared: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 && r.rec > 0.0).collect();
         let comparison =
@@ -101,6 +100,7 @@ impl MainWindow {
             });
 
         let status_text = match (status, reason) {
+            (TimerStatus::Idle, _) if run.is_none() => tr!("Not started").to_string(),
             (TimerStatus::Idle, _) => tr!("Stopped").to_string(),
             (TimerStatus::Running, _) => tr!("Running").into(),
             (TimerStatus::Finished, _) => tr!("Finished").into(),
@@ -108,6 +108,7 @@ impl MainWindow {
             (TimerStatus::Paused, None) => tr!("Paused").into(),
         };
         let (toggle_state, export_state) = (self.state.clone(), self.state.clone());
+        let has_runs = !history.is_empty() || run.is_some();
         let reset_armed = self.armed("runs-reset");
         let actions = div()
             .flex()
@@ -145,14 +146,22 @@ impl MainWindow {
                     }),
                 ))
             })
-            .child(button(
+            // Dimmed until there is a run to export (a click says why).
+            .child(div().when(!has_runs, |d| d.opacity(0.45)).child(button(
                 "runs-csv",
                 tr!("Export CSV"),
-                cx.listener(move |this, _, _, cx| match export_state.read(cx).export_runs_csv() {
-                    Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::good(), cx),
-                    Err(err) => this.toast(err, theme::danger(), cx),
+                cx.listener(move |this, _, _, cx| {
+                    let s = export_state.read(cx);
+                    if s.timer.state.history.is_empty() && s.timer.state.run.is_none() {
+                        this.toast(tr!("No runs to export yet: start the timer first."), theme::warn(), cx);
+                        return;
+                    }
+                    match s.export_runs_csv() {
+                        Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::good(), cx),
+                        Err(err) => this.toast(err, theme::danger(), cx),
+                    }
                 }),
-            ))
+            )))
             .child(button("runs-folder", tr!("Open folder"), |_, _, _| {
                 if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
                     && std::fs::create_dir_all(&dir).is_ok()
@@ -188,7 +197,9 @@ impl MainWindow {
                 .rounded(px(4.))
                 .cursor_pointer()
                 .hover(|d| d.bg(rgb(theme::panel_hi())))
-                .when(on, |d| d.border_l_2().border_color(rgb(theme::accent())))
+                // Every row has the bar's room, so the selected one doesn't shift.
+                .border_l_2()
+                .border_color(if on { rgb(theme::accent()).into() } else { gpui::transparent_black() })
                 .child(
                     div()
                         .w(px(50.))
@@ -216,12 +227,21 @@ impl MainWindow {
                                 div()
                                     .text_size(px(10.))
                                     .text_color(rgb(theme::faint()))
-                                    .child(tr!("No guide steps yet")),
+                                    .child(tr!("Timed, but the guide has no steps for this act yet")),
                             )
                         }),
                 )
-                .child(cell(if r.secs > 0.0 { format_seconds(r.secs) } else { "—".into() }, 70., theme::text()))
-                .child(cell(if r.rec > 0.0 { format_seconds(r.rec) } else { "—".into() }, 70., theme::muted()))
+                // An empty value is a faint dash in every column.
+                .child(if r.secs > 0.0 {
+                    cell(format_seconds(r.secs), 70., theme::text())
+                } else {
+                    cell("—", 70., theme::faint())
+                })
+                .child(if r.rec > 0.0 {
+                    cell(format_seconds(r.rec), 70., theme::muted())
+                } else {
+                    cell("—", 70., theme::faint())
+                })
                 .child(cell(
                     diff.map(format_signed).unwrap_or_else(|| "—".into()),
                     80.,

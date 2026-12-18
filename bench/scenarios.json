@@ -10,7 +10,7 @@
   {
    "id": "campaign-pt",
    "group": "campaign",
-   "demo": "page:campaign,pt",
+   "demo": "page:campaign,pt,game-pt",
    "note": "Campaign page with the app in Portuguese"
   },
   {
@@ -275,7 +275,7 @@
   {
    "id": "craft-pt",
    "group": "craft",
-   "demo": "page:craft-reveal,pt",
+   "demo": "page:craft-reveal,pt,game-pt",
    "note": "Crafting with the app in Portuguese",
    "size": "1400x900"
   },
@@ -493,21 +493,21 @@
    "group": "help",
    "demo": "page:help",
    "note": "Help page: hotkeys and what each feature does",
-   "size": "1280x1500"
+   "size": "1280x1200"
   },
   {
    "id": "settings",
    "group": "settings",
    "demo": "page:settings",
    "note": "Settings page (whole)",
-   "size": "1280x1500"
+   "size": "1280x3000"
   },
   {
    "id": "settings-pt",
    "group": "settings",
-   "demo": "page:settings,pt",
+   "demo": "page:settings,pt,game-pt",
    "note": "Settings page in Portuguese",
-   "size": "1280x1500"
+   "size": "1280x3000"
   },
   {
    "id": "price",
@@ -649,7 +649,7 @@
    "group": "themes",
    "demo": "page:settings,theme:ember",
    "note": "Settings with the Ember theme picked (Appearance section at the top: presets and accent colours)",
-   "size": "1280x1500"
+   "size": "1280x3000"
   },
   {
    "id": "theme-craft-ember",
@@ -659,10 +659,10 @@
    "size": "1400x900"
   },
   {
-   "id": "theme-build-abyss",
+   "id": "theme-build-twilight",
    "group": "themes",
-   "demo": "page:build,theme:abyss",
-   "note": "Build page in the Abyss theme",
+   "demo": "page:build,theme:twilight",
+   "note": "Build page in the Twilight theme",
    "size": "1400x900",
    "wait": 6000
   },
