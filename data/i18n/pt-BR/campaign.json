@@ -83,12 +83,13 @@
   "other": "outro",
   "Hideout": "Refúgio",
   "Each act's time against your record shows here once the timer has run through an act.": "O tempo de cada ato contra o seu recorde aparece aqui quando o cronômetro tiver passado por um ato.",
-  "{}: no steps yet": "{}: ainda sem passos",
+  "{}: no steps yet": "{}: ainda sem etapas",
   "Area below you": "Área abaixo de você",
   "Area above you": "Área acima de você",
   "Lv. {} · area {} ({})": "Nv. {} · área {} ({})",
   "{} vs area": "{} vs área",
   "Overlay": "Sobreposição",
-  "You {} · area {} ({})": "Você {} · área {} ({})",
-  "{}: no guide steps yet (the timer still times them)": "{}: ainda sem passos no guia (o cronômetro ainda os mede)"
+  "You: level {} · Area: same level": "Você: nível {} · Área: mesmo nível",
+  "You: level {} · Area: level {} ({})": "Você: nível {} · Área: nível {} ({})",
+  "{}: no guide steps yet (the timer still times them)": "{}: ainda sem etapas no guia (o cronômetro ainda mede esses atos)"
 }

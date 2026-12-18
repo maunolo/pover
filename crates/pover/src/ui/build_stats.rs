@@ -159,13 +159,23 @@ fn line(
                     .text_color(rgb(theme::muted()))
                     .child(label.to_string()),
             )
-            .child(div().font_family(theme::FONT_MONO).text_size(px(12.)).text_color(rgb(color)).child(show(now)))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(rgb(color))
+                    .child(show(now)),
+            )
             .when(n.trying(), |d| {
                 let (text, c) = moved.unwrap_or_default();
+                // Wide enough for "+20.0 pts": a change never runs into its value.
                 d.child(
                     div()
-                        .w(px(44.))
+                        .w(px(62.))
                         .flex_none()
+                        .whitespace_nowrap()
                         .flex()
                         .justify_end()
                         .font_family(theme::FONT_MONO)
@@ -269,23 +279,26 @@ pub(crate) fn stats_column(
                 .child(button("pob-preview-clear", tr!("Clear"), on_clear)),
         );
     }
+    // A skill that hits once per use has no damage per second: PoB's number is the damage of one use.
+    let dps = if summary.per_use { tr!("Damage per use") } else { tr!("DPS") };
     col = col
         .child(card(boss_label(summary.boss_kind), None).child(
-            div().flex().items_end().gap(px(14.)).child(figure(tr!("DPS"), boss, "Dps", true)).child(figure(
+            div().flex().items_end().gap(px(14.)).child(figure(dps, boss, "Dps", true)).child(figure(
                 tr!("Average hit"),
                 boss,
                 "Hit",
                 false,
             )),
         ))
-        .child(card(tr!("Maps"), Some(tr!("normal monsters"))).child(
-            div().flex().gap(px(14.)).child(figure(tr!("Average hit"), map, "Hit", false)).child(figure(
-                tr!("DPS"),
-                map,
-                "Dps",
-                false,
-            )),
-        ));
+        .child(
+            card(tr!("Maps"), Some(tr!("normal monsters"))).child(
+                div()
+                    .flex()
+                    .gap(px(14.))
+                    .child(figure(tr!("Average hit"), map, "Hit", false))
+                    .child(figure(dps, map, "Dps", false)),
+            ),
+        );
 
     // The main skill's speed and crits (lucky crits and the like: the chance that counts, too), and the movement
     // speed.

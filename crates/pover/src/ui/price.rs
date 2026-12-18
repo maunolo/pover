@@ -976,10 +976,10 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
     }
     if !it.requirements.is_empty() {
         let req = if game.is_some() { item_lang::pt_requirements(&it.requirements) } else { it.requirements.clone() };
-        props.push(center(tr!("Requires {}", req), theme::muted()));
+        props.push(center(tr!("Requires: {}", req.replace(" · ", ", ")), theme::muted()));
     }
     if let Some(lv) = l.ilvl {
-        props.push(center(tr!("Item level {}", lv), theme::muted()));
+        props.push(center(tr!("Item Level: {}", lv), theme::muted()));
     }
     if !props.is_empty() {
         sections.push(section(props));
@@ -1168,19 +1168,35 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>) -> Div {
             let level = x.level.map(|l| tr!("lv {}", l)).unwrap_or_default();
             list.push(entry(i + 1, x.name.clone(), augment_color(&x.kind), effect, level, Some(i)));
         }
-        row = row.child(
-            div()
-                .id("pc-aug-list")
-                .max_h(px(150.))
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .p(px(3.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(rgb(theme::border_hi()))
-                .bg(rgb(theme::card()))
-                .children(list),
+        let count = list.len() - 1;
+        // A dropdown over the item block (painted after it): opening it never makes the window taller, so the
+        // listings at the bottom stay in view.
+        row = row.relative().child(
+            gpui::deferred(
+                div()
+                    .absolute()
+                    .top(px(30.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .flex_col()
+                    .p(px(3.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(rgb(theme::border_hi()))
+                    .bg(rgb(theme::card()))
+                    .shadow_lg()
+                    .child(div().id("pc-aug-list").max_h(px(260.)).overflow_y_scroll().flex().flex_col().children(list))
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .pt(px(3.))
+                            .border_t_1()
+                            .border_color(rgb(theme::border()))
+                            .child(small(tr!("{} augments · scroll for more", count), theme::faint())),
+                    ),
+            )
+            .with_priority(1),
         );
     }
     row

@@ -958,6 +958,8 @@ pub struct Summary {
     pub weapon_sets: u8,
     /// The main skill attacks ("attack") or casts ("spell"): what its speed is.
     pub speed_kind: Option<String>,
+    /// The main skill hits once per use (PoB's "average damage" skills): its "DPS" is the damage of one use.
+    pub per_use: bool,
     pub boss_kind: BossKind,
     /// Against a normal monster at the character's level.
     pub map: Stats,

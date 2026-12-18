@@ -453,13 +453,14 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Links it takes")))
-                .child(div().flex().flex_wrap().justify_center().gap(px(6.)).children(
+                // Left-aligned under their label, like the rest of the form.
+                .child(div().flex().flex_wrap().gap(px(6.)).children(
                     sites.into_iter().map(|s| chip(s, theme::muted()).border_1().border_color(rgb(theme::border_hi()))),
                 ))
-                .child(div().w_full().text_center().child(small(
-                    tr!("Mobalytics, and poe.ninja's character pages: use their Path of Building export and paste the code."),
+                .child(small(
+                    tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),
-                )))
+                ))
                 .child(
                     div()
                         .flex()

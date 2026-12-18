@@ -81,7 +81,7 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
             tr!("Price check: changes the bound. A click sets it to the item's value or clears it."),
         ),
         (tr!("Drag the header"), tr!("Moves the campaign HUD or the price check.")),
-        ("Ctrl+Z  Ctrl+Y", tr!("Crafting: undoes a step, or takes it again.")),
+        ("Ctrl+Z / Ctrl+Y", tr!("Crafting: undoes a step, or takes it again.")),
         (
             tr!("Double-click"),
             tr!(
@@ -91,6 +91,24 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
         (tr!("Right-click"), tr!("Passive tree: an attribute passive switches to the next attribute.")),
         (tr!("Tray icon"), tr!("Left click opens Pover, right click shows the menu.")),
     ]
+}
+
+/// A cap per key: "Ctrl+F  Ctrl+V" (two spaces) are pressed one after the other ("then"), "Ctrl+Z / Ctrl+Y" are
+/// either ("or").
+fn key_sequence(keys: &str) -> Div {
+    let (parts, word): (Vec<&str>, &str) = if keys.contains(" / ") {
+        (keys.split(" / ").collect(), tr!("or"))
+    } else {
+        (keys.split("  ").collect(), tr!("then"))
+    };
+    let mut row = div().flex().flex_wrap().items_center().gap(px(4.));
+    for (i, k) in parts.into_iter().enumerate() {
+        if i > 0 {
+            row = row.child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(word));
+        }
+        row = row.child(keycap(k));
+    }
+    row
 }
 
 /// A key as a small key cap, or "Not set".
@@ -164,7 +182,7 @@ impl MainWindow {
 
         let other = panel()
             .child(section_title(tr!("Other keys and clicks")))
-            .children(other_keys(esc_on).iter().map(|(key, text)| key_row(keycap(key), None, text)));
+            .children(other_keys(esc_on).iter().map(|(key, text)| key_row(key_sequence(key), None, text)));
 
         let links = [
             ("help-repo", tr!("Pover on GitHub"), REPO.to_string()),

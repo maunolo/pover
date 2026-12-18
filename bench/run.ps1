@@ -106,6 +106,8 @@ try {
 } finally {
   foreach ($v in $vars) { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
   Stop-DebugPover
+  # Each scenario's Pover home (settings, caches: ~170 MB a run) is scratch: its log is already copied to the run.
+  Remove-Item $homes -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # The reviewers' index: by group, each scenario with what it shows and its screenshots.

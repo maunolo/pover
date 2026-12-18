@@ -206,6 +206,11 @@ pub fn set_lang(lang: Lang) {
     LANG.store(lang as u8, Ordering::Relaxed);
 }
 
+/// A number Pover wrote ("0.88", "12.5%") with the app language's decimal mark: a comma in Portuguese.
+pub fn decimal(text: &str) -> String {
+    if lang() == Lang::Pt { text.replace('.', ",") } else { text.to_string() }
+}
+
 pub fn lang() -> Lang {
     if LANG.load(Ordering::Relaxed) == Lang::Pt as u8 { Lang::Pt } else { Lang::En }
 }

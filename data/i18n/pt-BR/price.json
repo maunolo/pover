@@ -61,8 +61,8 @@
   "score": "nota",
   "Click a line to search for it · scroll over min or max, or double-click it to type": "Clique numa linha para buscá-la · role sobre mín ou máx, ou dê clique duplo para digitar",
   "Score 0–10: how much a modifier tends to add to the price": "Nota 0–10: quanto um modificador costuma somar ao preço",
-  "Requires {}": "Requer {}",
-  "Item level {}": "{g:item_level} {}",
+  "Requires: {}": "Requer: {}",
+  "Item Level: {}": "{g:item_level}: {}",
   "1 augment socket": "1 soquete de aprimoramento",
   "{} augment sockets": "{} soquetes de aprimoramento",
   "no price": "sem preço",
@@ -268,5 +268,6 @@
   "No listing has all {} lines at these numbers.": "Nenhum anúncio tem as {} linhas com esses números.",
   "Lower the minimums by {}% and search again": "Baixar os mínimos em {}% e buscar de novo",
   "Area level {}": "Nível da área {}",
-  "Traded": "Negociado"
+  "Traded": "Negociado",
+  "{} augments · scroll for more": "{} aprimoramentos · role para ver mais"
 }

@@ -778,7 +778,8 @@ impl MainWindow {
             .gap(px(10.))
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
-            .child(dot_label(OWN, tr!("Allocated").into()))
+            // Allocated passives show the game's own lit icons (some pink or blue): named here so they don't read as a mark.
+            .child(dot_label(OWN, tr!("Allocated (gold path, lit icons)").into()))
             .child(dot_label(SET, tr!("Weapon set {}", roman(set))))
             .child(dot_label(
                 planned(),

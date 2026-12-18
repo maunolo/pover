@@ -296,6 +296,7 @@ impl MainWindow {
         let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
         let name = save_name(&self.query("builder-name", cx), &names);
         let variants = match self.builder_joined(cx) {
+            Some(joined) if joined.too_long() => return,
             Some(joined) => vec![joined.text],
             None => searches.iter().map(|(_, s)| s.text.clone()).collect(),
         };
@@ -365,6 +366,9 @@ impl MainWindow {
             s.builder = Some(picks);
             s
         };
+        if !each && self.builder_joined(cx).is_some_and(|s| s.too_long()) {
+            return;
+        }
         let new: Vec<SavedSearch> = if let Some(joined) = self.builder_joined(cx).filter(|_| !each) {
             vec![with_picks(saved_search(&save_name(&typed, &names), vec![joined.text]), self.builder_record(None, cx))]
         } else if each {
@@ -703,6 +707,8 @@ impl MainWindow {
         let b = &self.pages.builder;
         let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
+        // A joined search over the game's limit can't be saved: pasted, the game would cut its end off.
+        let blocked = self.builder_joined(cx).is_some_and(|s| s.too_long());
         let switch = |a: (&'static str, &'static str, bool),
                       b: (&'static str, &'static str, bool),
                       set: fn(&mut BuilderState, bool),
@@ -796,32 +802,50 @@ impl MainWindow {
             })
             // At the top, so they show without scrolling: the name on a line of its own, the buttons under it.
             .child(name_input)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(6.))
-                    .when(editing.is_some(), |d| {
-                        d.child(primary_button(
-                            "bld-update",
-                            tr!("Update"),
-                            cx.listener(|this, _, _, cx| this.builder_update(cx)),
-                        ))
-                        .child(button(
-                            "bld-save",
-                            tr!("Save as new"),
-                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                        ))
-                    })
-                    .when(editing.is_none(), |d| {
-                        d.child(primary_button(
-                            "bld-save",
-                            tr!("Save"),
-                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                        ))
-                    }),
-            )
+            .when(blocked, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!(
+                            "Too long to save as one search. Save a search per type, or pick fewer modifiers."
+                        )))
+                        .child(primary_button(
+                            "bld-save-split",
+                            tr!("Save each"),
+                            cx.listener(|this, _, _, cx| this.builder_save(true, cx)),
+                        )),
+                )
+            })
+            .when(!blocked, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(6.))
+                        .when(editing.is_some(), |d| {
+                            d.child(primary_button(
+                                "bld-update",
+                                tr!("Update"),
+                                cx.listener(|this, _, _, cx| this.builder_update(cx)),
+                            ))
+                            .child(button(
+                                "bld-save",
+                                tr!("Save as new"),
+                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                            ))
+                        })
+                        .when(editing.is_none(), |d| {
+                            d.child(primary_button(
+                                "bld-save",
+                                tr!("Save"),
+                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                            ))
+                        }),
+                )
+            })
             .when(multi, |d| {
                 d.child(
                     div()

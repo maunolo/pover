@@ -204,7 +204,7 @@
   "Map hit": "Acerto no mapa",
   "Maxroll build guide": "Guia de build do Maxroll",
   "Maxroll planner": "Planejador do Maxroll",
-  "Mobalytics, and poe.ninja's character pages: use their Path of Building export and paste the code.": "Mobalytics e as páginas de personagem do poe.ninja: use a exportação para o Path of Building e cole o código.",
+  "For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code.": "Para o Mobalytics e as páginas de personagem do poe.ninja, use a exportação para o Path of Building e cole o código.",
   "Mods searched": "Modificadores buscados",
   "More in All notes.": "Mais em Todas as notas.",
   "More on Pover's Guide page.": "Mais na página Guia do Pover.",
@@ -473,5 +473,9 @@
   "1 gem Path of Building doesn't know": "1 gema que o Path of Building não conhece",
   "{} gems Path of Building doesn't know": "{} gemas que o Path of Building não conhece",
   "{} pts": "{} p.p.",
-  "kept (dimmed)": "mantido (esmaecido)"
+  "kept (dimmed)": "mantido (esmaecido)",
+  "Allocated (gold path, lit icons)": "Alocada (caminho dourado, ícones acesos)",
+  "Damage per use": "Dano por uso",
+  "{} more: scroll or filter": "mais {}: role ou filtre",
+  "Too long to save as one search. Save a search per type, or pick fewer modifiers.": "Longa demais para salvar como uma busca só. Salve uma busca por tipo ou escolha menos modificadores."
 }

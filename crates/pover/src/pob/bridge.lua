@@ -420,6 +420,14 @@ local function speedKind()
 	return (flags.attack and "attack") or (flags.spell and "spell") or nil
 end
 
+-- The main skill hits once per use (a travel skill like Whirling Blades): PoB shows its average damage, not a DPS.
+local function perUse()
+	local player = env() and env().player
+	local skill = player and player.mainSkill
+	local flags = skill and skill.activeEffect and skill.activeEffect.statSet and skill.activeEffect.statSet.skillFlags
+	return flags and flags.showAverage and true or nil
+end
+
 -- ---------------------------------------------------------------- gems changed in Pover
 
 -- Keeps the build's own gems (a copy of each, in each group of the skill set in use), once.
@@ -641,6 +649,7 @@ local function summary()
 		weapon_set = activeWeaponSet(),
 		weapon_sets = weaponSetsUsed(),
 		speed_kind = speedKind(),
+		per_use = perUse(),
 		boss_kind = state.boss,
 		map = stats.map,
 		boss = stats.boss,

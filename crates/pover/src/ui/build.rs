@@ -828,7 +828,12 @@ impl MainWindow {
                     || b.name.to_lowercase().contains(&filter)
                     || b.folder.to_lowercase().contains(&filter)
             })
-            .take(40);
+            .take(40)
+            .collect::<Vec<_>>();
+        // Whole rows only (27 px each): a half-cut name is easily misread. Fewer while the characters are open, so
+        // the menu's header stays in view.
+        let rows = if characters.is_some() { 4 } else { 9 };
+        let more = shown.len().saturating_sub(rows);
         for (i, b) in shown {
             let on = current.as_ref() == Some(&b.path);
             let what = [
@@ -881,7 +886,10 @@ impl MainWindow {
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
             // A long list scrolls in its own box: the header, the filter and the import below stay in view.
-            .child(div().id("pob-builds-list").max_h(px(260.)).overflow_y_scroll().child(list))
+            .child(div().id("pob-builds-list").max_h(px(27. * rows as f32 - 1.)).overflow_y_scroll().child(list))
+            .when(more > 0, |d| {
+                d.child(div().px(px(8.)).child(small(tr!("{} more: scroll or filter", more), theme::faint())))
+            })
             .child(separator())
             .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(code_input)).child(button(
                 "pob-code-load",

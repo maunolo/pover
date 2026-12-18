@@ -1401,7 +1401,11 @@ impl MainWindow {
         let color = level_color(&info.state);
         // The levels, then what they mean on a line of its own (the card is narrow).
         let (line, verdict) = match (info.char_level, info.area_level) {
-            (Some(c), Some(a)) => (tr!("You {} · area {} ({})", c, a, info.diff_label()), Some(info.state_label())),
+            // "You: level 12 · Area: level 14 (+2)", no "(0)" when they match.
+            (Some(c), Some(a)) if c == a => (tr!("You: level {} · Area: same level", c), Some(info.state_label())),
+            (Some(c), Some(a)) => {
+                (tr!("You: level {} · Area: level {} ({})", c, a, info.diff_label()), Some(info.state_label()))
+            }
             // In a town or hideout the game gives no area level to compare with.
             (Some(c), None) if s.game.area_id.is_some() => {
                 (tr!("Lv. {}", c), Some(tr!("No area level in towns and hideouts")))

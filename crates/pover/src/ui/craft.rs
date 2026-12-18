@@ -492,9 +492,9 @@ fn percent(p: f64) -> String {
     if p <= 0.0 {
         "—".into()
     } else if p < 0.001 {
-        "<0.1%".into()
+        pover_core::i18n::decimal("<0.1%")
     } else {
-        format!("{}%", format_number(p * 100.0))
+        pover_core::i18n::decimal(&format!("{}%", format_number(p * 100.0)))
     }
 }
 

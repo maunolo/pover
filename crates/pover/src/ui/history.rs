@@ -69,16 +69,21 @@ impl MainWindow {
             .when(total > 0, |d| d.child(chip(total.to_string(), theme::muted())))
             .child(div().flex_1())
             .when(total > 0, |d| {
-                d.child(button(
-                    "history-clear",
-                    if clear_armed { tr!("Clear every check? Click again") } else { tr!("Clear all") },
-                    cx.listener(move |this, _, _, cx| {
-                        if this.confirmed("history-clear", cx) {
-                            this.pages.history_open.clear();
-                            this.state.update(cx, |s, cx| s.clear_price_records(cx));
-                        }
-                    }),
-                ))
+                d.child(
+                    button(
+                        "history-clear",
+                        if clear_armed { tr!("Clear every check? Click again") } else { tr!("Clear all") },
+                        cx.listener(move |this, _, _, cx| {
+                            if this.confirmed("history-clear", cx) {
+                                this.pages.history_open.clear();
+                                this.state.update(cx, |s, cx| s.clear_price_records(cx));
+                            }
+                        }),
+                    )
+                    // A danger action: red text, a red frame once armed.
+                    .text_color(rgb(theme::danger()))
+                    .when(clear_armed, |b| b.border_color(rgb(theme::danger()))),
+                )
             });
         let page = page.child(header);
         if total == 0 {

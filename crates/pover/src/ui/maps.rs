@@ -779,7 +779,7 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(
-                        tr!("Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk."),
+                        tr!("In popup: click Shown or Hidden to keep a modifier in the waystone popup or leave it out (it then adds no risk). Waystone properties always show."),
                     ))
                     .child(button(
                         "cat-restore",

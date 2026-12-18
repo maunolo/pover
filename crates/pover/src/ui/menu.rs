@@ -38,6 +38,12 @@ impl Render for QuickMenu {
             MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite searches"),
             MenuKind::Regex => tr!("Searches"),
         };
+        // The key that opens it, after its name: "Macros · F3".
+        let key = match kind {
+            MenuKind::Macros => s.config.hotkeys.macro_menu.clone(),
+            MenuKind::Regex => s.config.hotkeys.regex_menu.clone(),
+        };
+        let title = if key.trim().is_empty() { title.to_string() } else { format!("{title} · {key}") };
         let rows = entries.iter().enumerate().map(|(i, e)| {
             let selected = i == menu.selected;
             let state = self.state.clone();

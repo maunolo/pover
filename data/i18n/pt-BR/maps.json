@@ -45,7 +45,7 @@
   "MODIFIER": "MODIFICADOR",
   "AVOID": "EVITAR",
   "FIND": "PROCURAR",
-  "Hidden modifiers are still recognized, but the waystone popup leaves them out and they add no risk.": "Os modificadores ocultos continuam sendo reconhecidos, mas o popup da {g:waystone:l} os deixa de fora e eles não somam risco.",
+  "In popup: click Shown or Hidden to keep a modifier in the waystone popup or leave it out (it then adds no risk). Waystone properties always show.": "No popup: clique em Visível ou Oculto para manter um modificador no popup da {g:waystone:l} ou deixá-lo de fora (aí ele não soma risco). As propriedades da {g:waystone:l} sempre aparecem.",
   "Reset ratings? Click again": "Restaurar as notas? Clique de novo",
   "Reset ratings": "Restaurar notas",
   "At least one wanted modifier": "Pelo menos um desejado",
