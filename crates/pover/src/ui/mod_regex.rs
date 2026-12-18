@@ -526,15 +526,18 @@ impl MainWindow {
             let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
             chips.push((format!("m:{}", l.key), text, theme::muted()));
         }
-        let chips = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().map(|(id, text, color)| {
-            // A long modifier wraps inside the panel.
-            chip(format!("{text}  ✕"), color)
-                .max_w_full()
-                .id(ElementId::Name(format!("mrx:{id}").into()))
-                .cursor_pointer()
-                .hover(|d| d.text_color(rgb(theme::text())))
-                .on_click(cx.listener(move |this, _, _, cx| this.mr_remove(kind, &id, cx)))
-        }));
+        // Many picks scroll in their own box: the search, Copy and Save stay in view under them.
+        let chips = div().id("mr-chips").max_h(px(150.)).overflow_y_scroll().flex().flex_wrap().gap(px(4.)).children(
+            chips.into_iter().map(|(id, text, color)| {
+                // A long modifier wraps inside the panel.
+                chip(format!("{text}  ✕"), color)
+                    .max_w_full()
+                    .id(ElementId::Name(format!("mrx:{id}").into()))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::text())))
+                    .on_click(cx.listener(move |this, _, _, cx| this.mr_remove(kind, &id, cx)))
+            }),
+        );
 
         let hint = match sel.mode {
             ModMode::Any => tr!("Items with at least one picked modifier."),

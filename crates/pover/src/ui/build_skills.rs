@@ -23,6 +23,8 @@ use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, select_b
 
 /// The most supports a skill gem takes.
 const MAX_SUPPORTS: usize = 5;
+/// The width of a support's gain columns (boss DPS, map hit).
+const SUPPORT_COL: f32 = 58.;
 /// The supports listed before "Show all".
 const FIRST_CHOICES: usize = 25;
 
@@ -214,7 +216,8 @@ impl MainWindow {
                 .flex()
                 .items_start()
                 .gap(px(12.))
-                .child(div().w(px(310.)).flex_none().child(left))
+                // Wide enough for a support's name beside its two gain columns ("Dominus' Grasp", a Lineage tag).
+                .child(div().w(px(370.)).flex_none().child(left))
                 .child(div().flex_1().min_w(px(0.)).child(right))
         } else {
             div().flex().flex_col().gap(px(12.)).child(left).child(right)
@@ -313,18 +316,27 @@ impl MainWindow {
                 .pt(px(4.))
                 .flex()
                 .items_center()
+                // The rows' gaps and right padding: the headers sit over their columns.
+                .gap(px(7.))
+                .pr(px(4.))
                 .child(div().flex_1().child(small(tr!("Supports"), theme::faint())))
-                .child(small(tr!("adds to boss DPS"), theme::faint())),
+                // What each adds, under the same columns as the rows: the boss DPS and the map DPS (a support that
+                // only helps clearing reads 0% on the boss, its gain shows on maps).
+                .child(div().w(px(SUPPORT_COL)).flex().justify_end().child(small(tr!("Boss DPS"), theme::faint())))
+                .child(div().w(px(SUPPORT_COL)).flex().justify_end().child(small(tr!("Map DPS"), theme::faint())))
+                .when(gems.editable, |d| d.child(div().w(px(22.)).flex_none())),
         );
         let count = gems.supports().count();
         for g in gems.supports() {
             let on = socket == Some((group, g.index));
             out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
         }
-        // Every support calculated and none moves the boss DPS (a movement or utility skill): said once.
-        if count > 0 && gems.supports().all(|g| g.adds_dps.is_some_and(|v| v.abs() < 0.05)) {
+        // Every support calculated and none moves the boss DPS or the map DPS (a movement or utility skill): said
+        // once.
+        let flat = |v: Option<f64>| v.is_some_and(|v| v.abs() < 0.05);
+        if count > 0 && gems.supports().all(|g| flat(g.adds_dps) && flat(g.adds_map)) {
             out = out.child(small(
-                tr!("None of these supports changes this skill's boss damage: they help in other ways (area, projectiles, speed of use)."),
+                tr!("None of these supports changes this skill's boss or map DPS: they help in other ways (area, projectiles, speed of use)."),
                 theme::faint(),
             ));
         }
@@ -378,6 +390,7 @@ impl MainWindow {
         let index = g.index;
         let name = g.name.clone();
         let (adds, color) = percent(g.adds_dps);
+        let (adds_map, map_color) = percent(g.adds_map);
         let remove = cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             let label = tr!("{} taken out", name);
@@ -406,9 +419,9 @@ impl MainWindow {
                     }))
             })
             .tooltip(tip(vec![SharedString::from(tr!(
-                "Without it: boss DPS {}, map hit {}",
+                "Without it: boss DPS {}, map DPS {}",
                 invert(g.adds_dps),
-                invert(g.adds_hit)
+                invert(g.adds_map)
             ))]))
             .child(gem_icon(&g.name, g.color.as_deref(), 22., pics))
             .child(
@@ -424,13 +437,25 @@ impl MainWindow {
             .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint())))
             .child(
                 div()
-                    .w(px(56.))
+                    .w(px(SUPPORT_COL))
+                    .flex_none()
                     .flex()
                     .justify_end()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .text_color(rgb(color))
                     .child(adds),
+            )
+            .child(
+                div()
+                    .w(px(SUPPORT_COL))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(rgb(map_color))
+                    .child(adds_map),
             )
             .when(editable, |d| {
                 d.child(

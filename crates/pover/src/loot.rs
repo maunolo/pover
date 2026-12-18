@@ -156,7 +156,13 @@ impl Pover {
                 if !same {
                     loot.changes.clear();
                 }
-                loot.name = source.online.as_ref().map(|h| h.name.clone()).unwrap_or_else(|| file.name.clone());
+                // A file is known by its name (one with an account filter's header in it too: "New" would be
+                // FilterBlade's default); an account filter by the name the game lists it under.
+                loot.name = if file.online {
+                    source.online.as_ref().map(|h| h.name.clone()).unwrap_or_else(|| file.name.clone())
+                } else {
+                    file.name.clone()
+                };
                 loot.from = Some(file.path.clone());
                 loot.from_modified = modified_ms(&file.path);
                 loot.imported = now_ms();

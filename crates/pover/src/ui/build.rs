@@ -433,7 +433,18 @@ impl MainWindow {
                     .text_color(rgb(theme::accent_hi()))
                     .child(crate::ui::build_skills::changes_label(count)),
             )
-            .child(div().flex_none().max_w(px(260.)).truncate().child(small(last, theme::muted())))
+            // The last change, whole on hover when it's longer than its room (the text itself is cut, with "…").
+            .child(
+                div()
+                    .id("pob-changes-last")
+                    .min_w(px(0.))
+                    .max_w(px(420.))
+                    .truncate()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .tooltip(tip(vec![last.clone().into()]))
+                    .child(last),
+            )
             .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
             .children(effect)
             .child(div().flex_1())

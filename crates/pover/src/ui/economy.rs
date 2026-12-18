@@ -105,11 +105,36 @@ fn other_unit(divine: f64, rates: Option<Rates>) -> Option<String> {
     }
 }
 
+/// A row's 7 days: poe.ninja's change from a week ago, day by day (in %), drawn as the price itself (1 + change)
+/// from zero, so a 2% move stays flat and a 600% climb shows as one: every row on the same footing.
+fn spark_bars(changes: &[f64], width: f32, height: f32, color: u32) -> Div {
+    let mut chart = div().w(px(width)).h(px(height)).flex().items_end().gap(px(1.));
+    let prices: Vec<f64> = changes.iter().map(|c| (1.0 + c / 100.0).max(0.0)).collect();
+    let max = prices.iter().copied().fold(0.0, f64::max);
+    if max <= 0.0 {
+        return chart;
+    }
+    for p in prices {
+        let h = 1.0 + (p / max) as f32 * (height - 1.0);
+        chart = chart.child(div().flex_1().h(px(h)).rounded_t(px(1.)).bg(rgba(theme::with_alpha(color, 0.75))));
+    }
+    chart
+}
+
+/// "+12.5%", "-2.1%"; from 100% up whole numbers with separators ("+2,459%").
 fn change_label(change: Option<f64>) -> (String, u32) {
+    let text = |c: f64| {
+        let sign = if c > 0.0 { "+" } else { "-" };
+        if c.abs() >= 100.0 {
+            format!("{sign}{}%", format_amount(c.abs().round()))
+        } else {
+            format!("{sign}{:.1}%", c.abs())
+        }
+    };
     match change {
         Some(c) if c.abs() < 0.05 => ("0.0%".into(), theme::muted()),
-        Some(c) if c > 0.0 => (format!("+{c:.1}%"), theme::good()),
-        Some(c) => (format!("{c:.1}%"), theme::danger()),
+        Some(c) if c > 0.0 => (text(c), theme::good()),
+        Some(c) => (text(c), theme::danger()),
         None => ("—".into(), theme::faint()),
     }
 }
@@ -271,7 +296,8 @@ impl MainWindow {
         };
         let st = self.state.clone();
         let s = self.state.read(cx);
-        let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
+        // The page fills the window and the table's rows scroll inside it: its column headings stay in view.
+        let page = div().id("economy-page").size_full().p(px(10.)).flex().flex_col().gap(px(8.));
         let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Economy"));
         if !s.config.trade.enabled {
             return page.child(title).child(
@@ -552,7 +578,9 @@ impl MainWindow {
                     .child(sort_head("eco-s-volume", tr!("Traded"), EcoSort::Volume, 70., cx)),
             )
             .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx))
-            .child(div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("or")))
+            .child(
+                div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("Other unit")),
+            )
             .child(div().w(px(10.)).flex_none());
         let rows: Vec<_> = items
             .iter()
@@ -597,7 +625,7 @@ impl MainWindow {
                                 )
                             }),
                     )
-                    .child(bars(&item.spark, 60., 16., trend))
+                    .child(spark_bars(&item.spark, 60., 16., trend))
                     .child(
                         div()
                             .w(px(64.))
@@ -631,8 +659,13 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::gold()))
-                            .child(value_label(item.divine, rates)),
+                            // Few trades: an uncertain price, "~" and a quieter colour, as the 7 days say.
+                            .text_color(rgb(if few { theme::muted() } else { theme::gold() }))
+                            .child(if few {
+                                format!("~{}", value_label(item.divine, rates))
+                            } else {
+                                value_label(item.divine, rates)
+                            }),
                     )
                     // The same in the other unit, to compare rows across the 1 divine line.
                     .child(
@@ -677,29 +710,54 @@ impl MainWindow {
         } else {
             Some((tr!("No prices loaded. Press Refresh.").to_string(), theme::faint()))
         };
-        let table = panel()
-            .flex_1()
-            .min_w(px(0.))
-            .gap(px(0.))
-            .child(head)
-            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
-            .children(rows)
-            .children(
-                empty.map(|(text, color)| div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)),
-            );
+        // What the table shows: the category picked (or the search), and how many.
+        let shown_label = if !query.is_empty() {
+            tr!("Search: \"{}\"", query)
+        } else if cat == FAVORITES {
+            tr!("Favorites").to_string()
+        } else {
+            m.category_label(&cat).to_string()
+        };
+        let shown_count = if rows.len() == 1 { tr!("1 item").to_string() } else { tr!("{} items", rows.len()) };
+        let table =
+            panel()
+                .flex_1()
+                .min_w(px(0.))
+                .h_full()
+                .gap(px(0.))
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(6.))
+                        .px(px(6.))
+                        .pb(px(4.))
+                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count)),
+                )
+                .child(head)
+                .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
+                .child(
+                    div()
+                        .id("eco-rows")
+                        .flex_1()
+                        .min_h(px(0.))
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .children(rows)
+                        .children(empty.map(|(text, color)| {
+                            div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
+                        })),
+                );
 
         page.child(header)
             .child(strip)
-            .child(div().w(px(380.)).child(search))
+            .child(div().w(px(560.)).child(search))
             .child(div().flex().flex_wrap().gap_x(px(14.)).gap_y(px(4.)).children(cats))
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .child(table)
-                    .children(picked.map(|p| detail(p, m, rates, &slug))),
-            )
+            .child(div().flex_1().min_h(px(0.)).flex().items_start().gap(px(8.)).child(table).children(
+                picked.map(|p| div().id("eco-detail").h_full().overflow_y_scroll().child(detail(p, m, rates, &slug))),
+            ))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(tr!(
                 "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs."
             ))))

@@ -693,12 +693,12 @@ fn score_cell(score: Option<LineScore>, modifier: bool) -> Div {
             } else if s.value >= 4.0 {
                 theme::text()
             } else {
-                theme::faint()
+                theme::muted()
             };
             cell.text_color(rgb(color)).child(format!("{:.1}", s.value))
         }
         // A modifier without a score: counted in a DPS or speed line, or too little data.
-        None if modifier => cell.text_color(rgb(theme::faint())).child("—"),
+        None if modifier => cell.text_color(rgb(theme::muted())).child("—"),
         None => cell,
     }
 }
@@ -1161,6 +1161,8 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
             None if a.found.is_none() && !a.changed => ("?".to_string(), theme::faint()),
             None => (tr!("Empty").to_string(), theme::faint()),
         };
+        // "Socket 1: Empty": a socket to click, not a stray word.
+        let name = tr!("Socket {}: {}", n + 1, name);
         let open = a.open == Some(n);
         div()
             .id(("pc-sock", n))
@@ -1174,7 +1176,7 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
             .text_color(rgb(color))
             .cursor_pointer()
             .hover(|d| d.border_color(rgb(theme::accent_dim())))
-            .child(name)
+            .child(format!("{name} ▾"))
             .on_click(act(st, move |s, cx| s.price_augment_list(Some(n), cx)))
     });
     let note = if a.changed {
@@ -1367,7 +1369,11 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 Some(rate) if ex >= rate => format!("{} div", format_number(ex / rate)),
                 _ => format!("{} ex", format_number(ex)),
             };
-            value = Some(big(format!("≈ {}", money(e.value)), if changed { theme::muted() } else { theme::gold() }));
+            // Changed filters: the old estimate stays, struck through, until the search is made again.
+            value = Some(
+                big(format!("≈ {}", money(e.value)), if changed { theme::faint() } else { theme::gold() })
+                    .when(changed, |d| d.line_through()),
+            );
             let color = match e.confidence {
                 Confidence::High => theme::good(),
                 Confidence::Medium | Confidence::Low => theme::warn(),
@@ -1499,31 +1505,40 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         return view.children(phase_line(p, st, true));
     };
 
+    // ---- the estimate first: the answer the window is for, over the filters and the item
+    view = view.child(estimate_panel(p, market, st));
+    // A private league's reason is in the estimate card.
+    view = view.children(phase_line(p, st, false).filter(|_| p.phase != Phase::Private));
+
     // ---- options
     let mut opts = div().flex().flex_wrap().gap(px(4.));
+    // Pairs as one control; the chips a click moves to the next value say so with ▾.
     if let Some(cat) = q.category.as_deref().filter(|_| q.name.is_none() && q.rarity == Some("nonunique")) {
-        opts = opts
-            .child(choice(
-                "pc-cat",
-                category_label(cat),
-                !q.by_base,
-                edit(st, |p| {
-                    if let Some(q) = &mut p.query {
-                        q.by_base = false;
-                    }
-                }),
-            ))
-            .child(choice(
-                "pc-base",
-                tr!("Same base"),
-                q.by_base,
-                edit(st, |p| {
-                    if let Some(q) = &mut p.query {
-                        q.by_base = true;
-                    }
-                }),
-            ));
+        opts = opts.child(crate::ui::widgets::segmented(
+            "pc-cat",
+            vec![
+                (
+                    category_label(cat).into(),
+                    !q.by_base,
+                    edit(st, |p| {
+                        if let Some(q) = &mut p.query {
+                            q.by_base = false;
+                        }
+                    }),
+                ),
+                (
+                    tr!("Same base").into(),
+                    q.by_base,
+                    edit(st, |p| {
+                        if let Some(q) = &mut p.query {
+                            q.by_base = true;
+                        }
+                    }),
+                ),
+            ],
+        ));
     }
+    let cycles = |label: String| format!("{label} ▾");
     if q.name.is_none() && q.rarity.is_some_and(|r| r != "unique") {
         let rarity = match q.rarity {
             Some("rare") => tr!("Rare only"),
@@ -1533,7 +1548,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         };
         opts = opts.child(choice(
             "pc-rarity",
-            rarity,
+            cycles(rarity.to_string()),
             q.rarity != Some("nonunique"),
             edit(st, |p| {
                 if let Some(q) = &mut p.query {
@@ -1555,7 +1570,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     opts = opts
         .child(choice(
             "pc-corr",
-            corrupted,
+            cycles(corrupted.to_string()),
             q.corrupted.is_some(),
             edit(st, |p| {
                 if let Some(q) = &mut p.query {
@@ -1569,19 +1584,19 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ))
         .child(choice(
             "pc-status",
-            p.status.label(),
+            cycles(p.status.label().to_string()),
             true,
             edit(st, |p| p.status = next(&ListingStatus::ALL, p.status)),
         ))
         .child(choice(
             "pc-listed",
-            tr!("Listed: {}", p.listed.label().to_lowercase()),
+            cycles(tr!("Listed: {}", p.listed.label().to_lowercase())),
             p.listed != ListedWithin::AnyTime,
             edit(st, |p| p.listed = next(&ListedWithin::ALL, p.listed)),
         ))
         .child(choice(
             "pc-priced",
-            tr!("Priced in {}", p.priced.label().to_lowercase()),
+            cycles(tr!("Priced in {}", p.priced.label().to_lowercase())),
             p.priced != PricedIn::Any,
             edit(st, |p| p.priced = next(&PricedIn::ALL, p.priced)),
         ));
@@ -1654,7 +1669,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         // The column names are the item's: hidden while a listing covers it.
         let covered = preview.is_some();
         let column = |label: &'static str, w: f32| {
-            small(if covered { "" } else { label }, theme::faint()).w(px(w)).flex_none().flex().justify_center()
+            small(if covered { "" } else { label }, theme::muted()).w(px(w)).flex_none().flex().justify_center()
         };
         view = view
             .child(
@@ -1689,10 +1704,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         view = view.child(card);
     }
 
-    // ---- estimate and results
-    view = view.child(estimate_panel(p, market, st));
-    // A private league's reason is in the estimate card.
-    view = view.children(phase_line(p, st, false).filter(|_| p.phase != Phase::Private));
+    // ---- the listings
     if p.phase == Phase::Done && !p.listings.is_empty() {
         view = view.child(listings(p, market, st));
     }
@@ -1716,6 +1728,8 @@ fn exalted_hint(market: &Market, amount: f64, currency: &str) -> Option<String> 
 
 fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let now = (now_ms() / 1000) as i64;
+    // Instant buyout only: every row is, so no row says it.
+    let all_instant = p.status == ListingStatus::Securable;
     let rows = p.listings.iter().enumerate().map(|(i, l)| {
         let open = p.expanded.as_deref() == Some(l.id.as_str());
         let id = l.id.clone();
@@ -1781,8 +1795,10 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         // and age columns line up on every row whatever the badge.
         let last: gpui::AnyElement = if l.own {
             tag(tr!("yours"), theme::accent()).into_any_element()
-        } else if l.instant {
+        } else if l.instant && !all_instant {
             chip(tr!("Instant"), theme::accent()).text_size(px(10.)).into_any_element()
+        } else if l.instant {
+            div().into_any_element()
         } else if let Some(w) = l.whisper.clone().filter(|_| l.status != SellerStatus::Offline) {
             button(("pc-w", i), tr!("Whisper"), whisper(st, w)).into_any_element()
         } else {
@@ -1820,7 +1836,14 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             act(st, |s, cx| s.price_more(cx)),
         )));
     }
-    div().child(list)
+    // The filters changed since: these are the last search's, dimmed until it's made again.
+    let stale = p.dirty;
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .when(stale, |d| d.child(small(tr!("From the last search"), theme::faint())))
+        .child(div().when(stale, |d| d.opacity(0.5)).child(list))
 }
 
 fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
@@ -1886,6 +1909,27 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .child(big(format!("{} {unit}", format_number(lo))));
         if hi > lo {
             sub.push(tr!("cheapest {}: {} – {} {}", cheapest.len(), format_number(lo), format_number(hi), unit));
+        }
+        // The stack copied, at the cheapest rate: what it's worth without the sum to do.
+        let stack = p
+            .item
+            .property("Stack Size")
+            .or_else(|| p.item.property("Tamanho da Pilha"))
+            .and_then(|v| v.split('/').next())
+            .and_then(|n| n.trim().replace([',', '.'], "").parse::<u32>().ok())
+            .filter(|n| *n > 1);
+        if let Some(n) = stack {
+            left = left.child(small(
+                tr!(
+                    "Your stack: {} × {} {} = {} {}",
+                    n,
+                    format_number(lo),
+                    unit,
+                    format_number(lo * f64::from(n)),
+                    unit
+                ),
+                theme::text(),
+            ));
         }
     } else {
         left = left.child(

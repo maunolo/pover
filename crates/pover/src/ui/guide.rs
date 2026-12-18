@@ -442,7 +442,8 @@ impl MainWindow {
     fn guide_first(&mut self, cx: &mut Context<Self>) -> Div {
         let import = self.guide_import_box(cx);
         let files = self.pages.guide.files.then(|| self.guide_files_list(cx));
-        let sites = ["Path of Building", "pobb.in", "poe.ninja", "Maxroll", "poe2db", "Pastebin", "Rentry"];
+        let sites =
+            ["Path of Building", "pobb.in", tr!("poe.ninja PoB links"), "Maxroll", "poe2db", "Pastebin", "Rentry"];
         div().w_full().flex().justify_center().pt(px(36.)).child(
             div()
                 .w(px(640.))
@@ -463,7 +464,7 @@ impl MainWindow {
                     ),
                 ))
                 .child(import)
-                .child(section_title(tr!("Links it takes")))
+                .child(section_title(tr!("Works with")))
                 // A plain list (they aren't buttons), left-aligned under their label like the rest of the form.
                 .child(div().text_size(px(13.)).text_color(rgb(theme::text())).child(sites.join(" · ")))
                 .child(small(

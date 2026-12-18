@@ -192,5 +192,10 @@
   "Slowest maps": "Mapas mais lentos",
   "Deadliest maps": "Mapas mais mortais",
   "No death so far.": "Nenhuma morte até agora.",
-  "No map run recorded yet. Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. O Pover anota o tempo e as mortes de cada mapa sozinho quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui."
+  "No map run recorded yet. Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. O Pover anota o tempo e as mortes de cada mapa sozinho quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui.",
+  "no risk": "sem risco",
+  "Waystone properties only help: rate them under Find.": "Propriedades do waystone só ajudam: avalie-as em Procurar.",
+  "always": "sempre",
+  "IN THE POPUP": "NO POPUP",
+  "Click to show it in the waystone popup or leave it out.": "Clique para mostrar no popup do waystone ou deixar de fora."
 }

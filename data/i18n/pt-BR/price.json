@@ -283,7 +283,6 @@
   "Monster Rarity": "Raridade de Monstros",
   "Waystone Drop Chance": "Chance de obtenção de Pedra-guia",
   "No estimate: private leagues are searched on the trade site": "Sem estimativa: ligas privadas são buscadas no site de trade",
-  "Pick a build on the Build page to see what this item changes in it": "Escolha uma build na página Build para ver o que este item muda nela",
   "Score 0–10: how much a modifier tends to add to the price (—: in DPS or speed)": "Nota 0–10: quanto um modificador costuma somar ao preço (—: já no DPS ou na velocidade)",
   "cheapest {}: {} – {} {}": "mais baratas {}: {} – {} {}",
   "hit {}": "acerto {}",
@@ -292,5 +291,16 @@
   "stock {}": "estoque {}",
   "★ {} farm criteria met (marked above)": "★ {} critérios de farm atendidos (marcados acima)",
   "All": "Todos",
-  "Other": "Outros"
+  "Other": "Outros",
+  "Other unit": "Outra unidade",
+  "Search: \"{}\"": "Busca: \"{}\"",
+  "Favorites": "Favoritos",
+  "Socket {}: {}": "Soquete {}: {}",
+  "From the last search": "Da última busca",
+  "Your stack: {} × {} {} = {} {}": "Sua pilha: {} × {} {} = {} {}",
+  "★ {} of {} farm criteria met": "★ {} de {} critérios de farm atendidos",
+  "Pick a build to compare this item →": "Escolha uma build para comparar este item →",
+  "Pick the tab open in game · prices are for one item · gold: the 3 most valuable": "Escolha a aba aberta no jogo · preços por item · dourado: os 3 mais valiosos",
+  "League: {}": "Liga: {}",
+  "click to edit": "clique para editar"
 }

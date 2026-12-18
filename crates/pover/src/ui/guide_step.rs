@@ -484,13 +484,7 @@ impl MainWindow {
                 );
             }
             list = list.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.))
-                    .pt(px(4.))
-                    .child(section_title(tr!("Leaving at this step")))
-                    .child(gone),
+                div().flex().flex_col().gap(px(5.)).pt(px(4.)).child(section_title(tr!("Stop using"))).child(gone),
             );
         }
         if step.skills.iter().all(|g| g.gems.iter().all(|x| !x.enabled)) {
@@ -631,7 +625,8 @@ impl MainWindow {
                     .gap(px(10.))
                     .text_size(px(11.))
                     .text_color(rgb(theme::faint()))
-                    .child(dot_label(OWN, tr!("earlier steps").into()))
+                    // The first step has no earlier steps to tell apart.
+                    .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
                     .child(dot_label(planned(), tr!("this step").into()))
                     .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into()))),
             )

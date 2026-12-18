@@ -227,7 +227,7 @@ fn new_items(g: &Guide, i: usize) -> Vec<&StepItem> {
 }
 
 /// The step's card: its skills (the new gems marked, the ones to take out), the author's note, the passives and
-/// gear it adds, and the next step; `compact` leaves out the supports, the note and the next step.
+/// gear it adds, and the next step; `compact` leaves out the supports, the note and the next step's details.
 #[allow(clippy::too_many_arguments)]
 fn step_card(
     g: &Guide,
@@ -422,7 +422,8 @@ fn step_card(
         }
         card = card.child(section().child(labeled(tr!("Gear"), row)));
     }
-    if !compact && let Some(next) = steps.get(i + 1) {
+    // The next step: compact keeps its one line (what comes and when), without its gems and counts.
+    if let Some(next) = steps.get(i + 1) {
         let nch = bg::changes(Some(step), next);
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
@@ -467,8 +468,8 @@ fn step_card(
                         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .children(to_go.map(|t| small(t, theme::faint()))),
                 )
-                .when(!nch.new_gems.is_empty(), |d| d.child(what))
-                .children(counts),
+                .when(!compact && !nch.new_gems.is_empty(), |d| d.child(what))
+                .when(!compact, |d| d.children(counts)),
         );
     }
     let (prev, next) = (state.clone(), state.clone());
@@ -552,26 +553,26 @@ pub(crate) fn notice_view(
         NoticeKind::Area { .. } => theme::gold(),
     };
     let icon = ch.new_gems.first().map(String::as_str).or_else(|| main_skill(step));
-    let (kicker, title) = match kind {
+    // One title for both notices ("Step 4: Act 4 · level 36–47": "Step 4", so the guide's step isn't read as the
+    // game's act); the area notice says why it shows on the line under it.
+    let title = format!(
+        "{} · {}",
+        tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
+        tr!("level {}", level_range(steps, i))
+    );
+    let (kicker, sub) = match kind {
         NoticeKind::Level => (
             match start {
                 Some(l) => tr!("New build step · level {}", l),
                 None => tr!("New build step").to_string(),
             },
-            format!(
-                "{} · {}",
-                tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
-                tr!("level {}", level_range(steps, i))
-            ),
+            g.name.clone(),
         ),
         NoticeKind::Area { area_level } => (
-            tr!("Next build step here · area level {}", area_level),
+            tr!("This area reaches your next build step · area level {}", area_level),
             match (start, level) {
-                // "Step 4", so the guide's step ("Act 4") isn't read as the game's act.
-                (Some(s), Some(l)) => {
-                    tr!("Step {} ({}) starts at level {}: you're {}", i + 1, bg::short_title(&step.title), s, l)
-                }
-                _ => tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
+                (Some(s), Some(l)) => format!("{} · {}", tr!("It starts at level {}: you're {}", s, l), g.name),
+                _ => g.name.clone(),
             },
         ),
     };
@@ -599,7 +600,7 @@ pub(crate) fn notice_view(
                         .child(SharedString::from(kicker.to_uppercase())),
                 )
                 .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).truncate().child(title))
-                .child(small(g.name.clone(), theme::muted()).truncate()),
+                .child(small(sub, theme::muted()).truncate()),
         );
     let mut rows = div().flex().flex_col().gap(px(6.));
     let gems: Vec<String> = if before.is_some() {
@@ -631,7 +632,7 @@ pub(crate) fn notice_view(
                 for n in &gems {
                     row = row.child(gem_chip(n, false, false, pics));
                 }
-                let label = start.map(|s| tr!("At {}", s)).unwrap_or_else(|| tr!("NEW").to_string());
+                let label = start.map(|s| tr!("New at {}", s)).unwrap_or_else(|| tr!("NEW").to_string());
                 rows = rows.child(labeled(&label, row));
             }
             // The whole change, as the level notice has it: the gems that go too.
@@ -656,10 +657,24 @@ pub(crate) fn notice_view(
             }
             rows = rows.child(labeled(tr!("Gear"), row));
         }
-        if let Some(first) = step_note(g, i).into_iter().find(|l| !l.is_blank()) {
+        let lines: Vec<_> = step_note(g, i).into_iter().filter(|l| !l.is_blank()).collect();
+        if let Some(first) = lines.first() {
+            // The rest of the note is on the card: say so, a line left out could be the one that matters.
+            let more = lines.len() - 1;
             rows = rows.child(labeled(
                 tr!("Note"),
-                div().text_size(px(12.)).line_height(px(18.)).line_clamp(2).child(first.text()),
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(px(12.)).line_height(px(18.)).line_clamp(2).child(first.text()))
+                    .when(more > 0, |d| {
+                        let text = if more == 1 {
+                            tr!("+1 more line on the card").to_string()
+                        } else {
+                            tr!("+{} more lines on the card", more)
+                        };
+                        d.child(small(text, theme::accent_hi()))
+                    }),
             ));
         }
     }

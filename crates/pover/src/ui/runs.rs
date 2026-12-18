@@ -11,9 +11,7 @@ use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{
-    button, chip, disabled_button, panel, primary_button, progress_bar, section_title, stat_card,
-};
+use crate::ui::widgets::{button, chip, panel, primary_button, progress_bar, section_title, stat_card};
 use crate::win32::{shell, window::open_external};
 
 /// Green when faster than the record, red when slower.
@@ -91,7 +89,7 @@ impl MainWindow {
             .child(if run.is_some() {
                 stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
             } else {
-                stat_card(tr!("Act {}", 1), tr!("Next act · the timer starts there"), theme::muted())
+                stat_card(tr!("Act {}", 1), tr!("Next act: the timer starts when you enter it"), theme::muted())
             })
             .child(match &best {
                 Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
@@ -149,14 +147,7 @@ impl MainWindow {
                     }),
                 ))
             })
-            // Only once there is a run to export.
-            .when(!has_runs, |d| {
-                d.child(disabled_button(
-                    "runs-csv-off",
-                    tr!("Export to a spreadsheet (CSV)"),
-                    tr!("No runs to export yet: start the timer first.").into(),
-                ))
-            })
+            // Only once there is a run to export (Past runs says so before).
             .when(has_runs, |d| {
                 d.child(button(
                     "runs-csv",
@@ -193,7 +184,7 @@ impl MainWindow {
             .text_color(rgb(theme::faint()))
             .child(div().w(px(50.)).child(tr!("Act")))
             .child(div().flex_1().child(tr!("Progress")))
-            .child(div().w(px(96.)).flex().justify_end().child(tr!("Steps")))
+            .child(div().w(px(96.)).mr(px(16.)).flex().justify_end().child(tr!("Steps")))
             .child(div().w(px(70.)).child(tr!("Current")))
             .child(div().w(px(70.)).child(tr!("Record")))
             .child(div().w(px(80.)).child(tr!("Difference")));
@@ -236,8 +227,10 @@ impl MainWindow {
                     }
                 }))
                 .child(
+                    // A gutter after the count: it doesn't run into the times.
                     div()
                         .w(px(96.))
+                        .mr(px(16.))
                         .flex_none()
                         .flex()
                         .justify_end()
@@ -410,7 +403,9 @@ impl MainWindow {
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(theme::muted()))
-                        .child(tr!("Finished runs show up here, and the fastest becomes your record.")),
+                        .child(tr!(
+                            "No runs yet. Finished runs show up here with their act times: the fastest becomes your record, and you can export them to a spreadsheet or delete them."
+                        )),
                 )
             })
             .children(past);
@@ -429,6 +424,6 @@ impl MainWindow {
             .child(table)
             .children(chart)
             .children(chart_empty)
-            .when(has_runs, |d| d.child(past_panel))
+            .child(past_panel)
     }
 }

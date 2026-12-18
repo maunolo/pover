@@ -17,7 +17,7 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
 use crate::ui::text_input::TextInput;
-use crate::ui::widgets::{button, choice, icon_button, link, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle};
 use crate::update::UpdateStatus;
 use crate::win32::input;
 use crate::win32::window::open_external;
@@ -42,9 +42,33 @@ fn stepper(
         .py(px(2.))
         // In the control column of `row`, as the other controls of the card are, not at its far edge.
         .child(div().min_w(px(170.)).mr(px(2.)).flex_none().text_size(px(13.)).child(label))
-        .child(icon_button(ElementId::Name(format!("{id}-").into()), "−", minus))
+        .child(step_button(ElementId::Name(format!("{id}-").into()), "−", minus))
         .child(div().w(px(48.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value))
-        .child(icon_button(ElementId::Name(format!("{id}+").into()), "+", plus))
+        .child(step_button(ElementId::Name(format!("{id}+").into()), "+", plus))
+}
+
+/// A stepper's − or +: a boxed button, as the other buttons of the page are.
+fn step_button(
+    id: ElementId,
+    label: &'static str,
+    click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::border_hi()))
+        .bg(rgb(theme::panel_hi()))
+        .text_size(px(13.))
+        .text_color(rgb(theme::text()))
+        .cursor_pointer()
+        .hover(|d| d.border_color(rgb(theme::accent())))
+        .child(label)
+        .on_click(click)
 }
 
 /// Click handler that changes a number setting by `delta`, clamped.
@@ -63,6 +87,14 @@ fn nudge(
             s.config_changed(cx);
         })
     }
+}
+
+/// The sections' places in the page (and in its index), for links that open Settings at one.
+pub(crate) mod section {
+    pub const HOTKEYS: usize = 3;
+    pub const HUD: usize = 4;
+    pub const PRICE: usize = 7;
+    pub const UPDATES: usize = 8;
 }
 
 fn row(label: &'static str, control: impl IntoElement) -> Div {
@@ -109,21 +141,32 @@ const STASH_OFFSET: i32 = 40;
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
+/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign.
 fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
     [
+        (tr!("Price check"), "hk-price", |h| &mut h.price_check),
+        (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
+        (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
+        (tr!("Omnikey (item info)"), "hk-omni", |h| &mut h.omnikey),
+        (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
+        (tr!("Macro menu"), "hk-macros", |h| &mut h.macro_menu),
+        (tr!("Go to hideout"), "hk-hideout", |h| &mut h.hideout),
         (tr!("Previous step"), "hk-prev", |h| &mut h.prev),
         (tr!("Next step"), "hk-next", |h| &mut h.next),
         (tr!("Pause timer"), "hk-pause", |h| &mut h.pause),
         (tr!("Show / hide HUD"), "hk-hud", |h| &mut h.toggle_hud),
-        (tr!("Omnikey (item info)"), "hk-omni", |h| &mut h.omnikey),
-        (tr!("Go to hideout"), "hk-hideout", |h| &mut h.hideout),
-        (tr!("Macro menu"), "hk-macros", |h| &mut h.macro_menu),
-        (tr!("Regex menu"), "hk-regex", |h| &mut h.regex_menu),
-        (tr!("Price check"), "hk-price", |h| &mut h.price_check),
-        (tr!("Price check (pinned)"), "hk-price-pin", |h| &mut h.price_check_locked),
-        (tr!("Stash prices (hold)"), "hk-stash", |h| &mut h.stash_prices),
         (tr!("Build guide step"), "hk-build", |h| &mut h.build_step),
     ]
+}
+
+/// The group heading over hotkey `i` of [`hotkey_fields`], where a group starts.
+fn hotkey_group(i: usize) -> Option<&'static str> {
+    match i {
+        0 => Some(tr!("Prices")),
+        4 => Some(tr!("Menus and chat")),
+        7 => Some(tr!("Campaign")),
+        _ => None,
+    }
 }
 
 /// The trade filters' names in Pover's language (their ids stay on the English names).
@@ -385,6 +428,19 @@ impl MainWindow {
         let recording = self.pages.hk_recording.filter(|_| self.key_focus.is_focused(window));
         let mut hk_rows = Vec::new();
         for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
+            if let Some(group) = hotkey_group(i) {
+                hk_rows.push(
+                    div()
+                        .pt(px(if i == 0 { 2. } else { 8. }))
+                        .pb(px(2.))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::muted()))
+                        .child(group.to_uppercase()),
+                );
+            }
             let value = keys[i].1.clone();
             let parsed = Accelerator::parse(&value);
             let twin = parsed.and_then(|a| {
@@ -676,7 +732,7 @@ impl MainWindow {
         let spreads: Vec<crate::ui::widgets::Segment> = [0u32, 5, 10, 20, 30]
             .into_iter()
             .map(|v| {
-                let label: gpui::SharedString = if v == 0 { tr!("exact").into() } else { format!("−{v}%").into() };
+                let label: gpui::SharedString = if v == 0 { tr!("Exact").into() } else { format!("−{v}%").into() };
                 let click: crate::ui::widgets::OnClick = Box::new(set_trade(&st, move |c| c.trade.spread = v));
                 (label, c.trade.spread == v, click)
             })
@@ -818,6 +874,9 @@ impl MainWindow {
                 flip(&st, |c| &mut c.window.start_minimized),
             ))
             .child(row(tr!("Streaming window title"), title))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                "Playing through a streaming app? Type its window's title: the hotkeys then work while that window is in front."
+            )))
             .child(
                 div()
                     .flex()
@@ -963,7 +1022,8 @@ impl MainWindow {
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(id, accent, cx)))
         }));
         let own = theme::palette(&preset, None).accent;
-        // The swatches stay in one order; the theme's own colour carries a dot (first only when it isn't one of them).
+        // The theme's own colour first, on its own (a dot marks it), then the same swatches in the same order in
+        // every theme: a swatch is always in its place.
         let swatch = |id: String, colour: u32, on: bool, label: String, pick: Option<u32>, own_mark: bool| {
             let (st, preset) = (st.clone(), preset.clone());
             div()
@@ -982,28 +1042,31 @@ impl MainWindow {
                 .tooltip(crate::ui::widgets::tip(vec![label.into()]))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(&preset, pick, cx)))
         };
-        let mut swatches = div().flex().flex_wrap().items_center().gap(px(6.));
-        if !theme::ACCENTS.iter().any(|(_, c)| *c == own) {
-            swatches = swatches.child(swatch(
-                "accent-own".into(),
-                own,
-                accent.is_none(),
-                tr!("The theme's own").into(),
-                None,
-                true,
-            ));
-        }
+        let own_on = accent.is_none() || accent == Some(own);
+        let mut swatches = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(swatch("accent-own".into(), own, own_on, tr!("The theme's own").into(), None, true))
+            .child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(rgb(theme::border_hi())));
         for (name, colour) in theme::ACCENTS.iter() {
-            let is_own = *colour == own;
             swatches = swatches.child(swatch(
                 format!("accent-{name}"),
                 *colour,
-                if is_own { accent.is_none() || accent == Some(own) } else { accent == Some(*colour) },
-                if is_own { tr!("{} (the theme's own)", accent_name(name)) } else { accent_name(name) },
-                if is_own { None } else { Some(*colour) },
-                is_own,
+                !own_on && accent == Some(*colour),
+                accent_name(name),
+                Some(*colour),
+                false,
             ));
         }
+        // Back to the theme's own, in words, once another colour is picked.
+        let back = (!own_on).then(|| {
+            let (st, preset) = (st.clone(), preset.clone());
+            link("accent-back", tr!("Back to the theme's colour"), move |_, _, cx| {
+                st.update(cx, |s, cx| s.set_theme(&preset, None, cx))
+            })
+        });
         let hex_field = self.field(
             "theme:accent",
             tr!("#rrggbb"),
@@ -1032,6 +1095,7 @@ impl MainWindow {
                     .gap(px(10.))
                     .child(swatches)
                     .child(div().w(px(96.)).child(hex_field))
+                    .children(back)
                     // The accent in use, whichever way it was picked.
                     .child(
                         div()
@@ -1184,8 +1248,8 @@ impl MainWindow {
                                     "settings-update-note",
                                     tr!("Pover {} is out ↓", v),
                                     cx.listener(|this, _, _, cx| {
-                                        this.pages.settings_section = Some(8);
-                                        this.pages.settings_scroll.scroll_to_top_of_item(8);
+                                        this.pages.settings_section = Some(section::UPDATES);
+                                        this.pages.settings_scroll.scroll_to_top_of_item(section::UPDATES);
                                         cx.notify();
                                     }),
                                 ))

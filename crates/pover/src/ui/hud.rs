@@ -157,8 +157,10 @@ impl Render for Hud {
                         bonus_color(&b.cat),
                     ));
                 }
+                // A bullet only for a list: one note reads as a sentence.
+                let list = step.notes.len() > 1;
                 for n in step.notes.iter().take(4) {
-                    body = body.child(line(format!("· {n}"), theme::muted()));
+                    body = body.child(line(if list { format!("· {n}") } else { n.clone() }, theme::muted()));
                 }
                 if s.config.guide.show_optionals {
                     for (i, o) in step.optionals.iter().enumerate().take(3) {

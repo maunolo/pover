@@ -76,6 +76,13 @@ impl Upgrades {
     }
 
     /// Every listing is compared and none would help.
+    /// While comparing: some compared already, and none of them beats what is worn (yet).
+    pub fn none_better_yet(&self) -> bool {
+        self.phase == UpgradePhase::Comparing
+            && self.listings.iter().any(|u| u.score(self.focus).is_some())
+            && self.listings.iter().all(|u| u.score(self.focus).is_none_or(|s| s <= 0.0))
+    }
+
     pub fn none_better(&self) -> bool {
         self.phase == UpgradePhase::Done
             && !self.listings.is_empty()

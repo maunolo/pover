@@ -20,7 +20,7 @@ const REPO: &str = "https://github.com/maunolo/pover";
 type Binding = fn(&Hotkeys) -> &String;
 
 /// (group, name, binding, what it does), most used first in each group.
-fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 11] {
+fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 12] {
     let (prices, menus, campaign) = (tr!("Prices"), tr!("Menus and chat"), tr!("Campaign"));
     [
         (
@@ -65,6 +65,12 @@ fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 11] {
         (campaign, tr!("Pause timer"), |h| &h.pause, tr!("Pauses or resumes the speedrun timer.")),
         (campaign, tr!("Previous step"), |h| &h.prev, tr!("Moves the campaign guide one step back.")),
         (campaign, tr!("Next step"), |h| &h.next, tr!("Moves the campaign guide one step forward.")),
+        (
+            campaign,
+            tr!("Build guide step"),
+            |h| &h.build_step,
+            tr!("Shows the Guide page's step in game: its gems, passives and gear."),
+        ),
     ]
 }
 
@@ -86,6 +92,12 @@ fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
             },
         ),
         (Input::Keys("ESC"), tr!("In Pover's window: hides it again.")),
+        (
+            Input::Keys("Ctrl+C"),
+            tr!(
+                "In game, over an item: the Build page compares it with your gear, the Loot filter page shows what your filter does with it."
+            ),
+        ),
         (Input::Keys("Ctrl+F  Ctrl+V"), tr!("In game: pastes a search Pover copied into the stash or vendor search.")),
         (Input::Mouse(tr!("Click a line")), tr!("Price check: searches for that line, or drops it.")),
         (
@@ -97,7 +109,7 @@ fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
             tr!("Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after."),
         ),
         (Input::Mouse(tr!("Drag the header")), tr!("Moves the campaign HUD or the price check.")),
-        (Input::Mouse("‹  ›"), tr!("Campaign HUD and Guide page: the previous or next step, by hand.")),
+        (Input::Mouse(tr!("The ‹ › buttons")), tr!("Campaign HUD and Guide page: the previous or next step, by hand.")),
         (Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Crafting: undoes a step, or takes it again.")),
         (
             Input::Mouse(tr!("Double-click a currency")),
@@ -135,7 +147,7 @@ fn key_sequence(keys: &str) -> Div {
     row
 }
 
-/// A key as a small key cap, or "Not set".
+/// A key as a small key cap; a key not set is an empty dashed cap that says how to set it (a click opens Settings).
 fn keycap(key: &str) -> Div {
     let off = key.trim().is_empty();
     // A long click ("Right-click an attribute passive") wraps inside its cap instead of running out of it.
@@ -145,12 +157,13 @@ fn keycap(key: &str) -> Div {
         .py(px(1.))
         .rounded(px(3.))
         .border_1()
-        .border_color(rgb(if off { theme::border() } else { theme::border_hi() }))
+        .when(off, |d| d.border_dashed())
+        .border_color(rgb(if off { theme::accent() } else { theme::border_hi() }))
         .bg(rgb(if off { theme::panel() } else { theme::panel_hi() }))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(if off { theme::faint() } else { theme::text() }))
-        .child(if off { tr!("Not set").to_string() } else { key.to_string() })
+        .text_color(rgb(if off { theme::accent_hi() } else { theme::text() }))
+        .child(if off { tr!("Set a key…").to_string() } else { key.to_string() })
 }
 
 /// One row: the key in a fixed column (`w` wide), then the name and what it does.
@@ -170,9 +183,10 @@ fn key_row(key: Div, w: f32, name: Option<&str>, text: &str) -> Div {
 
 impl MainWindow {
     /// Settings, scrolled to its Hotkeys section.
-    fn open_hotkey_settings(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_hotkey_settings(&mut self, cx: &mut Context<Self>) {
         self.tab = Tab::Settings;
-        self.pages.settings_scroll.scroll_to_top_of_item(4);
+        self.pages.settings_section = Some(crate::ui::settings::section::HOTKEYS);
+        self.pages.settings_scroll.scroll_to_top_of_item(crate::ui::settings::section::HOTKEYS);
         cx.notify();
     }
 
@@ -183,8 +197,6 @@ impl MainWindow {
         let dir = s.config_path().parent().map(|p| p.display().to_string()).unwrap_or_default();
 
         let keys = panel()
-            .flex_1()
-            .min_w(px(0.))
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Hotkeys")))).child(link(
                 "help-settings",
                 tr!("Change them in Settings"),
@@ -200,12 +212,16 @@ impl MainWindow {
                     .child(keycap(key(&hotkeys)))
                     .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
                 let head = first.then(|| {
+                    // Muted, not the accent: only links are coloured.
                     div()
-                        .pt(px(if k == 0 { 0. } else { 6. }))
+                        .pt(px(if k == 0 { 0. } else { 8. }))
+                        .pb(px(2.))
+                        .border_b_1()
+                        .border_color(rgb(theme::border()))
                         .text_size(px(11.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::accent()))
-                        .child(group.to_string())
+                        .text_color(rgb(theme::muted()))
+                        .child(group.to_uppercase())
                 });
                 head.into_iter().chain(std::iter::once(key_row(div().child(cap), 104., Some(*name), text)))
             }))
@@ -286,8 +302,9 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    .child(keys)
-                    .child(div().w(px(420.)).flex_none().flex().flex_col().gap(px(8.)).child(other).child(links)),
+                    // The links under the hotkeys: the two columns end close together.
+                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys).child(links))
+                    .child(div().w(px(420.)).flex_none().child(other)),
             )
     }
 }

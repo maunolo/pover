@@ -90,9 +90,10 @@ impl BuilderState {
     }
 }
 
-/// A type's name on its chip and title: Shields take the classes 1.0 split them into.
+/// A type's name on its chip and title: Shields take the classes 1.0 split them into (Bucklers are a type of their
+/// own).
 fn type_label(t: &ItemType) -> String {
-    if t.class == "Shields" { tr!("Shields & Targes").to_string() } else { t.name.clone() }
+    if t.class == "Shields" { tr!("Tower & Crest Shields, Targes").to_string() } else { t.name.clone() }
 }
 
 /// Keys of the level inputs.
@@ -612,13 +613,14 @@ impl MainWindow {
             min = min.child(self.search_input(&min_key(&t.id, &m.text), tr!("min"), cx));
         }
         row = row.child(min);
-        let mut everywhere = div().w(px(64.)).flex_none();
+        // An action, framed like one: it adds the modifier to the other types picked.
+        let mut everywhere = div().w(px(92.)).flex_none();
         if multi {
             let text = m.text.clone();
             everywhere = everywhere.child(
-                link(
+                button(
                     ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    tr!("Every type"),
+                    tr!("+ other types"),
                     cx.listener(move |this, _, _, cx| {
                         let n = this.pages.builder.add_everywhere(&text);
                         let msg = match n {
@@ -630,8 +632,11 @@ impl MainWindow {
                         cx.notify();
                     }),
                 )
+                .text_size(px(10.))
+                .px(px(5.))
+                .py(px(1.))
                 .tooltip(tip(vec![
-                    tr!("Every type").into(),
+                    tr!("+ other types").into(),
                     tr!("Picks this modifier on every other picked type that can roll it (without its minimum).")
                         .into(),
                 ])),
@@ -789,6 +794,38 @@ impl MainWindow {
                 })
                 .collect(),
         };
+        // What is picked, as on the other builders: each type and each modifier (with its minimum), a click takes
+        // it out.
+        let mut picked: Vec<(String, String, u32)> = Vec::new();
+        for (t, picks) in self.builder_picks(cx) {
+            picked.push((format!("t:{}", t.id), type_label(t), theme::accent()));
+            for p in picks {
+                let text = match p.min {
+                    Some(n) => tr!("{} (min. {})", p.text, n),
+                    None => p.text.clone(),
+                };
+                picked.push((format!("m:{}:{}", t.id, p.text), text, theme::muted()));
+            }
+        }
+        let picked_chips =
+            div().id("bld-chips").max_h(px(150.)).overflow_y_scroll().flex().flex_wrap().gap(px(4.)).children(
+                picked.into_iter().map(|(id, text, color)| {
+                    let key = id.clone();
+                    chip(format!("{text}  ✕"), color)
+                        .max_w_full()
+                        .id(ElementId::Name(format!("bldx:{id}").into()))
+                        .cursor_pointer()
+                        .hover(|d| d.text_color(rgb(theme::text())))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(t) = key.strip_prefix("t:") {
+                                this.pages.builder.toggle_type(t);
+                            } else if let Some((t, m)) = key.strip_prefix("m:").and_then(|k| k.split_once(':')) {
+                                this.pages.builder.toggle_mod(t, m);
+                            }
+                            cx.notify();
+                        }))
+                }),
+            );
         let editing_line = editing.as_ref().map(|old| {
             div()
                 .flex()
@@ -837,6 +874,7 @@ impl MainWindow {
                         .child(join),
                 )
             })
+            .child(picked_chips)
             .child(levels)
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
             .children(cards)

@@ -68,6 +68,7 @@ pub fn in_text(text: &str, pt_text: bool) -> String {
                 if pt_text {
                     join_article(&mut out, pt);
                 } else {
+                    drop_the(&mut out, pt);
                     out.push_str(pt);
                 }
                 at += en.len();
@@ -80,6 +81,21 @@ pub fn in_text(text: &str, pt_text: bool) -> String {
         }
     }
     out
+}
+
+/// In English text, a Portuguese name with its own article ("A Tumba da Consorte") takes the place of the English
+/// "the" before it: "enter the Tomb of the Consort" → "enter A Tumba da Consorte", not "the A Tumba".
+fn drop_the(out: &mut String, name: &str) {
+    if !name.split_once(' ').is_some_and(|(a, _)| matches!(a, "O" | "A" | "Os" | "As")) {
+        return;
+    }
+    let before = out.trim_end_matches(' ');
+    let Some(start) = before.strip_suffix("the").or_else(|| before.strip_suffix("The")).map(str::len) else {
+        return;
+    };
+    if out[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) {
+        out.truncate(start);
+    }
 }
 
 /// Puts a Portuguese name after `out`, its article ("O Vale Vermelho") joined to the word before it: "de" → "do",
@@ -159,6 +175,9 @@ mod tests {
             in_text("Activate the waypoint and follow the river to The Red Vale", false),
             "Activate the waypoint and follow the river to O Vale Vermelho"
         );
+        // The English "the" gives way to the name's own article; "the" inside a word stays.
+        assert_eq!(in_text("enter the Tomb of the Consort", false), "enter A Tumba da Consorte");
+        assert_eq!(in_text("Breathe Tomb of the Consort", false), "Breathe A Tumba da Consorte");
         // Not inside another word.
         assert_eq!(in_text("Kethian", true), "Kethian");
     }

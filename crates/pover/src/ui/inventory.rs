@@ -64,7 +64,6 @@ pub(crate) fn line_color(kind: &str) -> u32 {
         "fractured" => 0xc9a66b,
         "desecrated" => 0xd88a6a,
         "crafted" => 0xb8c6ff,
-        "unsupported" => theme::faint(),
         _ => 0x8ea8ff,
     }
 }
@@ -93,12 +92,16 @@ fn line_tag(kind: &str) -> Option<String> {
 }
 
 /// An item's lines as the game's tooltip has them, left-aligned: enchantments and runes, implicits and the others
-/// apart with a rule; each line in its colour, with what it is beside it when the colour means something. `first`:
-/// a rule above the first block too.
-pub(crate) fn item_lines<'a>(lines: impl IntoIterator<Item = (&'a str, &'a str)>, size: f32, first: bool) -> Vec<Div> {
+/// apart with a rule; each line in its colour, with what it is beside it when the colour means something. A line
+/// Path of Building doesn't calculate (`unsupported`) is grey and says so. `first`: a rule above the first block too.
+pub(crate) fn item_lines<'a>(
+    lines: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
+    size: f32,
+    first: bool,
+) -> Vec<Div> {
     let mut out = Vec::new();
     let mut last = None;
-    for (text, kind) in lines {
+    for (text, kind, unsupported) in lines {
         let b = block(kind);
         if last != Some(b) {
             if last.is_some() || first {
@@ -117,12 +120,16 @@ pub(crate) fn item_lines<'a>(lines: impl IntoIterator<Item = (&'a str, &'a str)>
                         .flex_1()
                         .min_w(px(0.))
                         .text_size(px(size))
-                        .text_color(rgb(line_color(kind)))
+                        .text_color(rgb(if unsupported { theme::faint() } else { line_color(kind) }))
                         .child(text.to_string()),
                 )
                 .children(
-                    line_tag(kind)
-                        .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
+                    match (line_tag(kind), unsupported) {
+                        (Some(t), true) => Some(tr!("{} · not counted", t)),
+                        (None, true) => Some(tr!("not counted").to_string()),
+                        (t, false) => t,
+                    }
+                    .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
                 ),
         );
     }
@@ -146,7 +153,11 @@ pub fn item_card(item: &WornItem) -> Div {
     let mut out = div()
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
         .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)));
-    out = out.children(item_lines(item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str())), 12., true));
+    out = out.children(item_lines(
+        item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str(), l.unsupported)),
+        12.,
+        true,
+    ));
     if !item.active {
         out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Not in use")));
     }
@@ -188,12 +199,24 @@ pub(crate) fn slot_box(
     let inner: AnyElement = match (file, item, icon) {
         (Some(f), _, _) => img(f).size_full().object_fit(ObjectFit::Contain).into_any_element(),
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
-        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item).
-        (None, None, Some(p)) => svg()
-            .path(p)
-            .size(px(side * 0.5))
-            .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
-            .into_any_element(),
+        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item), and "empty"
+        // under it when there's room: never taken for a picture that didn't load.
+        (None, None, Some(p)) => {
+            let outline =
+                svg().path(p).size(px(side * 0.5)).text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)));
+            if side >= 40. {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(outline)
+                    .child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).child(tr!("empty")))
+                    .into_any_element()
+            } else {
+                outline.into_any_element()
+            }
+        }
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
             div().text_size(px(10.)).text_color(rgb(theme::faint())).child(slot.to_string()).into_any_element()

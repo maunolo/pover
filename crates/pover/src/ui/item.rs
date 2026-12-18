@@ -132,7 +132,8 @@ fn price_tile(state: &Entity<Pover>, hotkey: &str) -> impl IntoElement {
         .text_color(rgb(theme::accent_hi()))
         .cursor_pointer()
         .hover(|s| s.border_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.18))))
-        .child(div().text_color(rgb(theme::accent())).child("¤"))
+        // Scales: what it's worth (the other rows' pictures are symbols too).
+        .child(div().font_family(theme::FONT_SYMBOL).text_size(px(14.)).text_color(rgb(theme::accent())).child("⚖"))
         .child(div().flex_1().child(tr!("Price check")))
         .when(!hotkey.is_empty(), |d| {
             d.child(
@@ -275,16 +276,12 @@ fn build_hint(state: &Entity<Pover>) -> impl IntoElement {
         .gap(px(6.))
         .px(px(2.))
         .text_size(px(11.))
-        .text_color(rgb(theme::faint()))
+        .text_color(rgb(theme::accent()))
         .cursor_pointer()
-        .hover(|d| d.text_color(rgb(theme::accent())))
+        .hover(|d| d.underline())
         .child(div().flex_none().font_family(theme::FONT_SYMBOL).child("⚔"))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .child(tr!("Pick a build on the Build page to see what this item changes in it")),
-        )
+        // One short link: the popup's answers stay its largest text.
+        .child(div().flex_1().min_w(px(0.)).truncate().child(tr!("Pick a build to compare this item →")))
         .on_click(move |_, _, cx| {
             let main = state.read(cx).windows.main;
             if let Some(main) = main {
@@ -413,12 +410,13 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
         .child(div().flex_none().text_color(rgb(theme::muted())).child(format!("{kind}:")))
         .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
-        .when(others, |d| {
-            d.cursor_pointer()
-                .hover(|s| s.bg(rgb(theme::panel_hi())))
-                .child(div().text_color(rgb(theme::faint())).child("⇄"))
-                .on_click(on_click)
-        })
+        // A button (raised): ▾ switches to the next profile; with only one, ↗ opens the Maps page to make more.
+        .cursor_pointer()
+        .bg(rgb(theme::panel_hi()))
+        .border_color(rgb(theme::border_hi()))
+        .hover(|s| s.border_color(rgb(theme::accent_dim())))
+        .child(div().text_color(rgb(theme::muted())).child(if others { "▾" } else { "↗" }))
+        .on_click(on_click)
 }
 
 fn waystone(
@@ -515,7 +513,14 @@ fn waystone(
         card = card
             .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::gold())).child(
                 if all_on_tiles {
-                    tr!("★ {} farm criteria met (marked above)", v.farm_hits)
+                    // The tiles above carry the criteria: how many of them are met.
+                    let rated: Vec<bool> = info.summary.iter().take(3).filter_map(|st| st.ok).collect();
+                    let met = rated.iter().filter(|ok| **ok).count();
+                    if rated.len() > met {
+                        tr!("★ {} of {} farm criteria met", met, rated.len())
+                    } else {
+                        tr!("★ {} farm criteria met (marked above)", v.farm_hits)
+                    }
                 } else {
                     tr!("★ {} farm criteria met", v.farm_hits)
                 },
@@ -683,33 +688,54 @@ impl Render for ItemPopup {
                     let m = &s.config.map_info;
                     let (risks, farms) = (profiles::names::<Risk>(m).len(), profiles::names::<Farm>(m).len());
                     let (st1, st2) = (self.state.clone(), self.state.clone());
-                    let row = div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .child(profile_pill(
-                            "ws-risk",
-                            "☠",
-                            theme::danger(),
-                            tr!("Risk"),
-                            &m.profile,
-                            risks > 1,
-                            move |_, _, cx| st1.update(cx, |s, cx| s.next_map_profile(true, cx)),
-                        ))
-                        .child(profile_pill(
-                            "ws-farm",
-                            "★",
-                            theme::gold(),
-                            tr!("Farm"),
-                            &m.farm_profile,
-                            farms > 1,
-                            move |_, _, cx| st2.update(cx, |s, cx| s.next_map_profile(false, cx)),
-                        ))
-                        .when(risks > 1 || farms > 1, |d| {
-                            d.child(
-                                div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("click to switch")),
-                            )
-                        });
+                    // One profile of a kind: its pill opens the Maps page, where profiles are made.
+                    let open_maps = |state: &Entity<Pover>, cx: &mut App| {
+                        if let Some(main) = state.read(cx).windows.main {
+                            let _ = main.update(cx, |w, _, cx| {
+                                w.tab = Tab::Maps;
+                                cx.notify();
+                            });
+                        }
+                        state.update(cx, |s, cx| s.show_main(true, cx));
+                    };
+                    let row =
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(profile_pill(
+                                "ws-risk",
+                                "☠",
+                                theme::danger(),
+                                tr!("Risk"),
+                                &m.profile,
+                                risks > 1,
+                                move |_, _, cx| {
+                                    if risks > 1 {
+                                        st1.update(cx, |s, cx| s.next_map_profile(true, cx))
+                                    } else {
+                                        open_maps(&st1, cx)
+                                    }
+                                },
+                            ))
+                            .child(profile_pill(
+                                "ws-farm",
+                                "★",
+                                theme::gold(),
+                                tr!("Farm"),
+                                &m.farm_profile,
+                                farms > 1,
+                                move |_, _, cx| {
+                                    if farms > 1 {
+                                        st2.update(cx, |s, cx| s.next_map_profile(false, cx))
+                                    } else {
+                                        open_maps(&st2, cx)
+                                    }
+                                },
+                            ))
+                            .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(
+                                if risks > 1 || farms > 1 { tr!("click to switch") } else { tr!("click to edit") },
+                            ));
                     d.child(waystone(s, info, v, expanded, row, toggle))
                 }
                 None => d.child(header),

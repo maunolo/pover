@@ -61,7 +61,7 @@
   "Unfinished": "Incompleto",
   "Delete? Click again": "Excluir? Clique de novo",
   "Past runs ({})": "Corridas anteriores ({})",
-  "Finished runs show up here, and the fastest becomes your record.": "As corridas concluídas aparecem aqui, e a mais rápida vira o seu recorde.",
+  "No runs yet. Finished runs show up here with their act times: the fastest becomes your record, and you can export them to a spreadsheet or delete them.": "Nenhuma corrida ainda. As corridas concluídas aparecem aqui com os tempos de cada ato: a mais rápida vira o seu recorde, e dá para exportá-las para uma planilha ou apagá-las.",
   "Campaign runs": "Corridas da campanha",
   "manual pause": "pausa manual",
   "at login screen": "na tela de login",
@@ -93,7 +93,7 @@
   "You: level {} · Area: level {} ({})": "Você: nível {} · Área: nível {} ({})",
   "{}: no guide steps yet (the timer still times them)": "{}: ainda sem etapas no guia (o cronômetro ainda mede esses atos)",
   "{} of {} steps done": "{} de {} etapas feitas",
-  "Next act · the timer starts there": "Próximo ato · o cronômetro começa nele",
+  "Next act: the timer starts when you enter it": "Próximo ato: o cronômetro começa quando você entra nele",
   "Export to a spreadsheet (CSV)": "Exportar para planilha (CSV)",
   "Steps": "Etapas",
   "{} of {}": "{} de {}",
@@ -105,7 +105,6 @@
   "Far above you (right): less experience and harder monsters.": "Muito acima de você (direita): menos experiência e monstros mais fortes.",
   "Act {}: no guide steps yet (the timer still times them)": "Ato {}: ainda sem etapas no guia (o cronômetro continua marcando)",
   "Guide options": "Opções do guia",
-  "Over the game": "Sobre o jogo",
   "The current step and the timer in a small window over the game.": "A etapa atual e o cronômetro numa pequena janela sobre o jogo.",
   "Pickup": "Item útil",
   "{} · {} by now": "{} · {} até agora",
@@ -124,5 +123,7 @@
   "{} (any)": "{} (qualquer)",
   "Import again": "Importar de novo",
   "This is the guide you follow: importing it again gets its newest version.": "Este é o guia que você segue: importar de novo pega a versão mais nova.",
-  "Import a build on the Guide page →": "Importe uma build na página Guia →"
+  "Import a build on the Guide page →": "Importe uma build na página Guia →",
+  "{} of {} got": "{} de {} obtidos",
+  "Restart the guide? Click again": "Reiniciar o guia? Clique de novo"
 }

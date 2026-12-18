@@ -77,11 +77,17 @@ fn signed(d: f64) -> String {
     format!("{:+}", d.round() as i64)
 }
 
-/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. Whole
-/// points have no decimal, so "+20 pts" sits next to "+42 pts", and only a fraction shows one ("+0.8 pts").
+/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. At the
+/// values' own precision (whole points: "+170%" to "+212%" is "+42 pts"); only a change under a point shows a
+/// decimal ("+0.8 pts").
 fn points(d: f64) -> String {
-    let n = if (d - d.round()).abs() < 0.05 { format!("{:+}", d.round() as i64) } else { format!("{d:+.1}") };
+    let n = if d.abs() >= 1. { format!("{:+}", d.round() as i64) } else { format!("{d:+.1}") };
     tr!("{} pts", pover_core::i18n::decimal(&n))
+}
+
+/// A change in points of a stat shown with a decimal (crit chance "29.1%"): with that decimal too.
+fn tenths(d: f64) -> String {
+    tr!("{} pts", pover_core::i18n::decimal(&format!("{d:+.1}")))
 }
 
 /// A box of the column, with its title (and a faint note on the right).
@@ -265,8 +271,19 @@ fn resists(n: Numbers, ci: bool) -> Div {
                 } else {
                     label.to_string()
                 }))
+                // The change as a tinted pill: green or red, never read as the element's own colour above it.
                 .when_some(moved.filter(|_| n.trying() && !immune), |d, (t, c)| {
-                    d.child(div().font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(c)).child(t))
+                    d.child(
+                        div()
+                            .mt(px(2.))
+                            .px(px(4.))
+                            .rounded(px(3.))
+                            .bg(rgba(theme::with_alpha(c, 0.16)))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(c))
+                            .child(t),
+                    )
                 }),
         );
     }
@@ -358,13 +375,13 @@ pub(crate) fn stats_column(
         }))
         .children(
             crits
-                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), CRIT, Change::Plain(points)))
+                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths)))
                 .flatten(),
         )
         .children(
             lucky
                 .then(|| {
-                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(points))
+                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths))
                 })
                 .flatten(),
         )

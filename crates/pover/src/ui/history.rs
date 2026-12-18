@@ -24,7 +24,7 @@ fn small(text: impl Into<gpui::SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
 }
 
-/// "Today", "Yesterday" or "04/12/2026".
+/// "Today", "Yesterday", or the day in words like them: "Sunday, 14 December" (the year when it isn't this one).
 fn day_label(ms: u64, now: u64) -> String {
     let day = |t: u64| local_time(t).map(|(y, m, d, _, _)| (y, m, d));
     let this = day(ms);
@@ -33,7 +33,48 @@ fn day_label(ms: u64, now: u64) -> String {
     } else if this.is_some() && this == day(now.saturating_sub(DAY_MS)) {
         tr!("Yesterday").into()
     } else {
-        this.map(|(y, m, d)| format!("{d:02}/{m:02}/{y}")).unwrap_or_default()
+        let year_now = day(now).map(|(y, _, _)| y);
+        this.map(|(y, m, d)| {
+            let date = tr!("{}, {} {}", weekday_name(weekday(y.into(), m.into(), d.into())), d, month_name(m.into()));
+            if Some(y) == year_now { date } else { format!("{date} {y}") }
+        })
+        .unwrap_or_default()
+    }
+}
+
+/// The day of the week of a date, 0 for Sunday (Sakamoto's method).
+fn weekday(y: u32, m: u32, d: u32) -> u32 {
+    const T: [u32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = if m < 3 { y - 1 } else { y };
+    (y + y / 4 - y / 100 + y / 400 + T[(m as usize).clamp(1, 12) - 1] + d) % 7
+}
+
+fn weekday_name(w: u32) -> &'static str {
+    match w {
+        0 => tr!("Sunday"),
+        1 => tr!("Monday"),
+        2 => tr!("Tuesday"),
+        3 => tr!("Wednesday"),
+        4 => tr!("Thursday"),
+        5 => tr!("Friday"),
+        _ => tr!("Saturday"),
+    }
+}
+
+fn month_name(m: u32) -> &'static str {
+    match m {
+        1 => tr!("January"),
+        2 => tr!("February"),
+        3 => tr!("March"),
+        4 => tr!("April"),
+        5 => tr!("May"),
+        6 => tr!("June"),
+        7 => tr!("July"),
+        8 => tr!("August"),
+        9 => tr!("September"),
+        10 => tr!("October"),
+        11 => tr!("November"),
+        _ => tr!("December"),
     }
 }
 
@@ -229,6 +270,10 @@ impl MainWindow {
         if r.private {
             facts.push(small(tr!("searched in your browser"), theme::muted()));
         }
+        // Nothing listed: the way on, the same search with fewer filters on the site.
+        if !r.private && r.value.is_none() && r.listed == 0 {
+            facts.push(small(tr!("try fewer filters on the trade site"), theme::muted()));
+        }
         // "0 listed" would repeat "nothing listed".
         if !r.private && !(r.value.is_none() && r.listed == 0) {
             let text = match (r.bulk, r.listed) {
@@ -259,12 +304,18 @@ impl MainWindow {
             .py(px(6.))
             .cursor_pointer()
             .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
-            // The whole row opens its details; the arrow first, where the eye starts, says so.
+            // The whole row opens its details; the arrow first, in a button's box where the eye starts, says so.
             .child(
                 div()
-                    .w(px(16.))
+                    .size(px(22.))
                     .flex_none()
-                    .text_size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(if open { theme::accent() } else { theme::border_hi() }))
+                    .text_size(px(13.))
                     .text_color(rgb(if open { theme::accent() } else { theme::text() }))
                     .child(if open { "▾" } else { "▸" }),
             )
@@ -311,12 +362,20 @@ impl MainWindow {
                     .gap(px(1.))
                     // A price in large type; no price ("nothing listed", "private league") as a quiet tag.
                     .child(if r.value.is_some() {
+                        // A bulk check prices one of the currency: "each" says so.
                         div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(value_color))
-                            .child(r.value_label())
+                            .flex()
+                            .items_baseline()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(value_color))
+                                    .child(r.value_label()),
+                            )
+                            .when(r.bulk, |d| d.child(small(tr!("each"), theme::muted())))
                     } else {
                         chip(r.value_label(), theme::muted())
                     })
@@ -360,7 +419,7 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .gap(px(3.))
-                    .pl(px(78.))
+                    .pl(px(84.))
                     .pr(px(10.))
                     .pb(px(8.))
                     .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()))
@@ -371,5 +430,18 @@ impl MainWindow {
             );
         }
         row
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_of_the_week() {
+        // 14 December 2026 is a Monday; 1 January 2000 a Saturday; 29 February 2024 a Thursday.
+        assert_eq!(weekday(2026, 12, 14), 1);
+        assert_eq!(weekday(2000, 1, 1), 6);
+        assert_eq!(weekday(2024, 2, 29), 4);
     }
 }

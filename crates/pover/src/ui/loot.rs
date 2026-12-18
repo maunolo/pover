@@ -159,6 +159,18 @@ fn describe(c: &Change, tiers: &[TierList]) -> String {
     }
 }
 
+/// The day Path of Exile 2 1.0 came out: a filter its maker last changed before it doesn't know 1.0's items.
+const RELEASE_1_0: &str = "2026-12-11";
+
+/// "2025-04-07" as the page writes dates ("07/04/2025").
+fn day(iso: &str) -> String {
+    let mut p = iso.splitn(3, '-');
+    match (p.next(), p.next(), p.next()) {
+        (Some(y), Some(m), Some(d)) if y.len() == 4 => format!("{d}/{m}/{y}"),
+        _ => iso.to_string(),
+    }
+}
+
 /// What the page shows, read from the state at once (the listeners need the window's context free).
 struct View {
     name: String,
@@ -384,13 +396,16 @@ impl MainWindow {
         if title != v.name && !v.name.is_empty() {
             about.push(tr!("\"{}\" in your account", v.name));
         }
+        // The maker's own version (NeverSink's "0.7.0"), not Pover's.
         if !v.version.is_empty() {
-            about.push(tr!("filter version {}", v.version));
+            about.push(tr!("its maker's version {}", v.version));
         }
         if !v.updated.is_empty() {
-            about.push(tr!("updated by its maker {}", v.updated));
+            about.push(tr!("updated by its maker {}", day(&v.updated)));
         }
         about.push(tr!("imported {}", date_time(v.imported)));
+        // Made before 1.0: the new item classes and currencies aren't in it.
+        let old = !v.updated.is_empty() && v.updated.as_str() < RELEASE_1_0;
         let edits = v.changes.len();
         let folder = v.folder.clone();
         let reset_armed = self.armed("loot-reset");
@@ -465,7 +480,13 @@ impl MainWindow {
                         }))
                     }),
             )
-            .child(note(hint, hint_color));
+            .child(note(hint, hint_color))
+            .when(old, |d| {
+                d.child(note(
+                    tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade, then Update."),
+                    theme::warn(),
+                ))
+            });
         if let Some(newer) = v.newer.clone() {
             card = card.child(
                 div()
@@ -544,10 +565,6 @@ impl MainWindow {
                 theme::muted(),
             ));
         }
-        box_ = box_.child(note(
-            tr!("FilterBlade: \"Save & Sync\" puts the filter in your account, and the game downloads it once it starts; \"Download\" saves a file, to put in the game's filter folder."),
-            theme::faint(),
-        ));
         let files: Vec<FilterFile> = v.files.iter().filter(|f| !f.name.starts_with("Pover - ")).cloned().collect();
         let Some(folder) = v.folder.clone() else {
             return box_.child(note(tr!("Windows didn't say where your Documents folder is."), theme::danger()));
@@ -572,7 +589,7 @@ impl MainWindow {
             ));
         let missing = note(
             tr!(
-                "Not listed? After \"Save & Sync\" on FilterBlade, start the game once so it downloads the filter; or put a downloaded .filter file in this folder. Then press Look again."
+                "Not listed? FilterBlade's \"Save & Sync\" puts the filter in your account: start the game once so it downloads it. Its \"Download\" saves a .filter file: put it in this folder. Then press Look again."
             ),
             theme::faint(),
         );
@@ -616,16 +633,20 @@ impl MainWindow {
                             )),
                     )
                     .when(in_use, |d| d.child(chip(tr!("in use"), theme::good())))
-                    .child(button(
-                        ("loot-import-file", i),
-                        tr!("Import"),
-                        cx.listener(move |this, _, _, cx| {
+                    .child({
+                        let click = cx.listener(move |this, _, _, cx| {
                             this.pages.loot_import = false;
                             this.pages.loot_pick = None;
                             this.pages.loot_look = None;
                             this.state.update(cx, |s, cx| s.loot_import(&file, cx));
-                        }),
-                    )),
+                        });
+                        // Nothing imported yet: importing is the page's one action, in the accent.
+                        if first {
+                            primary_button(("loot-import-file", i), tr!("Import"), click).into_any_element()
+                        } else {
+                            button(("loot-import-file", i), tr!("Import"), click).into_any_element()
+                        }
+                    }),
             );
         }
         box_.child(rows).child(missing).child(where_)
@@ -695,16 +716,20 @@ impl MainWindow {
                     .gap(px(4.))
                     .child(note(tr!("Move {} to:", c.base), theme::muted()));
                 for (i, t) in l.tiers.iter().enumerate().filter(|(_, t)| !t.bases.is_empty()) {
-                    // Where it is now, in its place among the others.
+                    // Where it is now, in its place among the others: framed, "now" inside the frame.
                     if t.name == tier.name {
                         moves = moves.child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(3.))
-                                .opacity(0.55)
+                                .gap(px(4.))
+                                .px(px(3.))
+                                .py(px(2.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(rgb(theme::accent()))
                                 .child(label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
-                                .child(small(tr!("now"), theme::muted())),
+                                .child(small(tr!("now"), theme::accent_hi())),
                         );
                         continue;
                     }
@@ -824,13 +849,20 @@ impl MainWindow {
             return box_.child(note(tr!("No base or tier list matches."), theme::muted()));
         }
         let Some(list) = &v.list else { return box_ };
+        // The list as the index names it: its group and its own name ("Currency › General").
+        let heading = v
+            .lists
+            .iter()
+            .find(|r| r.list == list.list)
+            .map(|r| if r.group.is_empty() { r.name.clone() } else { format!("{} › {}", r.group, r.name) })
+            .unwrap_or_else(|| filter::list_label(&list.list));
         // Which list the tiers are of: its name stays in view even when the list on the left is scrolled.
         let mut tiers = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.)).child(
             div()
                 .flex()
                 .items_baseline()
                 .gap(px(8.))
-                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(filter::list_label(&list.list)))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(heading))
                 .child(small(tr!("{} tiers", list.tiers.len()), theme::faint())),
         );
         if let Some((l, base, _)) = &self.pages.loot_pick
@@ -897,6 +929,10 @@ impl MainWindow {
                 theme::faint(),
             ))
             .children(extras(&t.style, &i.to_string()))
+            // NeverSink's catch-all, loud on purpose so nothing goes unseen: said in words.
+            .when(t.names.iter().any(|n| n == "restex"), |d| {
+                d.child(small(tr!("catch-all: the items no other tier names"), theme::muted()))
+            })
             .child(div().flex_1());
         // The base picked goes here.
         if let Some((l, base, from)) = pick.clone()

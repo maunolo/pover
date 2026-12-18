@@ -772,11 +772,11 @@ pub struct Gem {
     pub color: Option<String>,
     #[serde(default)]
     pub lineage: bool,
-    /// A support's share of the main skill's boss DPS and map hit, in percent: how much less without it.
+    /// A support's share of the main skill's boss DPS and map DPS, in percent: how much less without it.
     #[serde(default)]
     pub adds_dps: Option<f64>,
     #[serde(default)]
-    pub adds_hit: Option<f64>,
+    pub adds_map: Option<f64>,
     /// The skill an item or a passive grants ("item", "passive"): PoB sets its level, so it can't be changed.
     #[serde(default)]
     pub granted: Option<String>,
@@ -922,7 +922,7 @@ pub struct SkillGroup {
 
 impl SkillGroup {
     /// Its skills' names to show. A name the group has twice (Living Lightning, triggered by attacks and by spells)
-    /// takes the word its id has and the other's hasn't: "Living Lightning (attack)", "Living Lightning (spell)";
+    /// takes the word its id has and the other's hasn't: "Living Lightning (Attack)", "Living Lightning (Spell)";
     /// "War Banner", "War Banner (reservation)". Without one, a number: "Living Lightning (2)".
     pub fn skill_labels(&self) -> Vec<String> {
         // "TriggeredLivingLightningAttackPlayerTwo" → its words, less those every skill id has.
@@ -955,7 +955,7 @@ impl SkillGroup {
                     .collect();
                 let own: Vec<&String> = mine.iter().filter(|w| others.iter().all(|o| !o.contains(w))).collect();
                 if !own.is_empty() {
-                    let suffix = own.iter().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ");
+                    let suffix = own.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ");
                     return format!("{name} ({})", skill_word(&suffix));
                 }
                 // The other one has a word of its own: this one is the plain one.
@@ -971,13 +971,14 @@ impl SkillGroup {
     }
 }
 
-/// A word of a skill's id that tells it from another of the same name, in Pover's language.
+/// A word of a skill's id that tells it from another of the same name, in Pover's language, capitalised as the game
+/// writes its own variants ("Living Bolt (Attack)").
 fn skill_word(word: &str) -> String {
     match word {
-        "attack" => crate::tr!("attack").to_string(),
-        "spell" => crate::tr!("spell").to_string(),
-        "active" => crate::tr!("active").to_string(),
-        "reservation" => crate::tr!("reservation").to_string(),
+        "Attack" => crate::tr!("Attack").to_string(),
+        "Spell" => crate::tr!("Spell").to_string(),
+        "Active" => crate::tr!("Active").to_string(),
+        "Reservation" => crate::tr!("Reservation").to_string(),
         other => other.to_string(),
     }
 }
@@ -1188,10 +1189,21 @@ pub struct WornItem {
     /// The augment in each socket (its name; "" for none).
     pub runes: Vec<String>,
     pub corrupted: bool,
+    /// A weapon's own DPS, as Path of Building's item tooltip has it.
+    pub dps: Option<WeaponDps>,
 }
 
-/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated",
-/// "crafted" or "unsupported".
+/// A weapon's DPS: all of it, its physical and its elemental part.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct WeaponDps {
+    pub total: f64,
+    pub physical: f64,
+    pub elemental: f64,
+}
+
+/// A mod line of an item, with its kind: "enchant", "rune", "implicit", "explicit", "fractured", "desecrated" or
+/// "crafted".
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ItemLine {
@@ -1201,6 +1213,8 @@ pub struct ItemLine {
     pub explicit: bool,
     /// Its side ("prefix", "suffix"), when PoB knows it.
     pub affix: Option<String>,
+    /// Path of Building doesn't calculate it (yet): it changes nothing in the build's numbers.
+    pub unsupported: bool,
 }
 
 /// What each line of an item would add to the build, in the order asked ([`Request::Lines`]).
@@ -1514,10 +1528,10 @@ mod skill_label_tests {
         );
         assert_eq!(
             g.skill_labels(),
-            ["Ethereal Knives", "Living Lightning (attack)", "Living Bolt (Attack)", "Living Lightning (spell)"]
+            ["Ethereal Knives", "Living Lightning (Attack)", "Living Bolt (Attack)", "Living Lightning (Spell)"]
         );
         let g = group(&["War Banner", "War Banner"], &["WarBannerPlayer", "WarBannerReservationPlayer"]);
-        assert_eq!(g.skill_labels(), ["War Banner", "War Banner (reservation)"]);
+        assert_eq!(g.skill_labels(), ["War Banner", "War Banner (Reservation)"]);
         // No ids (an older answer): numbered.
         let g = group(&["Convalescence", "Convalescence"], &[]);
         assert_eq!(g.skill_labels(), ["Convalescence", "Convalescence (2)"]);

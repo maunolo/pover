@@ -363,24 +363,38 @@ local function modLines(item)
 				if text and text ~= "" then
 					local kind = list[2]
 					local explicit = list[2] == "explicit"
-					if modLine.extra then
-						-- PoB doesn't calculate it: without PoB's note, the kind says so.
+					-- PoB doesn't calculate it: without PoB's note, a flag says so (the line keeps its kind).
+					local unsupported = modLine.extra and true or nil
+					if unsupported then
 						text = text:gsub("%s*%(Not supported in PoB yet%)$", "")
-						kind = "unsupported"
-					elseif explicit then
+					end
+					if explicit then
 						kind = (modLine.fractured and "fractured") or (modLine.desecrated and "desecrated")
 							or (modLine.crafted and "crafted") or kind
 					end
 					-- An explicit line's side, when PoB knows it.
 					local affix = explicit and ((modLine.prefix and "prefix") or (modLine.suffix and "suffix")) or nil
 					for line in text:gmatch("[^\n]+") do
-						lines[#lines + 1] = obj({ text = line, kind = kind, explicit = explicit or nil, affix = affix })
+						lines[#lines + 1] = obj({
+							text = line, kind = kind, explicit = explicit or nil, affix = affix, unsupported = unsupported,
+						})
 					end
 				end
 			end
 		end
 	end
 	return lines
+end
+
+-- A weapon's own DPS as PoB's item tooltip has it (total, physical, elemental), from the hand it's in; nil for
+-- what isn't a weapon.
+local function weaponDps(item)
+	local data = item.weaponData and (item.weaponData[1] or item.weaponData[2])
+	local total = data and num(data.TotalDPS)
+	if not total or total <= 0 then
+		return nil
+	end
+	return obj({ total = total, physical = num(data.PhysicalDPS) or 0, elemental = num(data.ElementalDPS) or 0 })
 end
 
 -- Every item worn, for the Build page's inventory: every weapon set's, the equipment, flasks, charms, the jewels in
@@ -413,6 +427,7 @@ local function worn()
 				sockets = num(item.itemSocketCount),
 				runes = runes,
 				corrupted = item.corrupted and true or nil,
+				dps = weaponDps(item),
 			})
 		end
 	end
@@ -1406,7 +1421,7 @@ local function gemColor(gemData)
 end
 
 -- One group's gems (p.group, else the main skill's), and what each support adds to the main skill: its boss DPS
--- and map hit without it.
+-- and map DPS without it (DPS on maps too: a support of speed adds nothing to a hit).
 function commands.skill(p)
 	needBuild()
 	local index = tonumber(p.group) or build.mainSocketGroup
@@ -1441,14 +1456,14 @@ function commands.skill(p)
 	for _, context in ipairs(contexts()) do
 		setContext(context)
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
-		local key = context == "map" and "Hit" or "Dps"
+		local key = "Dps"
 		local before = pick(base)[key]
 		for _, s in ipairs(supports) do
 			s.gem.enabled = false
 			local ok, out = pcall(calcFunc, nil, false, FAST)
 			s.gem.enabled = true
 			if ok then
-				s.out[context == "map" and "adds_hit" or "adds_dps"] = pct(pick(out)[key], before)
+				s.out[context == "map" and "adds_map" or "adds_dps"] = pct(pick(out)[key], before)
 			end
 		end
 	end

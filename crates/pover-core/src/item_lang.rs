@@ -487,7 +487,8 @@ pub fn pt_property(text: &str) -> String {
     if label.trim() == "Requires" {
         return format!("{pt}:{}", pt_requirements(value));
     }
-    format!("{pt}:{value}")
+    // A weapon's DPS with its hits ("Physical DPS: 80 · hit 43-80"): the hits in the label's language too.
+    format!("{pt}:{}", value.replace("· hit ", "· acerto "))
 }
 
 /// Requirements as the Portuguese client writes them ("Level 55, 30 Dex" → "Nível 55, 30 Des").
@@ -1015,6 +1016,7 @@ Corrompido";
         assert_eq!(d.pt_name("Gold Ring"), Some("Anel de Ouro"));
         assert_eq!(pt_property("Armour: 147 (augmented)"), "Armadura: 147 (augmented)");
         assert_eq!(pt_property("Physical DPS: 120"), "DPS Físico: 120");
+        assert_eq!(pt_property("Physical DPS: 80 · hit 43-80"), "DPS Físico: 80 · acerto 43-80");
         assert_eq!(pt_property("Whatever: 1"), "Whatever: 1");
         assert_eq!(pt_property("Requires: Level 55, 30 Dex, 12 Int"), "Requer: Nível 55, 30 Des, 12 Int");
     }

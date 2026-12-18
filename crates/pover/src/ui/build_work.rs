@@ -140,6 +140,34 @@ fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
     }
 }
 
+/// A weapon's DPS on its card, as the game's tooltip puts it first: the total, then its physical and elemental parts.
+fn dps_line((total, physical, elemental): (f64, f64, f64)) -> Div {
+    let n = |v: f64| trade::format_number((v * 10.).round() / 10.);
+    let mut parts = Vec::new();
+    if physical > 0. {
+        parts.push(tr!("{} physical", n(physical)).to_string());
+    }
+    if elemental > 0. {
+        parts.push(tr!("{} elemental", n(elemental)).to_string());
+    }
+    div()
+        .flex()
+        .items_baseline()
+        .gap(px(6.))
+        .px(px(10.))
+        .pt(px(4.))
+        .child(small(tr!("DPS"), theme::faint()))
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::text()))
+                .child(n(total)),
+        )
+        .when(!parts.is_empty(), |d| d.child(small(parts.join(" · "), theme::muted())))
+}
+
 /// A card of the upgrades: the item's picture, name and base, a badge, what it changes, its mods, and a foot.
 struct Card {
     picture: AnyElement,
@@ -148,15 +176,17 @@ struct Card {
     base: Option<String>,
     badge: Option<(String, u32)>,
     middle: Option<Div>,
-    /// Its lines and their kinds ("implicit", "rune"...).
-    lines: Vec<(String, String)>,
+    /// A weapon's DPS: all of it, physical, elemental.
+    dps: Option<(f64, f64, f64)>,
+    /// Its lines, their kinds ("implicit", "rune"...) and whether Path of Building leaves them out.
+    lines: Vec<(String, String, bool)>,
     foot: Option<Div>,
 }
 
 impl Card {
     fn build(self, id: impl Into<gpui::ElementId>, picked: bool, mine: bool) -> Stateful<Div> {
         let lines = div().flex().flex_col().gap(px(1.)).px(px(10.)).py(px(6.)).children(item_lines(
-            self.lines.iter().map(|(t, k)| (t.as_str(), k.as_str())),
+            self.lines.iter().map(|(t, k, u)| (t.as_str(), k.as_str(), *u)),
             11.5,
             false,
         ));
@@ -200,6 +230,7 @@ impl Card {
                     .children(self.badge.map(|(t, c)| chip(t, c))),
             )
             .children(self.middle)
+            .children(self.dps.map(dps_line))
             .child(div().flex_1().child(lines))
             .children(self.foot.map(|f| f.px(px(8.)).py(px(6.)).border_t_1().border_color(rgb(theme::border()))))
     }
@@ -381,6 +412,7 @@ impl MainWindow {
         let ranked: Vec<Upgrade> = u.ranked().into_iter().cloned().collect();
         let more = u.more_to_fetch() && !u.fetching;
         let none_better = u.none_better();
+        let none_yet = u.none_better_yet();
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let preview = self.pages.pob_preview.clone();
         let show_mods = self.pages.pob_up_mods;
@@ -508,7 +540,8 @@ impl MainWindow {
                 name_color: rarity(w),
                 badge: Some((tr!("You wear").to_uppercase(), theme::muted())),
                 middle: None,
-                lines: w.lines.iter().map(|l| (l.text.clone(), l.kind.clone())).collect(),
+                lines: w.lines.iter().map(|l| (l.text.clone(), l.kind.clone(), l.unsupported)).collect(),
+                dps: w.dps.map(|d| (d.total, d.physical, d.elemental)),
                 foot: None,
             };
             grid = grid.child(card.build("pob-up-mine", false, true));
@@ -531,22 +564,44 @@ impl MainWindow {
             .child(info)
             .when(show_mods, |d| d.children(mods))
             .children(problem)
-            .child(grid)
-            .when(none_better, |d| {
-                // "Raise the top price" only when there is one.
-                d.child(text(
-                    if capped {
-                        tr!(
-                            "None of these beats what you wear overall (gains and losses together): raise the top price, or search again later."
-                        )
-                    } else {
-                        tr!(
-                            "None of these beats what you wear overall (gains and losses together): look for something else, or search again later."
-                        )
-                    },
-                    theme::muted(),
-                ))
+            // Over the cards, where it's read first: every card says WORSE, and this says what to do about it.
+            .when(none_better || none_yet, |d| {
+                let say = if none_yet {
+                    tr!("None of those compared so far beats what you wear: the rest are being compared.")
+                } else if capped {
+                    // "Raise the top price" only when there is one.
+                    tr!(
+                        "None of these beats what you wear overall (gains and losses together): raise the top price, or search again later."
+                    )
+                } else {
+                    tr!(
+                        "None of these beats what you wear overall (gains and losses together): look for something else, or search again later."
+                    )
+                };
+                d.child(
+                    div()
+                        .px(px(10.))
+                        .py(px(7.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(rgb(theme::border_hi()))
+                        .bg(rgb(theme::panel_hi()))
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(div().flex_1().min_w(px(200.)).child(text(say, theme::muted())))
+                        // The other things to look for, a click away.
+                        .when(none_better, |d| {
+                            d.child(link(
+                                "pob-up-other-focus",
+                                tr!("Look for something else…"),
+                                cx.listener(|this, _, _, cx| this.pob_toggle_menu(BuildMenu::Focus, cx)),
+                            ))
+                        }),
+                )
             })
+            .child(grid)
             .when(more, |d| {
                 d.child(link(
                     "pob-up-more",
@@ -643,7 +698,13 @@ impl MainWindow {
                 None => None,
             },
             middle,
-            lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_kind(x.kind, x.origin).to_string())).collect(),
+            lines: l
+                .item
+                .lines
+                .iter()
+                .map(|x| (x.text.clone(), listed_kind(x.kind, x.origin).to_string(), false))
+                .collect(),
+            dps: l.item.dps,
             foot: Some(foot),
         };
         let id = l.id.clone();

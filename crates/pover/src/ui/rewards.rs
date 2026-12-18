@@ -170,11 +170,11 @@ impl MainWindow {
                 .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).child(tr!("Act {}", a)))
                 .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
                 .child(
-                    div()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::muted()))
-                        .child(format!("{got_in_act}/{}", all_in_act.len())),
+                    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
+                        "{} of {} got",
+                        got_in_act,
+                        all_in_act.len()
+                    )),
                 )
                 .child(div().w(px(14.)).text_color(rgb(theme::faint())).child(if closed { "▸" } else { "▾" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -254,6 +254,8 @@ impl MainWindow {
         let step_id = r.step.map(|s| s.id.clone());
         let missed = r.behind && !got;
         let color = bonus_color(&b.cat);
+        // Details only when there is more than the row shows: the choices, a warning, or a long "how".
+        let more = !b.options.is_empty() || b.warn.is_some() || b.how.chars().count() > 150;
         let line = div()
             .id(("rw-row", i))
             .flex()
@@ -262,7 +264,7 @@ impl MainWindow {
             .px(px(6.))
             .py(px(5.))
             .rounded(px(4.))
-            .cursor_pointer()
+            .when(more, |d| d.cursor_pointer())
             .hover(|d| d.bg(rgb(theme::panel_hi())))
             .when(r.now, |d| {
                 d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
@@ -278,16 +280,7 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            .child(
-                div()
-                    .w(px(130.))
-                    .flex_none()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(rgb(theme::muted()))
-                    .child(b.place.clone()),
-            )
-            .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
+            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(kind_label(r.kind), color)))
             // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
@@ -295,12 +288,21 @@ impl MainWindow {
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
+                    // The reward first, then where (grey), as the Campaign page writes a step and its area.
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if got { theme::muted() } else { theme::text() }))
-                            .child(pover_core::i18n::game_text(&b.title)),
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(px(8.))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if got { theme::muted() } else { theme::text() }))
+                                    .child(pover_core::i18n::game_text(&b.title)),
+                            )
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(b.place.clone())),
                     )
                     .when(!open, |d| {
                         d.child(
@@ -336,13 +338,21 @@ impl MainWindow {
                         })),
                 )
             })
-            .child(div().w(px(14.)).text_color(rgb(theme::muted())).child(if open { "▾" } else { "▸" }))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if !this.pages.rw_open.remove(&i) {
-                    this.pages.rw_open.insert(i);
-                }
-                cx.notify();
-            }));
+            .child(
+                div()
+                    .w(px(14.))
+                    .flex_none()
+                    .text_color(rgb(theme::muted()))
+                    .when(more, |d| d.child(if open { "▾" } else { "▸" })),
+            )
+            .when(more, |d| {
+                d.on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.pages.rw_open.remove(&i) {
+                        this.pages.rw_open.insert(i);
+                    }
+                    cx.notify();
+                }))
+            });
         let mut row = div().flex().flex_col().child(line);
         if open {
             let mut details = div()

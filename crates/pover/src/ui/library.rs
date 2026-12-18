@@ -473,7 +473,7 @@ impl MainWindow {
             .mb(px(8.))
             .child(div().flex().items_center().gap(px(6.)).child(div().w(px(16.))).child(
                 div().text_size(px(11.)).text_color(rgb(theme::accent())).child(tr!(
-                    "Editing \"{}\" · changes apply as you type",
+                    "Editing \"{}\": Save keeps the changes, Cancel puts it back as it was",
                     before.as_ref().map_or(search.name.as_str(), |b| b.name.as_str())
                 )),
             ))

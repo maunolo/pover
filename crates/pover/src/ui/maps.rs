@@ -713,10 +713,17 @@ impl MainWindow {
                                     div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(e)
                                 })),
                         )
+                        // A waystone property only helps: no skulls to give, said in words.
                         .child(div().w(px(58.)).flex_none().child(if prop {
-                            div().text_color(rgb(theme::faint())).child("—")
+                            div()
+                                .id(ElementId::Name(format!("norisk:{id}").into()))
+                                .text_size(px(10.))
+                                .text_color(rgb(theme::faint()))
+                                .child(tr!("no risk"))
+                                .tooltip(tip(vec![tr!("Waystone properties only help: rate them under Find.").into()]))
+                                .into_any_element()
                         } else {
-                            skull_buttons(&id, sk, cx)
+                            skull_buttons(&id, sk, cx).into_any_element()
                         }))
                         .child(div().w(px(52.)).flex_none().child(if id == "000" {
                             div().text_color(rgb(theme::faint())).child("—")
@@ -725,27 +732,39 @@ impl MainWindow {
                         }))
                         .child(
                             div()
-                                .w(px(56.))
+                                .w(px(76.))
                                 .flex_none()
+                                .flex()
                                 .text_size(px(11.))
+                                .whitespace_nowrap()
                                 // One look for the three: Shown and Hidden switch on a click, Always doesn't.
                                 .when(prop, |d| {
                                     d.child(
                                         div()
                                             .id(ElementId::Name(format!("eye:{id}").into()))
-                                            .text_color(rgb(theme::muted()))
-                                            .child(tr!("◉ Always"))
+                                            .text_color(rgb(theme::faint()))
+                                            .child(tr!("always"))
                                             .tooltip(tip(vec![tr!("Waystone properties always show.").into()])),
                                     )
                                 })
                                 .when(!prop, |d| {
                                     d.child(
+                                        // A small switch: framed, so it reads as something to click.
                                         div()
                                             .id(ElementId::Name(format!("eye:{id}").into()))
                                             .cursor_pointer()
+                                            .px(px(5.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(rgb(theme::border_hi()))
                                             .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
-                                            .hover(|d| d.text_color(rgb(theme::accent())))
+                                            .hover(|d| {
+                                                d.text_color(rgb(theme::accent())).border_color(rgb(theme::accent()))
+                                            })
                                             .child(if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") })
+                                            .tooltip(tip(vec![
+                                                tr!("Click to show it in the waystone popup or leave it out.").into(),
+                                            ]))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
                                             })),
@@ -787,7 +806,7 @@ impl MainWindow {
                     .child(div().flex_1().child(tr!("MODIFIER")))
                     .child(div().w(px(58.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
-                    .child(div().w(px(56.)).child(tr!("IN POPUP")))
+                    .child(div().w(px(76.)).child(tr!("IN THE POPUP")))
                     .child(div().w(px(56.))),
             )
             .children(rows)
@@ -929,7 +948,10 @@ impl MainWindow {
                     .text_color(rgb(theme::muted()))
                     .child(tr!("No modifier with that many skulls. Mark them in Profiles."))
             } else {
-                name_chips(&avoid, theme::danger())
+                // Light text, the red only around it: red on dark red is hard to read.
+                div().flex().flex_wrap().gap(px(4.)).children(
+                    names(&avoid).into_iter().map(|n| chip(n, theme::danger()).text_color(rgb(theme::text()))),
+                )
             });
         let find_box = panel()
             .flex_1()
@@ -1005,74 +1027,79 @@ impl MainWindow {
         }));
         let text = result.text.clone();
         let empty = text.is_empty();
-        let result_box =
-            panel()
-                .child(section_title(tr!("Search summary")))
-                .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
-                .child(div().flex().child(link(
-                    "s-show",
-                    if show { tr!("</> Hide the search") } else { tr!("</> See the search") },
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.show_search = !this.pages.show_search;
-                        cx.notify();
-                    }),
-                )))
-                .when(show, |d| {
-                    d.child(
-                        div()
-                            .px(px(8.))
-                            .py(px(6.))
-                            .rounded(px(4.))
-                            .bg(rgb(theme::bg()))
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(12.))
-                            .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
-                            .child(if empty {
-                                div().child(tr!("Nothing to search yet…"))
-                            } else {
-                                regex_text(&result.text)
-                            }),
-                    )
+        // Like the other builders' searches: its length and Copy at the top right, always in view.
+        let copy = if empty {
+            button("s-copy", tr!("Copy"), |_, _, _| {}).opacity(0.5).into_any_element()
+        } else {
+            primary_button(
+                "s-copy",
+                if len > SEARCH_LIMIT { tr!("Copy anyway") } else { tr!("Copy") },
+                cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+            )
+            .into_any_element()
+        };
+        let result_box = panel()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().child(section_title(tr!("Search summary"))))
                     .child(
                         div()
-                            .flex()
-                            .gap(px(8.))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
+                            .child(format!("{len}/{SEARCH_LIMIT}")),
+                    )
+                    .child(copy),
+            )
+            .children(summary.into_iter().map(|l| div().text_size(px(12.)).child(l)))
+            .child(div().flex().child(link(
+                "s-show",
+                if show { tr!("</> Hide the search") } else { tr!("</> See the search") },
+                cx.listener(|this, _, _, cx| {
+                    this.pages.show_search = !this.pages.show_search;
+                    cx.notify();
+                }),
+            )))
+            .when(show, |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .rounded(px(4.))
+                        .bg(rgb(theme::bg()))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(if empty { theme::faint() } else { theme::accent_hi() }))
+                        .child(if empty {
+                            div().child(tr!("Nothing to search yet…"))
+                        } else {
+                            regex_text(&result.text)
+                        }),
+                )
+                .when(!left_out.is_empty(), |d| {
+                    d.child(
+                        div()
                             .text_size(px(11.))
-                            .child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
-                                    .child(format!("{len} / {SEARCH_LIMIT}")),
-                            )
-                            .when(!left_out.is_empty(), |d| {
-                                d.child(div().text_color(rgb(theme::warn())).child(tr!(
-                                    "Left out (no unique text, or over the limit): {}.",
-                                    left_out.join(", ")
-                                )))
-                            }),
+                            .text_color(rgb(theme::warn()))
+                            .child(tr!("Left out (no unique text, or over the limit): {}.", left_out.join(", "))),
                     )
-                    .when(!result.pieces.is_empty(), |d| {
-                        d.child(section_title(tr!("What each piece finds"))).child(pieces).child(
-                            div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                                "Each piece is a bit of text only that modifier has among waystone modifiers."
-                            )),
-                        )
-                    })
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                        "In the stash, the map device or at a vendor: Ctrl+F and paste. Waystones that match light up."
-                    )))
                 })
-                .child(div().flex().child(if empty {
-                    button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
-                } else {
-                    primary_button(
-                        "s-copy",
-                        tr!("Copy search"),
-                        cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+                .when(!result.pieces.is_empty(), |d| {
+                    d.child(section_title(tr!("What each piece finds"))).child(pieces).child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Each piece is a bit of text only that modifier has among waystone modifiers.")),
                     )
-                    .into_any_element()
-                }))
-                .children(extra);
+                })
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                    "In the stash, the map device or at a vendor: Ctrl+F and paste. Waystones that match light up."
+                )))
+            })
+            .children(extra);
 
         div()
             .flex()
@@ -1162,9 +1189,9 @@ impl MainWindow {
                         ))
                     })
                     .when(editing.is_none(), |d| {
-                        d.child(primary_button(
+                        d.child(button(
                             "ws-save",
-                            tr!("Save to library"),
+                            tr!("Save"),
                             cx.listener(|this, _, _, cx| this.waystone_save(false, cx)),
                         ))
                     }),

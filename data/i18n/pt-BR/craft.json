@@ -238,5 +238,10 @@
   "adds {}": "adiciona {}",
   "removes {}": "remove {}",
   "the modifiers stay": "os modificadores ficam",
-  "Other": "Outros"
+  "Other": "Outros",
+  "Max ({}%)": "Máx. ({}%)",
+  "No match in: {}": "Nada encontrado em: {}",
+  "share": "parte",
+  "The currency it changes can't be used on the item now.": "A moeda que ele altera não pode ser usada no item agora.",
+  "greyed: not usable on the item now (hover one for why)": "em cinza: não dá para usar no item agora (passe o mouse para ver por quê)"
 }

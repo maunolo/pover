@@ -213,18 +213,18 @@ impl Render for StashStrip {
             .gap(px(8.))
             .px(px(6.))
             .child(folder)
-            .when(!league.is_empty(), |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(league))
-            })
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
-            // What to do, and what the gold tags mean.
+            // What to do, what a tag is (one item's price: the stack isn't read) and what the gold ones mean.
             .child(div().flex_1())
             .child(
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(theme::muted()))
-                    .child(tr!("Pick the tab open in game: the prices go on its boxes · gold: the 3 most valuable")),
-            );
+                    .child(tr!("Pick the tab open in game · prices are for one item · gold: the 3 most valuable")),
+            )
+            .when(!league.is_empty(), |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("League: {}", league)))
+            });
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }
 }

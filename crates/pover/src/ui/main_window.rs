@@ -563,7 +563,8 @@ impl MainWindow {
         match page {
             // After the page's first layout: the scroll needs its own place on screen to aim right.
             "settings-hud" | "settings-price" => {
-                let k = if page == "settings-hud" { 5 } else { 8 };
+                use crate::ui::settings::section;
+                let k = if page == "settings-hud" { section::HUD } else { section::PRICE };
                 self.pages.settings_section = Some(k);
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
@@ -663,7 +664,7 @@ impl MainWindow {
             b.toggle_mod("traps", "+# to Level of all Trap Skills");
             b.toggle_mod("traps", "+# to Trap Limit");
         }
-        self.pages.catalog_open = page == "maps-catalog";
+        self.pages.catalog_open = matches!(page, "maps" | "maps-catalog");
         self.pages.maps_tab = match page {
             "maps-search" => MapsTab::Search,
             "maps-runs" => MapsTab::Runs,
@@ -1210,8 +1211,11 @@ impl MainWindow {
                         bonus_color(&b.cat),
                     ));
                 }
+                // A bullet only for a list: one note reads as a sentence, as on the other steps.
+                let list = st.notes.len() > 1;
                 for n in &st.notes {
-                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(format!("· {n}")));
+                    let n = if list { format!("· {n}") } else { n.clone() };
+                    text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(n));
                 }
                 for (n, o) in st.optionals.iter().enumerate() {
                     text = text.child(check(
@@ -1334,11 +1338,16 @@ impl MainWindow {
         let run_acts = s.timer.state.run.as_ref().map(|r| r.acts.clone()).unwrap_or_default();
         let current_act = s.timer.state.current_act;
         let (toggle_state, reset_state) = (self.state.clone(), self.state.clone());
-        let splits = div().flex().flex_col().gap(px(2.)).children((1..=last_act).map(|a| {
+        // Without a record to show beside them, the acts take two columns: the card stays short enough for the
+        // column to fit a small window.
+        let two = best.iter().all(Option::is_none);
+        let splits = div().flex().flex_wrap().gap_y(px(2.)).children((1..=last_act).map(|a| {
             let t = run_acts.get(a as usize - 1).copied().unwrap_or(0.0);
             let b = best.get(a as usize - 1).copied().flatten();
             let on = a == current_act && status != TimerStatus::Finished;
             div()
+                .when(two, |d| d.w(px(103.)))
+                .when(!two, |d| d.w_full())
                 .flex()
                 .font_family(theme::FONT_MONO)
                 .text_size(px(11.))
@@ -1451,14 +1460,14 @@ impl MainWindow {
                 );
                 div()
                     .flex_1()
-                    .h(px(16.))
+                    .h(px(18.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .rounded(px(2.))
                     .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(9.))
+                    .text_size(px(10.))
                     .text_color(rgb(if on { theme::bg() } else { theme::faint() }))
                     .child(if a > 0 { format!("+{a}") } else { a.to_string() })
             }))
@@ -1535,10 +1544,17 @@ impl MainWindow {
                 c.guide.show_optionals,
                 flip(st, |c| &mut c.guide.show_optionals),
             ))
-            .child(button("o-reset", tr!("Restart the guide"), move |_, _, cx| {
-                reset.update(cx, |s, cx| s.guide_reset(cx))
-            }))
-            .child(div().pt(px(6.)).child(section_title(tr!("Over the game"))))
+            // A second click confirms: it clears the run's progress.
+            .child(button(
+                "o-reset",
+                if self.armed("o-reset") { tr!("Restart the guide? Click again") } else { tr!("Restart the guide") },
+                cx.listener(move |this, _, _, cx| {
+                    if this.confirmed("o-reset", cx) {
+                        reset.update(cx, |s, cx| s.guide_reset(cx));
+                    }
+                }),
+            ))
+            .child(div().pt(px(6.)).child(section_title(tr!("In game"))))
             .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
             .child(hint(tr!("The current step and the timer in a small window over the game.")))
     }
@@ -1846,10 +1862,7 @@ impl MainWindow {
                     .child(link(
                         "mc-keys",
                         tr!("Change these keys in Settings →"),
-                        cx.listener(|this, _, _, cx| {
-                            this.tab = Tab::Settings;
-                            cx.notify();
-                        }),
+                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
                     )),
             )
             .child(

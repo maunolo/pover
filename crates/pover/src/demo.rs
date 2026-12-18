@@ -129,7 +129,13 @@ Corrompido";
 /// "history": a few price checks of the last days, for the Price checks page. The currency check takes its price
 /// from the poe.ninja table the Economy page shows (the bench's recorded one), so the two pages agree.
 fn sample_checks(s: &mut Pover) {
-    let ex_per_div = s.market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v);
+    // The Economy page's own rate (its "1 Divine Orb = … ex"), so the two pages agree.
+    let ex_per_div = s
+        .market
+        .rates
+        .map(|r| r.exalted)
+        .filter(|v| *v > 0.0)
+        .or_else(|| s.market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v));
     let perfect = s.market.divine_by_name("Perfect Exalted Orb").zip(ex_per_div).map(|(d, r)| d * r);
     let now = crate::state::now_ms();
     let hour = 3_600_000;
@@ -147,7 +153,8 @@ fn sample_checks(s: &mut Pover) {
             high: value.map(|v| v.2),
             div_rate: ex_per_div.or(Some(260.0)),
             listed: if value.is_some() { 37 } else { 0 },
-            confidence: value.map(|_| Confidence::High),
+            // As a real check rates it: from the listings and the range.
+            confidence: value.map(|v| pover_core::trade::confidence(10, v.2 / v.1)),
             url: "https://www.pathofexile.com/trade2/search/poe2/Standard".into(),
             lines: vec![
                 "+3 to Level of all Projectile Skills (3+)".into(),
@@ -186,11 +193,21 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
     if what.split(',').any(|p| p.trim() == "history" || p.trim().starts_with("page:history")) {
         // After poe.ninja's currency table (recorded) is in, or failed.
         state.update(cx, |s, cx| s.ensure_ninja("Currency", cx));
+        let open = what.split(',').any(|p| p.trim() == "page:history-open");
         let state = state.clone();
         cx.spawn(async move |cx| {
-            for _ in 0..100 {
-                let loading = state.read_with(cx, |s, _| s.market.tables_loading.contains("Currency")).unwrap_or(false);
-                if !loading {
+            // The league's table: at start the league is Standard until the league list is in (Standard's
+            // prices are another economy), so it's asked again once the league is known, then waited for.
+            for _ in 0..200 {
+                let ready = state
+                    .update(cx, |s, cx| {
+                        s.ensure_ninja("Currency", cx);
+                        s.public_league() != "Standard"
+                            && s.market.tables_league == s.public_league()
+                            && !s.market.tables_loading.contains("Currency")
+                    })
+                    .unwrap_or(true);
+                if ready {
                     break;
                 }
                 cx.background_executor().timer(std::time::Duration::from_millis(50)).await;
@@ -199,6 +216,22 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                 sample_checks(s);
                 cx.notify();
             });
+            // "history-open": the bow's check opened, its lines searched shown (the checks come in after the page
+            // is set up, so it's opened here).
+            if open {
+                let found = state
+                    .read_with(cx, |s, _| {
+                        s.price_log.iter().find(|r| r.name == "Grim Bane").map(|r| r.id).zip(s.windows.main)
+                    })
+                    .ok()
+                    .flatten();
+                if let Some((id, main)) = found {
+                    let _ = main.update(cx, |w, _, cx| {
+                        w.pages.history_open.insert(id);
+                        cx.notify();
+                    });
+                }
+            }
         })
         .detach();
     }

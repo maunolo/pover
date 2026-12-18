@@ -134,5 +134,9 @@
   "Not listed? After \"Save & Sync\" on FilterBlade, start the game once so it downloads the filter; or put a downloaded .filter file in this folder. Then press Look again.": "Não está na lista? Depois de \"Save & Sync\" no FilterBlade, abra o jogo uma vez para ele baixar o filtro; ou coloque um arquivo .filter baixado nesta pasta. Depois clique em Procurar de novo.",
   "The game's alert sound {} (of its 16) at volume {} of 300: it plays when such an item drops.": "O som de alerta {} do jogo (de 16), no volume {} de 300: toca quando um item assim cai.",
   "A sound of the game's: {}, at volume {} of 300.": "Um som do jogo: {}, no volume {} de 300.",
-  "now": "agora"
+  "now": "agora",
+  "its maker's version {}": "versão do autor {}",
+  "Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade, then Update.": "Feito antes do Path of Exile 2 1.0: pode não ter os itens novos (Targes, Bucklers, as moedas novas). Pegue uma cópia nova no FilterBlade e depois atualize.",
+  "Not listed? FilterBlade's \"Save & Sync\" puts the filter in your account: start the game once so it downloads it. Its \"Download\" saves a .filter file: put it in this folder. Then press Look again.": "Não está na lista? O \"Save & Sync\" do FilterBlade põe o filtro na sua conta: abra o jogo uma vez para ele baixar. O \"Download\" salva um arquivo .filter: coloque-o nesta pasta. Depois clique em Procurar de novo.",
+  "catch-all: the items no other tier names": "para o resto: os itens que nenhum outro tier cita"
 }
