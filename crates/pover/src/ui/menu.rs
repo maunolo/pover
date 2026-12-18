@@ -49,8 +49,9 @@ impl Render for QuickMenu {
             let state = self.state.clone();
             div()
                 .id(("menu-row", i))
-                .h(px(if kind == MenuKind::Regex { 38. } else { 28. }))
+                .min_h(px(if kind == MenuKind::Regex { 38. } else { 28. }))
                 .px(px(6.))
+                .py(px(if selected && kind == MenuKind::Regex { 4. } else { 0. }))
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -89,14 +90,17 @@ impl Render for QuickMenu {
                         )
                         // A search's start under its name, as the macros show their command: which one it is
                         // at a glance, without opening the Regex page.
+                        // The one picked shows all of it, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
-                            d.child(
-                                crate::ui::widgets::one_line(div())
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::faint()))
-                                    .child(e.detail.clone()),
-                            )
+                            let line = div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }));
+                            d.child(if selected {
+                                line.child(crate::ui::widgets::regex_text(&e.detail))
+                            } else {
+                                crate::ui::widgets::one_line(line).child(e.detail.clone())
+                            })
                         }),
                 )
                 .child(match kind {
@@ -108,7 +112,7 @@ impl Render for QuickMenu {
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::faint()))
+                                .text_color(rgb(theme::muted()))
                                 .child(e.detail.clone()),
                         )
                         .child(
@@ -126,8 +130,8 @@ impl Render for QuickMenu {
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(px(10.))
-                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::faint() }))
+                                .text_size(px(11.))
+                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::muted() }))
                                 .child(format!("{}/250", e.detail.len())),
                         )
                         .child(
@@ -144,8 +148,39 @@ impl Render for QuickMenu {
             MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
             MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
         };
+        // The page where they are made, in the main window.
+        let edit = {
+            let state = self.state.clone();
+            div()
+                .id("menu-edit")
+                .font_family(theme::FONT_UI)
+                .text_size(px(11.))
+                .text_color(rgb(theme::accent()))
+                .cursor_pointer()
+                .hover(|d| d.text_color(rgb(theme::accent_hi())).underline())
+                .child(match kind {
+                    MenuKind::Macros => tr!("Edit macros…"),
+                    MenuKind::Regex => tr!("Edit searches…"),
+                })
+                .on_click(move |_, _, cx| {
+                    let main = state.read(cx).windows.main;
+                    if let Some(main) = main {
+                        let _ = main.update(cx, |w, _, cx| {
+                            w.tab = match kind {
+                                MenuKind::Macros => crate::ui::main_window::Tab::Macros,
+                                MenuKind::Regex => crate::ui::main_window::Tab::Regex,
+                            };
+                            cx.notify();
+                        });
+                    }
+                    state.update(cx, |s, cx| {
+                        s.close_menu();
+                        s.show_main(true, cx);
+                    });
+                })
+        };
         let content = div()
-            .w(px(320.))
+            .w(px(340.))
             .p(px(4.))
             .rounded(px(6.))
             .border_1()
@@ -184,10 +219,17 @@ impl Render for QuickMenu {
                     .pb(px(2.))
                     .border_t_1()
                     .border_color(rgb(theme::border()))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(10.))
-                    .text_color(rgb(theme::faint()))
-                    .child(hint),
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(theme::muted()))
+                            .child(hint),
+                    )
+                    .child(edit),
             );
         overlay::fit(&self.slot, content)
     }

@@ -915,6 +915,71 @@ pub struct SkillGroup {
     /// A buff, aura or other persistent skill that doesn't deal damage itself.
     #[serde(default)]
     pub buff: bool,
+    /// Path of Building's id of each skill ("TriggeredLivingLightningAttackPlayerTwo"), as `skills`.
+    #[serde(default)]
+    pub ids: Vec<String>,
+}
+
+impl SkillGroup {
+    /// Its skills' names to show. A name the group has twice (Living Lightning, triggered by attacks and by spells)
+    /// takes the word its id has and the other's hasn't: "Living Lightning (attack)", "Living Lightning (spell)";
+    /// "War Banner", "War Banner (reservation)". Without one, a number: "Living Lightning (2)".
+    pub fn skill_labels(&self) -> Vec<String> {
+        // "TriggeredLivingLightningAttackPlayerTwo" → its words, less those every skill id has.
+        let words = |id: &str| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            for c in id.chars() {
+                if c.is_uppercase() || out.is_empty() {
+                    out.push(String::new());
+                }
+                if let Some(w) = out.last_mut() {
+                    w.push(c);
+                }
+            }
+            out.retain(|w| !matches!(w.as_str(), "Player" | "Two" | "Three" | "Triggered" | "Support"));
+            out
+        };
+        self.skills
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let same: Vec<usize> = (0..self.skills.len()).filter(|&j| self.skills[j] == *name).collect();
+                if same.len() < 2 {
+                    return name.clone();
+                }
+                let mine = words(self.ids.get(i).map_or("", String::as_str));
+                let others: Vec<Vec<String>> = same
+                    .iter()
+                    .filter(|&&j| j != i)
+                    .map(|&j| words(self.ids.get(j).map_or("", String::as_str)))
+                    .collect();
+                let own: Vec<&String> = mine.iter().filter(|w| others.iter().all(|o| !o.contains(w))).collect();
+                if !own.is_empty() {
+                    let suffix = own.iter().map(|w| w.to_lowercase()).collect::<Vec<_>>().join(" ");
+                    return format!("{name} ({})", skill_word(&suffix));
+                }
+                // The other one has a word of its own: this one is the plain one.
+                let all_told = others.iter().all(|o| o.iter().any(|w| !mine.contains(w)));
+                let ids_known = same.iter().all(|&j| self.ids.get(j).is_some_and(|id| !id.is_empty()));
+                if ids_known && all_told {
+                    return name.clone();
+                }
+                let n = same.iter().position(|&j| j == i).unwrap_or_default();
+                if n == 0 { name.clone() } else { format!("{name} ({})", n + 1) }
+            })
+            .collect()
+    }
+}
+
+/// A word of a skill's id that tells it from another of the same name, in Pover's language.
+fn skill_word(word: &str) -> String {
+    match word {
+        "attack" => crate::tr!("attack").to_string(),
+        "spell" => crate::tr!("spell").to_string(),
+        "active" => crate::tr!("active").to_string(),
+        "reservation" => crate::tr!("reservation").to_string(),
+        other => other.to_string(),
+    }
 }
 
 fn yes() -> bool {
@@ -1416,6 +1481,47 @@ pub fn short_number(v: f64) -> String {
         2
     };
     format!("{n:.digits$}{unit}")
+}
+
+#[cfg(test)]
+mod skill_label_tests {
+    use super::SkillGroup;
+
+    fn group(skills: &[&str], ids: &[&str]) -> SkillGroup {
+        SkillGroup {
+            index: 1,
+            label: String::new(),
+            enabled: true,
+            skills: skills.iter().map(|s| s.to_string()).collect(),
+            active: 1,
+            supports: 0,
+            unknown: 0,
+            buff: false,
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn skills_of_one_name_are_told_apart_by_their_ids() {
+        let g = group(
+            &["Ethereal Knives", "Living Lightning", "Living Bolt (Attack)", "Living Lightning"],
+            &[
+                "EtherealKnivesPlayer",
+                "TriggeredLivingLightningAttackPlayerTwo",
+                "LivingLightningZapAttackTwo",
+                "TriggeredLivingLightningSpellPlayerTwo",
+            ],
+        );
+        assert_eq!(
+            g.skill_labels(),
+            ["Ethereal Knives", "Living Lightning (attack)", "Living Bolt (Attack)", "Living Lightning (spell)"]
+        );
+        let g = group(&["War Banner", "War Banner"], &["WarBannerPlayer", "WarBannerReservationPlayer"]);
+        assert_eq!(g.skill_labels(), ["War Banner", "War Banner (reservation)"]);
+        // No ids (an older answer): numbered.
+        let g = group(&["Convalescence", "Convalescence"], &[]);
+        assert_eq!(g.skill_labels(), ["Convalescence", "Convalescence (2)"]);
+    }
 }
 
 #[cfg(test)]

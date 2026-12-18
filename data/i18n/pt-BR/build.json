@@ -487,5 +487,14 @@
   "max {} each": "máx. {} cada",
   "Levels {}–{}: no step in this guide": "Níveis {}–{}: nenhuma etapa neste guia",
   "Map DPS": "DPS no mapa",
-  "Hits once per use: DPS if used back to back": "Acerta uma vez por uso: DPS se usada sem parar"
+  "Hits once per use: DPS if used back to back": "Acerta uma vez por uso: DPS se usada sem parar",
+  "implicit": "implícito",
+  "enchant": "encantamento",
+  "attack": "ataque",
+  "spell": "feitiço",
+  "active": "ativo",
+  "reservation": "reserva",
+  "Browse…": "Procurar…",
+  "Path of Building (PoE2) isn't in this folder: pick the folder it is installed in (Browse…), or type another.": "O Path of Building (PoE2) não está nesta pasta: escolha a pasta onde ele está instalado (Procurar…) ou digite outra.",
+  "no change to boss DPS, map DPS or effective HP": "sem mudança no DPS contra chefes, no DPS em mapas nem no HP efetivo"
 }

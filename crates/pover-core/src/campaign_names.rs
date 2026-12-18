@@ -163,4 +163,3 @@ mod tests {
         assert_eq!(in_text("Kethian", true), "Kethian");
     }
 }
-

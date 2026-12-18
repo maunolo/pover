@@ -8,7 +8,7 @@ use gpui::{
 use pover_core::i18n::{self, Lang};
 use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
 use pover_core::item_lang::PtDicts;
-use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, Verdict, skulls};
+use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, UNKNOWN_MOD, Verdict, skulls};
 use pover_core::tr;
 
 use crate::overlay::{self, Slot};
@@ -95,8 +95,17 @@ fn tile(
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(if enabled { theme::text() } else { theme::faint() }))
-        .child(div().text_color(rgb(theme::muted())).child(glyph))
-        .child(label)
+        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(glyph))
+        .child(div().flex_1().child(label))
+        // Opens a website, as the price window's links say.
+        .child(
+            div()
+                .font_family(theme::FONT_SYMBOL)
+                .font_weight(FontWeight::NORMAL)
+                .text_size(px(11.))
+                .text_color(rgb(theme::faint()))
+                .child("↗"),
+        )
         .when(enabled, |d| {
             d.cursor_pointer()
                 .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
@@ -157,8 +166,10 @@ fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
         .text_color(rgb(theme::text()))
         .cursor_pointer()
         .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
-        .child(div().text_color(rgb(theme::muted())).child("⚒"))
-        .child(tr!("Simulate crafting"))
+        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child("⚒"))
+        .child(div().flex_1().child(tr!("Simulate crafting")))
+        // In Pover: the Crafting page.
+        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("in Pover")))
         .on_click(move |_, _, cx| {
             let (item, main) = {
                 let s = state.read(cx);
@@ -254,6 +265,38 @@ fn build_tile(state: &Entity<Pover>, s: &Pover, raw: &str) -> Option<impl IntoEl
     )
 }
 
+/// No build picked: a line that says what one would add here, and opens the Build page.
+fn build_hint(state: &Entity<Pover>) -> impl IntoElement {
+    let state = state.clone();
+    div()
+        .id("t-build-hint")
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .px(px(2.))
+        .text_size(px(11.))
+        .text_color(rgb(theme::faint()))
+        .cursor_pointer()
+        .hover(|d| d.text_color(rgb(theme::accent())))
+        .child(div().flex_none().font_family(theme::FONT_SYMBOL).child("⚔"))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .child(tr!("Pick a build on the Build page to see what this item changes in it")),
+        )
+        .on_click(move |_, _, cx| {
+            let main = state.read(cx).windows.main;
+            if let Some(main) = main {
+                let _ = main.update(cx, |w, _, cx| {
+                    w.tab = Tab::Build;
+                    cx.notify();
+                });
+            }
+            state.update(cx, |s, cx| s.show_main(true, cx));
+        })
+}
+
 /// The item can go to the crafting simulator: a normal, magic or rare item of a kind with a modifier pool.
 fn craftable(item: &ParsedItem) -> bool {
     matches!(item.rarity.as_str(), "Normal" | "Magic" | "Rare")
@@ -261,11 +304,17 @@ fn craftable(item: &ParsedItem) -> bool {
         && pover_core::craft::data().kinds.iter().any(|k| pover_core::item::covers_class(&k.cls, &item.item_class))
 }
 
+/// A waystone property's tile. `ok`: a farm criterion of the player's, met (★) or not (☆).
 fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
     let color = match ok {
         Some(true) => theme::good(),
         Some(false) => theme::muted(),
         None => theme::text(),
+    };
+    let mark = match ok {
+        Some(true) => Some(("★", theme::gold())),
+        Some(false) => Some(("☆", theme::faint())),
+        None => None,
     };
     div()
         .flex_1()
@@ -279,33 +328,50 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
         .flex_col()
         .child(
             div()
-                .font_family(theme::FONT_MONO)
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(color))
-                .child(value),
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(color))
+                        .child(value),
+                )
+                .children(mark.map(|(m, c)| {
+                    div().font_family(theme::FONT_SYMBOL).text_size(px(11.)).text_color(rgb(c)).child(m)
+                })),
         )
-        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(label))
+        .child(div().text_size(px(10.)).line_height(px(12.)).text_color(rgb(theme::faint())).child(label))
 }
 
-/// Short label for a waystone property (the popup is narrow).
-fn short_prop(prop: &str) -> &str {
+/// A waystone property in the words of the waystone's tooltip.
+fn prop_label(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
     match label {
-        // The same words as the farm list under the tiles.
-        "Item Rarity" => tr!("Item rarity"),
-        "Item Quantity" => tr!("Item quantity"),
-        "Monster Pack Size" | "Pack Size" => tr!("Pack size"),
-        "Monster Rarity" => tr!("Monster rarity"),
-        "Waystone Drop Chance" => tr!("Waystones"),
-        "Monster Effectiveness" => tr!("Effectiveness"),
+        "Item Rarity" => tr!("Item Rarity"),
+        "Item Quantity" => tr!("Item Quantity"),
+        "Monster Pack Size" | "Pack Size" => tr!("Monster Pack Size"),
+        "Monster Rarity" => tr!("Monster Rarity"),
+        "Waystone Drop Chance" => tr!("Waystone Drop Chance"),
+        "Monster Effectiveness" => tr!("Monster Effectiveness"),
         other => other,
     }
 }
 
-fn mod_line(hit: &MapModHit, color: u32) -> Div {
+/// A modifier's text, in the game client's language when known (the line as the game writes it).
+fn hit_text(s: &Pover, hit: &MapModHit) -> String {
+    if hit.id.starts_with("p-") || hit.id == UNKNOWN_MOD {
+        return hit.label.clone();
+    }
+    s.data.map_mods.iter().find(|d| d.id == hit.id).and_then(|d| d.game_text()).unwrap_or_else(|| hit.label.clone())
+}
+
+fn mod_line(s: &Pover, hit: &MapModHit, color: u32) -> Div {
     let n = skulls(hit.rank);
-    let text = if hit.value.is_empty() { hit.label.clone() } else { format!("{} ({})", hit.label, hit.value) };
+    let label = hit_text(s, hit);
+    let text = if hit.value.is_empty() { label } else { format!("{} ({})", label, hit.value) };
     // One skull and a count ("☠ 3") in a column of its own: countable, and every line's text starts in one place.
     div()
         .flex()
@@ -356,6 +422,7 @@ fn profile_pill(
 }
 
 fn waystone(
+    s: &Pover,
     info: &MapInfo,
     v: &Verdict,
     expanded: bool,
@@ -413,9 +480,10 @@ fn waystone(
             }),
     );
     card = card.child(profiles);
+    let tiles: Vec<&str> = info.summary.iter().take(3).map(|st| st.prop.as_str()).collect();
     if !info.summary.is_empty() {
         card = card.child(div().flex().gap(px(4.)).children(
-            info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), short_prop(&st.prop).to_string(), st.ok)),
+            info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
         ));
     }
     if !v.key.is_empty() {
@@ -434,23 +502,30 @@ fn waystone(
                         tr!("{} dangerous modifiers", v.key.len())
                     }),
             )
-            .children(v.key.iter().map(|h| mod_line(h, theme::text())));
+            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())));
     }
     if v.farm_hits > 0 || !v.wanted.is_empty() {
+        // A property already on a tile (with its ★) isn't listed again.
+        let on_tile = |h: &&MapModHit| {
+            MAP_PROPS.iter().any(|(id, prop)| *id == h.id && tiles.contains(prop))
+                || (h.id == "p-pack" && tiles.contains(&"Pack Size"))
+        };
+        let listed: Vec<&MapModHit> = v.wanted.iter().filter(|h| !on_tile(h)).collect();
+        let all_on_tiles = listed.is_empty() && !v.wanted.is_empty();
         card = card
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::gold()))
-                    .child(tr!("★ {} farm criteria met", v.farm_hits)),
-            )
-            .children(v.wanted.iter().map(|h| mod_line(h, theme::gold())));
+            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::gold())).child(
+                if all_on_tiles {
+                    tr!("★ {} farm criteria met (marked above)", v.farm_hits)
+                } else {
+                    tr!("★ {} farm criteria met", v.farm_hits)
+                },
+            ))
+            .children(listed.into_iter().map(|h| mod_line(s, h, theme::gold())));
     }
     let more = v.rest.len() + info.unknown.len();
     if more > 0 {
         if expanded {
-            card = card.children(v.rest.iter().map(|h| mod_line(h, theme::muted()))).children(
+            card = card.children(v.rest.iter().map(|h| mod_line(s, h, theme::muted()))).children(
                 info.unknown
                     .iter()
                     .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
@@ -521,7 +596,7 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
                 .child(
                     div()
                         .flex_1()
-                        .child(tile("t-coe", "↗", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
+                        .child(tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
                 ),
         )
 }
@@ -635,13 +710,21 @@ impl Render for ItemPopup {
                                 div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("click to switch")),
                             )
                         });
-                    d.child(waystone(info, v, expanded, row, toggle))
+                    d.child(waystone(s, info, v, expanded, row, toggle))
                 }
                 None => d.child(header),
             })
             .when(s.config.trade.enabled, |d| d.child(price_tile(&self.state, &s.config.hotkeys.price_check)))
             .when(craftable(item), |d| d.child(craft_tile(&self.state)))
             .children(build_tile(&self.state, s, &card.raw))
+            // Gear and no build picked: where the build comparison comes from.
+            .when(
+                card.map.is_none()
+                    && !s.config.pob.no_popup
+                    && s.config.pob.build.is_none()
+                    && pover_core::pob::is_equipment(&item.item_class),
+                |d| d.child(build_hint(&self.state)),
+            )
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
     }

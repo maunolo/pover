@@ -103,6 +103,25 @@ local function pick(output)
 	for _, key in ipairs(DEFENCE) do
 		out[key] = num(output[key])
 	end
+	-- Each resistance's cap (75% unless the build raises it), so a resistance under it can say by how much.
+	local player = env() and env().player
+	local modDB = player and player.modDB
+	if modDB then
+		for _, elem in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+			local ok, max = pcall(function()
+				local over = modDB:Override(nil, elem .. "ResistMax")
+				if over then
+					return over
+				end
+				local sum = elem == "Chaos" and modDB:Sum("BASE", nil, "ChaosResistMax")
+					or modDB:Sum("BASE", nil, elem .. "ResistMax", "ElementalResistMax")
+				return math.min(data.misc.MaxResistCap, sum)
+			end)
+			if ok then
+				out[elem .. "ResistMax"] = num(max)
+			end
+		end
+	end
 	-- What Pover shows: the average hit (attacks: the main hand's, before accuracy) and the skill's whole DPS.
 	out.Hit = num(off.AverageHit) or num(off.MainHand and off.MainHand.AverageHit)
 		or num(off.OffHand and off.OffHand.AverageHit) or num(off.AverageDamage)
@@ -157,6 +176,7 @@ local function groups()
 	local list = arr()
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		local skills = arr()
+		local ids = arr()
 		for _, activeSkill in ipairs(group.displaySkillList or { }) do
 			local ok, name = pcall(build.calcsTab.calcs.getActiveSkillDisplayName, activeSkill)
 			name = ok and clean(name) or ""
@@ -170,6 +190,8 @@ local function groups()
 				end
 			end
 			skills[#skills + 1] = name ~= "" and name or "?"
+			-- Its id: two skills of a group with one name ("Living Lightning", attack- and spell-triggered) differ in it.
+			ids[#ids + 1] = effect and effect.grantedEffect and effect.grantedEffect.id or ""
 		end
 		if #skills > 0 then
 			local supports, unknown = 0, 0
@@ -197,6 +219,7 @@ local function groups()
 				supports = supports,
 				unknown = unknown,
 				buff = ok and buff or false,
+				ids = ids,
 			})
 		end
 	end

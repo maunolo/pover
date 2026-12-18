@@ -35,7 +35,7 @@ use crate::ui::builder::group_name;
 use crate::ui::icons;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::{MainWindow, Tab};
-use crate::ui::price::augment_color;
+use crate::ui::price::{augment_color, sort_augments};
 use crate::ui::text_input::TextInput;
 use crate::ui::widgets::{
     OnClick, button, chip, choice, highlighted, link, menu_panel, panel, picture_select_box, primary_button,
@@ -401,6 +401,8 @@ pub(crate) struct CraftState {
     base_filter: Option<usize>,
     /// Enter picked in a menu's search field: the page takes the keyboard back when it draws next.
     pub refocus: bool,
+    /// The currency sections with nothing usable on the item are shown too.
+    pub show_unusable: bool,
     rng: Rng,
     odds: Option<(OddsKey, Option<Odds>)>,
 }
@@ -423,6 +425,7 @@ impl Default for CraftState {
             menu_closed: None,
             base_filter: None,
             refocus: false,
+            show_unusable: false,
             rng: Rng::from_time(),
             odds: None,
         }
@@ -1811,7 +1814,7 @@ impl MainWindow {
                 let most = |n: u8, change: i32| (i32::from(n) + change).max(0);
                 tr!("Prefixes {} · Suffixes {}", most(k.prefixes, p), most(k.suffixes, s))
             });
-            let restart = restarts[n].then(|| tr!("new item").to_string());
+            let restart = restarts[n].then(|| tr!("starts over").to_string());
             new_item |= restart.is_some();
             let note = match (room, restart) {
                 (Some(a), Some(b)) => Some(format!("{a} · {b}")),
@@ -1837,7 +1840,7 @@ impl MainWindow {
             list = list.child(small(tr!("Nothing found."), theme::faint()).px(px(8.)).py(px(4.)));
         }
         let foot = if new_item {
-            tr!("A base marked \"new item\" starts over: the item's modifiers don't fit it.")
+            tr!("A base marked \"starts over\" clears the item: its modifiers don't fit it.")
         } else if attr_variants(kind).len() > 1 && query.is_empty() {
             tr!("Typing searches every attribute.")
         } else {
@@ -1943,6 +1946,20 @@ impl MainWindow {
         let grade = c.grade;
         let selected = c.selected.clone();
         let why = |a: &Action| item.check(a, &omens).err();
+        let show_unusable = c.show_unusable;
+        // A section where nothing works on the item now is folded into one line (unless its currency is picked).
+        let mut hidden: Vec<String> = Vec::new();
+        let mut unusable = 0;
+        let mut dead = |list: &[Action], title: &str| -> bool {
+            let none = list.iter().all(|a| why(a).is_some()) && !selected.as_ref().is_some_and(|s| list.contains(s));
+            if none {
+                unusable += 1;
+                if !show_unusable {
+                    hidden.push(title.to_string());
+                }
+            }
+            none && !show_unusable
+        };
 
         let grades = div()
             .flex()
@@ -1978,7 +1995,24 @@ impl MainWindow {
                 .collect();
             div().flex().flex_wrap().gap(px(4.)).children(slots)
         };
-        let orb_slots = slots(orbs(grade).to_vec(), self, cx);
+        // The orbs by what they do, each row named.
+        let [tra, aug, reg, alc, exa, cha, ann, div_orb, fra, vaal, lock] = orbs(grade);
+        let orb_groups: [(SharedString, Vec<Action>); 3] = [
+            (tr!("Rarity").into(), vec![tra, aug, reg, alc]),
+            (tr!("Modifiers").into(), vec![exa, cha, ann, fra]),
+            (tr!("Other").into(), vec![div_orb, vaal, lock]),
+        ];
+        let mut orb_slots = div().flex().flex_col().gap(px(4.));
+        for (label, list) in orb_groups {
+            orb_slots = orb_slots.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(small(label, theme::faint()).w(px(74.)).flex_none())
+                    .child(slots(list, self, cx)),
+            );
+        }
         let has_targets = !c.targets.is_empty();
         let info = match &selected {
             Some(a) => {
@@ -2046,18 +2080,21 @@ impl MainWindow {
         for (src, title, id) in crafted {
             let list: Vec<Action> =
                 kind.essence_names(item.rarity, src).into_iter().map(|n| Action::Essence(n.to_string())).collect();
-            if !list.is_empty() {
+            if !list.is_empty() && !dead(&list, &title) {
                 let grid = slots(list, self, cx);
                 p = p.child(section_title(title)).child(div().id(id).max_h(px(146.)).overflow_y_scroll().child(grid));
             }
         }
-        if kind.bone().is_some() {
+        let bone_title = i18n::game_word_plural("abyssal_bone");
+        if kind.bone().is_some() && !dead(&Bone::ALL.map(Action::Desecrate), &bone_title) {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
-            p = p.child(section_title(i18n::game_word_plural("abyssal_bone"))).child(bones);
+            p = p.child(section_title(bone_title)).child(bones);
         }
         // Conquerors of Wraeclast: marks on modifiers, then the Reforging Bench.
         let marks = kind.marks();
-        if !marks.is_empty() {
+        let mark_list: Vec<Action> =
+            marks.iter().map(|m| Action::Mark(m.clone(), None)).chain([Action::Reforge]).collect();
+        if !marks.is_empty() && !dead(&mark_list, &tr!("Conquerors of Wraeclast")) {
             let list = slots(marks.into_iter().map(|m| Action::Mark(m, None)).collect(), self, cx);
             let bench = i18n::game_word("reforging_bench");
             let why_not = why(&Action::Reforge);
@@ -2085,19 +2122,21 @@ impl MainWindow {
                 .child(list)
                 .child(div().flex().child(reforge));
         }
-        let temple = slots(TEMPLE.to_vec(), self, cx);
-        p = p
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_x(px(8.))
-                    .child(section_title(tr!("Atziri's Temple")))
-                    .child(small(tr!("Vaal currency for corrupted items"), theme::faint())),
-            )
-            .child(temple);
-        if kind.takes_catalysts() {
+        if !dead(&TEMPLE, &tr!("Atziri's Temple")) {
+            let temple = slots(TEMPLE.to_vec(), self, cx);
+            p = p
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(px(8.))
+                        .child(section_title(tr!("Atziri's Temple")))
+                        .child(small(tr!("Vaal currency for corrupted items"), theme::faint())),
+                )
+                .child(temple);
+        }
+        if kind.takes_catalysts() && !dead(&Catalyst::ALL.map(Action::Catalyst), &tr!("Catalysts")) {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             p = p
                 .child(
@@ -2111,13 +2150,41 @@ impl MainWindow {
                 )
                 .child(list);
         }
-        if !kind.flux.is_empty() {
+        if !kind.flux.is_empty() && !dead(&Element::ALL.map(Action::Flux), &tr!("Fluxes")) {
             let list = slots(Element::ALL.map(Action::Flux).to_vec(), self, cx);
             p = p.child(section_title(tr!("Fluxes"))).child(list);
         }
-        if kind.takes_runes() {
+        let rune_title = i18n::game_word_plural("rune");
+        if kind.takes_runes() && !dead(&MetaRune::ALL.map(Action::Rune), &rune_title) {
             let list = slots(MetaRune::ALL.map(Action::Rune).to_vec(), self, cx);
-            p = p.child(section_title(i18n::game_word_plural("rune"))).child(list);
+            p = p.child(section_title(rune_title)).child(list);
+        }
+        // The sections folded away, named, with a switch to show them.
+        if unusable > 0 {
+            let label = if show_unusable { tr!("Hide unusable") } else { tr!("Show") };
+            p = p.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w(px(0.)).child(small(
+                        if show_unusable {
+                            tr!("Sections with nothing usable on the item now are shown.").to_string()
+                        } else {
+                            tr!("Nothing usable on the item now: {}", hidden.join(", ")).to_string()
+                        },
+                        theme::faint(),
+                    )))
+                    .child(button(
+                        "cr-show-unusable",
+                        label,
+                        cx.listener(|this, _, _, cx| {
+                            let c = &mut this.pages.craft;
+                            c.show_unusable = !c.show_unusable;
+                            cx.notify();
+                        }),
+                    )),
+            );
         }
 
         // Omens, by the step they change.
@@ -2172,8 +2239,15 @@ impl MainWindow {
             let out = item.apply(&a, &c.omens, &mut Rng::new(0));
             (a, out)
         });
-        let marked = item.mods.iter().any(|m| m.mark.is_some());
-        let reforge_why = marked.then(|| item.check(&Action::Reforge, &c.omens).err());
+        let mark_count = item.mods.iter().filter(|m| m.mark.is_some()).count();
+        let reforge_why = (mark_count > 0).then(|| item.check(&Action::Reforge, &c.omens).err());
+        // A mark picked that can go on one of the modifiers: the rows say so (dashed), and a line above them.
+        let marking = match &c.selected {
+            Some(Action::Mark(mark, _)) => {
+                (0..item.mods.len()).any(|i| item.check(&Action::Mark(*mark, Some(i)), &c.omens).is_ok())
+            }
+            _ => false,
+        };
 
         let tools = div()
             .flex()
@@ -2238,6 +2312,46 @@ impl MainWindow {
                 ),
                 theme::faint(),
             )));
+        // The marks and the Reforging Bench at the top of the card: the Conquerors' flow ends there.
+        if let Some(why_not) = reforge_why {
+            let count =
+                if mark_count == 1 { tr!("1 mark").to_string() } else { tr!("{} marks", mark_count).to_string() };
+            let note = match why_not {
+                Some(why) => why.to_string(),
+                None => tr!("Every mark becomes a fractured modifier at the {}.", i18n::game_word("reforging_bench")),
+            };
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(6.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgba(theme::with_alpha(MARK, 0.45)))
+                    .bg(rgba(theme::with_alpha(MARK, 0.06)))
+                    .child(div().flex_none().when(why_not.is_some(), |d| d.opacity(0.45)).child(primary_button(
+                        "cr-card-reforge",
+                        tr!("Reforge"),
+                        cx.listener(|this, _, _, cx| this.craft_apply(Action::Reforge, cx)),
+                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(MARK))
+                                    .child(count),
+                            )
+                            .child(small(note, theme::faint())),
+                    ),
+            );
+        }
         card = card.child(self.hand_props(Host::Craft, &item, true, pt, cx));
         if let Some(d) = craft_defences(&item) {
             card = card.child(d);
@@ -2306,11 +2420,18 @@ impl MainWindow {
                     .child(div().flex_1().text_size(px(12.)).text_color(rgb(RUNE)).children(game_lines(&augments, pt))),
             );
         }
+        // With Hinekora's Lock, the result comes before the modifiers it changes.
+        if item.locked.is_some() {
+            card = card.child(craft_foreseen(&item, foreseen, pt));
+        }
         if item.mods.is_empty() {
             card = card.child(
                 small(tr!("No modifiers yet: add one with a currency, or with + in the pool."), theme::muted())
                     .py(px(4.)),
             );
+        }
+        if marking {
+            card = card.child(small(tr!("Click a modifier to put the mark on it."), theme::accent()));
         }
         let order: Vec<usize> = (0..item.mods.len())
             .filter(|&i| item.mods[i].affix == PREFIX)
@@ -2321,25 +2442,6 @@ impl MainWindow {
             if editing == Some(i) {
                 card = card.children(self.hand_mod_editor(Host::Craft, &item, i, pt, cx));
             }
-        }
-        // The Reforging Bench on the card too: its place in the currency list is often below the window's edge.
-        if let Some(why_not) = reforge_why {
-            let note = match why_not {
-                Some(why) => why.to_string(),
-                None => tr!("Every mark becomes a fractured modifier at the {}.", i18n::game_word("reforging_bench")),
-            };
-            card = card.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_none().when(why_not.is_some(), |d| d.opacity(0.45)).child(primary_button(
-                        "cr-card-reforge",
-                        tr!("Reforge"),
-                        cx.listener(|this, _, _, cx| this.craft_apply(Action::Reforge, cx)),
-                    )))
-                    .child(small(note, theme::faint())),
-            );
         }
         let (have, wanted) = item.targets_met(&targets);
         if wanted > 0 {
@@ -2352,13 +2454,9 @@ impl MainWindow {
                 .when(done, |d| d.font_weight(FontWeight::SEMIBOLD)),
             );
         }
-        if item.locked.is_some() {
-            card = card.child(craft_foreseen(&item, foreseen, pt));
-        }
+        // How to use a currency is in the Currency column: here only what the card itself does.
         card.child(small(
-            tr!(
-                "Double-click a currency, or drag it onto the item. Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again."
-            ),
+            tr!("Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again."),
             theme::faint(),
         ))
     }
@@ -2393,7 +2491,11 @@ impl MainWindow {
             .border_color(rgba(0x0000_0000))
             .when_some(drop, |d, drop| {
                 d.on_drop(drop).drag_over::<Dragged>(|s, d, _, _| {
-                    if matches!(d.0, Action::Mark(..)) { s.bg(rgba(theme::with_alpha(MARK, 0.18))) } else { s }
+                    if matches!(d.0, Action::Mark(..)) {
+                        s.bg(rgba(theme::with_alpha(theme::accent(), 0.14)))
+                    } else {
+                        s
+                    }
                 })
             });
         let tag = div()
@@ -2463,10 +2565,12 @@ impl MainWindow {
         .filter(|a| item.check(a, &self.pages.craft.omens).is_ok());
         let editing = self.hand_editing(host) == Some(i);
         let row = match picked {
+            // Dashed in the accent: a modifier the mark can go on (red reads as "something is wrong").
             Some(action) => row
                 .cursor_pointer()
-                .border_color(rgba(theme::with_alpha(MARK, 0.45)))
-                .hover(|s| s.bg(rgba(theme::with_alpha(MARK, 0.18))))
+                .border_dashed()
+                .border_color(rgba(theme::with_alpha(theme::accent(), 0.7)))
+                .hover(|s| s.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
                 .on_click(cx.listener(move |this, _, _, cx| this.craft_apply(action.clone(), cx))),
             None if m.def.is_some() => row
                 .cursor_pointer()
@@ -2782,9 +2886,11 @@ impl MainWindow {
                         .child(format!("+{q}%")),
                 )
                 .child(step_button("cr-q-up", "+", q < limit, set(q + 1, cx)))
+                // The range's ends, a click away: part of the stepper, not another control.
                 .child(div().w(px(6.)))
-                .child(choice("cr-q-none", "0%", q == 0, set(0, cx)).px(px(6.)))
-                .child(choice("cr-q-max", format!("{limit}%"), q == limit, set(limit, cx)).px(px(6.)));
+                .child(end_link("cr-q-none", "0%".to_string(), q > 0, set(0, cx)))
+                .child(small("·", theme::faint()))
+                .child(end_link("cr-q-max", format!("{limit}%"), q < limit, set(limit, cx)));
             let col = div()
                 .flex()
                 .flex_col()
@@ -2867,6 +2973,9 @@ impl MainWindow {
     ) -> Stateful<Div> {
         let cls = &item.kind().cls;
         let current = item.sockets.get(socket).copied().flatten();
+        let key = if host == Host::Craft { "craft-aug" } else { "hand-aug" };
+        let search = self.search_input(key, tr!("Find an augment…"), cx);
+        let query = self.query(key, cx).trim().to_lowercase();
         let entry =
             |key: String, name: String, color: u32, effect: String, pick: Option<usize>, cx: &mut Context<Self>| {
                 let on = current == pick;
@@ -2891,27 +3000,71 @@ impl MainWindow {
                     .tooltip(tip(lines))
                     .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
             };
-        let mut list =
-            vec![entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::faint(), String::new(), None, cx)];
-        for a in item.augment_choices() {
+        let mut list: Vec<AnyElement> = Vec::new();
+        if query.is_empty() {
+            list.push(
+                entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::faint(), String::new(), None, cx)
+                    .into_any_element(),
+            );
+        }
+        // By kind under a heading, the strongest first; typed words keep the ones whose name or effect has them.
+        let mut choices = item.augment_choices();
+        sort_augments(&mut choices);
+        let mut last_kind: Option<&str> = None;
+        for a in choices {
             let x = &augment::all()[a];
+            let name = game_name(&x.name);
             let lines: Vec<String> =
                 augment::lines_on(x, cls).into_iter().filter(|l| !l.contains('[')).map(str::to_string).collect();
-            let effect = game_lines(&lines, pt).join(" · ");
-            list.push(entry(format!("cr-aug:{a}"), game_name(&x.name), augment_color(&x.kind), effect, Some(a), cx));
+            let mut effect = game_lines(&lines, pt).join(" · ");
+            if !query.is_empty()
+                && !name.to_lowercase().contains(&query)
+                && !x.name.to_lowercase().contains(&query)
+                && !effect.to_lowercase().contains(&query)
+            {
+                continue;
+            }
+            // What it adds to the item's defences in this socket ("+28 Armour").
+            if let Ok(with) = item.with_augment(socket, Some(a)) {
+                let gains = gains_text(&with.defence_gain(DefenceSource::Socket(socket)));
+                if !gains.is_empty() {
+                    effect = if effect.is_empty() { gains } else { format!("{effect} → {gains}") };
+                }
+            }
+            if last_kind != Some(x.kind.as_str()) {
+                last_kind = Some(x.kind.as_str());
+                list.push(
+                    div()
+                        .px(px(5.))
+                        .pt(px(4.))
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::faint()))
+                        .child(crate::ui::price::kind_label(&x.kind).to_uppercase())
+                        .into_any_element(),
+                );
+            }
+            list.push(
+                entry(format!("cr-aug:{a}"), name, augment_color(&x.kind), effect, Some(a), cx).into_any_element(),
+            );
         }
-        div()
-            .id("cr-aug-list")
-            .max_h(px(260.))
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .p(px(3.))
-            .rounded(px(4.))
-            .border_1()
-            .border_color(rgb(theme::border_hi()))
-            .bg(rgb(theme::bg()))
-            .children(list)
+        if list.is_empty() {
+            list.push(small(tr!("No augment matches."), theme::muted()).px(px(5.)).into_any_element());
+        }
+        div().id("cr-aug-box").flex().flex_col().gap(px(3.)).child(search).child(
+            div()
+                .id("cr-aug-list")
+                .max_h(px(260.))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .p(px(3.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::border_hi()))
+                .bg(rgb(theme::bg()))
+                .children(list),
+        )
     }
 
     /// What the steps used up, and what it would have cost at poe.ninja's prices.
@@ -2990,6 +3143,15 @@ impl MainWindow {
         let kind = item.kind();
         let choices = OddsFor::choices(&item);
         let usable = |o: OddsFor| item.check(&o.action(c.grade), &c.omens).is_ok();
+        // An Orb of Sacrifice picked and usable: its even picks instead of odds.
+        let sacrifice = (c.selected == Some(Action::Sacrifice) && item.check(&Action::Sacrifice, &c.omens).is_ok())
+            .then(|| sacrifice_odds(&item, pt));
+        // Hinekora's Lock: the picked currency's result, fixed, leads the panel.
+        let foreseen = item
+            .locked
+            .and(c.selected.clone())
+            .filter(|a| *a != Action::Lock)
+            .map(|a| foreseen_lead(&item, &a, &c.omens, &c.targets, pt));
         // Nothing of the list can change the item (corrupted, sanctified...): no odds to pick at all.
         let any_usable = choices.iter().any(|o| usable(*o));
         let odds_for =
@@ -3391,8 +3553,11 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(div().w(px(200.)).child(filter)),
             )
+            .children(foreseen)
             .map(|d| {
-                if any_usable {
+                if let Some(sac) = sacrifice {
+                    d.child(sac)
+                } else if any_usable {
                     d.child(chooser).child(summary)
                 } else {
                     let why = item.check(&action, &omens).err().unwrap_or_default();
@@ -3484,6 +3649,106 @@ pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
 }
 
 /// What Hinekora's Lock shows: the item after the currency picked, its new modifiers marked.
+/// An Orb of Sacrifice's odds: one upgradable enchantment and one removable modifier, each picked evenly.
+fn sacrifice_odds(item: &CraftItem, pt: Option<&PtDicts>) -> Div {
+    let (up, remove) = item.sacrifice_choices();
+    let name = game_name(item.kind().sacrifice_name());
+    let one_in = |n: usize| if n == 1 { tr!("certain").to_string() } else { tr!("1 in {}", n).to_string() };
+    let line = |lines: Vec<String>, color: u32| {
+        div().flex_1().min_w(px(0.)).text_size(px(12.)).text_color(rgb(color)).child(lines.join(" / "))
+    };
+    let mut out = div().flex().flex_col().gap(px(3.)).child(
+        div()
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::gold()))
+            .child(tr!("{}: upgrades one enchantment and removes one modifier", name)),
+    );
+    out = out.child(small(tr!("Upgraded, each {}", one_in(up.len())), theme::faint()).pt(px(2.)));
+    for i in up {
+        out = out.child(div().flex().pl(px(8.)).child(line(game_lines(&item.enchants[i].lines(), pt), ENCHANT)));
+    }
+    if remove.is_empty() {
+        out = out.child(small(tr!("No modifier it can remove (fractured and marked ones stay)."), theme::muted()));
+    } else {
+        out = out.child(small(tr!("Removed, each {}", one_in(remove.len())), theme::faint()).pt(px(2.)));
+        for i in remove {
+            let m = &item.mods[i];
+            out = out.child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .pl(px(8.))
+                    .child(small(affix_tag(m.affix), theme::faint()).w(px(12.)).flex_none())
+                    .child(line(game_lines(&item.lines_of(m), pt), theme::text())),
+            );
+        }
+    }
+    out
+}
+
+/// Hinekora's Lock in the odds panel: what the picked currency will do, fixed, in one line.
+fn foreseen_lead(
+    item: &CraftItem,
+    action: &Action,
+    omens: &BTreeSet<Omen>,
+    targets: &BTreeSet<usize>,
+    pt: Option<&PtDicts>,
+) -> Div {
+    let name = game_name(&action.item_name(item.kind()));
+    let frame = div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .p(px(6.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(theme::accent_dim()))
+        .bg(rgba(theme::with_alpha(theme::accent(), 0.06)));
+    let out = match item.apply(action, omens, &mut Rng::new(0)) {
+        Ok(o) => o.item,
+        Err(why) => return frame.child(small(tr!("Foreseen with {}: {}", name, why), theme::warn())),
+    };
+    let first = |it: &CraftItem, m: &CraftMod| {
+        if m.unrevealed.is_some() {
+            tr!("Unrevealed desecrated modifier").to_string()
+        } else {
+            game_lines(&it.lines_of(m), pt).join(" / ")
+        }
+    };
+    let removed: Vec<String> = item.mods.iter().filter(|m| !out.mods.contains(m)).map(|m| first(item, m)).collect();
+    let added: Vec<String> = out.mods.iter().filter(|m| !item.mods.contains(m)).map(|m| first(&out, m)).collect();
+    let mut parts: Vec<String> = Vec::new();
+    if !removed.is_empty() {
+        parts.push(tr!("removes {}", removed.join(", ")).to_string());
+    }
+    if !added.is_empty() {
+        parts.push(tr!("adds {}", added.join(", ")).to_string());
+    }
+    if parts.is_empty() {
+        parts.push(tr!("the modifiers stay").to_string());
+    }
+    let (before, _) = item.targets_met(targets);
+    let (after, wanted) = out.targets_met(targets);
+    let target = (wanted > 0)
+        .then(|| if after > before { tr!("a new target").to_string() } else { tr!("no new target").to_string() });
+    frame
+        .child(
+            div()
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::accent()))
+                .child(tr!("Foreseen with {}:", name)),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(theme::text()))
+                .child(parts.into_iter().chain(target).collect::<Vec<_>>().join("; ")),
+        )
+        .child(small(tr!("The odds below are for when the Lock is used up."), theme::faint()))
+}
+
 fn craft_foreseen(
     item: &CraftItem,
     foreseen: Option<(Action, Result<craft::Outcome, &'static str>)>,
@@ -3601,4 +3866,14 @@ mod tests {
         assert_eq!(find_ci("Steeltoe Boots", ""), None);
         assert_eq!(find_ci("Steeltoe Boots", "x"), None);
     }
+}
+
+/// A stepper's end of range ("0%", "20%"): a small link, plain text when the value is already there.
+fn end_link(id: &'static str, label: String, on: bool, click: OnClick) -> Stateful<Div> {
+    div()
+        .id(id)
+        .text_size(px(11.))
+        .text_color(rgb(if on { theme::accent_hi() } else { theme::faint() }))
+        .when(on, |d| d.cursor_pointer().hover(|d| d.underline()).on_click(click))
+        .child(label)
 }

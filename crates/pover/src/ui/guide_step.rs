@@ -90,7 +90,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .pt(px(10.))
                 .pb(px(8.))
                 .child(section_title(title))
-                .children(right.map(|r| small(r, theme::faint()).font_family(theme::FONT_MONO))),
+                .children(right.map(|r| small(r, theme::muted()).font_family(theme::FONT_MONO))),
         )
         .child(div().flex_1().px(px(12.)).pb(px(10.)).child(body))
         .children(footer.map(|f| {
@@ -477,10 +477,10 @@ impl MainWindow {
                         .rounded(px(4.))
                         .border_1()
                         .border_color(rgb(theme::border()))
-                        .child(gem_icon(name, 14., pics).opacity(0.5))
-                        .child(
-                            div().text_size(px(11.)).text_color(rgb(theme::faint())).line_through().child(name.clone()),
-                        ),
+                        .child(gem_icon(name, 14., pics).opacity(0.6))
+                        // A plain ✕ rather than a line through: easier to read.
+                        .child(div().text_size(px(10.)).text_color(rgb(theme::danger())).child("✕"))
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(name.clone())),
                 );
             }
             list = list.child(
@@ -521,7 +521,7 @@ impl MainWindow {
                     tr!("Copy a stash search"),
                     cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
                 ))
-                .child(small(label, theme::faint()))
+                .child(small(label, theme::muted()))
         });
         column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
     }
@@ -543,8 +543,9 @@ impl MainWindow {
         if !self.state.read(cx).guides.trees.contains_key(&version) {
             self.state.update(cx, |s, cx| s.guide_tree_want(&version, cx));
         }
-        let entry = match self.state.read(cx).guides.trees.get(&version) {
-            Some(GuideTree::Ready { drawing, art }) => Ok((drawing.clone(), art.clone())),
+        let s = self.state.read(cx);
+        let entry = match s.guides.trees.get(&version) {
+            Some(GuideTree::Ready(drawing)) => Ok((drawing.clone(), s.pob.art.get(&version))),
             Some(GuideTree::Failed(e)) => Err(Some(e.clone())),
             _ => Err(None),
         };

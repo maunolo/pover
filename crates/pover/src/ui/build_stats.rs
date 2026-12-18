@@ -193,8 +193,9 @@ fn line(
     )
 }
 
-fn resist_color(v: f64) -> u32 {
-    if v >= 75. {
+/// A resistance's colour: plain at its cap, a warning under it, danger below zero.
+fn resist_color(v: f64, cap: f64) -> u32 {
+    if v >= cap {
         theme::text()
     } else if v >= 0. {
         theme::warn()
@@ -216,6 +217,9 @@ fn resists(n: Numbers, ci: bool) -> Div {
         let moved = change(was, now, Change::Plain(signed), |v| format!("{}", v.round() as i64));
         // Chaos Inoculation makes chaos damage harmless: its resistance is no warning.
         let immune = ci && key == "ChaosResist";
+        // Its cap (75 unless the build raises it): under it, the cap shows beside the value ("70/75").
+        let cap = n.now.get(&format!("{key}Max")).unwrap_or(75.);
+        let under = !immune && now.is_some_and(|v| v.round() < cap.round());
         row = row.child(
             div()
                 .flex_1()
@@ -228,14 +232,32 @@ fn resists(n: Numbers, ci: bool) -> Div {
                 .items_center()
                 .child(
                     div()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(14.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if immune { theme::muted() } else { now.map_or(theme::faint(), resist_color) }))
-                        .child(if immune {
-                            tr!("Immune").to_string()
-                        } else {
-                            now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())
+                        .flex()
+                        .items_baseline()
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(if immune {
+                                    theme::muted()
+                                } else {
+                                    now.map_or(theme::faint(), |v| resist_color(v, cap))
+                                }))
+                                .child(if immune {
+                                    tr!("Immune").to_string()
+                                } else {
+                                    now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())
+                                }),
+                        )
+                        .when(under, |d| {
+                            d.child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(format!("/{}", cap.round() as i64)),
+                            )
                         }),
                 )
                 .child(div().text_size(px(10.)).text_color(rgb(color)).child(if immune {
@@ -313,7 +335,8 @@ pub(crate) fn stats_column(
 
     // The main skill's speed and crits (lucky crits and the like: the chance that counts, too), and the movement
     // speed.
-    const GOLD: u32 = 0xe0b25d;
+    // Crits in plain text: yellow stays the colour of a warning (a resistance under its cap).
+    const CRIT: u32 = 0xd6c8f0;
     let crit_key =
         if boss.now.get("PreEffectiveCritChance").is_some() { "PreEffectiveCritChance" } else { "CritChance" };
     let crit = boss.get(crit_key);
@@ -335,13 +358,13 @@ pub(crate) fn stats_column(
         }))
         .children(
             crits
-                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), GOLD, Change::Plain(points)))
+                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), CRIT, Change::Plain(points)))
                 .flatten(),
         )
         .children(
             lucky
                 .then(|| {
-                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), GOLD, Change::Plain(points))
+                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(points))
                 })
                 .flatten(),
         )
@@ -355,7 +378,7 @@ pub(crate) fn stats_column(
                         boss,
                         (w.map(bonus), n.map(bonus)),
                         |v| format!("{:+}%", v.round() as i64),
-                        GOLD,
+                        CRIT,
                         Change::Plain(points),
                     )
                 })

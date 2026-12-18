@@ -1,5 +1,5 @@
 //! Icons of the item classes, the tablet and relic types and the regex page's tabs (`assets/icons`, from
-//! game-icons.net, fetched by `tools/gen_type_icons.py`). Embedded in the binary; GPUI draws them in one colour.
+//! game-icons.net, fetched by `tools/gen_type_icons.py`; the `stat-` ones drawn for Pover). Embedded in the binary; GPUI draws them in one colour.
 
 use std::borrow::Cow;
 
@@ -67,6 +67,14 @@ icons![
     "tapestry-relic",
     "urn-relic",
     "vase-relic",
+    // What the library's ready-made searches look for (drawn for Pover, not game icons).
+    "stat-life",
+    "stat-resistances",
+    "stat-chaos",
+    "stat-damage",
+    "stat-attack-speed",
+    "stat-cast-speed",
+    "stat-skills",
     // Regex page tabs.
     "library",
     "vendor",

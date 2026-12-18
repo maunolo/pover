@@ -450,6 +450,26 @@ pub fn format_number(v: f64) -> String {
 
 // ---------------------------------------------------------------- item → query
 
+/// The physical damage ranges of a weapon ("40-80"), each end times `factor`.
+fn physical_hits(item: &ParsedItem, factor: f64) -> String {
+    let num = |t: &str| {
+        t.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse::<f64>().ok()
+    };
+    item.properties
+        .iter()
+        .filter(|(l, _)| {
+            let l = l.to_lowercase();
+            l.starts_with("physical") && l.ends_with(" damage")
+        })
+        .filter_map(|(_, v)| {
+            let (a, b) = v.split_once('-')?;
+            let (a, b) = ((num(a)? * factor).round(), (num(b)? * factor).round());
+            Some(format!("{}-{}", format_number(a), format_number(b)))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Trade category of an item class: by the trade site's own category names, else the built-in table.
 pub fn category_for(item_class: &str, data: &TradeData) -> Option<String> {
     data.category_for(item_class).or_else(|| category_of(item_class)).map(str::to_string)
@@ -981,7 +1001,12 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 let parts = ranges(elemental);
                 if !parts.is_empty() {
                     let values: Vec<&str> = parts.iter().map(|(_, v)| v.as_str()).collect();
-                    f.text = format!("{label}: {} ({})", format_number(value), values.join(", "));
+                    // "hit": a parenthesis means a roll range everywhere else in the window.
+                    f.text = format!(
+                        "{label}: {} · {}",
+                        format_number(value.round()),
+                        crate::tr!("hit {}", values.join(", "))
+                    );
                     used.extend(parts.into_iter().map(|(l, _)| l));
                 }
                 props.push(f);
@@ -1251,7 +1276,15 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             };
             if raised > v {
                 let label = f.text.split_once(": ").map_or(f.label.as_str(), |(l, _)| l);
-                let text = crate::tr!("{}: {} (at 20% quality)", label, format_number(raised));
+                // Whole numbers, as without the quality; the physical hit raised as the DPS is.
+                let mut shown = format_number(raised.round());
+                if *field == "pdps" {
+                    let hits = physical_hits(item, raised / v);
+                    if !hits.is_empty() {
+                        shown = format!("{shown} · {}", crate::tr!("hit {}", hits));
+                    }
+                }
+                let text = crate::tr!("{}: {} (at 20% quality)", label, shown);
                 f.quality_swap = Some((raised, text));
             }
         }
@@ -2033,8 +2066,8 @@ Corrupted";
         let by_text = |t: &str| q.filters.iter().find(|f| f.text.starts_with(t)).unwrap();
         assert_eq!(by_text("Adds 10(8-12) to 20(18-22) Physical").covered_by, Some("pDPS"));
         assert_eq!(by_text("12(11-13)% increased Attack Speed").covered_by, Some("speed"));
-        assert_eq!(prop("pdps").text, "Physical DPS: 72 (40-80)");
-        assert_eq!(prop("edps").text, "Elemental DPS: 18 (10-20)");
+        assert_eq!(prop("pdps").text, "Physical DPS: 72 · hit 40-80");
+        assert_eq!(prop("edps").text, "Elemental DPS: 18 · hit 10-20");
         assert_eq!(q.corrupted, Some(true));
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
@@ -2079,7 +2112,7 @@ Corrupted";
         assert_eq!((item.quality, item.corrupted), (Some(10), false));
         let mut q = build_query(&item, &d, 0.1);
         assert!(q.has_quality20());
-        assert_eq!(prop(&q, "pdps").quality_swap, Some((76.5, "Physical DPS: 76.5 (at 20% quality)".into())));
+        assert_eq!(prop(&q, "pdps").quality_swap, Some((76.5, "Physical DPS: 77 · hit 43-85 (at 20% quality)".into())));
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
 
@@ -2087,13 +2120,16 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical DPS: 76.5 (at 20% quality)")
+            (Some(76.5), Some(68.0), "Physical DPS: 77 · hit 43-85 (at 20% quality)")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
         q.set_quality20(false, 0.1);
         let pdps = prop(&q, "pdps");
-        assert_eq!((pdps.value, pdps.min, pdps.text.as_str()), (Some(72.0), Some(64.0), "Physical DPS: 72 (40-80)"));
+        assert_eq!(
+            (pdps.value, pdps.min, pdps.text.as_str()),
+            (Some(72.0), Some(64.0), "Physical DPS: 72 · hit 40-80")
+        );
 
         // Corrupted: no more quality.
         assert!(!build_query(&parse_item(BOW).unwrap(), &d, 0.1).has_quality20());

@@ -61,6 +61,8 @@ impl Render for Hud {
         let act = s.data.act_of(&area_id).filter(|a| *a <= s.data.last_act());
         let level = s.level_info();
         let view = s.guide.view(s.data, &s.config.guide);
+        // In a hideout (or anywhere outside the acts), the act of the step the guide is on.
+        let act = act.or_else(|| view.current.map(|st| st.act));
 
         let (prev, next, hide) = (self.state.clone(), self.state.clone(), self.state.clone());
         let header = div()

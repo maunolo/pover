@@ -67,3 +67,57 @@ pub fn running(exe_names: &[String]) -> bool {
         found
     }
 }
+
+/// Windows' folder picker, on its own thread (it runs its own message loop): the folder picked, or none when the
+/// player cancels. `start`: the folder it opens in, when it exists.
+pub fn pick_folder(title: &str, start: Option<PathBuf>) -> futures::channel::oneshot::Receiver<Option<PathBuf>> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    let title = windows::core::HSTRING::from(title);
+    std::thread::spawn(move || {
+        let _ = tx.send(unsafe { folder_dialog(&title, start) });
+    });
+    rx
+}
+
+unsafe fn folder_dialog(title: &windows::core::HSTRING, start: Option<PathBuf>) -> Option<PathBuf> {
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
+        CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+        SIGDN_FILESYSPATH,
+    };
+
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let picked = (|| -> windows::core::Result<Option<PathBuf>> {
+        let dialog: IFileOpenDialog = unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }?;
+        unsafe {
+            let options = dialog.GetOptions()?;
+            dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            dialog.SetTitle(title)?;
+            if let Some(dir) = start.filter(|d| d.is_dir()) {
+                let path = windows::core::HSTRING::from(dir.as_os_str());
+                if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&path, None) {
+                    let _ = dialog.SetFolder(&item);
+                }
+            }
+            // Cancelled: an error result.
+            if dialog.Show(None).is_err() {
+                return Ok(None);
+            }
+            let item = dialog.GetResult()?;
+            let name = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = name.to_string().ok().map(PathBuf::from);
+            CoTaskMemFree(Some(name.0 as *const _));
+            Ok(path)
+        }
+    })();
+    if com {
+        unsafe { CoUninitialize() };
+    }
+    picked.unwrap_or_else(|e| {
+        log::warn!("folder picker: {e}");
+        None
+    })
+}

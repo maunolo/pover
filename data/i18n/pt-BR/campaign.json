@@ -114,5 +114,15 @@
   "Missed ({})": "Perdidos ({})",
   "Permanent only": "Só permanentes",
   "Step →": "Etapa →",
-  "Go to this step in the guide": "Ir para esta etapa no guia"
+  "Go to this step in the guide": "Ir para esta etapa no guia",
+  "Back to my step": "Voltar à minha etapa",
+  "you: level {}, step {}": "você: nível {}, etapa {}",
+  "Step {} ({}) starts at level {}: you're {}": "Etapa {} ({}) começa no nível {}: você está no {}",
+  "Step {}: {}": "Etapa {}: {}",
+  "level {} of {}": "nível {} de {}",
+  "previous / next step (pointer on the card)": "etapa anterior / próxima (ponteiro sobre o cartão)",
+  "{} (any)": "{} (qualquer)",
+  "Import again": "Importar de novo",
+  "This is the guide you follow: importing it again gets its newest version.": "Este é o guia que você segue: importar de novo pega a versão mais nova.",
+  "Import a build on the Guide page →": "Importe uma build na página Guia →"
 }

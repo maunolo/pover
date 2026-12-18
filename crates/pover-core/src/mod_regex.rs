@@ -1101,6 +1101,14 @@ impl ModSelection {
         {
             head.push(cls.name(lang).into());
         }
+        // Two bases of one kind share their last word: "Lizardscale + Serpentscale Boots".
+        if self.kind == ModKind::Base
+            && let [a, b] = head.as_slice()
+            && let (Some((a_head, a_last)), Some((b_head, b_last))) = (a.rsplit_once(' '), b.rsplit_once(' '))
+            && a_last == b_last
+        {
+            head = vec![format!("{a_head} + {b_head} {a_last}")];
+        }
         let mods: Vec<String> = self.picked().iter().map(|l| short_mod(l.text(lang))).collect();
         // Short enough for the name field: two type names (one long base name), and the first modifier.
         let keep = if self.kind == ModKind::Base { 1 } else { 2 };
@@ -1117,8 +1125,8 @@ impl ModSelection {
             .collect::<Vec<_>>()
             .join(" — ");
         // Long names end on a whole word, with an ellipsis.
-        let name = if name.chars().count() > 44 {
-            let cut: String = name.chars().take(43).collect();
+        let name = if name.chars().count() > 60 {
+            let cut: String = name.chars().take(59).collect();
             let cut =
                 cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head).trim_end_matches([' ', ',', '—', '+']);
             format!("{cut}…")
@@ -1381,6 +1389,18 @@ mod tests {
         }
         assert!(finds("crossbows", "Crossbows") && finds("talismans", "Talismans"));
         assert!(!finds("shields", "Bucklers") && !finds("shields", "Crossbows") && !finds("shields", "Talismans"));
+    }
+
+    #[test]
+    fn two_bases_share_their_kind_in_the_name() {
+        let mut sel = ModSelection::new(ModKind::Base, "boots");
+        sel.toggle_base("Lizardscale Boots");
+        sel.toggle_base("Serpentscale Boots");
+        sel.toggle_mod("+#% to Fire Resistance");
+        sel.toggle_mod("+#% to Cold Resistance");
+        let name = sel.suggested_name(Lang::En);
+        assert!(name.starts_with("Lizardscale + Serpentscale Boots — "), "{name}");
+        assert!(!name.ends_with('…'), "{name}");
     }
 
     #[test]

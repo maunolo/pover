@@ -11,7 +11,7 @@ use gpui::Context;
 use pover_core::pob::{Attribute, NodeKind, PassiveEdit, PassiveTry, Request, Summary, TreeData, TreeNode, TreeState};
 use pover_core::tr;
 
-use crate::pob::art::{self, Art};
+use crate::pob::art;
 use crate::state::Pover;
 
 /// How long the mouse rests on a passive before PoB is asked what it would change.
@@ -286,11 +286,6 @@ pub struct Tree {
     /// The passive under the mouse, and PoB's numbers for it.
     pub hover: Option<u32>,
     pub tried: Option<(u32, Result<PassiveTry, String>)>,
-    /// The tree's pictures read so far for the drawing's tree version, and the names asked for (read, being read or
-    /// not found).
-    pub art: Arc<Art>,
-    art_asked: HashSet<String>,
-    art_version: String,
     /// Debug demo: what to do once the tree is in ("plan": plan a notable, "hover": point at one).
     #[cfg(debug_assertions)]
     pub demo: Option<&'static str>,
@@ -381,14 +376,8 @@ impl Pover {
     /// Reads the pictures the tree shown needs and doesn't have yet (the passives' icons and frames, the jewels), in
     /// the background, from PoB's folder; the tree redraws once they're in.
     fn pob_tree_art(&mut self, cx: &mut Context<Self>) {
-        let Some(dir) = self.pob.install.as_ref().map(|i| i.dir.clone()) else { return };
         let t = &mut self.pob.tree;
         let (Some(drawing), Some(now)) = (t.drawing.clone(), t.now.clone()) else { return };
-        if t.art_version != drawing.data.version {
-            t.art_version = drawing.data.version.clone();
-            t.art = Arc::default();
-            t.art_asked.clear();
-        }
         // The tree's passives and the ascendancy's of the tree (not the other ascendancies').
         let shown = |a: &Option<String>| a.is_none() || *a == now.state.ascendancy || *a == now.state.secondary;
         let mut names: HashSet<String> = HashSet::new();
@@ -399,22 +388,25 @@ impl Pover {
         names.extend(drawing.data.more_icons.iter().cloned());
         names.extend(now.icons.values().cloned());
         names.extend(now.jewels.values().cloned());
-        names.retain(|n| !t.art_asked.contains(n));
+        self.tree_art_want(drawing, names, cx);
+    }
+
+    /// Reads the pictures `names` of a drawing's tree version not asked for yet, in the background, into the store
+    /// both pages draw from; they redraw once the pictures are in.
+    pub(crate) fn tree_art_want(&mut self, drawing: Arc<Drawing>, names: HashSet<String>, cx: &mut Context<Self>) {
+        let Some(dir) = self.pob.install.as_ref().map(|i| i.dir.clone()) else { return };
+        let version = drawing.data.version.clone();
+        let names = self.pob.art.ask(&version, names);
         if names.is_empty() {
             return;
         }
-        t.art_asked.extend(names.iter().cloned());
         let folder = dir.join(&drawing.data.folder);
-        let version = drawing.data.version.clone();
         cx.spawn(async move |this, cx| {
             let read = cx.background_executor().spawn(async move { art::load(&folder, &drawing.data.sheets, &names) });
             let more = read.await;
             let _ = this.update(cx, |s, cx| {
-                let t = &mut s.pob.tree;
-                if t.art_version == version {
-                    t.art = Arc::new(t.art.merged(more));
-                    cx.notify();
-                }
+                s.pob.art.add(&version, more);
+                cx.notify();
             });
         })
         .detach();

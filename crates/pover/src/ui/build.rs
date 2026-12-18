@@ -22,8 +22,8 @@ use crate::ui::build_stats::{self, Preview, stats_column};
 use crate::ui::inventory::{MAX_CELL, MIN_CELL};
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{
-    Segment, button, chip, choice, link, menu_panel, menu_row, panel, primary_button, section_title, segmented,
-    select_box, tip, toggle,
+    Segment, button, chip, choice, disabled_button, link, menu_panel, menu_row, panel, primary_button, section_title,
+    segmented, select_box, tip, toggle,
 };
 use crate::win32::window::open_external;
 
@@ -269,8 +269,7 @@ impl MainWindow {
 
         // The inventory as big as the workspace lets it be, the whole page on screen when it can be.
         let size = window.viewport_size();
-        // The sidebar is as wide as its longest label: wider in Portuguese.
-        let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
+        let side = crate::ui::main_window::SIDEBAR_W;
         let work = (f32::from(size.width) - side - 20. - build_stats::WIDTH - 10.).max(320.);
         let tall = f32::from(size.height) - 36. - 24. - 20. - 48. - 8. - 46. - 24. - 70.;
         let cell = ((work - 26.) / pover_core::inventory::WIDTH)
@@ -371,6 +370,30 @@ impl MainWindow {
         }
         let last = last.unwrap_or_default();
         let busy = s.pob.busy || self.pages.pob_saving;
+        // What the last change did to the boss DPS, the map DPS and the effective HP, once calculated.
+        let effect =
+            s.pob.change_before.as_ref().zip(s.pob.summary.as_ref()).filter(|_| !busy).map(|((boss, map), now)| {
+                let moves: Vec<(String, (String, u32))> = [
+                    (boss_dps_label().to_string(), delta(boss.dps(), now.boss.dps())),
+                    (tr!("Map DPS").to_string(), delta(map.dps(), now.map.dps())),
+                    (tr!("Effective HP").to_string(), delta(boss.get("TotalEHP"), now.boss.get("TotalEHP"))),
+                ]
+                .into_iter()
+                .filter_map(|(label, d)| Some((label, d?)))
+                .collect();
+                if moves.is_empty() {
+                    div().child(small(tr!("no change to boss DPS, map DPS or effective HP"), theme::faint()))
+                } else {
+                    div().flex().items_center().gap(px(8.)).children(moves.into_iter().map(|(label, (t, c))| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .child(small(label, theme::faint()))
+                            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(c)).child(t))
+                    }))
+                }
+            });
         let file = s.pob_save_target().is_some();
         let confirm = self.pages.pob_save_confirm;
         let copy = cx.listener(|this, _, _, cx| {
@@ -410,8 +433,10 @@ impl MainWindow {
                     .text_color(rgb(theme::accent_hi()))
                     .child(crate::ui::build_skills::changes_label(count)),
             )
-            .child(div().flex_1().min_w(px(120.)).truncate().child(small(last, theme::muted())))
+            .child(div().flex_none().max_w(px(260.)).truncate().child(small(last, theme::muted())))
             .when(busy, |d| d.child(chip(tr!("Calculating…"), theme::warn())))
+            .children(effect)
+            .child(div().flex_1())
             .child(button(
                 "pob-changes-undo",
                 tr!("Undo"),
@@ -569,17 +594,35 @@ impl MainWindow {
                     .child(div().flex_1().child(input))
                     // While the box holds the folder just found wanting, a plain greyed button (readable, not a
                     // faded accent one): it waits for another folder.
+                    .child(button(
+                        "pob-dir-browse",
+                        tr!("Browse…"),
+                        cx.listener(|this, _, _, cx| {
+                            let typed = this.query("pob-dir", cx);
+                            let start = Some(std::path::PathBuf::from(typed.trim())).filter(|p| p.is_dir()).or_else(|| {
+                                std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+                            });
+                            let picked = crate::win32::shell::pick_folder(tr!("Path of Building's folder"), start);
+                            cx.spawn(async move |this, cx| {
+                                if let Ok(Some(dir)) = picked.await {
+                                    let _ = this.update(cx, |this, cx| {
+                                        let dir = dir.display().to_string();
+                                        this.set_query("pob-dir", &dir, cx);
+                                        this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
+                                    });
+                                }
+                            })
+                            .detach();
+                        }),
+                    ))
                     .child(if rejected {
-                        div()
-                            .px(px(10.))
-                            .py(px(5.))
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(rgb(theme::border()))
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::faint()))
-                            .child(tr!("Use this folder"))
-                            .into_any_element()
+                        disabled_button(
+                            "pob-dir-use-off",
+                            tr!("Use this folder"),
+                            tr!("Path of Building (PoE2) isn't in this folder: pick the folder it is installed in (Browse…), or type another.")
+                                .into(),
+                        )
+                        .into_any_element()
                     } else {
                         primary_button(
                             "pob-dir-use",
@@ -1051,7 +1094,9 @@ impl MainWindow {
         let mut list = div()
             .id("pob-skill-menu")
             .track_scroll(&self.pages.pob_skill_scroll)
-            .max_h(px(440.))
+            // Exactly 16 rows (26 px and a 1 px gap each): scrolled to its end, or to bring a row into view, the list
+            // stops on a whole row, never on a strip of a cut-off one under the filter.
+            .max_h(px(16. * 27. - 1.))
             .overflow_y_scroll()
             .flex()
             .flex_col()
@@ -1086,12 +1131,9 @@ impl MainWindow {
                 .when(g.buff && !on, |d| d.opacity(0.55)),
             );
             if g.skills.len() > 1 {
-                for (i, name) in g.skills.iter().enumerate() {
+                // A name the group has twice is told apart: "Living Lightning (attack)", "Living Lightning (spell)".
+                for (i, label) in g.skill_labels().into_iter().enumerate() {
                     let n = i as u32 + 1;
-                    // A name the group has twice (a skill and the copy a support or item grants) is numbered, so
-                    // the two rows can be told apart: "Living Lightning", "Living Lightning (2)".
-                    let seen = g.skills[..i].iter().filter(|x| *x == name).count();
-                    let label = if seen > 0 { format!("{name} ({})", seen + 1) } else { name.clone() };
                     list = list.child(
                         menu_row(
                             ("pob-skill", g.index as usize * 100 + i),

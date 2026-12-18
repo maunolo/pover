@@ -21,7 +21,7 @@ use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
 use crate::theme;
 use crate::ui::build::{BuildMenu, BuildView, delta, dropdown, focus_label, num, pob_rarity, small, text};
 use crate::ui::icons;
-use crate::ui::inventory::{art, line_color, rarity};
+use crate::ui::inventory::{art, item_lines, rarity};
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{button, chip, link, menu_row, primary_button, segmented, select_box, tip};
@@ -86,14 +86,16 @@ fn listed_art(item: &ListedItem) -> Option<&'static str> {
         .or_else(|| inventory::base_art(&item.base))
 }
 
-fn listed_color(kind: ModKind, origin: Option<&str>) -> u32 {
+/// A listed item's line, as the kind of line Path of Building's items have ("fractured", "rune"...).
+fn listed_kind(kind: ModKind, origin: Option<&str>) -> &'static str {
     match (kind, origin) {
-        (_, Some("fractured")) => line_color("fractured"),
-        (_, Some("desecrated")) | (ModKind::Desecrated, _) => line_color("desecrated"),
-        (_, Some("crafted")) => line_color("crafted"),
-        (ModKind::Enchant | ModKind::Rune, _) => line_color("enchant"),
-        (ModKind::Implicit, _) => line_color("implicit"),
-        _ => line_color("explicit"),
+        (_, Some("fractured")) => "fractured",
+        (_, Some("desecrated")) | (ModKind::Desecrated, _) => "desecrated",
+        (_, Some("crafted")) => "crafted",
+        (ModKind::Rune, _) => "rune",
+        (ModKind::Enchant, _) => "enchant",
+        (ModKind::Implicit, _) => "implicit",
+        _ => "explicit",
     }
 }
 
@@ -146,16 +148,18 @@ struct Card {
     base: Option<String>,
     badge: Option<(String, u32)>,
     middle: Option<Div>,
-    lines: Vec<(String, u32)>,
+    /// Its lines and their kinds ("implicit", "rune"...).
+    lines: Vec<(String, String)>,
     foot: Option<Div>,
 }
 
 impl Card {
     fn build(self, id: impl Into<gpui::ElementId>, picked: bool, mine: bool) -> Stateful<Div> {
-        let mut lines = div().flex().flex_col().items_center().gap(px(1.)).px(px(8.)).py(px(6.));
-        for (t, c) in self.lines {
-            lines = lines.child(div().text_size(px(11.5)).text_color(rgb(c)).text_center().child(t));
-        }
+        let lines = div().flex().flex_col().gap(px(1.)).px(px(10.)).py(px(6.)).children(item_lines(
+            self.lines.iter().map(|(t, k)| (t.as_str(), k.as_str())),
+            11.5,
+            false,
+        ));
         div()
             .id(id.into())
             .min_w(px(0.))
@@ -504,7 +508,7 @@ impl MainWindow {
                 name_color: rarity(w),
                 badge: Some((tr!("You wear").to_uppercase(), theme::muted())),
                 middle: None,
-                lines: w.lines.iter().map(|l| (l.text.clone(), line_color(&l.kind))).collect(),
+                lines: w.lines.iter().map(|l| (l.text.clone(), l.kind.clone())).collect(),
                 foot: None,
             };
             grid = grid.child(card.build("pob-up-mine", false, true));
@@ -639,7 +643,7 @@ impl MainWindow {
                 None => None,
             },
             middle,
-            lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_color(x.kind, x.origin))).collect(),
+            lines: l.item.lines.iter().map(|x| (x.text.clone(), listed_kind(x.kind, x.origin).to_string())).collect(),
             foot: Some(foot),
         };
         let id = l.id.clone();

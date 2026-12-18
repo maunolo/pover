@@ -28,7 +28,7 @@ pub struct LibraryEntry {
     pub name: String,
     pub desc: String,
     pub text: String,
-    /// The item class it looks for, in English ("Bows"), for its icon.
+    /// The item class it looks for, in English ("Bows"), or the stat ("stat-life"): its icon.
     pub class: Option<&'static str>,
 }
 
@@ -110,7 +110,17 @@ pub fn entries() -> Vec<LibraryEntry> {
             name: name.to_string(),
             desc: desc.to_string(),
             text: text.to_string(),
-            class: (*id == "lib-ms").then_some("Boots"),
+            // What it looks for, as an icon: the boots, or the stat (`stat-` icons of the app).
+            class: Some(match *id {
+                "lib-ms" => "Boots",
+                "lib-res" => "stat-resistances",
+                "lib-chaosres" => "stat-chaos",
+                "lib-life" => "stat-life",
+                "lib-adds" => "stat-damage",
+                "lib-aspd" => "stat-attack-speed",
+                "lib-cspd" => "stat-cast-speed",
+                _ => "stat-skills",
+            }),
         })
         .collect();
     out.extend(ATTACK_CLASSES.iter().map(|(id, name, cls, class)| LibraryEntry {

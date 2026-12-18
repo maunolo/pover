@@ -93,6 +93,10 @@ impl Render for StashLayer {
         let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
         for (slot, v) in priced {
             let (text, unit) = stash_tabs::price_tag(v, exalted);
+            // The unit's own orb needs no "1 ex" on it.
+            if text == "1" && matches!((slot.ninja_id.as_str(), unit), ("exalted", "ex") | ("divine", "div")) {
+                continue;
+            }
             let size = slot.size as f32 * k;
             // Small enough to leave the item's picture readable.
             let font = (size * 0.27).clamp(8., 12.);
@@ -210,9 +214,17 @@ impl Render for StashStrip {
             .px(px(6.))
             .child(folder)
             .when(!league.is_empty(), |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(league))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(league))
             })
-            .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
+            .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
+            // What to do, and what the gold tags mean.
+            .child(div().flex_1())
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("Pick the tab open in game: the prices go on its boxes · gold: the 3 most valuable")),
+            );
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }
 }
@@ -268,7 +280,7 @@ fn remnant_strip(s: &Pover) -> Div {
                 .text_color(rgb(theme::text()))
                 .child(tr!("each line: its quantity × the poe.ninja price")),
         )
-        .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(league)))
+        .when(!league.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(league)))
         .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)));
     strip_frame().child(row)
 }

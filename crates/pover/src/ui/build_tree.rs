@@ -204,18 +204,22 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     } else {
         0
     };
-    let Some(frame) = scene.art.get(&frames[state], true) else { return false };
+    let Some(frame) = scene.art.get(&frames[state]) else { return false };
     let square = |r: f32| Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r)));
     let frame_r = n.frame_size.max(n.size) * zoom;
     let icon_name = scene.now.icons.get(&n.id).or(n.icon.as_ref());
     let icon_r = n.size * zoom;
-    if let Some(icon) = icon_name.and_then(|name| scene.art.get(name, taken)) {
+    if let Some(icon) = icon_name.and_then(|name| scene.art.get(name)) {
         let _ = window.paint_image(square(icon_r), Corners::all(px(icon_r)), icon.clone(), 0, false);
+        // Not allocated: dimmed, as Path of Building draws it.
+        if !taken {
+            window.paint_quad(fill(square(icon_r), rgba(0x0000_0080)).corner_radii(px(icon_r)));
+        }
     }
     let _ = window.paint_image(square(frame_r), Corners::default(), frame.clone(), 0, false);
     if n.kind == NodeKind::Socket
         && taken
-        && let Some(jewel) = scene.now.jewels.get(&n.id).and_then(|name| scene.art.get(name, true))
+        && let Some(jewel) = scene.now.jewels.get(&n.id).and_then(|name| scene.art.get(name))
     {
         let _ = window.paint_image(square(frame_r), Corners::default(), jewel.clone(), 0, false);
     }
@@ -234,6 +238,15 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     if let Some(color) = mark {
         window.paint_quad(ring(at, mark_r, width, color));
     }
+    // A passive planned or refunded glows: at the default zoom a passive is a few pixels wide, and the change is
+    // what the player looks for.
+    if let Some(c) = match l {
+        Look::Planned => Some(planned()),
+        Look::Refunded => Some(refunded()),
+        _ => None,
+    } {
+        halo(window, at, frame_r, c);
+    }
     if scene.found.contains(&n.id) {
         window.paint_quad(ring(at, frame_r + 3., 2., theme::with_alpha(theme::warn(), 1.)));
     }
@@ -241,6 +254,13 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
         window.paint_quad(ring(at, frame_r + 1.5, 1.5, theme::with_alpha(theme::text(), 0.7)));
     }
     true
+}
+
+/// A soft glow round a passive, never smaller than a few pixels on screen.
+fn halo(window: &mut Window, at: Point<Pixels>, r: f32, color: u32) {
+    let r = (r + 3.).max(8.);
+    window.paint_quad(ring(at, r, 3., theme::with_alpha(color, 0.45)));
+    window.paint_quad(ring(at, r + 3., 3., theme::with_alpha(color, 0.18)));
 }
 
 /// The passives drawn: the tree's, and the ascendancy's of the tree shown (each ascendancy has its own place around
@@ -397,6 +417,19 @@ fn wire(scene: &Scene, a: u32, b: u32) -> Wire {
     }
 }
 
+/// An arc's points after the first, about [`ARC_STEP`] pixels apart on screen at `zoom` (the last one always): a far
+/// zoom needs few. Each point is a dozen of the GPU's vertices, and GPUI keeps its vertex buffer as big as its
+/// biggest frame: the whole tree with every point took about 95 MB.
+fn on_screen(pts: &[(f32, f32)], zoom: f32) -> impl Iterator<Item = &(f32, f32)> {
+    let step = pts.get(1).map_or(1., |p| ((p.0 - pts[0].0).powi(2) + (p.1 - pts[0].1).powi(2)).sqrt() * zoom);
+    let stride = ((ARC_STEP / step.max(0.01)) as usize).clamp(1, pts.len().max(2) - 1);
+    let last = pts.len() - 1;
+    pts.iter().enumerate().skip(1).filter(move |(k, _)| k % stride == 0 || *k == last).map(|(_, p)| p)
+}
+
+/// The distance between an arc's points on screen, in pixels: below it, the bend isn't seen.
+const ARC_STEP: f32 = 5.;
+
 fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let place = scene.place;
     let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
@@ -439,7 +472,7 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 for &i in chunk {
                     let pts = &drawing.lines[i].points;
                     path.move_to(place.screen(&b, pts[0].0, pts[0].1));
-                    for p in &pts[1..] {
+                    for p in on_screen(pts, place.zoom) {
                         path.line_to(place.screen(&b, p.0, p.1));
                     }
                 }
@@ -526,6 +559,11 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         return;
     }
     let r = radius_px(n.kind, scene.place.zoom);
+    match l {
+        Look::Planned => halo(window, at, r, planned()),
+        Look::Refunded => halo(window, at, r, refunded()),
+        _ => {}
+    }
     let previewed = scene.preview.contains(&n.id);
     let (fill_color, ring) = match l {
         _ if previewed && scene.refund => (0x3a1717, refunded()),
@@ -591,7 +629,7 @@ impl MainWindow {
         let (weapon_set, attribute) = (t.weapon_set, t.attribute);
         let (drawing, now, error) = (t.drawing.clone(), t.now.clone(), t.error.clone());
         let (hover, tried) = (t.hover, t.tried.clone());
-        let art = t.art.clone();
+        let art = t.drawing.as_ref().map(|d| s.pob.art.get(&d.data.version)).unwrap_or_default();
         let points = segmented(
             "pob-tree-points",
             vec![
@@ -951,10 +989,11 @@ impl MainWindow {
         if !b.contains(&at) {
             return None;
         }
-        let t = &self.state.read(cx).pob.tree;
+        let s = self.state.read(cx);
+        let t = &s.pob.tree;
         let (drawing, now) = (t.drawing.as_ref()?, t.now.as_ref()?);
         let (x, y) = place.tree(&b, at);
-        let art = !t.art.is_empty();
+        let art = !s.pob.art.get(&drawing.data.version).is_empty();
         let mut best: Option<(f32, u32)> = None;
         for n in &drawing.data.nodes {
             if matches!(n.kind, NodeKind::Class) || !shown(n, now) {
@@ -1473,4 +1512,26 @@ fn shield(d: gpui::Stateful<Div>, cx: &mut Context<MainWindow>) -> gpui::Statefu
             cx.stop_propagation();
             this.state.update(cx, |s, cx| s.pob_tree_hover(None, cx));
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_arc_keeps_the_points_the_screen_shows() {
+        // 49 points a unit apart.
+        let pts: Vec<(f32, f32)> = (0..49).map(|i| (i as f32, 0.)).collect();
+        // Close: every point.
+        assert_eq!(on_screen(&pts, 10.).count(), 48);
+        // Far: 5 units to a stride of 5 pixels at zoom 1, the last point kept.
+        let far: Vec<_> = on_screen(&pts, 1.).collect();
+        assert_eq!(far.first(), Some(&&(5., 0.)));
+        assert_eq!(far.last(), Some(&&(48., 0.)));
+        assert_eq!(far.len(), 10);
+        // The whole tree on screen: the ends only.
+        assert_eq!(on_screen(&pts, 0.01).collect::<Vec<_>>(), vec![&(48., 0.)]);
+        // A straight line: its end.
+        assert_eq!(on_screen(&[(0., 0.), (100., 0.)], 0.01).count(), 1);
+    }
 }

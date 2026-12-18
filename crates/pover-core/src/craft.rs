@@ -2100,6 +2100,16 @@ impl CraftItem {
         it
     }
 
+    /// What an Orb of Sacrifice picks from, each evenly: the enchantments it can upgrade and the modifiers it can
+    /// remove (positions).
+    pub fn sacrifice_choices(&self) -> (Vec<usize>, Vec<usize>) {
+        let kind = self.kind();
+        let up = (0..self.enchants.len())
+            .filter(|&i| self.enchants[i].def.is_some_and(|d| kind.upgrade_of(d).is_some()))
+            .collect();
+        (up, self.removable([true, true]))
+    }
+
     /// An Orb of Sacrifice on a rare corrupted item: one of its corruption enchantments upgraded (the same kind,
     /// larger values; once each) and a random modifier removed (not a fractured one).
     fn sacrifice(&self, rng: &mut Rng) -> Result<CraftItem, &'static str> {

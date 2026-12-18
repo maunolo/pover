@@ -14,7 +14,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, icon_button, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, icon_button, link, panel, section_title};
 use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
 
@@ -37,6 +37,33 @@ fn day_label(ms: u64, now: u64) -> String {
     }
 }
 
+/// A line searched, its bounds written as the price check shows them: "+42% to Critical Damage Bonus  min 38"
+/// rather than "(38+)".
+fn searched_line(line: &str) -> Div {
+    let split = line.trim_end().strip_suffix(')').and_then(|l| {
+        let at = l.rfind(" (")?;
+        let inner = &l[at + 2..];
+        // As market::filter_line writes them: "(38+)", "(38–45)", "(≤ 45)", "(38)".
+        let num = |t: &str| t.replace(',', "").parse::<f64>().is_ok();
+        let bound = if let Some(min) = inner.strip_suffix('+') {
+            num(min).then(|| tr!("min {}", min))
+        } else if let Some(max) = inner.strip_prefix("≤ ") {
+            num(max).then(|| tr!("max {}", max))
+        } else if let Some((a, b)) = inner.split_once('–') {
+            (num(a) && num(b)).then(|| format!("{a}–{b}"))
+        } else {
+            num(inner).then(|| inner.to_string())
+        }?;
+        Some((l[..at].to_string(), bound))
+    });
+    match split {
+        Some((text, bound)) => div().flex().items_baseline().gap(px(8.)).child(small(text, theme::text())).child(
+            div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound),
+        ),
+        None => small(line.to_string(), theme::text()),
+    }
+}
+
 fn clock(ms: u64) -> String {
     local_time(ms).map(|(_, _, _, h, mi)| format!("{h:02}:{mi:02}")).unwrap_or_default()
 }
@@ -55,7 +82,25 @@ impl MainWindow {
         let st = self.state.clone();
         let s = self.state.read(cx);
         let total = s.price_log.len();
-        let records: Vec<PriceRecord> = s.price_log.iter().filter(|r| r.matches(&query)).cloned().collect();
+        let kind = self.pages.history_kind;
+        let mut records: Vec<PriceRecord> = s
+            .price_log
+            .iter()
+            .filter(|r| r.matches(&query))
+            .filter(|r| match kind {
+                1 => !r.bulk,
+                2 => r.bulk,
+                3 => r.value.is_some(),
+                _ => true,
+            })
+            .cloned()
+            .collect();
+        let by_value = self.pages.history_by_value;
+        if by_value {
+            // In divine orbs, so checks of different days (and rates) compare.
+            let worth = |r: &PriceRecord| r.value.map(|v| v / r.div_rate.filter(|d| *d > 0.0).unwrap_or(1.0));
+            records.sort_by(|a, b| worth(b).unwrap_or(-1.0).total_cmp(&worth(a).unwrap_or(-1.0)));
+        }
         let hotkey = s.config.hotkeys.price_check.clone();
         let page = div().id("history-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
 
@@ -95,7 +140,46 @@ impl MainWindow {
             ));
         }
         // A long list must not squeeze the filter box.
-        let page = page.child(div().flex_none().child(search));
+        let kinds = [tr!("All"), tr!("Items"), tr!("Bulk"), tr!("With a price")];
+        let filters = div()
+            .flex_none()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(div().w(px(360.)).child(search))
+            .children(kinds.into_iter().enumerate().map(|(k, label)| {
+                choice(
+                    ("hist-kind", k),
+                    label,
+                    kind as usize == k,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.history_kind = k as u8;
+                        cx.notify();
+                    }),
+                )
+            }))
+            .child(div().flex_1())
+            .child(small(tr!("Sort:"), theme::faint()))
+            .child(choice(
+                "hist-newest",
+                tr!("Newest"),
+                !by_value,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.history_by_value = false;
+                    cx.notify();
+                }),
+            ))
+            .child(choice(
+                "hist-value",
+                tr!("Value"),
+                by_value,
+                cx.listener(|this, _, _, cx| {
+                    this.pages.history_by_value = true;
+                    cx.notify();
+                }),
+            ));
+        let page = page.child(filters);
         if records.is_empty() {
             return page.child(small(tr!("No check matches the filter."), theme::muted()));
         }
@@ -105,7 +189,8 @@ impl MainWindow {
         let mut last_day = String::new();
         for r in records {
             let day = day_label(r.at, now);
-            if day != last_day {
+            // By value the days mix: no day headings.
+            if !by_value && day != last_day {
                 list = list.child(section_title(day.clone()).pt(px(if last_day.is_empty() { 0. } else { 8. })));
                 last_day = day;
             }
@@ -141,6 +226,9 @@ impl MainWindow {
         if let Some(c) = r.confidence {
             facts.push(small(c.label(), confidence_color(c)));
         }
+        if r.private {
+            facts.push(small(tr!("searched in your browser"), theme::muted()));
+        }
         // "0 listed" would repeat "nothing listed".
         if !r.private && !(r.value.is_none() && r.listed == 0) {
             let text = match (r.bulk, r.listed) {
@@ -172,11 +260,14 @@ impl MainWindow {
             .cursor_pointer()
             .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
             // The whole row opens its details; the arrow first, where the eye starts, says so.
-            .child(div().w(px(12.)).flex_none().text_size(px(13.)).text_color(rgb(theme::muted())).child(if open {
-                "▾"
-            } else {
-                "▸"
-            }))
+            .child(
+                div()
+                    .w(px(16.))
+                    .flex_none()
+                    .text_size(px(16.))
+                    .text_color(rgb(if open { theme::accent() } else { theme::text() }))
+                    .child(if open { "▾" } else { "▸" }),
+            )
             .child(
                 div()
                     .w(px(38.))
@@ -260,8 +351,10 @@ impl MainWindow {
             let lines = if r.lines.is_empty() {
                 vec![small(tr!("Searched by base and rarity only."), theme::muted())]
             } else {
-                r.lines.iter().map(|l| small(l.clone(), theme::text())).collect()
+                r.lines.iter().map(|l| searched_line(l)).collect()
             };
+            // The date only when the day heading doesn't already say it.
+            let old = now_ms().saturating_sub(r.at) > 2 * 86_400_000 || self.pages.history_by_value;
             row = row.child(
                 div()
                     .flex()
@@ -272,7 +365,9 @@ impl MainWindow {
                     .pb(px(8.))
                     .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()))
                     .children(lines)
-                    .child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::faint())),
+                    .when(old, |d| {
+                        d.child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::faint()))
+                    }),
             );
         }
         row

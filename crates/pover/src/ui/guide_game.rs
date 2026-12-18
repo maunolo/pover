@@ -68,12 +68,13 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
             theme::with_alpha(theme::border_hi(), 1.)
         }))
         .bg(rgba(if fresh { theme::with_alpha(theme::good(), 0.06) } else { theme::with_alpha(theme::panel_hi(), 1.) }))
-        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.5)))
+        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.6)))
+        // A gem leaving: a red ✕ before its name (a line through dim text is hard to read over the game).
+        .when(gone, |d| d.child(div().text_size(px(10.)).text_color(rgb(theme::danger())).child("✕")))
         .child(
             div()
                 .text_size(px(12.))
-                .text_color(rgb(if gone { theme::faint() } else { theme::text() }))
-                .when(gone, |d| d.line_through())
+                .text_color(rgb(if gone { theme::muted() } else { theme::text() }))
                 .child(name.to_string()),
         )
         .when(fresh, |d| d.child(new_tag()))
@@ -119,7 +120,8 @@ fn item_chip(item: &StepItem, pics: &Pics) -> Div {
                 } else if !item.base.is_empty() {
                     crate::ui::craft::game_name(&item.base)
                 } else {
-                    slot_name(&item.slot)
+                    // The guide names no item for the slot: any will do.
+                    tr!("{} (any)", slot_name(&item.slot))
                 }),
         )
 }
@@ -207,7 +209,7 @@ pub(crate) fn passive_text(s: &Pover, g: &Guide, i: usize) -> Option<String> {
 pub(crate) fn passives(s: &Pover, g: &Guide, i: usize) -> Option<StepPassives> {
     let version = &g.steps.get(i)?.tree.as_ref()?.version;
     match s.guides.trees.get(version) {
-        Some(GuideTree::Ready { drawing, .. }) => crate::ui::guide_step::step_passives(drawing, g, i).map(|(_, p)| p),
+        Some(GuideTree::Ready(drawing)) => crate::ui::guide_step::step_passives(drawing, g, i).map(|(_, p)| p),
         _ => None,
     }
 }
@@ -293,8 +295,24 @@ fn step_card(
                 cx.notify();
             })
         }));
-    let bar =
-        div().h(px(3.)).bg(rgb(theme::raised())).child(div().h_full().w(gpui::relative(fill)).bg(rgb(theme::accent())));
+    // The character's level within the step's levels, said beside the bar.
+    let bar = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(14.))
+        .pb(px(6.))
+        .child(
+            div()
+                .flex_1()
+                .h(px(3.))
+                .rounded(px(2.))
+                .bg(rgb(theme::raised()))
+                .child(div().h_full().rounded(px(2.)).w(gpui::relative(fill)).bg(rgb(theme::accent()))),
+        )
+        .children(level.map(|l| {
+            small(tr!("level {} of {}", l, level_range(steps, i)), theme::muted()).font_family(theme::FONT_MONO)
+        }));
 
     // The skills: each a line, its supports under it.
     let mut skills = div().flex().flex_col().gap(px(8.));
@@ -361,10 +379,9 @@ fn step_card(
         card = card.child(section().flex().flex_col().gap(px(7.)).child(section_title(tr!("Skills"))).child(skills));
     }
     if before.is_some() && !ch.gone_gems.is_empty() {
-        let names = ch.gone_gems.iter().map(|n| small(n.clone(), theme::faint()).line_through());
-        let mut row = div().flex().flex_wrap().items_center().gap_x(px(6.)).gap_y(px(2.));
-        for (k, n) in names.enumerate() {
-            row = row.when(k > 0, |d| d.child(small("·", theme::faint()))).child(n);
+        let mut row = chips();
+        for n in &ch.gone_gems {
+            row = row.child(gem_chip(n, false, true, pics));
         }
         card = card.child(section().child(labeled(tr!("Take out"), row)));
     }
@@ -476,9 +493,9 @@ fn step_card(
                 .cursor_pointer()
                 .on_click(move |_, _, cx| next.update(cx, |s, cx| s.guide_card_move(1, cx))),
         )
-        .child(small(tr!("previous / next step"), theme::faint()).flex_1())
+        .child(small(tr!("previous / next step (pointer on the card)"), theme::muted()).flex_1())
         .child(key_cap("Esc"))
-        .child(small(tr!("closes"), theme::faint()));
+        .child(small(tr!("closes"), theme::muted()));
     card.child(footer)
 }
 
@@ -541,13 +558,20 @@ pub(crate) fn notice_view(
                 Some(l) => tr!("New build step · level {}", l),
                 None => tr!("New build step").to_string(),
             },
-            format!("{} · {}", bg::short_title(&step.title), tr!("level {}", level_range(steps, i))),
+            format!(
+                "{} · {}",
+                tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
+                tr!("level {}", level_range(steps, i))
+            ),
         ),
         NoticeKind::Area { area_level } => (
             tr!("Next build step here · area level {}", area_level),
             match (start, level) {
-                (Some(s), Some(l)) => tr!("{} starts at level {}: you're {}", bg::short_title(&step.title), s, l),
-                _ => bg::short_title(&step.title),
+                // "Step 4", so the guide's step ("Act 4") isn't read as the game's act.
+                (Some(s), Some(l)) => {
+                    tr!("Step {} ({}) starts at level {}: you're {}", i + 1, bg::short_title(&step.title), s, l)
+                }
+                _ => tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
             },
         ),
     };
@@ -610,6 +634,14 @@ pub(crate) fn notice_view(
                 let label = start.map(|s| tr!("At {}", s)).unwrap_or_else(|| tr!("NEW").to_string());
                 rows = rows.child(labeled(&label, row));
             }
+            // The whole change, as the level notice has it: the gems that go too.
+            if before.is_some() && !ch.gone_gems.is_empty() {
+                let mut row = chips();
+                for n in &ch.gone_gems {
+                    row = row.child(gem_chip(n, false, true, pics));
+                }
+                rows = rows.child(labeled(tr!("Stop using"), row));
+            }
         }
     }
     if let Some(line) = passives_line(g, i, p) {
@@ -641,18 +673,14 @@ pub(crate) fn notice_view(
         .border_t_1()
         .border_color(rgb(theme::border()))
         .text_size(px(11.))
-        .map(|d| match kind {
-            NoticeKind::Level => d
-                .when_some(key.clone(), |d, k| {
-                    d.child(key_cap(k)).child(small(tr!("shows the whole step"), theme::faint()))
-                })
-                .child(div().flex_1())
-                .child(small(tr!("Esc closes"), theme::faint())),
-            NoticeKind::Area { .. } => d
-                .child(small(tr!("Shown once per step"), theme::faint()))
-                .child(div().flex_1())
-                .when_some(key.clone(), |d, k| d.child(key_cap(k)).child(small(tr!("shows the step"), theme::faint()))),
-        });
+        // The same footer on both: the card's key on the left, Esc on the right.
+        .when_some(key.clone(), |d, k| d.child(key_cap(k)).child(small(tr!("shows the whole step"), theme::muted())))
+        .child(div().flex_1())
+        .when(matches!(kind, NoticeKind::Area { .. }), |d| {
+            d.child(small(tr!("Shown once per step"), theme::faint())).child(small("·", theme::faint()))
+        })
+        .child(key_cap("Esc"))
+        .child(small(tr!("closes"), theme::muted()));
     div()
         .w(px(NOTICE_W))
         .rounded(px(8.))
@@ -882,7 +910,14 @@ impl MainWindow {
             }));
         }
         if s.guides.list.is_empty() {
-            builds = builds.child(small(tr!("Import one on the Guide page."), theme::faint()));
+            builds = builds.child(crate::ui::widgets::link(
+                "bg-import",
+                tr!("Import a build on the Guide page →"),
+                cx.listener(|this, _, _, cx| {
+                    this.tab = crate::ui::main_window::Tab::Guide;
+                    cx.notify();
+                }),
+            ));
         }
         let try_it = st.clone();
         let left = div()

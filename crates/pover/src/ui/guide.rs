@@ -52,7 +52,7 @@ pub(crate) struct GuidePage {
 
 fn site_color(site: Site) -> u32 {
     match site {
-        Site::Maxroll | Site::Mobalytics => theme::danger(),
+        // Red stays for danger ("Remove this guide"): the sites in neutral blue, Path of Building in green.
         Site::Code | Site::PobFile => theme::good(),
         _ => theme::info(),
     }
@@ -336,10 +336,10 @@ impl MainWindow {
         if self.state.read(cx).guides.list.is_empty() {
             return page.child(self.guide_first(cx)).into_any_element();
         }
-        // The step's room: the window less the sidebar (wider in Portuguese), the page's padding, the steps and the
+        // The step's room: the window less the sidebar, the page's padding, the steps and the
         // step's own padding; the tree takes the height left under the step's header, over its note and the next step.
         let size = window.viewport_size();
-        let side = if pover_core::i18n::lang() == pover_core::i18n::Lang::Pt { 180. } else { 160. };
+        let side = crate::ui::main_window::SIDEBAR_W;
         let width = (f32::from(size.width) - side - 20. - 270. - 10. - 2.).max(500.);
         let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 216.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
@@ -392,6 +392,9 @@ impl MainWindow {
         let s = self.state.read(cx);
         let importing = s.guides.importing.clone();
         let message = s.guides.message.as_ref().map(message_text);
+        // The link of the guide followed: importing it again looks for a new version.
+        let again = !typed.is_empty()
+            && s.guide_followed().and_then(|g| g.source.link.as_deref()).is_some_and(|l| l.trim() == typed);
         let hint = self
             .pages
             .guide
@@ -402,8 +405,12 @@ impl MainWindow {
         let button: gpui::AnyElement = if importing.is_some() {
             button("guide-import", tr!("Importing…"), |_, _, _| {}).text_color(rgb(theme::faint())).into_any_element()
         } else {
-            primary_button("guide-import", tr!("Import"), cx.listener(|this, _, _, cx| this.guide_import_typed(cx)))
-                .into_any_element()
+            primary_button(
+                "guide-import",
+                if again { tr!("Import again") } else { tr!("Import") },
+                cx.listener(|this, _, _, cx| this.guide_import_typed(cx)),
+            )
+            .into_any_element()
         };
         let status = match (importing, message) {
             (Some(site), _) => Some(note_box(
@@ -415,6 +422,10 @@ impl MainWindow {
                 theme::info(),
             )),
             (None, Some((t, color))) => Some(note_box(t, color)),
+            (None, None) if again => Some(note_box(
+                tr!("This is the guide you follow: importing it again gets its newest version."),
+                theme::info(),
+            )),
             (None, None) => hint,
         };
         div()
@@ -453,10 +464,8 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Links it takes")))
-                // Left-aligned under their label, like the rest of the form.
-                .child(div().flex().flex_wrap().gap(px(6.)).children(
-                    sites.into_iter().map(|s| chip(s, theme::muted()).border_1().border_color(rgb(theme::border_hi()))),
-                ))
+                // A plain list (they aren't buttons), left-aligned under their label like the rest of the form.
+                .child(div().text_size(px(13.)).text_color(rgb(theme::text())).child(sites.join(" · ")))
                 .child(small(
                     tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),
@@ -960,7 +969,7 @@ impl MainWindow {
                             // Wraps to a second line rather than losing its last count, and only between counts
                             // ("+2 ascendancy" stays whole).
                             .child({
-                                let color = if missing { theme::warn() } else { theme::faint() };
+                                let color = if missing { theme::warn() } else { theme::muted() };
                                 let parts: Vec<String> = if missing {
                                     vec![summary]
                                 } else {
@@ -1040,7 +1049,7 @@ impl MainWindow {
         let from = match (own, theirs) {
             (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::faint()),
             (Some(_), None) => small(tr!("yours"), theme::faint()),
-            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::faint()),
+            (None, Some(_)) => small(tr!("from the guide: type another to change it"), theme::muted()),
             (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()),
         };
         let reset_id = id.clone();
@@ -1093,6 +1102,25 @@ impl MainWindow {
             )
             .children(start.map(|st| level_bar(st, end, level)))
             .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
+            // Browsing another step: where the player is, and the way back.
+            .when_some(now.filter(|&k| k != i), |d, k| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .gap(px(2.))
+                        .children(level.map(|l| small(tr!("you: level {}, step {}", l, k + 1), theme::muted())))
+                        .child(crate::ui::widgets::link(
+                            "guide-back",
+                            tr!("Back to my step"),
+                            cx.listener(move |this, _, _, cx| {
+                                this.pages.guide.step = Some(k);
+                                cx.notify();
+                            }),
+                        )),
+                )
+            })
             .child(div().flex().gap(px(4.)).child(prev).child(next));
         let level_line = div()
             .flex()

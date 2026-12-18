@@ -16,36 +16,58 @@ use smallvec::SmallVec;
 /// The width a picture is read at: its smallest copy at least this wide (or its largest).
 const WIDTH: u32 = 64;
 
-/// Pictures by name: lit (allocated passives' icons, frames, jewels) and dimmed (icons of passives not allocated).
+/// Pictures by name: the passives' icons, frames and jewels. An icon of a passive not allocated is drawn dimmed
+/// over its picture (no second picture: each one is in memory and in the GPU's atlas once).
 #[derive(Default, Clone)]
 pub struct Art {
-    pub lit: HashMap<String, Arc<RenderImage>>,
-    pub dim: HashMap<String, Arc<RenderImage>>,
+    pub images: HashMap<String, Arc<RenderImage>>,
 }
 
 impl Art {
-    /// A picture lit, or dimmed (the lit one when it has no dimmed copy).
-    pub fn get(&self, name: &str, lit: bool) -> Option<&Arc<RenderImage>> {
-        if !lit && let Some(image) = self.dim.get(name) {
-            return Some(image);
-        }
-        self.lit.get(name)
+    pub fn get(&self, name: &str) -> Option<&Arc<RenderImage>> {
+        self.images.get(name)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lit.is_empty()
+        self.images.is_empty()
     }
 
     /// These pictures added (the ones already in kept).
     pub fn merged(&self, more: Art) -> Art {
         let mut out = self.clone();
-        for (name, image) in more.lit {
-            out.lit.entry(name).or_insert(image);
-        }
-        for (name, image) in more.dim {
-            out.dim.entry(name).or_insert(image);
+        for (name, image) in more.images {
+            out.images.entry(name).or_insert(image);
         }
         out
+    }
+}
+
+/// Each tree version's pictures read so far, and the names asked for (read, being read or not found), shared by the
+/// Build and Guide pages and kept for the session: another build, or the other page, draws the same pictures (GPUI
+/// keeps a picture in its atlas once it's drawn, so a picture read again would take that room twice).
+#[derive(Default)]
+pub struct Store {
+    versions: HashMap<String, (Arc<Art>, HashSet<String>)>,
+}
+
+impl Store {
+    /// The pictures of a tree version read so far.
+    pub fn get(&self, version: &str) -> Arc<Art> {
+        self.versions.get(version).map(|(art, _)| art.clone()).unwrap_or_default()
+    }
+
+    /// Of `names`, those not asked for yet; they're asked for now.
+    pub fn ask(&mut self, version: &str, mut names: HashSet<String>) -> HashSet<String> {
+        let asked = &mut self.versions.entry(version.to_string()).or_default().1;
+        names.retain(|n| !asked.contains(n));
+        asked.extend(names.iter().cloned());
+        names
+    }
+
+    /// Pictures read for a version.
+    pub fn add(&mut self, version: &str, more: Art) {
+        let art = &mut self.versions.entry(version.to_string()).or_default().0;
+        *art = Arc::new(art.merged(more));
     }
 }
 
@@ -192,12 +214,6 @@ fn crop(pixels: &[u8], size: (u32, u32), [x, y, w, h]: [u32; 4]) -> Result<Pixel
     Ok((w, h, out))
 }
 
-/// A picture with a dimmed copy of it when `dim`.
-fn images(w: u32, h: u32, pixels: Vec<u8>, dim: bool) -> Result<(Arc<RenderImage>, Option<Arc<RenderImage>>), String> {
-    let dimmed = dim.then(|| image(w, h, dimmed(&pixels))).transpose()?;
-    Ok((image(w, h, pixels)?, dimmed))
-}
-
 /// A WebP sheet's pictures side by side, as BGRA pixels with its size.
 fn webp(bytes: &[u8]) -> Result<Pixels, String> {
     let rgba =
@@ -233,19 +249,6 @@ fn image(w: u32, h: u32, pixels: Vec<u8>) -> Result<Arc<RenderImage>, String> {
     Ok(Arc::new(RenderImage::new(SmallVec::from_elem(image::Frame::new(buffer), 1))))
 }
 
-/// An icon as PoB draws a passive not allocated: half as bright, its colours a little greyed.
-fn dimmed(pixels: &[u8]) -> Vec<u8> {
-    let mut out = pixels.to_vec();
-    for p in out.as_chunks_mut::<4>().0 {
-        let (b, g, r) = (f32::from(p[0]), f32::from(p[1]), f32::from(p[2]));
-        let grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        for c in &mut p[..3] {
-            *c = ((f32::from(*c) * 0.6 + grey * 0.4) * 0.5).round() as u8;
-        }
-    }
-    out
-}
-
 /// A sheet's file, uncompressed.
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
@@ -262,18 +265,17 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// The pictures `names` from the sheets of `folder` (PoB's TreeData folder of the tree version): `sheets` gives each
-/// sheet's pictures and where they are. Each sheet is read once; the pictures not found are left out. The icons
-/// (the "skills…" sheets) get a dimmed copy too; the "skills-disabled…" sheets are the same pictures, not read.
+/// sheet's pictures and where they are. Each sheet is read once; the pictures not found are left out. The
+/// "skills-disabled…" sheets are the icons again, not read.
 pub fn load(folder: &Path, sheets: &HashMap<String, HashMap<String, ArtPlace>>, names: &HashSet<String>) -> Art {
     let mut art = Art::default();
     let mut files: Vec<&String> = sheets.keys().filter(|f| !f.starts_with("skills-disabled")).collect();
     // The same picture in two sheets: the larger copy (sheets are named "skills_64_64…", "skills_128_128…").
     files.sort_by_key(|f| std::cmp::Reverse(f.split('_').nth(1).and_then(|w| w.parse::<u32>().ok()).unwrap_or(0)));
     for file in files {
-        let icons = file.starts_with("skills");
         let wanted: Vec<(&String, ArtPlace)> = sheets[file]
             .iter()
-            .filter(|(name, place)| place.layer > 0 && names.contains(*name) && !art.lit.contains_key(*name))
+            .filter(|(name, place)| place.layer > 0 && names.contains(*name) && !art.images.contains_key(*name))
             .map(|(name, place)| (name, *place))
             .collect();
         if wanted.is_empty() {
@@ -305,17 +307,16 @@ pub fn load(folder: &Path, sheets: &HashMap<String, HashMap<String, ArtPlace>>, 
             }
         };
         for (name, place) in wanted {
-            match read_picture(place).and_then(|(w, h, pixels)| images(w, h, pixels, icons)) {
-                Ok((lit, dim)) => {
-                    art.lit.insert(name.clone(), lit);
-                    if let Some(dim) = dim {
-                        art.dim.insert(name.clone(), dim);
-                    }
+            match read_picture(place).and_then(|(w, h, pixels)| image(w, h, pixels)) {
+                Ok(picture) => {
+                    art.images.insert(name.clone(), picture);
                 }
                 Err(e) => log::warn!("tree picture {name} in {file}: {e}"),
             }
         }
     }
+    let bytes: usize = art.images.values().map(|i| i.as_bytes(0).map_or(0, <[u8]>::len)).sum();
+    log::info!("tree pictures read: {} ({} KB)", art.images.len(), bytes / 1024);
     art
 }
 
@@ -426,23 +427,18 @@ mod tests {
             let art = load(&folder, &data.sheets, &names);
             let drawn: HashSet<&String> =
                 data.nodes.iter().flat_map(|n| n.icon.iter().chain(n.frames.iter().flatten())).collect();
-            let missing: Vec<&&String> = drawn.iter().filter(|n| !art.lit.contains_key(n.as_str())).collect();
+            let missing: Vec<&&String> = drawn.iter().filter(|n| !art.images.contains_key(n.as_str())).collect();
             println!(
-                "{version}: {} sheets, {} pictures named, {} read ({} dimmed); the drawing's {}, {} missing {:?}",
+                "{version}: {} sheets, {} pictures named, {} read; the drawing's {}, {} missing {:?}",
                 data.sheets.len(),
                 names.len(),
-                art.lit.len(),
-                art.dim.len(),
+                art.images.len(),
                 drawn.len(),
                 missing.len(),
                 missing.iter().take(5).collect::<Vec<_>>()
             );
             assert!(missing.len() * 50 < drawn.len(), "{version}");
-            // A dimmed icon is darker.
-            let name = art.dim.keys().next().unwrap();
-            let sum = |i: &Arc<RenderImage>| i.as_bytes(0).unwrap().iter().map(|&b| u64::from(b)).sum::<u64>();
-            assert!(sum(&art.dim[name]) < sum(&art.lit[name]));
-            let frame = &art.lit["PSSkillFrame"];
+            let frame = &art.images["PSSkillFrame"];
             let px = frame.as_bytes(0).unwrap();
             // A frame's corner is see-through, its ring not.
             println!("  PSSkillFrame {}×{}", frame.size(0).width.0, frame.size(0).height.0);

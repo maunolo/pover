@@ -13,7 +13,7 @@ use gpui::{
 };
 use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
 use pover_core::pob::{Selection, Summary, UpgradeFocus, WornItem};
-use pover_core::tr;
+use pover_core::{i18n, tr};
 
 use crate::images::Picture;
 use crate::theme;
@@ -78,6 +78,57 @@ fn block(kind: &str) -> u8 {
     }
 }
 
+/// What a line is, said beside it when its colour means something ("implicit", "fractured"...): the colour is
+/// never the only sign.
+fn line_tag(kind: &str) -> Option<String> {
+    Some(match kind {
+        "implicit" => tr!("implicit").to_string(),
+        "enchant" => tr!("enchant").to_string(),
+        "rune" => i18n::game_word("rune").to_lowercase(),
+        "fractured" => i18n::game_word("fractured").to_lowercase(),
+        "desecrated" => i18n::game_word("desecrated").to_lowercase(),
+        "crafted" => tr!("crafted").to_string(),
+        _ => return None,
+    })
+}
+
+/// An item's lines as the game's tooltip has them, left-aligned: enchantments and runes, implicits and the others
+/// apart with a rule; each line in its colour, with what it is beside it when the colour means something. `first`:
+/// a rule above the first block too.
+pub(crate) fn item_lines<'a>(lines: impl IntoIterator<Item = (&'a str, &'a str)>, size: f32, first: bool) -> Vec<Div> {
+    let mut out = Vec::new();
+    let mut last = None;
+    for (text, kind) in lines {
+        let b = block(kind);
+        if last != Some(b) {
+            if last.is_some() || first {
+                out.push(div().h(px(1.)).mt(px(4.)).mb(px(2.)).bg(rgb(theme::border_hi())));
+            }
+            last = Some(b);
+        }
+        out.push(
+            div()
+                .pt(px(2.))
+                .flex()
+                .items_baseline()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .text_size(px(size))
+                        .text_color(rgb(line_color(kind)))
+                        .child(text.to_string()),
+                )
+                .children(
+                    line_tag(kind)
+                        .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
+                ),
+        );
+    }
+    out
+}
+
 /// An item's name, base and mods, laid out as the game's tooltip.
 ///
 /// Block layout, not a flex column: a column measures a line's height before its width is known, so a long mod
@@ -95,17 +146,7 @@ pub fn item_card(item: &WornItem) -> Div {
     let mut out = div()
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
         .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)));
-    let mut last = None;
-    for line in &item.lines {
-        let b = block(&line.kind);
-        if last != Some(b) {
-            out = out.child(div().h(px(1.)).mt(px(5.)).mb(px(3.)).bg(rgb(theme::border_hi())));
-            last = Some(b);
-        }
-        out = out.child(
-            div().pt(px(2.)).text_size(px(12.)).text_color(rgb(line_color(&line.kind))).child(line.text.clone()),
-        );
-    }
+    out = out.children(item_lines(item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str())), 12., true));
     if !item.active {
         out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Not in use")));
     }
@@ -340,6 +381,28 @@ impl MainWindow {
         for (i, (slot, p)) in boxes.iter().enumerate() {
             let b = item(("pob-inv", i), slot, p.w * cell, p.h * cell, cx);
             doll = doll.child(b.absolute().left(px(p.x * cell)).top(px(p.y * cell)));
+            // The other weapon set's small slots say which set they are, as the game's I / II tabs do.
+            if let Some(n) = inventory::weapon_set_of(slot).filter(|n| *n != weapon_set) {
+                doll = doll.child(
+                    div()
+                        .absolute()
+                        .left(px(p.x * cell + 2.))
+                        .top(px(p.y * cell + 2.))
+                        .px(px(3.))
+                        .rounded(px(2.))
+                        .bg(rgba(theme::with_alpha(theme::bg(), 0.85)))
+                        .border_1()
+                        .border_color(rgb(theme::border_hi()))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::muted()))
+                        .child(match n {
+                            1 => "I",
+                            2 => "II",
+                            _ => "III",
+                        }),
+                );
+            }
             if picked.as_deref() == Some(slot.as_str()) {
                 anchor = Some(((p.x + p.w) * cell + 8., p.y * cell));
             }

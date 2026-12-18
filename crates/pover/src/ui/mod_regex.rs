@@ -501,7 +501,8 @@ impl MainWindow {
     fn mr_result(&mut self, kind: ModKind, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
         let name_input = self.search_input(&name_key(kind), tr!("Name (optional)"), cx);
         let suggested = sel.suggested_name(lang());
-        name_input.update(cx, |i, cx| i.set_placeholder(suggested, cx));
+        let typed_name = !self.query(&name_key(kind), cx).trim().is_empty();
+        name_input.update(cx, |i, cx| i.set_placeholder(tr!("Name (optional)"), cx));
         let search = sel.search(lang());
         let editing = self.mr_editing(kind, cx);
 
@@ -510,8 +511,9 @@ impl MainWindow {
         for b in sel.chosen_bases() {
             chips.push((format!("b:{}", b.en), base_label(kind, b), theme::accent()));
         }
+        // Rarities in the game's colours (blue is Magic, yellow Rare), never the accent's.
         for r in kind.rarities().iter().filter(|r| sel.rarity.iter().any(|x| x == r.id)) {
-            chips.push((format!("r:{}", r.id), r.name(lang()).into(), theme::info()));
+            chips.push((format!("r:{}", r.id), r.name(lang()).into(), crate::ui::item::rarity_color(r.en)));
         }
         if sel.min_uses > 0 {
             chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::info()));
@@ -666,8 +668,12 @@ impl MainWindow {
                         )),
                 )
             })
-            // The name on a line of its own (as wide as the panel), the buttons under it.
+            // The name on a line of its own (as wide as the panel), the buttons under it. Left empty, the name
+            // proposed is said in full (it can be longer than the box).
             .child(name_input)
+            .when(can_save && !typed_name, |d| {
+                d.child(small_label(tr!("Saved as \"{}\" unless you type a name.", suggested)))
+            })
             .child(
                 div()
                     .flex()

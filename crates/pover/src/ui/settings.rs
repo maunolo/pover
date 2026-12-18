@@ -129,10 +129,10 @@ fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
 /// The trade filters' names in Pover's language (their ids stay on the English names).
 fn status_label(status: ListingStatus) -> &'static str {
     match status {
-        ListingStatus::Available => tr!("Instant + online"),
+        ListingStatus::Available => tr!("Instant buyout + online sellers"),
         ListingStatus::Securable => tr!("Instant buyout"),
-        ListingStatus::Online => tr!("Online in person"),
-        ListingStatus::Any => tr!("Any"),
+        ListingStatus::Online => tr!("Online sellers (whisper)"),
+        ListingStatus::Any => tr!("Anyone"),
     }
 }
 
@@ -413,13 +413,13 @@ impl MainWindow {
                     }
                     (format!("{}+…", parts.join("+")), theme::accent())
                 }
-                Some(_) => (tr!("Press a key…").to_string(), theme::accent()),
+                Some(_) => (tr!("Press a key… (Esc cancels)").to_string(), theme::accent()),
                 None if value.is_empty() => (tr!("Not set").to_string(), theme::faint()),
                 None => (value.clone(), theme::text()),
             };
             let key_box = div()
                 .id(ElementId::Name(format!("hk-box-{id}").into()))
-                .w(px(150.))
+                .w(px(190.))
                 .h(px(28.))
                 .px_2()
                 .flex()
@@ -459,7 +459,24 @@ impl MainWindow {
                     .gap(px(6.))
                     .child(key_box)
                     .when(!value.is_empty() && held.is_none(), |d| {
-                        d.child(icon_button(ElementId::Name(format!("hk-clear-{id}").into()), "×", clear))
+                        d.child(
+                            div()
+                                .id(ElementId::Name(format!("hk-clear-{id}").into()))
+                                .size(px(26.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(rgb(theme::border()))
+                                .text_size(px(14.))
+                                .text_color(rgb(theme::muted()))
+                                .cursor_pointer()
+                                .hover(|d| d.text_color(rgb(theme::danger())).border_color(rgb(theme::danger())))
+                                .tooltip(crate::ui::widgets::tip(vec![tr!("Clear this hotkey").into()]))
+                                .child("×")
+                                .on_click(clear),
+                        )
                     })
                     .children(note),
             ));
@@ -655,8 +672,15 @@ impl MainWindow {
                 set_trade(&st, move |c| c.trade.exchange_currency = id.into()),
             )
         });
-        let spread_minus = set_trade(&st, |c| c.trade.spread = c.trade.spread.saturating_sub(5));
-        let spread_plus = set_trade(&st, |c| c.trade.spread = (c.trade.spread + 5).min(50));
+        // The same choices as the price check window's.
+        let spreads: Vec<crate::ui::widgets::Segment> = [0u32, 5, 10, 20, 30]
+            .into_iter()
+            .map(|v| {
+                let label: gpui::SharedString = if v == 0 { tr!("exact").into() } else { format!("−{v}%").into() };
+                let click: crate::ui::widgets::OnClick = Box::new(set_trade(&st, move |c| c.trade.spread = v));
+                (label, c.trade.spread == v, click)
+            })
+            .collect();
         let refresh = st.clone();
         // Stash prices: the minimum shown and the fine adjustment of the tags.
         let stash_min = self.field(
@@ -715,13 +739,7 @@ impl MainWindow {
                     .child(row(tr!("Listings"), div().flex().flex_wrap().gap(px(4.)).children(statuses)))
                     .child(row(tr!("Listed"), div().flex().flex_wrap().gap(px(4.)).children(listed)))
                     .child(row(tr!("Priced in"), div().flex().flex_wrap().gap(px(4.)).children(priced)))
-                    .child(stepper(
-                        "tr-spread",
-                        tr!("Filters start at"),
-                        if c.trade.spread == 0 { tr!("exact").to_string() } else { format!("−{}%", c.trade.spread) },
-                        spread_minus,
-                        spread_plus,
-                    ))
+                    .child(row(tr!("Filters start at"), div().flex().child(crate::ui::widgets::segmented("tr-spread", spreads))))
                     .child(row(tr!("Bulk items priced in"), div().flex().gap(px(4.)).children(pays)))
                     .child(toggle(
                         "tr-build",
@@ -732,7 +750,15 @@ impl MainWindow {
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
                     )))
-                    .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Stash prices")))
+                    // A feature of its own: a rule above, and its name as a section's.
+                    .child(
+                        div()
+                            .mt(px(6.))
+                            .pt(px(10.))
+                            .border_t_1()
+                            .border_color(rgb(theme::border()))
+                            .child(section_title(tr!("Stash prices"))),
+                    )
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
                         tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
                     } else {
@@ -800,10 +826,22 @@ impl MainWindow {
                     .child(
                         div()
                             .flex_1()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
-                            .child(dir),
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(tr!("Settings, data and logs folder (for bug reports)")),
+                            )
+                            .child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(dir),
+                            ),
                     )
                     .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
             );
@@ -1060,7 +1098,6 @@ impl MainWindow {
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
         // (Two sections share a row: the entry names both.)
         let sections: [&'static str; 9] = [
-            tr!("Updates"),
             tr!("Appearance"),
             tr!("Language"),
             tr!("Game log"),
@@ -1069,6 +1106,7 @@ impl MainWindow {
             tr!("Build guide"),
             tr!("Items & window"),
             tr!("Price check"),
+            tr!("Updates"),
         ];
         // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach
         // the top.
@@ -1111,7 +1149,6 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(updates)
             .child(appearance)
             .child(languages)
             .child(log_panel)
@@ -1120,7 +1157,9 @@ impl MainWindow {
             .child(div().flex().gap(px(8.)).child(column(hud)).child(column(timer)))
             .child(build_guide)
             .child(div().flex().gap(px(8.)).child(column(items)).child(column(win)))
-            .child(trade);
+            .child(trade)
+            // Rarely changed: last, with a note at the top when there is an update.
+            .child(updates);
         div()
             .size_full()
             .flex()
@@ -1134,7 +1173,24 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
+                            .when_some(update_to, |d, v| {
+                                d.child(link(
+                                    "settings-update-note",
+                                    tr!("Pover {} is out ↓", v),
+                                    cx.listener(|this, _, _, cx| {
+                                        this.pages.settings_section = Some(8);
+                                        this.pages.settings_scroll.scroll_to_top_of_item(8);
+                                        cx.notify();
+                                    }),
+                                ))
+                            }),
+                    )
                     .child(index),
             )
             .child(body)

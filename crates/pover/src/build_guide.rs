@@ -18,7 +18,6 @@ use pover_core::pob::{Request, Selection, TreeData};
 use pover_core::{pob, tr};
 
 use crate::net::{Api, NetError};
-use crate::pob::art::{self, Art};
 use crate::pob::tree::Drawing;
 use crate::state::{Pover, now_ms};
 
@@ -60,11 +59,8 @@ pub struct Guides {
 /// A tree version's drawing, asked of Path of Building for the steps' trees.
 pub enum GuideTree {
     Loading,
-    /// Drawn; its pictures come in after.
-    Ready {
-        drawing: Arc<Drawing>,
-        art: Arc<Art>,
-    },
+    /// Drawn; its pictures come in after (in the Build page's store, `PobState::art`).
+    Ready(Arc<Drawing>),
     Failed(String),
 }
 
@@ -470,8 +466,7 @@ impl Pover {
         if self.pob.install.is_none() && self.pob.client.is_none() {
             self.pob_find(cx);
         }
-        let (Some(client), Some(dir)) = (self.pob.client.clone(), self.pob.install.as_ref().map(|i| i.dir.clone()))
-        else {
+        let (Some(client), Some(_)) = (self.pob.client.clone(), self.pob.install.as_ref()) else {
             self.guides.trees.insert(
                 version.to_string(),
                 GuideTree::Failed(
@@ -495,27 +490,17 @@ impl Pover {
                 }
             };
             let _ = this.update(cx, |s, cx| {
-                s.guides
-                    .trees
-                    .insert(version.clone(), GuideTree::Ready { drawing: drawing.clone(), art: Arc::default() });
-                cx.notify();
-            });
-            // Its pictures, from Path of Building's folder: every passive's icon and frames, and the icons a choice
-            // gives.
-            let mut names: HashSet<String> = HashSet::new();
-            for n in &drawing.data.nodes {
-                names.extend(n.icon.iter().cloned());
-                names.extend(n.frames.iter().flatten().cloned());
-            }
-            names.extend(drawing.data.more_icons.iter().cloned());
-            let folder = dir.join(&drawing.data.folder);
-            let sheets = drawing.data.sheets.clone();
-            let art = cx.background_executor().spawn(async move { art::load(&folder, &sheets, &names) }).await;
-            let _ = this.update(cx, |s, cx| {
-                if let Some(GuideTree::Ready { art: a, .. }) = s.guides.trees.get_mut(&version) {
-                    *a = Arc::new(art);
-                    cx.notify();
+                s.guides.trees.insert(version.clone(), GuideTree::Ready(drawing.clone()));
+                // Its pictures, from Path of Building's folder: every passive's icon and frames, and the icons a
+                // choice gives.
+                let mut names: HashSet<String> = HashSet::new();
+                for n in &drawing.data.nodes {
+                    names.extend(n.icon.iter().cloned());
+                    names.extend(n.frames.iter().flatten().cloned());
                 }
+                names.extend(drawing.data.more_icons.iter().cloned());
+                s.tree_art_want(drawing, names, cx);
+                cx.notify();
             });
         })
         .detach();

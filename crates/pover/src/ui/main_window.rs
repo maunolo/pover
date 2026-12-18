@@ -35,6 +35,9 @@ use crate::ui::widgets::{
 };
 use crate::update::UpdateStatus;
 
+/// The sidebar's width with its border, the same in every language: pages that size themselves to the window take it off.
+pub(crate) const SIDEBAR_W: f32 = 173.;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Campaign,
@@ -188,6 +191,10 @@ pub(crate) struct Pages {
     pub eco_unit: String,
     /// Price checks page: rows showing their searched lines.
     pub history_open: HashSet<i64>,
+    /// History's quick filter: 0 every check, 1 items, 2 bulk, 3 with a price.
+    pub history_kind: u8,
+    /// History sorted by value (else newest first).
+    pub history_by_value: bool,
     pub craft: CraftState,
     /// Build page: the menu open in its toolbar, and the one closed last (a click on its box then doesn't open
     /// it again).
@@ -276,6 +283,8 @@ impl Default for Pages {
             eco_sort: EcoSort::Value,
             eco_unit: "divine".into(),
             history_open: HashSet::new(),
+            history_kind: 0,
+            history_by_value: false,
             craft: CraftState::default(),
             pob_menu: None,
             pob_menu_closed: None,
@@ -918,7 +927,7 @@ impl Render for MainWindow {
         // One width in every language (the longest label, Portuguese "Checagens de preço", fits): the pages don't
         // move when the language changes.
         let sidebar = div()
-            .w(px(172.))
+            .w(px(SIDEBAR_W - 1.))
             .flex_none()
             .p(px(6.))
             .flex()
@@ -1678,10 +1687,14 @@ impl MainWindow {
             };
             let cmd = m.command.trim();
             // Chat lines without a channel or command prefix go to local chat, where everyone near sees them.
-            let warning = if cmd.is_empty() || cmd == "/" {
-                Some(tr!("Empty: the key sends nothing."))
+            // (what to say, a warning rather than a hint)
+            let warning: Option<(String, bool)> = if cmd.is_empty() || cmd == "/" {
+                Some((tr!("Empty: the key sends nothing.").into(), true))
             } else if !cmd.starts_with(['/', '@', '#', '$', '%', '&']) {
-                Some(tr!("No / or channel prefix: this goes to local chat."))
+                Some((tr!("No / or channel prefix: this goes to local chat.").into(), true))
+            } else if cmd.eq_ignore_ascii_case("/hideout") && !hideout.trim().is_empty() {
+                // The hideout key already does this one.
+                Some((tr!("{} does this too: this key could send another command.", hideout), false))
             } else {
                 None
             };
@@ -1725,9 +1738,13 @@ impl MainWindow {
                                 })
                             })),
                     )
-                    .children(
-                        warning.map(|w| div().pl(px(28.)).text_size(px(11.)).text_color(rgb(theme::warn())).child(w)),
-                    ),
+                    .children(warning.map(|(w, bad)| {
+                        div()
+                            .pl(px(28.))
+                            .text_size(px(11.))
+                            .text_color(rgb(if bad { theme::warn() } else { theme::muted() }))
+                            .child(w)
+                    })),
             );
         }
         let head = div()
@@ -1809,9 +1826,32 @@ impl MainWindow {
             )
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",
-                if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey },
-                if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout },
+                if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey.clone() },
+                if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout.clone() },
             )))
+            // The keys are set in Settings: say when one is missing, and go there.
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(hotkey.trim().is_empty(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::warn()))
+                                .child(tr!("No key opens the macro menu yet.")),
+                        )
+                    })
+                    .child(link(
+                        "mc-keys",
+                        tr!("Change these keys in Settings →"),
+                        cx.listener(|this, _, _, cx| {
+                            this.tab = Tab::Settings;
+                            cx.notify();
+                        }),
+                    )),
+            )
             .child(
                 panel()
                     .gap(px(4.))
@@ -1824,6 +1864,7 @@ impl MainWindow {
                     }),
             )
             .children(presets)
+            .child(macro_preview(&macros, &hotkey))
             // Nothing to save by hand: every edit is kept as it is typed.
             .child(
                 div()
@@ -1832,6 +1873,70 @@ impl MainWindow {
                     .child(tr!("✓ Changes save on their own.")),
             )
     }
+}
+
+/// The macro menu as it shows in game, with these macros.
+fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
+    let title = if key.trim().is_empty() { tr!("Macros").to_string() } else { format!("{} · {key}", tr!("Macros")) };
+    let rows = macros.iter().take(9).enumerate().map(|(i, m)| {
+        div()
+            .h(px(26.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(4.))
+            .when(i == 0, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+            .child(
+                div()
+                    .size(px(18.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .bg(rgb(if i == 0 { theme::accent() } else { theme::raised() }))
+                    .text_color(rgb(if i == 0 { theme::accent_ink() } else { theme::muted() }))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .child(format!("{}", i + 1)),
+            )
+            .child(
+                one_line(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD))
+                    .child(m.label.clone()),
+            )
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(m.command.clone()),
+            )
+    });
+    div().flex().flex_col().gap(px(4.)).child(section_title(tr!("In game"))).child(
+        div()
+            .w(px(340.))
+            .p(px(4.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border_hi()))
+            .bg(rgb(theme::bg()))
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .child(
+                div()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::muted()))
+                    .child(title),
+            )
+            .children(rows),
+    )
 }
 
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {

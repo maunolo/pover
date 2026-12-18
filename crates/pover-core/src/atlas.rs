@@ -191,10 +191,7 @@ impl MapTracker {
         let mut ids: Vec<&str> = self.history.runs.iter().map(|r| r.map_id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        ids.into_iter()
-            .map(|id| (id.to_string(), self.stats(id, min_level)))
-            .filter(|(_, s)| s.runs > 0)
-            .collect()
+        ids.into_iter().map(|id| (id.to_string(), self.stats(id, min_level))).filter(|(_, s)| s.runs > 0).collect()
     }
 
     fn stats_where(&self, keep: impl Fn(&MapRun) -> bool, min_level: u32) -> MapStats {
