@@ -723,7 +723,7 @@ impl MainWindow {
                         div()
                             .w(px(56.))
                             .flex_none()
-                            .when(prop, |d| d.text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Always")))
+                            .when(prop, |d| d.text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("◉ Always")))
                             .when(!prop, |d| {
                                 d.child(link(
                                     ElementId::Name(format!("eye:{id}").into()),

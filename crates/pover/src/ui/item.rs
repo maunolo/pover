@@ -300,16 +300,21 @@ fn short_prop(prop: &str) -> &str {
 }
 
 fn mod_line(hit: &MapModHit, color: u32) -> Div {
-    let marks = "☠".repeat(skulls(hit.rank) as usize);
+    let n = skulls(hit.rank);
     let text = if hit.value.is_empty() { hit.label.clone() } else { format!("{} ({})", hit.label, hit.value) };
+    // One skull and a count ("☠ 3") in a column of its own: countable, and every line's text starts in one place.
     div()
         .flex()
         .gap(px(6.))
         .text_size(px(12.))
         .line_height(px(16.))
-        .when(!marks.is_empty(), |d| {
-            d.child(div().flex_none().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::danger())).child(marks))
-        })
+        .child(div().w(px(30.)).flex_none().flex().items_center().gap(px(2.)).text_color(rgb(theme::danger())).when(
+            n > 0,
+            |d| {
+                d.child(div().font_family(theme::FONT_SYMBOL).text_size(px(13.)).child("☠"))
+                    .child(div().font_family(theme::FONT_MONO).font_weight(FontWeight::BOLD).child(n.to_string()))
+            },
+        ))
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
 

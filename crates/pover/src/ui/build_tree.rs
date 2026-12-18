@@ -503,12 +503,17 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 let line = window.text_system().shape_line(name, px(11.), &[run], None);
                 let at = place.screen(&b, n.x, n.y);
                 let art = !scene.art.is_empty();
+                // Under the node's whole frame, on a dark backing: the name never runs into node art or lines.
                 let r = if art && pictured(n) {
-                    n.frame_size.max(n.size) * art_zoom(n, place.zoom) * 0.85
+                    n.frame_size.max(n.size) * art_zoom(n, place.zoom)
                 } else {
                     radius_px(n.kind, place.zoom)
                 };
-                let origin = point(at.x - line.width / 2., at.y + px(r + 2.));
+                let origin = point(at.x - line.width / 2., at.y + px(r + 3.));
+                window.paint_quad(fill(
+                    Bounds::new(point(origin.x - px(3.), origin.y), gpui::size(line.width + px(6.), px(14.))),
+                    rgba(theme::with_alpha(BACKDROP, 0.82)),
+                ));
                 let _ = line.paint(origin, px(14.), window, cx);
             }
         }
@@ -652,7 +657,9 @@ impl MainWindow {
             };
             return (controls, div().p(px(12.)).child(note));
         };
-        let (w, h) = (width.max(320.), height.max(360.));
+        // The points and colours get a strip of their own under the tree: they never cover a node.
+        const KEY_H: f32 = 50.;
+        let (w, h) = (width.max(320.), height.max(360.) - KEY_H);
         // Placed on the build's own passives, once per build and tree version.
         let key = (build, drawing.data.version.clone());
         let view = &mut self.pages.pob_tree;
@@ -781,22 +788,19 @@ impl MainWindow {
                 refunded(),
                 if removed.is_empty() { tr!("Refunded").into() } else { tr!("Refunded: {}", removed.len()) },
             ));
-        // Bottom left, over a backdrop: the points used, then what the colours mean.
+        // Under the tree: the points used, then what the colours mean.
         let key = div()
-            .absolute()
-            .left(px(8.))
-            .bottom(px(8.))
-            .max_w(px((w - 190.).max(200.)))
+            .w_full()
+            .h(px(KEY_H))
             .flex()
             .flex_col()
+            .justify_center()
             .gap(px(4.))
-            .px(px(8.))
-            .py(px(6.))
-            .rounded(px(5.))
-            // Solid and framed: the tree's lines never show through the text.
+            .px(px(10.))
+            .rounded_b(px(6.))
             .bg(rgb(theme::panel()))
-            .border_1()
-            .border_color(rgb(theme::border_hi()))
+            .border_t_1()
+            .border_color(rgb(theme::border()))
             .child(
                 div()
                     .flex()
@@ -858,7 +862,6 @@ impl MainWindow {
             .w_full()
             .h(px(h))
             .overflow_hidden()
-            .rounded_b(px(6.))
             .bg(rgb(BACKDROP))
             .cursor(if self.pages.pob_tree.dragged { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::Arrow })
             .on_mouse_down(
@@ -906,11 +909,10 @@ impl MainWindow {
                 }
             }))
             .child(canvas)
-            .child(key)
             .children(tooltip)
             .child(options)
             .child(buttons);
-        (controls, div().child(body))
+        (controls, div().child(body).child(key))
     }
 
     fn pob_tree_mouse_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {

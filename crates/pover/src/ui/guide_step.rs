@@ -754,7 +754,8 @@ impl MainWindow {
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
             .child(dot_label(theme::good(), tr!("new at this step").into()))
-            .child(dot_label(theme::accent_dim(), tr!("kept").into()));
+            // Kept gear is drawn dimmed: a grey dot, never the accent.
+            .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()));
         let inventory = div()
             .flex()
             .flex_col()

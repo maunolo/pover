@@ -1050,7 +1050,7 @@ impl MainWindow {
                     } else {
                         theme::muted()
                     }))
-                    .when(empty && !on, |d| d.border_dashed().bg(rgb(theme::bg())))
+                    .when(empty && !on, |d| d.border_dashed().bg(rgb(theme::bg())).opacity(0.55))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
@@ -1067,7 +1067,7 @@ impl MainWindow {
                         .ml(px(4.))
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
-                        .child(tr!("{}: no steps yet", empty_acts.join(", "))),
+                        .child(tr!("{}: no guide steps yet (the timer still times them)", empty_acts.join(", "))),
                 )
             });
 
@@ -1382,9 +1382,12 @@ impl MainWindow {
                         if status == TimerStatus::Running { tr!("❚❚ Pause") } else { tr!("▶ Start") },
                         move |_, _, cx| toggle_state.update(cx, |s, cx| s.timer_toggle(cx)),
                     )))
-                    .child(div().flex_1().child(button("t-reset", tr!("↺ Reset"), move |_, _, cx| {
-                        reset_state.update(cx, |s, cx| s.timer_reset(cx))
-                    }))),
+                    // Only once there is a run to reset.
+                    .when(s.timer.state.run.is_some(), |d| {
+                        d.child(div().flex_1().child(button("t-reset", tr!("↺ Reset"), move |_, _, cx| {
+                            reset_state.update(cx, |s, cx| s.timer_reset(cx))
+                        })))
+                    }),
             )
             .child(splits)
             .when(!s.config.timer.enabled, |d| {

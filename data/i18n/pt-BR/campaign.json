@@ -65,7 +65,7 @@
   "Campaign runs": "Corridas da campanha",
   "manual pause": "pausa manual",
   "at login screen": "na tela de login",
-  "in hideout": "no hideout",
+  "in hideout": "no {g:hideout:l}",
   "game not focused": "jogo fora de foco",
   "idle (AFK)": "inativo (AFK)",
   "No level data": "Sem dados de nível",
@@ -89,5 +89,6 @@
   "Lv. {} · area {} ({})": "Nv. {} · área {} ({})",
   "{} vs area": "{} vs área",
   "Overlay": "Sobreposição",
-  "You {} · area {} ({})": "Você {} · área {} ({})"
+  "You {} · area {} ({})": "Você {} · área {} ({})",
+  "{}: no guide steps yet (the timer still times them)": "{}: ainda sem passos no guia (o cronômetro ainda os mede)"
 }

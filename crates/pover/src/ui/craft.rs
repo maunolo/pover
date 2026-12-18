@@ -461,6 +461,11 @@ pub(crate) fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> 
 }
 
 /// Lines with their roll ranges, in the game client's language when its lists are loaded.
+/// A hybrid modifier's parts one under the other, so a line never wraps in the middle of a part.
+fn hybrid(lines: Vec<String>) -> Div {
+    div().flex().flex_col().children(lines)
+}
+
 pub(crate) fn game_ranged(text: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
         Some(d) => craft::pt_ranged(text, d),
@@ -1480,7 +1485,8 @@ impl MainWindow {
                     c.hand.open.insert(g);
                 }
             }
-            c.omens = if page == "craft-temple" { none } else { [Omen::SinistralExaltation].into_iter().collect() };
+            // An omen on the Exalted Orb page only: elsewhere it would grey out currencies it has nothing to do with.
+            c.omens = if page == "craft" { [Omen::SinistralExaltation].into_iter().collect() } else { none };
             c.selected = match page {
                 "craft" => Some(Action::Exalted(Grade::Normal)),
                 "craft-lock" => Some(Action::Chaos(Grade::Normal)),
@@ -2531,7 +2537,7 @@ impl MainWindow {
             }
             None => (game_lines(&item.lines_of(m), pt), color, None),
         };
-        let range = def.map(|d| game_ranged(&d.text, pt).join(" / "));
+        let range = def.map(|d| game_ranged(&d.text, pt));
         row.flex()
             .items_start()
             .gap(px(6.))
@@ -2544,7 +2550,9 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .child(div().text_size(px(12.)).text_color(rgb(color)).children(lines))
-                    .when_some(range, |d, r| d.child(small(r, theme::faint())))
+                    .when_some(range, |d, r| {
+                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hybrid(r)))
+                    })
                     .when_some(note, |d, n| d.child(small(n, theme::faint())))
                     .when(def.is_none() && m.mark.is_none(), |d| {
                         d.child(small(tr!("Not in the modifier list"), theme::faint()))
@@ -3160,7 +3168,7 @@ impl MainWindow {
                 let on_item = mods[best].fam.iter().any(|f| fams.contains(f.as_str()));
                 let target_tier = group.tiers.iter().rposition(|(id, _)| targets.contains(id));
                 let is_open = open.contains(&g);
-                let text = game_ranged(&mods[best].text, pt).join(" / ");
+                let text = hybrid(game_ranged(&mods[best].text, pt));
                 let lord = lord_name(&mods[best].lord);
                 let vial = vial_of(&mods[best].blood).map(game_name);
                 let span = match (rollable.first(), rollable.len()) {
@@ -3258,7 +3266,7 @@ impl MainWindow {
                                         .flex_1()
                                         .min_w(px(0.))
                                         .text_color(rgb(if can { theme::text() } else { theme::faint() }))
-                                        .child(game_ranged(&d.text, pt).join(" / ")),
+                                        .child(hybrid(game_ranged(&d.text, pt))),
                                 )
                                 .child(div().w(px(40.)).flex_none().font_family(theme::FONT_MONO).child(
                                     if can && total > 0 {
@@ -3336,7 +3344,7 @@ impl MainWindow {
                                     div()
                                         .text_size(px(12.))
                                         .text_color(rgb(if on_item { theme::faint() } else { ESSENCE }))
-                                        .child(game_ranged(&d.text, pt).join(" / ")),
+                                        .child(hybrid(game_ranged(&d.text, pt))),
                                 )
                                 .when(!from.is_empty(), |c| c.child(small(from, theme::faint()))),
                         )

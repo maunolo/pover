@@ -1171,7 +1171,7 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>) -> Div {
         row = row.child(
             div()
                 .id("pc-aug-list")
-                .max_h(px(200.))
+                .max_h(px(150.))
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
@@ -1501,7 +1501,11 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     }
 
     // ---- the item, or the listing under the mouse over it
-    let shown = p.hovered.as_ref().or(p.expanded.as_ref()).and_then(|id| p.listings.iter().find(|l| &l.id == id));
+    // A pinned listing stays (the mouse on other rows doesn't swap it) and takes the item's place in the flow, so the
+    // window fits it; one under the mouse covers the item at its size, so the rows under the mouse never move.
+    let pinned = p.expanded.as_ref().is_some_and(|id| p.listings.iter().any(|l| &l.id == id));
+    let shown = if pinned { p.expanded.as_ref() } else { p.hovered.as_ref() }
+        .and_then(|id| p.listings.iter().find(|l| &l.id == id));
     let preview = shown.map(|l| {
         listed_preview(
             l,
@@ -1529,13 +1533,22 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                     .child(column(tr!("min"), BOX))
                     .child(column(tr!("max"), BOX)),
             )
-            .child(div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
-                // Over the item, the same size, so the listings under it stay where they are.
-                // Opaque to its bottom: nothing of the copied item (its totals) reads as the listing's.
-                d.child(
-                    div().id("pc-preview").absolute().inset_0().overflow_y_scroll().bg(rgb(theme::bg())).child(card),
-                )
-            }))
+            .child(match preview {
+                Some(card) if pinned => div().child(card),
+                preview => div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
+                    // Over the item, the same size, so the listings under it stay where they are.
+                    // Opaque to its bottom: nothing of the copied item (its totals) reads as the listing's.
+                    d.child(
+                        div()
+                            .id("pc-preview")
+                            .absolute()
+                            .inset_0()
+                            .overflow_y_scroll()
+                            .bg(rgb(theme::bg()))
+                            .child(card),
+                    )
+                }),
+            })
             .children(lc.build_note.take());
     } else if let Some(card) = preview {
         view = view.child(card);

@@ -119,7 +119,7 @@ impl Render for QuickMenu {
         });
         let hint = match kind {
             MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
-            MenuKind::Regex => tr!("1-9 select · ↑↓ Enter · Esc close"),
+            MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
         };
         let content = div()
             .w(px(320.))

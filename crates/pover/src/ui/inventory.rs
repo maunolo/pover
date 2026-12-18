@@ -151,7 +151,8 @@ pub(crate) fn slot_box(
         (None, None, None) => div().into_any_element(),
     };
     let border = match item {
-        _ if on => rgba(theme::with_alpha(theme::accent(), 1.0)),
+        // The slot picked: a plain light ring, so the accent never reads as one of the legend's colours.
+        _ if on => rgba(theme::with_alpha(theme::text(), 0.9)),
         Some(i) => rgba(theme::with_alpha(rarity(i), 0.45)),
         None => rgba(theme::with_alpha(theme::border_hi(), 1.0)),
     };
@@ -165,7 +166,7 @@ pub(crate) fn slot_box(
         .justify_center()
         .rounded(px(3.))
         .border_1()
-        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+        .when(on, |d| d.border_2().bg(rgba(theme::with_alpha(theme::text(), 0.08))))
         .when(!on, |d| d.bg(rgb(SLOT_BG)))
         .border_color(border)
         .when(item.is_some_and(|i| !i.active), |d| d.opacity(0.5))

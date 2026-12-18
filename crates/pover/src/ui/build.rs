@@ -880,7 +880,8 @@ impl MainWindow {
                 )
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
-            .child(list)
+            // A long list scrolls in its own box: the header, the filter and the import below stay in view.
+            .child(div().id("pob-builds-list").max_h(px(260.)).overflow_y_scroll().child(list))
             .child(separator())
             .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(code_input)).child(button(
                 "pob-code-load",

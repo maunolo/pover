@@ -410,13 +410,16 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                                 s.config.hud.enabled = true;
                                 s.config.hud.hide_outside_campaign = false;
                                 s.config.hud.position = Some((x, y));
-                                // Spires of Deshar (Act 2, area level 30), with the campaign on its step.
-                                s.game.area_id = Some("g2_9_2".into());
-                                s.game.area_level = Some(30);
-                                let now = crate::state::now_ms();
-                                s.guide.on_area(s.data, &s.config.guide, "g2_9_2", true, now);
-                                s.game.on_login = false;
                             }
+                            // The campaign where the character is, so the main window behind agrees with the
+                            // overlays: Spires of Deshar (Act 2, area level 30), or Chimeral Wetlands (Act 3, 36)
+                            // for the notice of an area of the next step's level.
+                            let (area, level) = if part == "build-notice-area" { ("g3_5", 36) } else { ("g2_9_2", 30) };
+                            s.game.area_id = Some(area.into());
+                            s.game.area_level = Some(level);
+                            let now = crate::state::now_ms();
+                            s.guide.on_area(s.data, &s.config.guide, area, true, now);
+                            s.game.on_login = false;
                             let Some(g) = s.guide_followed().cloned() else { return };
                             for v in g.steps.iter().filter_map(|st| st.tree.as_ref()).map(|t| t.version.clone()) {
                                 s.guide_tree_want(&v, cx);

@@ -164,7 +164,7 @@ impl MainWindow {
                     }),
                 ))
             })
-            .child(button("runs-folder", tr!("Open folder"), |_, _, _| {
+            .child(button("runs-folder", tr!("Open the export folder"), |_, _, _| {
                 if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
                     && std::fs::create_dir_all(&dir).is_ok()
                 {

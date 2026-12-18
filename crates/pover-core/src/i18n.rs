@@ -66,6 +66,7 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("flask", "Flask", "Flasks", "Frasco", "Frascos"),
     ("currency", "Currency", "Currencies", "Moeda", "Moedas"),
     ("spirit", "Spirit", "Spirit", "Espírito", "Espírito"),
+    ("hideout", "Hideout", "Hideouts", "Esconderijo", "Esconderijos"),
     // The campaign's permanent bonuses, as their item tooltips name them.
     ("cold_res", "Cold Resistance", "Cold Resistance", "Resistência a Frio", "Resistência a Frio"),
     ("fire_res", "Fire Resistance", "Fire Resistance", "Resistência a Fogo", "Resistência a Fogo"),

@@ -77,8 +77,9 @@ fn signed(d: f64) -> String {
     format!("{:+}", d.round() as i64)
 }
 
+/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent.
 fn points(d: f64) -> String {
-    format!("{:+}%", d.round() as i64)
+    tr!("{} pts", format!("{:+}", d.round() as i64))
 }
 
 /// A box of the column, with its title (and a faint note on the right).
@@ -317,7 +318,7 @@ pub(crate) fn stats_column(
                         crit,
                         |v| format!("{v:.1}%"),
                         GOLD,
-                        Change::Plain(|d| format!("{d:+.1}%")),
+                        Change::Plain(|d| tr!("{} pts", format!("{d:+.1}"))),
                     )
                 })
                 .flatten(),
@@ -331,7 +332,7 @@ pub(crate) fn stats_column(
                         effective,
                         |v| format!("{v:.1}%"),
                         GOLD,
-                        Change::Plain(|d| format!("{d:+.1}%")),
+                        Change::Plain(|d| tr!("{} pts", format!("{d:+.1}"))),
                     )
                 })
                 .flatten(),

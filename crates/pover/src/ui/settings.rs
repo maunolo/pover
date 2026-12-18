@@ -472,51 +472,64 @@ impl MainWindow {
         let hud = panel()
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
-            .child(toggle(
-                "h-game",
-                tr!("Only while the game is in front"),
-                c.hud.only_with_game,
-                flip(&st, |c| &mut c.hud.only_with_game),
-            ))
-            .child(toggle(
-                "h-camp",
-                tr!("Hide outside the campaign"),
-                c.hud.hide_outside_campaign,
-                flip(&st, |c| &mut c.hud.hide_outside_campaign),
-            ))
-            .child(toggle("h-timer", tr!("Show the timer"), c.hud.show_timers, flip(&st, |c| &mut c.hud.show_timers)))
-            .child(stepper(
-                "h-op",
-                tr!("Opacity"),
-                format!("{:.0}%", c.hud.opacity * 100.0),
-                nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
-                nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
-            ))
-            .child(stepper(
-                "h-sc",
-                tr!("Size"),
-                format!("{:.0}%", c.hud.scale * 100.0),
-                nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
-                nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
-            ))
+            // The rest only matters with the HUD on: dimmed (still editable) while it is off.
             .child(
                 div()
                     .flex()
-                    .items_center()
+                    .flex_col()
                     .gap(px(8.))
+                    .when(!c.hud.enabled, |d| d.opacity(0.5))
+                    .child(toggle(
+                        "h-game",
+                        tr!("Only while the game is in front"),
+                        c.hud.only_with_game,
+                        flip(&st, |c| &mut c.hud.only_with_game),
+                    ))
+                    .child(toggle(
+                        "h-camp",
+                        tr!("Hide outside the campaign"),
+                        c.hud.hide_outside_campaign,
+                        flip(&st, |c| &mut c.hud.hide_outside_campaign),
+                    ))
+                    .child(toggle(
+                        "h-timer",
+                        tr!("Show the timer"),
+                        c.hud.show_timers,
+                        flip(&st, |c| &mut c.hud.show_timers),
+                    ))
+                    .child(stepper(
+                        "h-op",
+                        tr!("Opacity"),
+                        format!("{:.0}%", c.hud.opacity * 100.0),
+                        nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
+                        nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
+                    ))
+                    .child(stepper(
+                        "h-sc",
+                        tr!("Size"),
+                        format!("{:.0}%", c.hud.scale * 100.0),
+                        nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
+                        nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
+                    ))
                     .child(
                         div()
-                            .flex_1()
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("Drag the HUD by its top bar to move it.")),
-                    )
-                    .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
-                        reset_pos.update(cx, |s, cx| {
-                            s.config.hud.position = None;
-                            s.config_changed(cx);
-                        })
-                    })),
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(tr!("Drag the HUD by its top bar to move it.")),
+                            )
+                            .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
+                                reset_pos.update(cx, |s, cx| {
+                                    s.config.hud.position = None;
+                                    s.config_changed(cx);
+                                })
+                            })),
+                    ),
             );
 
         // ---- timer

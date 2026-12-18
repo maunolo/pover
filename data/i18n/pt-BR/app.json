@@ -9,7 +9,7 @@
   "Pause timer": "Pausar cronômetro",
   "Show / hide HUD": "Mostrar / ocultar HUD",
   "Omnikey (item info)": "Omnikey (dados do item)",
-  "Go to hideout": "Ir para o hideout",
+  "Go to hideout": "Ir para o {g:hideout:l}",
   "Macro menu": "Menu de macros",
   "Regex menu": "Menu de regex",
   "Price check": "Checagem de preço",
@@ -59,7 +59,7 @@
   "Timer on": "Cronômetro ligado",
   "Start when the campaign starts": "Iniciar quando a campanha começar",
   "Pause when the game is not in front": "Pausar com o jogo fora de foco",
-  "Pause in the hideout": "Pausar no hideout",
+  "Pause in the hideout": "Pausar no {g:hideout:l}",
   "Pause when away": "Pausar quando ausente (AFK)",
   "Away after": "Ausente após",
   "Items & waystones": "Itens e {g:waystone:pl:l}",
@@ -208,5 +208,7 @@
   "Passive tree: an attribute passive switches to the next attribute.": "Árvore passiva: um passivo de atributo passa para o próximo atributo.",
   "sends to chat": "envia ao chat",
   "pastes in the search box": "cola na caixa de busca",
-  "{} (the theme's own)": "{} (a do tema)"
+  "{} (the theme's own)": "{} (a do tema)",
+  "1-9 paste · ↑↓ Enter · Esc close": "1-9 cola · ↑↓ Enter · Esc fecha",
+  "Open the export folder": "Abrir a pasta da exportação"
 }
