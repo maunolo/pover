@@ -49,7 +49,7 @@ impl Render for QuickMenu {
             let state = self.state.clone();
             div()
                 .id(("menu-row", i))
-                .h(px(28.))
+                .h(px(if kind == MenuKind::Regex { 38. } else { 28. }))
                 .px(px(6.))
                 .flex()
                 .items_center()
@@ -76,11 +76,28 @@ impl Render for QuickMenu {
                 .child(
                     div()
                         .flex_1()
-                        .overflow_hidden()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::text()))
-                        .child(e.label.clone()),
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(e.label.clone()),
+                        )
+                        // A search's start under its name, as the macros show their command: which one it is
+                        // at a glance, without opening the Regex page.
+                        .when(kind == MenuKind::Regex, |d| {
+                            d.child(
+                                crate::ui::widgets::one_line(div())
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(e.detail.clone()),
+                            )
+                        }),
                 )
                 .child(match kind {
                     MenuKind::Macros => div()

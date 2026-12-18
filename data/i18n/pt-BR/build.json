@@ -482,5 +482,7 @@
   "{} damage per use": "Dano por uso · {}",
   "adds to boss damage": "soma ao dano no chefe",
   "Boss damage per use with each, compared with now · click one to try it in the stats": "Dano por uso no chefe com cada um, comparado com agora · clique em um para testá-lo nos atributos",
-  "None of these beats what you wear overall (gains and losses together): look for something else, or search again later.": "Nenhum destes supera o que você usa no geral (ganhos e perdas juntos): procure outra coisa ou busque de novo mais tarde."
+  "None of these beats what you wear overall (gains and losses together): look for something else, or search again later.": "Nenhum destes supera o que você usa no geral (ganhos e perdas juntos): procure outra coisa ou busque de novo mais tarde.",
+  "max {}": "máx. {}",
+  "max {} each": "máx. {} cada"
 }

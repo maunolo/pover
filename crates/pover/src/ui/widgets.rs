@@ -451,51 +451,49 @@ pub fn chip(text: impl Into<SharedString>, color: u32) -> Div {
 }
 
 /// Pieces of a search where a line may break: after a space between quoted terms and after an "or" (`|`) outside
-/// brackets. A piece still longer than `MAX` also breaks after its inner `|`, so it never runs out of the box.
+/// brackets. A piece still longer than `MAX` breaks between its words (outside brackets) first, so a long term
+/// wraps as text does ("…% increased movement" / "speed$|"), and only a word longer still after its inner `|`.
 pub fn regex_pieces(text: &str) -> Vec<String> {
     const MAX: usize = 44;
-    let mut out = Vec::new();
-    let (mut cur, mut depth, mut quoted) = (String::new(), 0i32, false);
-    for c in text.chars() {
-        cur.push(c);
-        match c {
-            '"' => quoted = !quoted,
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth = (depth - 1).max(0),
-            _ => {}
+    /// Cuts after each char `at` says is a break, given the bracket depth.
+    fn cut(text: &str, at: impl Fn(char, i32, bool) -> bool) -> Vec<String> {
+        let mut out = Vec::new();
+        let (mut cur, mut depth, mut quoted) = (String::new(), 0i32, false);
+        for c in text.chars() {
+            cur.push(c);
+            match c {
+                '"' => quoted = !quoted,
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth = (depth - 1).max(0),
+                _ => {}
+            }
+            if at(c, depth, quoted) {
+                out.push(std::mem::take(&mut cur));
+            }
         }
-        let at_break = (c == ' ' && !quoted) || (c == '|' && depth == 0);
-        if at_break {
-            out.push(std::mem::take(&mut cur));
+        if !cur.is_empty() {
+            out.push(cur);
         }
+        out
     }
-    if !cur.is_empty() {
-        out.push(cur);
-    }
-    out.into_iter()
-        .flat_map(|p| {
-            if p.chars().count() <= MAX {
-                return vec![p];
-            }
-            let mut parts = Vec::new();
-            let mut cur = String::new();
-            for c in p.chars() {
-                cur.push(c);
-                if c == '|' {
-                    parts.push(std::mem::take(&mut cur));
-                }
-            }
-            if !cur.is_empty() {
-                parts.push(cur);
-            }
-            parts
-        })
+    let long = |p: &String| p.chars().count() > MAX;
+    cut(text, |c, depth, quoted| (c == ' ' && !quoted) || (c == '|' && depth == 0))
+        .into_iter()
+        .flat_map(|p| if long(&p) { cut(&p, |c, depth, _| c == ' ' && depth == 0) } else { vec![p] })
+        .flat_map(|p| if long(&p) { cut(&p, |c, _, _| c == '|') } else { vec![p] })
         .collect()
 }
 
 /// A search shown in a box: it wraps only between its terms or "or"s (see `regex_pieces`), never inside one.
 pub fn regex_text(text: &str) -> Div {
     div().flex().flex_wrap().children(regex_pieces(text).into_iter().map(|p| div().whitespace_nowrap().child(p)))
+}
+
+/// One line cut with "…" where it runs out of room. GPUI's `truncate()` measures a no-wrap text once, before its
+/// width is known, and keeps that size: in a shrinking flex column the text is then clipped mid-word with no "…".
+/// A one-line clamp is measured again at the width it gets, so the "…" shows.
+pub fn one_line(d: Div) -> Div {
+    d.overflow_hidden().line_clamp(1).text_ellipsis()
 }
 
 /// Uppercase section title.
@@ -686,6 +684,11 @@ mod tests {
         assert_eq!(p, vec![r#""s: boo" "#, r#""(6[6-9]|[7-9]\d)% inc|"#, r#"nt sp""#]);
         assert_eq!(regex_pieces("").len(), 0);
         assert_eq!(p.concat(), r#""s: boo" "(6[6-9]|[7-9]\d)% inc|nt sp""#);
+        // A term too long for a line wraps between its words, never inside its brackets.
+        let t = r#""(2[5-9]|[3-9]\d|\d{3})% increased movement speed$|re r""#;
+        let p = regex_pieces(t);
+        assert_eq!(p[0], r#""(2[5-9]|[3-9]\d|\d{3})% "#);
+        assert_eq!(p.concat(), t);
     }
 
     fn hl(t: &str) -> Option<&str> {

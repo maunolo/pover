@@ -752,21 +752,29 @@ impl MainWindow {
         });
 
         let p = &now.state.points;
-        let mut tally = format!("{} {}/{}", tr!("Points"), p.used, p.max);
+        // Spent against what a level 100 character gets: the limits are the endgame's, not the build's level's,
+        // so they read "max" ("Points 20 (max 123)") rather than "20/123", which looks like a level-35 build had them.
+        let max = |n: i64| tr!("max {}", n);
+        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, max(p.max));
         if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
             // Set III's only when the build has it.
             let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
-            // Each set named: "I 14/24 · II 14/24".
+            // Each set named: "I 14 · II 14 (max 24 each)".
             let each: Vec<String> = [p.set1, p.set2, p.set3]
                 .iter()
                 .take(sets)
                 .enumerate()
-                .map(|(k, n)| format!("{} {n}/{}", roman(k as u8 + 1), p.set_max))
+                .map(|(k, n)| format!("{} {n}", roman(k as u8 + 1)))
                 .collect();
-            tally.push_str(&format!("  ·  {} {}", tr!("Weapon sets"), each.join(" · ")));
+            tally.push_str(&format!(
+                "  ·  {} {} ({})",
+                tr!("Weapon sets"),
+                each.join(" · "),
+                tr!("max {} each", p.set_max)
+            ));
         }
         if p.ascendancy_max > 0 {
-            tally.push_str(&format!("  ·  {} {}/{}", tr!("Ascendancy"), p.ascendancy, p.ascendancy_max));
+            tally.push_str(&format!("  ·  {} {} ({})", tr!("Ascendancy"), p.ascendancy, max(p.ascendancy_max)));
         }
         let over = p.used > p.max || p.ascendancy > p.ascendancy_max;
         let (added, removed) = now.planned();

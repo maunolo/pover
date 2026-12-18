@@ -91,5 +91,6 @@
   "Overlay": "Sobreposição",
   "You: level {} · Area: same level": "Você: nível {} · Área: mesmo nível",
   "You: level {} · Area: level {} ({})": "Você: nível {} · Área: nível {} ({})",
-  "{}: no guide steps yet (the timer still times them)": "{}: ainda sem etapas no guia (o cronômetro ainda mede esses atos)"
+  "{}: no guide steps yet (the timer still times them)": "{}: ainda sem etapas no guia (o cronômetro ainda mede esses atos)",
+  "{} of {} steps done": "{} de {} etapas feitas"
 }

@@ -171,6 +171,15 @@ impl MainWindow {
             .py(px(6.))
             .cursor_pointer()
             .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
+            // The whole row opens its details; the arrow first, where the eye starts, says so.
+            .child(
+                div()
+                    .w(px(12.))
+                    .flex_none()
+                    .text_size(px(13.))
+                    .text_color(rgb(theme::muted()))
+                    .child(if open { "▾" } else { "▸" }),
+            )
             .child(
                 div()
                     .w(px(38.))
@@ -236,7 +245,6 @@ impl MainWindow {
                         cx.stop_propagation();
                         del.update(cx, |s, cx| s.delete_price_record(id, cx));
                     }))
-                    .child(div().w(px(14.)).text_color(rgb(theme::muted())).child(if open { "▾" } else { "▸" })),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.history_open.remove(&id) {

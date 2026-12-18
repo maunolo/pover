@@ -131,7 +131,7 @@ fn keycap(key: &str) -> Div {
 
 /// One row: the key in a fixed column, then the name and what it does.
 fn key_row(key: Div, name: Option<&str>, text: &str) -> Div {
-    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(132.)).flex_none().flex().child(key)).child(
+    div().flex().items_start().gap(px(10.)).py(px(3.)).child(div().w(px(156.)).flex_none().flex().child(key)).child(
         div()
             .flex_1()
             .min_w(px(0.))

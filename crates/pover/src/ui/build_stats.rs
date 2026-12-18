@@ -77,9 +77,11 @@ fn signed(d: f64) -> String {
     format!("{:+}", d.round() as i64)
 }
 
-/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent.
+/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. Whole
+/// points have no decimal, so "+20 pts" sits next to "+42 pts", and only a fraction shows one ("+0.8 pts").
 fn points(d: f64) -> String {
-    tr!("{} pts", format!("{:+}", d.round() as i64))
+    let n = if (d - d.round()).abs() < 0.05 { format!("{:+}", d.round() as i64) } else { format!("{d:+.1}") };
+    tr!("{} pts", pover_core::i18n::decimal(&n))
 }
 
 /// A box of the column, with its title (and a faint note on the right).
@@ -299,8 +301,9 @@ pub(crate) fn stats_column(
                 div()
                     .flex()
                     .gap(px(14.))
-                    .child(figure(tr!("Average hit"), map, "Hit", false))
-                    .child(figure(dps, map, "Dps", false)),
+                    // The same order as the boss card above: the damage first, then the average hit.
+                    .child(figure(dps, map, "Dps", false))
+                    .child(figure(tr!("Average hit"), map, "Hit", false)),
             ),
         );
 
@@ -335,7 +338,7 @@ pub(crate) fn stats_column(
                         crit,
                         |v| format!("{v:.1}%"),
                         GOLD,
-                        Change::Plain(|d| tr!("{} pts", format!("{d:+.1}"))),
+                        Change::Plain(points),
                     )
                 })
                 .flatten(),
@@ -349,7 +352,7 @@ pub(crate) fn stats_column(
                         effective,
                         |v| format!("{v:.1}%"),
                         GOLD,
-                        Change::Plain(|d| tr!("{} pts", format!("{d:+.1}"))),
+                        Change::Plain(points),
                     )
                 })
                 .flatten(),

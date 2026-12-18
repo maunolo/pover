@@ -681,7 +681,11 @@ impl MainWindow {
             Some(w) => ((w * 0.5 - 24.) / WIDTH).clamp(22., 34.),
         };
         let by_slot: HashMap<&str, &WornItem> = items.iter().map(|w| (w.slot.as_str(), w)).collect();
-        let mut boxes: Vec<(String, Place)> = inventory::always(layout).map(|(s, p)| (s.to_string(), p)).collect();
+        // The other weapon set's small slots only when the step fills them: empty, they read as cut-off boxes.
+        let mut boxes: Vec<(String, Place)> = inventory::always(layout)
+            .filter(|(s, _)| inventory::weapon_set_of(s).is_none_or(|n| n == 1) || by_slot.contains_key(s))
+            .map(|(s, p)| (s.to_string(), p))
+            .collect();
         for w in &items {
             if let Some(p) = inventory::place(&w.slot, layout)
                 && !boxes.iter().any(|(s, _)| *s == w.slot)
@@ -689,6 +693,8 @@ impl MainWindow {
                 boxes.push((w.slot.clone(), p));
             }
         }
+        // The first step has nothing before it: none of its gear is "kept", so none is dimmed.
+        let has_before = before.is_some();
         let slot_view = |k: usize, id: &'static str, slot: &str, w: f32, h: f32, cx: &mut Context<Self>| {
             let found = by_slot.get(slot).copied();
             let on = picked.as_deref() == Some(slot);
@@ -697,7 +703,7 @@ impl MainWindow {
                 .relative()
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
                 // Kept gear steps back, so the new pieces read without the colour (always, as the legend says).
-                .when(!fresh && !on && found.is_some(), |d| d.opacity(0.55))
+                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.55))
                 // A small slot (ring, amulet, belt) gets a dot, so its picture stays visible.
                 .when(fresh && w.min(h) < 40., |d| {
                     d.child(

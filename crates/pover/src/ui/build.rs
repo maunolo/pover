@@ -530,6 +530,7 @@ impl MainWindow {
             self.pages.pob_menu_closed.is_some_and(|(m, t)| m == menu && t.elapsed() < Duration::from_millis(300));
         self.pages.pob_menu = if self.pages.pob_menu == Some(menu) || just_closed { None } else { Some(menu) };
         self.pages.pob_menu_closed = None;
+        self.pages.pob_skill_scroll_due = self.pages.pob_menu == Some(BuildMenu::Skill);
         cx.notify();
     }
 
@@ -555,7 +556,11 @@ impl MainWindow {
                 self.set_query("pob-dir", &dir.display().to_string(), cx);
             }
         }
+        let typed = self.query("pob-dir", cx);
         let s = self.state.read(cx);
+        // The folder in the box is the one just found wanting: "Use this folder" waits for another one.
+        let rejected = s.pob.install_error.is_some()
+            && s.config.pob.dir.as_ref().is_some_and(|d| d.display().to_string().trim() == typed.trim());
         // The folder the error is about, or none given: then Pover looked in the usual places.
         let error = match (s.pob.install_error.clone(), s.config.pob.dir.as_ref()) {
             (Some(e), Some(dir)) => Some(format!("{e}: {}", dir.display())),
@@ -578,14 +583,17 @@ impl MainWindow {
                     .items_center()
                     .gap(px(6.))
                     .child(div().flex_1().child(input))
-                    .child(primary_button(
+                    .child(div().when(rejected, |d| d.opacity(0.4)).child(primary_button(
                         "pob-dir-use",
                         tr!("Use this folder"),
-                        cx.listener(|this, _, _, cx| {
+                        cx.listener(move |this, _, _, cx| {
+                            if rejected {
+                                return;
+                            }
                             let dir = this.query("pob-dir", cx);
                             this.state.update(cx, |s, cx| s.pob_set_dir(&dir, cx));
                         }),
-                    ))
+                    )))
                     .child(button(
                         "pob-dir-find",
                         tr!("Look again"),
@@ -1043,13 +1051,26 @@ impl MainWindow {
         let Some(summary) = self.state.read(cx).pob.summary.clone() else { return div() };
         let groups: Vec<_> = summary.groups.iter().filter(|g| g.enabled).collect();
         let many = groups.len() > 12;
-        let mut list = div().flex().flex_col().gap(px(1.));
+        let mut list = div()
+            .id("pob-skill-menu")
+            .track_scroll(&self.pages.pob_skill_scroll)
+            .max_h(px(440.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(1.));
+        // The row of the main skill, brought into view when the menu opens.
+        let (mut rows, mut main_row) = (0usize, None);
         for g in groups.iter().filter(|g| {
             filter.is_empty()
                 || g.label.to_lowercase().contains(&filter)
                 || g.skills.iter().any(|s| s.to_lowercase().contains(&filter))
         }) {
             let on = summary.main_group == Some(g.index);
+            if on {
+                main_row = Some(rows);
+            }
+            rows += 1 + if g.skills.len() > 1 { g.skills.len() } else { 0 };
             let index = g.index;
             let note = (g.supports > 0).then(|| SharedString::from(supports(g.supports)));
             list = list.child(
@@ -1094,9 +1115,13 @@ impl MainWindow {
         if groups.is_empty() {
             list = list.child(div().p(px(6.)).child(text(tr!("No skill to calculate in this build."), theme::muted())));
         }
-        self.pob_menu_box(320., cx)
-            .when(many, |d| d.child(filter_input))
-            .child(div().id("pob-skill-menu").max_h(px(440.)).overflow_y_scroll().child(list))
+        if self.pages.pob_skill_scroll_due
+            && let Some(at) = main_row
+        {
+            self.pages.pob_skill_scroll.scroll_to_item(at);
+            self.pages.pob_skill_scroll_due = false;
+        }
+        self.pob_menu_box(320., cx).when(many, |d| d.child(filter_input)).child(list)
     }
 }
 
@@ -1267,6 +1292,7 @@ impl MainWindow {
             "build-skill" => Some(BuildMenu::Skill),
             _ => None,
         };
+        p.pob_skill_scroll_due = p.pob_menu == Some(BuildMenu::Skill);
         p.pob_characters = page == "build-characters";
         if page == "build-item" {
             p.pob_item = Some("Gloves".into());

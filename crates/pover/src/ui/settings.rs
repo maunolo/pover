@@ -40,7 +40,8 @@ fn stepper(
         .items_center()
         .gap(px(6.))
         .py(px(2.))
-        .child(div().flex_1().text_size(px(13.)).child(label))
+        // In the control column of `row`, as the other controls of the card are, not at its far edge.
+        .child(div().min_w(px(170.)).mr(px(2.)).flex_none().text_size(px(13.)).child(label))
         .child(icon_button(ElementId::Name(format!("{id}-").into()), "−", minus))
         .child(div().w(px(48.)).flex().justify_center().font_family(theme::FONT_MONO).text_size(px(12.)).child(value))
         .child(icon_button(ElementId::Name(format!("{id}+").into()), "+", plus))
@@ -579,7 +580,7 @@ impl MainWindow {
             ))
             .child(toggle("t-afk", tr!("Pause when away"), c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
             .when(c.timer.pause_afk, |d| {
-                d.child(stepper("t-afks", tr!("Away after"), format!("{}s", c.timer.afk_seconds), afk_minus, afk_plus))
+                d.child(stepper("t-afks", tr!("Away after"), format!("{} s", c.timer.afk_seconds), afk_minus, afk_plus))
             });
 
         // ---- items

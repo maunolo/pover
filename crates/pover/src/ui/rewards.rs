@@ -252,13 +252,20 @@ impl MainWindow {
             .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
             .child(
                 div()
-                    .flex_1()
-                    .min_w(px(0.))
+                    .flex_shrink_0()
+                    .max_w(px(320.))
                     .truncate()
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(if got { theme::muted() } else { theme::text() }))
                     .child(pover_core::i18n::game_text(&b.title)),
+            )
+            // How to get it, in the room the row has: the details hold all of it and the step.
+            .child(
+                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::faint()))
+                    .child(b.how.clone()),
             )
             .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
             .when(r.now, |d| d.child(chip(tr!("Now"), theme::accent())))

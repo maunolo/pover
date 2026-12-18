@@ -103,6 +103,7 @@ fn gain(label: &str, change: Option<(String, u32)>) -> Div {
     div()
         .flex_1()
         .min_w(px(0.))
+        .px(px(6.))
         .flex()
         .flex_col()
         .items_center()
@@ -114,14 +115,17 @@ fn gain(label: &str, change: Option<(String, u32)>) -> Div {
                 .text_color(rgb(color))
                 .child(value),
         )
-        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).truncate().child(label.to_string()))
+        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).text_center().child(label.to_string()))
 }
 
 /// The three gains a card shows: the change looked for first, then the boss DPS and the effective HP (or the map
 /// hit).
 fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
     let boss = |k: &str| delta(slot.boss.before.get(k), slot.boss.after.get(k));
-    let dps = gain(crate::ui::build::boss_dps_label(), delta(slot.boss.before.dps(), slot.boss.after.dps()));
+    // The boss figure's label is the longest ("Boss damage per use"): its column is wider, so it stays on one
+    // line beside "Map hit" and "Effective HP".
+    let mut dps = gain(crate::ui::build::boss_dps_label(), delta(slot.boss.before.dps(), slot.boss.after.dps()));
+    dps.style().flex_grow = Some(1.7);
     let ehp = gain(tr!("Effective HP"), boss("TotalEHP"));
     let row = div().flex().py(px(6.)).border_t_1().border_b_1().border_color(rgb(theme::border()));
     match focus {
@@ -422,19 +426,19 @@ impl MainWindow {
                     ],
                 ))
                 .into_any_element(),
-            primary_button(
-                "pob-up-search",
-                if searched { tr!("Search again") } else { tr!("Search") },
-                cx.listener(move |this, _, _, cx| {
-                    if busy {
-                        return;
-                    }
-                    this.pages.pob_preview = None;
-                    this.state.update(cx, |s, cx| s.pob_upgrade_search(cx));
-                }),
-            )
-            .into_any_element(),
         ];
+        // The search starts the row under the tabs, in every state, so it never moves.
+        let search = primary_button(
+            "pob-up-search",
+            if searched { tr!("Search again") } else { tr!("Search") },
+            cx.listener(move |this, _, _, cx| {
+                if busy {
+                    return;
+                }
+                this.pages.pob_preview = None;
+                this.state.update(cx, |s, cx| s.pob_upgrade_search(cx));
+            }),
+        );
 
         // What was found, how it is ranked, and where to see the search.
         let has_mods = mods.is_some();
@@ -443,7 +447,8 @@ impl MainWindow {
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .children(status)
+            .child(div().flex_none().child(search))
+            .children(status.map(|c| div().flex_none().child(c)))
             .children(found.map(|n| {
                 small(
                     if ranked.is_empty() {

@@ -225,6 +225,9 @@ pub(crate) struct Pages {
     pub loot_list: Option<String>,
     /// The tier lists' scroll, and the list it was last brought into view for.
     pub loot_scroll: gpui::ScrollHandle,
+    /// The skill menu's list, and whether it still has to bring the main skill into view (once per opening).
+    pub pob_skill_scroll: gpui::ScrollHandle,
+    pub pob_skill_scroll_due: bool,
     pub loot_scrolled: Option<String>,
     /// The Settings page's scroll, moved by its index.
     pub settings_scroll: gpui::ScrollHandle,
@@ -289,6 +292,8 @@ impl Default for Pages {
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
             loot_scroll: Default::default(),
+            pob_skill_scroll: Default::default(),
+            pob_skill_scroll_due: false,
             settings_scroll: Default::default(),
             settings_section: None,
             loot_scrolled: None,
@@ -1078,7 +1083,7 @@ impl MainWindow {
             .font_family(theme::FONT_MONO)
             .text_size(px(11.))
             .text_color(rgb(theme::muted()))
-            .child(tr!("{} of {} steps", done_in_act.min(in_act.len()), in_act.len()));
+            .child(tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len()));
 
         let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
             let color = if *i == view.index && !view.finished {
@@ -1807,6 +1812,13 @@ impl MainWindow {
                     }),
             )
             .children(presets)
+            // Nothing to save by hand: every edit is kept as it is typed.
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(tr!("✓ Changes save on their own.")),
+            )
     }
 }
 

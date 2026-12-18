@@ -42,7 +42,9 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .px(px(2.))
         .rounded(px(3.))
         .border_1()
-        .border_color(rgba(theme::with_alpha(if best { theme::gold() } else { theme::accent_dim() }, 0.8)))
+        // Opaque: a see-through 1 px border blends into the game differently from tag to tag, so some read teal
+        // and others grey, as if the grey ones meant something.
+        .border_color(rgb(if best { theme::gold() } else { theme::accent_dim() }))
         .bg(rgba(if best { 0x3c2c0cee } else { 0x0e0c0ae0 }))
         .text_size(px(font))
         .line_height(px(font * 1.25))
@@ -97,10 +99,11 @@ impl Render for StashLayer {
             root = root.child(
                 div()
                     .absolute()
-                    .left(px(slot.x as f32 * k))
-                    .top(px(slot.y as f32 * k))
-                    .w(px(size))
-                    .h(px(size))
+                    // On whole pixels, so every tag's border is drawn as crisply as the next.
+                    .left(px((slot.x as f32 * k).round()))
+                    .top(px((slot.y as f32 * k).round()))
+                    .w(px(size.round()))
+                    .h(px(size.round()))
                     .flex()
                     .items_end()
                     .justify_end()

@@ -624,7 +624,8 @@ impl MainWindow {
             && let Some(at) =
                 v.lists.iter().filter(|(_, _, m)| *m).position(|(l, _, _)| Some(l.as_str()) == shown.as_deref())
         {
-            self.pages.loot_scroll.scroll_to_item(at);
+            // At the top of the column: the column can be taller than the part of it the page shows.
+            self.pages.loot_scroll.scroll_to_top_of_item(at);
             self.pages.loot_scrolled = shown.clone();
         }
         let mut lists = div()
@@ -652,6 +653,8 @@ impl MainWindow {
                     None,
                     on,
                     cx.listener(move |this, _, _, cx| {
+                        // Clicked, so already in view: the column stays where it is.
+                        this.pages.loot_scrolled = Some(list.clone());
                         this.pages.loot_list = Some(list.clone());
                         this.pages.loot_look = None;
                         cx.notify();
