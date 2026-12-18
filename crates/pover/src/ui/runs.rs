@@ -78,7 +78,10 @@ impl MainWindow {
                 }
             })
             .collect();
-        let compared: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 && r.rec > 0.0).collect();
+        // The act being timed is not done: its time so far against the record's whole act would read as a lead.
+        let live_act = run.as_ref().filter(|r| !r.finished).map(|_| current_act);
+        let compared: Vec<&ActRow> =
+            acts.iter().filter(|r| r.secs > 0.0 && r.rec > 0.0 && Some(r.act) != live_act).collect();
         let comparison =
             (!compared.is_empty() && run.is_some()).then(|| compared.iter().map(|r| r.secs - r.rec).sum::<f64>());
 
@@ -160,7 +163,7 @@ impl MainWindow {
                 d.child(disabled_button(
                     "runs-csv-off",
                     tr!("Export to a spreadsheet (CSV)"),
-                    tr!("No runs yet: start the timer first.").into(),
+                    tr!("No runs yet: start the timer first. The file goes to your Documents folder, under Pover.").into(),
                 ))
             })
             .when(has_runs, |d| {
@@ -198,8 +201,7 @@ impl MainWindow {
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
             .child(div().w(px(50.)).child(tr!("Act")))
-            .child(div().flex_1().max_w(px(360.)).child(tr!("Progress")))
-            .child(div().flex_1())
+            .child(div().flex_1().child(tr!("Progress")))
             .child(div().w(px(96.)).mr(px(16.)).flex().justify_end().child(tr!("Steps")))
             .child(div().w(px(TIME_W)).child(tr!("Current")))
             .child(div().w(px(TIME_W)).child(tr!("Record")))
@@ -207,7 +209,8 @@ impl MainWindow {
         let table_rows = acts.iter().map(|r| {
             // The act being timed: none before the first run starts.
             let on = run.is_some() && r.act == view.current.map(|st| st.act).unwrap_or(0) && !view.finished;
-            let diff = (r.secs > 0.0 && r.rec > 0.0).then_some(r.secs - r.rec);
+            let live = Some(r.act) == live_act;
+            let diff = (r.secs > 0.0 && r.rec > 0.0 && !live).then_some(r.secs - r.rec);
             let pct = if r.total == 0 { 0. } else { r.done as f32 * 100. / r.total as f32 };
             let first = r.first_step.clone();
             div()
@@ -232,8 +235,8 @@ impl MainWindow {
                         .text_color(rgb(if on { theme::accent() } else { theme::text() }))
                         .child(tr!("Act {}", r.act)),
                 )
-                // The bar stays short: the times are what a speedrunner reads.
-                .child(div().flex_1().max_w(px(360.)).min_w(px(0.)).map(|d| {
+                // The bar fills its column up to the step count, so no gap opens between them.
+                .child(div().flex_1().min_w(px(0.)).map(|d| {
                     if r.total > 0 {
                         d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
                     } else {
@@ -242,7 +245,6 @@ impl MainWindow {
                             .child(tr!("Timed, but the guide has no steps for this act yet"))
                     }
                 }))
-                .child(div().flex_1())
                 .child(
                     // A gutter after the count: it doesn't run into the times.
                     div()
@@ -266,11 +268,15 @@ impl MainWindow {
                 } else {
                     cell("—", TIME_W, theme::faint())
                 })
-                .child(cell(
-                    diff.map(format_signed).unwrap_or_else(|| "—".into()),
-                    TIME_W,
-                    diff.map(diff_color).unwrap_or(theme::faint()),
-                ))
+                .child(if live && r.secs > 0.0 {
+                    cell(tr!("in progress"), TIME_W, theme::muted()).font_family(theme::FONT_UI).text_size(px(11.))
+                } else {
+                    cell(
+                        diff.map(format_signed).unwrap_or_else(|| "—".into()),
+                        TIME_W,
+                        diff.map(diff_color).unwrap_or(theme::faint()),
+                    )
+                })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(id) = &first {
                         this.go_to_step(id, cx);
@@ -416,37 +422,38 @@ impl MainWindow {
         });
         let past_panel = panel()
             .gap(px(2.))
-            .child(section_title(if has_runs {
-                tr!("Past runs ({})", history.len())
-            } else {
-                tr!("Runs and time per act").to_string()
-            }))
-            // Before any run: the chart it will hold, greyed, so the page shows what it gives.
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child(section_title(tr!("Past runs ({})", history.len()))))
+                    .when(!history.is_empty(), |d| {
+                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                            "✕ deletes a run (click twice); the record is the fastest finished run"
+                        )))
+                    }),
+            )
+            // Before any run: where the chart will be, an empty outline per act (no made-up times).
             .when(!has_runs, |d| {
-                const GHOST: [f32; 6] = [52., 70., 44., 78., 58., 30.];
-                d.child(
-                    div().h(px(96.)).pt(px(8.)).flex().items_end().justify_around().opacity(0.45).children(
-                        (1..=last_act).map(|a| {
-                            let h = GHOST[(a as usize - 1) % GHOST.len()];
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .gap(px(4.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_end()
-                                        .gap(px(3.))
-                                        .child(div().w(px(16.)).h(px(h)).rounded_t(px(2.)).bg(rgb(theme::border_hi())))
-                                        .child(
-                                            div().w(px(16.)).h(px(h * 0.85)).rounded_t(px(2.)).bg(rgb(theme::raised())),
-                                        ),
-                                )
-                                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a)))
-                        }),
-                    ),
-                )
+                d.child(div().h(px(64.)).pt(px(8.)).flex().items_end().justify_around().children((1..=last_act).map(
+                    |a| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .w(px(35.))
+                                    .h(px(36.))
+                                    .rounded_t(px(2.))
+                                    .border_1()
+                                    .border_dashed()
+                                    .border_color(rgb(theme::border_hi())),
+                            )
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a)))
+                    },
+                )))
             })
             .when(history.is_empty(), |d| {
                 d.child(
@@ -454,7 +461,7 @@ impl MainWindow {
                         .text_size(px(12.))
                         .text_color(rgb(theme::muted()))
                         .child(tr!(
-                            "No runs yet. Press Start: each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them."
+                            "No past runs yet. Press Start: each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them."
                         )),
                 )
             })

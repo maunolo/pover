@@ -80,7 +80,7 @@ pub(crate) fn month_name(m: u32) -> &'static str {
 
 /// A line searched, its bounds written as the price check shows them: "+42% to Critical Damage Bonus  min 38"
 /// rather than "(38+)".
-fn searched_line(line: &str) -> Div {
+fn searched_line(line: &str, width: f32) -> Div {
     let split = line.trim_end().strip_suffix(')').and_then(|l| {
         let at = l.rfind(" (")?;
         let inner = &l[at + 2..];
@@ -103,10 +103,25 @@ fn searched_line(line: &str) -> Div {
             .flex()
             .items_baseline()
             .gap(px(8.))
-            .child(small(text, theme::text()).w(px(420.)).flex_none())
+            .child(small(text, theme::text()).w(px(width)).flex_none())
             .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound)),
         None => small(line.to_string(), theme::text()),
     }
+}
+
+/// The width of the lines' column: the longest line's (about 6 px a character at this size), so each bound sits
+/// close after its line.
+fn lines_width(lines: &[String]) -> f32 {
+    let longest = lines.iter().map(|l| l.rfind(" (").map_or(l.len(), |at| at)).max().unwrap_or(0);
+    (longest as f32 * 6.2 + 16.).clamp(160., 460.)
+}
+
+/// When a check ran, as the day headers say days: "Friday, 18 December, 13:43" (the year when it isn't this one).
+fn checked_at(ms: u64, now: u64) -> String {
+    let Some((y, m, d, h, mi)) = local_time(ms) else { return String::new() };
+    let date = tr!("{}, {} {}", weekday_name(weekday(y.into(), m.into(), d.into())), d, month_name(m.into()));
+    let year = (local_time(now).map(|t| t.0) != Some(y)).then(|| format!(" {y}")).unwrap_or_default();
+    format!("{date}{year}, {h:02}:{mi:02}")
 }
 
 fn clock(ms: u64) -> String {
@@ -421,11 +436,12 @@ impl MainWindow {
             let lines = if r.lines.is_empty() {
                 vec![small(tr!("Searched by base and rarity only."), theme::muted())]
             } else {
-                r.lines.iter().map(|l| searched_line(l)).collect()
+                let width = lines_width(&r.lines);
+                r.lines.iter().map(|l| searched_line(l, width)).collect()
             };
             // What the search was: its lines (the item's roll, then the bound asked for), the settings it ran with,
             // and where and when. (The row has the estimate and the trade site link already.)
-            let mut search = vec![tr!("Checked {}", crate::win32::shell::date_time(r.at))];
+            let mut search = vec![tr!("Checked {}", checked_at(r.at, now_ms()))];
             if !r.league.is_empty() {
                 search.push(tr!("in {}", r.league));
             }
@@ -452,7 +468,7 @@ impl MainWindow {
                     .children(lines)
                     .when(!r.bulk && r.lines.iter().any(|l| l.ends_with("+)")), |d| {
                         d.child(small(
-                            tr!("Each line is the item's own roll, then the minimum this search asked for."),
+                            tr!("Each line shows the item's own roll; after it, the minimum this search asked for."),
                             theme::faint(),
                         ))
                     })
@@ -466,16 +482,23 @@ impl MainWindow {
                             .gap(px(8.))
                             .pt(px(2.))
                             .child(small(search.join(" · "), theme::muted()).flex_1())
-                            .child(div().text_color(rgb(theme::danger())).child(link(
-                                ("hist-del", id as usize),
-                                if del_armed { tr!("Delete? Click again") } else { tr!("Delete this check") },
-                                cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    if this.confirmed(&del_key, cx) {
-                                        del.update(cx, |s, cx| s.delete_price_record(id, cx));
-                                    }
-                                }),
-                            ))),
+                            // In the danger colour, as Clear all: it can't be taken back.
+                            .child(
+                                div()
+                                    .id(("hist-del", id as usize))
+                                    .flex_none()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::danger()))
+                                    .cursor_pointer()
+                                    .hover(|d| d.underline())
+                                    .child(if del_armed { tr!("Delete? Click again") } else { tr!("Delete this check") })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if this.confirmed(&del_key, cx) {
+                                            del.update(cx, |s, cx| s.delete_price_record(id, cx));
+                                        }
+                                    })),
+                            ),
                     ),
             );
         }

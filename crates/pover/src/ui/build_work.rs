@@ -566,6 +566,25 @@ impl MainWindow {
             // Alone before a search: two columns wide, so its lines fit on one line each.
             let alone = ranked.is_empty() && cols >= 2;
             grid = grid.child(card.build("pob-up-mine", false, true).when(alone, |d| d.col_span(2)));
+            // Before the first search, the third column says what will fill it.
+            if alone && cols == 3 && !searched && !busy {
+                let what = focus_label(focus, speed_kind.as_deref()).to_lowercase();
+                grid = grid.child(
+                    div()
+                        .p(px(12.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(rgb(theme::border_hi()))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::muted())).child(tr!("Results appear here")))
+                        .child(small(tr!("Items on trade that beat this one, best for {} first.", what), theme::faint()))
+                        .child(small(tr!("Each shows what it changes: boss DPS, map DPS and effective HP."), theme::faint()))
+                        .child(small(tr!("Click one to try it in the stats on the left."), theme::faint())),
+                );
+            }
         }
         for (i, up) in ranked.iter().enumerate() {
             grid = grid.child(self.upgrade_card(

@@ -673,13 +673,14 @@ impl MainWindow {
         }
         row = row.child(min);
         // A small action, framed like one: it adds the modifier to the other types picked (its name on hover).
-        let mut everywhere = div().w(px(28.)).flex_none();
+        let mut everywhere = div().w(px(64.)).flex_none().flex().justify_end();
         if multi {
             let text = m.text.clone();
             everywhere = everywhere.child(
                 button(
                     ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    "⇉",
+                    // Said in words: an arrow alone didn't say what it does.
+                    tr!("All types"),
                     cx.listener(move |this, _, _, cx| {
                         let n = this.pages.builder.add_everywhere(&text);
                         let msg = match n {
@@ -691,7 +692,7 @@ impl MainWindow {
                         cx.notify();
                     }),
                 )
-                .text_size(px(12.))
+                .text_size(px(11.))
                 .px(px(6.))
                 .py(px(1.))
                 .tooltip(tip(vec![
@@ -1000,14 +1001,6 @@ impl MainWindow {
                         .text_color(rgb(theme::accent_hi()))
                         .child(tr!("Editing \"{}\" from the library.", old.name)),
                 )
-                .child(link(
-                    "bld-stop-edit",
-                    tr!("Stop editing"),
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.builder.editing = None;
-                        cx.notify();
-                    }),
-                ))
         });
         // As on the other builders: the searches at the top, what they find and are made of, then the name and Save.
         panel()
@@ -1032,13 +1025,12 @@ impl MainWindow {
                         .child(join),
                 )
             })
-            // The search first (what the page makes, and what is wrong with it), its levels, then name and Save.
-            .children(cards)
+            // The levels and the name with Save before the searches: with several types the cards are tall, and Save
+            // must stay in the first view. The cards follow, then what they find and are made of.
             .child(levels)
             .children(editing_line)
-            .child(name_input)
             .when(blocked, |d| {
-                d.child(
+                d.child(name_input.clone()).child(
                     div()
                         .flex()
                         .items_center()
@@ -1053,35 +1045,50 @@ impl MainWindow {
                         )),
                 )
             })
-            .when(!blocked, |d| {
-                d.child(
+            // Editing: the name on its own line, then Update, Save as new and Cancel, as in the library's editor.
+            .when(!blocked && editing.is_some(), |d| {
+                d.child(name_input.clone()).child(
                     div()
                         .flex()
                         .items_center()
                         .justify_end()
                         .gap(px(6.))
-                        .when(editing.is_some(), |d| {
-                            d.child(primary_button(
-                                "bld-update",
-                                tr!("Update"),
-                                cx.listener(|this, _, _, cx| this.builder_update(cx)),
-                            ))
-                            .child(button(
-                                "bld-save",
-                                tr!("Save as new"),
-                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                            ))
-                        })
-                        .when(editing.is_none(), |d| {
-                            d.child(primary_button(
-                                "bld-save",
-                                tr!("Save"),
-                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                            ))
-                        }),
+                        .child(primary_button(
+                            "bld-update",
+                            tr!("Update"),
+                            cx.listener(|this, _, _, cx| this.builder_update(cx)),
+                        ))
+                        .child(button(
+                            "bld-save",
+                            tr!("Save as new"),
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        ))
+                        .child(button(
+                            "bld-cancel",
+                            tr!("Cancel"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.builder.editing = None;
+                                cx.notify();
+                            }),
+                        )),
                 )
             })
-            // What the searches find and are made of, under Save (which stays near the top, in view).
+            // A new search: the name and Save on one line.
+            .when(!blocked && editing.is_none(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w_0().child(name_input))
+                        .child(primary_button(
+                            "bld-save",
+                            tr!("Save"),
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        )),
+                )
+            })
+            .children(cards)
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
             .child(pieces)
             .child(picked_chips)

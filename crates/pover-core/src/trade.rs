@@ -1092,7 +1092,12 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         f.lower_better = true;
         f.max = Some(lvl as f64);
         f.section = Section::Item;
-        f.text = format!("Requires: Level {lvl}");
+        // The attributes too, as the tooltip writes them: the filter itself is on the level only.
+        f.text = if item.attr_req.is_empty() {
+            format!("Requires: Level {lvl}")
+        } else {
+            format!("Requires: Level {lvl}, {}", item.attr_req)
+        };
         props.push(f);
     }
     if item.sockets > 0 && !gem {
@@ -1324,7 +1329,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 f.min = Some(open as f64);
                 f.enabled = false;
                 f.section = Section::Total;
-                f.mark = "Σ".into();
+                // Not a total's "Σ": the slot it counts, as the tier column marks prefixes and suffixes.
+                f.mark = if kind == ModKind::Prefix { "P+" } else { "S+" }.into();
                 pseudo.push(f);
             }
         }

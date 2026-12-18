@@ -145,8 +145,29 @@ impl MapModDef {
     /// The modifier as the game client writes it (its first pattern), in the client's language when known.
     pub fn game_text(&self) -> Option<String> {
         let pt = crate::i18n::game_lang() == crate::i18n::Lang::Pt;
-        let pats = if pt && !self.pt_patterns.is_empty() { &self.pt_patterns } else { &self.patterns };
-        pats.first().map(|p| p.join(" / "))
+        if pt && !self.pt_patterns.is_empty() {
+            return self.pt_patterns.first().map(|p| p.join(" / "));
+        }
+        // The English patterns lost their "%" ("Monsters deal # of Damage as Extra Fire"): every number on a
+        // waystone is a percentage except a count of things ("# additional Modifier", "# additional packs").
+        self.patterns.first().map(|p| {
+            p.iter()
+                .map(|l| {
+                    let mut out = String::new();
+                    let mut rest = l.as_str();
+                    while let Some(at) = rest.find('#') {
+                        out.push_str(&rest[..=at]);
+                        rest = &rest[at + 1..];
+                        if rest.starts_with(' ') && !rest.starts_with(" additional") {
+                            out.push('%');
+                        }
+                    }
+                    out.push_str(rest);
+                    out
+                })
+                .collect::<Vec<_>>()
+                .join(" / ")
+        })
     }
 }
 

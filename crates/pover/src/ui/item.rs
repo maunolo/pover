@@ -460,7 +460,8 @@ fn waystone(
     // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has: its own lines only
     // (a starred property is a tile, not a modifier), the same count in every client language.
     let own: Vec<&MapModHit> = info.mods.iter().filter(|m| m.kind != MapModType::Props).collect();
-    let count = tr!("modifiers: {}", own.len() + info.unknown.len());
+    let n = own.len() + info.unknown.len();
+    let count = if n == 1 { tr!("1 map modifier").to_string() } else { tr!("{} map modifiers", n) };
     // Neutral modifiers (no skull, no star): not in the verdict's lists, but in "show more" so every line is there.
     let neutral: Vec<&MapModHit> = own.iter().copied().filter(|m| m.rank == 0 && m.interest == 0).collect();
     let area = Some(match info.tier.filter(|t| (1..=16).contains(t)) {
@@ -522,31 +523,7 @@ fn waystone(
             );
         }
     }
-    if !v.key.is_empty() {
-        card = card
-            .child(
-                div()
-                    .flex()
-                    .gap(px(4.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::danger()))
-                    .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
-                    .child(if v.key.len() == 1 {
-                        tr!("1 dangerous modifier").to_string()
-                    } else {
-                        tr!("{} dangerous modifiers", v.key.len())
-                    }),
-            )
-            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())))
-            // What the number in the chip means, once (as the ★ legend does for the tiles).
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!("☠ 1–3: how much your risk profile fears it")),
-            );
-    }
+    // What it's run for first, right under the tiles that carry it; then what to watch out for.
     if v.farm_hits > 0 || !v.wanted.is_empty() {
         // A property already on a tile (with its ★) isn't listed again.
         let on_tile = |h: &&MapModHit| {
@@ -571,6 +548,31 @@ fn waystone(
                 },
             ))
             .children(listed.into_iter().map(|h| mod_line(s, h, theme::gold())));
+    }
+    if !v.key.is_empty() {
+        card = card
+            .child(
+                div()
+                    .flex()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::danger()))
+                    .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
+                    .child(if v.key.len() == 1 {
+                        tr!("1 dangerous modifier").to_string()
+                    } else {
+                        tr!("{} dangerous modifiers", v.key.len())
+                    }),
+            )
+            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())))
+            // What the number in the chip means, once (as the ★ legend does for the tiles).
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("☠ 1–3: how much your risk profile fears it")),
+            );
     }
     let more = v.rest.len() + neutral.len() + info.unknown.len();
     if more > 0 {
@@ -602,10 +604,13 @@ fn waystone(
                 .child(if expanded {
                     tr!("Hide modifiers ⌃").to_string()
                 } else {
-                    if more == 1 {
-                        tr!("Show 1 more modifier ⌄").to_string()
-                    } else {
-                        tr!("Show {} more modifiers ⌄", more)
+                    // Whether the folded lines hold any danger, so the fold needn't be opened to know.
+                    let risky = v.rest.iter().filter(|h| h.rank > 0).count();
+                    match (more, risky) {
+                        (1, 0) => tr!("Show 1 more modifier (no danger) ⌄").to_string(),
+                        (1, _) => tr!("Show 1 more modifier (low danger) ⌄").to_string(),
+                        (n, 0) => tr!("Show {} more modifiers (no danger) ⌄", n),
+                        (n, r) => tr!("Show {} more modifiers ({} low danger) ⌄", n, r),
                     }
                 })
                 .on_click(toggle),
@@ -722,6 +727,33 @@ impl Render for ItemPopup {
             if !defences.is_empty() {
                 rolled.push(div().text_size(px(11.5)).text_color(rgb(theme::gold())).child(defences.join(" · ")));
             }
+        }
+        // What it needs to wear, and the room left for modifiers (a copy with tiers says which are which).
+        let mut needs: Vec<String> = Vec::new();
+        if let Some(lv) = item.level_req.filter(|l| *l > 0) {
+            needs.push(if item.attr_req.is_empty() {
+                tr!("Requires Level {}", lv)
+            } else {
+                tr!("Requires Level {}, {}", lv, item.attr_req)
+            });
+        }
+        let cap = match item.rarity.as_str() {
+            "Rare" => Some(3usize),
+            "Magic" => Some(1),
+            _ => None,
+        };
+        if let Some(cap) = cap.filter(|_| item.advanced && !item.unidentified && !item.corrupted) {
+            let count = |k: ModKind| item.mods.iter().filter(|m| m.kind == k).count();
+            let (p, sfx) = (cap.saturating_sub(count(ModKind::Prefix)), cap.saturating_sub(count(ModKind::Suffix)));
+            if p > 0 {
+                needs.push(if p == 1 { tr!("1 open prefix").to_string() } else { tr!("{} open prefixes", p) });
+            }
+            if sfx > 0 {
+                needs.push(if sfx == 1 { tr!("1 open suffix").to_string() } else { tr!("{} open suffixes", sfx) });
+            }
+        }
+        if !needs.is_empty() {
+            rolled.push(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(needs.join(" · ")));
         }
         if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
             // Each modifier's first line with its tier as the Price check writes it ("P3", "S4"), when the copy
@@ -888,9 +920,9 @@ impl Render for ItemPopup {
                     // What a click on them does, under them (a column beside them would be too narrow to read).
                     let row = div().flex().flex_col().gap(px(2.)).child(row).child(
                         div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("Click a profile to judge with your next one · edit them on the Maps page")
+                            tr!("Click a profile to judge with your next one")
                         } else {
-                            tr!("The verdict uses these profiles · click one to edit it on the Maps page")
+                            tr!("Profiles used · click to edit on the Maps page")
                         }),
                     );
                     d.child(waystone(s, info, v, expanded, row, toggle))

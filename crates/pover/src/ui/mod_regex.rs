@@ -59,6 +59,8 @@ fn kind_id(kind: ModKind) -> &'static str {
 thread_local! {
     /// "What each piece finds" is open under the search.
     static SHOW_PIECES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The item base list is open after a base was picked (it folds to one line until Change).
+    static BASES_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Keys of the inputs.
@@ -328,7 +330,34 @@ impl MainWindow {
             .when(!sel.bases.is_empty(), |d| d.child(chip(sel.bases.len().to_string(), theme::accent())));
         let mut p = panel().child(header);
         let mut query = String::new();
-        if kind == ModKind::Base {
+        // Picked bases fold to one line, so the modifiers are in view; Change opens the list again.
+        let folded = kind == ModKind::Base
+            && !sel.bases.is_empty()
+            && !BASES_OPEN.with(|o| o.get())
+            && self.query(&base_query_key(kind), cx).is_empty();
+        if folded {
+            let all = sel.file().map(|f| f.data.bases.as_slice()).unwrap_or_default();
+            let names: Vec<String> = sel
+                .bases
+                .iter()
+                .map(|en| all.iter().find(|b| &b.en == en).map_or_else(|| en.clone(), |b| b.name(lang()).to_string()))
+                .collect();
+            p = p.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).child(names.join(", ")))
+                    .child(link(
+                        "mr-bases-change",
+                        tr!("Change"),
+                        cx.listener(|_, _, _, cx| {
+                            BASES_OPEN.with(|o| o.set(true));
+                            cx.notify();
+                        }),
+                    )),
+            );
+        } else if kind == ModKind::Base {
             let attrs = sel.attrs();
             if !attrs.is_empty() {
                 let any = [("", tr!("Any"))].into_iter().chain(attrs);
@@ -344,11 +373,25 @@ impl MainWindow {
                     )
                 })));
             }
-            p = p.child(self.search_input(&base_query_key(kind), tr!("Search bases…"), cx));
+            let search = self.search_input(&base_query_key(kind), tr!("Search bases…"), cx);
+            p = p.child(div().flex().items_center().gap(px(8.)).child(div().flex_1().child(search)).when(
+                !sel.bases.is_empty(),
+                |d| {
+                    d.child(link(
+                        "mr-bases-done",
+                        tr!("Done"),
+                        cx.listener(|this, _, _, cx| {
+                            BASES_OPEN.with(|o| o.set(false));
+                            this.set_query(&base_query_key(ModKind::Base), "", cx);
+                            cx.notify();
+                        }),
+                    ))
+                },
+            ));
             query = self.query(&base_query_key(kind), cx);
         }
         // Tablet and relic types with their icons; item bases (many) by name.
-        let list = sel.base_list(&query, lang());
+        let list = if folded { Vec::new() } else { sel.base_list(&query, lang()) };
         let chips: Vec<_> = list
             .into_iter()
             .map(|b| {
@@ -357,6 +400,8 @@ impl MainWindow {
                 let on = sel.bases.contains(&b.en);
                 let click = cx.listener(move |this, _, _, cx| {
                     this.pages.mod_regex.sel_mut(kind).toggle_base(&en);
+                    // Picking: the list stays open for the next one.
+                    BASES_OPEN.with(|o| o.set(true));
                     cx.notify();
                 });
                 if kind == ModKind::Base {
@@ -366,7 +411,9 @@ impl MainWindow {
                 }
             })
             .collect();
-        p = if chips.is_empty() {
+        p = if folded {
+            p
+        } else if chips.is_empty() {
             p.child(small_label(tr!("No base matches.")).py(px(4.)))
         } else {
             // Long base lists scroll on their own, so the modifiers stay close.
@@ -726,15 +773,7 @@ impl MainWindow {
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
-                        )
-                        .child(link(
-                            "mr-stop-edit",
-                            tr!("Stop editing"),
-                            cx.listener(|this, _, _, cx| {
-                                this.pages.mod_regex.editing = None;
-                                cx.notify();
-                            }),
-                        )),
+                        ),
                 )
             })
             // A new search: the name and Save on one line, so Save stays in view on a long panel. Editing: the name
@@ -773,6 +812,17 @@ impl MainWindow {
                             "mr-save",
                             tr!("Save as new"),
                             cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
+                        ))
+                    })
+                    // As in the library's editor: Cancel leaves the search as it was saved.
+                    .when(editing.is_some(), |d| {
+                        d.child(button(
+                            "mr-cancel",
+                            tr!("Cancel"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.mod_regex.editing = None;
+                                cx.notify();
+                            }),
                         ))
                     })
             )

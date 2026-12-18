@@ -251,6 +251,22 @@ const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
 /// The currency sections folded at first (their ids).
 const FOLDED: [&str; 5] = ["cr-alloys", "cr-liquids", "cr-catalysts", "cr-fluxes", "cr-runes"];
 
+/// A currency section: open, its title and `body` under the others; folded, its title only, on the shared row.
+fn shelve(
+    secs: Div,
+    shelf: &mut Vec<Stateful<Div>>,
+    head: Stateful<Div>,
+    folded: bool,
+    body: impl FnOnce(Div) -> Div,
+) -> Div {
+    if folded {
+        shelf.push(head);
+        secs
+    } else {
+        body(secs.child(head))
+    }
+}
+
 /// The item has a mark the Reforging Bench can reforge (not one a Fracturing Orb fractured).
 fn has_marks(item: &CraftItem) -> bool {
     item.mods.iter().any(|m| m.mark.is_some() && !m.fractured)
@@ -533,9 +549,29 @@ fn class_name(cls: &str) -> String {
 /// Lines with values, in the game client's language when its lists are loaded.
 pub(crate) fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
-        Some(d) => lines.iter().map(|l| d.pt_stat(l, None)).collect(),
-        None => lines.to_vec(),
+        Some(d) => lines.iter().map(|l| pt_decimals(&d.pt_stat(l, None))).collect(),
+        None => lines.iter().map(|l| singular(l)).collect(),
     }
+}
+
+/// The game data writes a few lines in the plural whatever the number ("Can have 1 additional Crafted Modifiers"
+/// for Astrid's Creativity): with 1, the singular.
+fn singular(line: &str) -> String {
+    match line.strip_suffix("Modifiers") {
+        Some(head) if head.starts_with("Can have 1 additional ") => format!("{head}Modifier"),
+        _ => line.to_string(),
+    }
+}
+
+/// The Portuguese client writes decimals with a comma ("a cada 0,5 segundo"): the numbers Pover fills in follow it.
+fn pt_decimals(line: &str) -> String {
+    let c: Vec<char> = line.chars().collect();
+    (0..c.len())
+        .map(|i| {
+            let between = i > 0 && i + 1 < c.len() && c[i - 1].is_ascii_digit() && c[i + 1].is_ascii_digit();
+            if c[i] == '.' && between { ',' } else { c[i] }
+        })
+        .collect()
 }
 
 /// Lines with their roll ranges, in the game client's language when its lists are loaded.
@@ -546,7 +582,7 @@ fn hybrid(lines: Vec<String>) -> Div {
 
 pub(crate) fn game_ranged(text: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
-        Some(d) => craft::pt_ranged(text, d),
+        Some(d) => craft::pt_ranged(text, d).iter().map(|l| pt_decimals(l)).collect(),
         None => text.to_vec(),
     }
 }
@@ -2322,7 +2358,8 @@ impl MainWindow {
         )
     }
 
-    /// An omen's switch; `usable`: the currency it changes works on the item now (else it's dimmed, and says so).
+    /// An omen's switch; `usable`: the currency it changes works on the item now. An omen that would do nothing (that
+    /// currency unusable, or the omen itself, as Catalysing Exaltation on boots) is dimmed, and says why.
     fn craft_omen(
         &self,
         o: Omen,
@@ -2332,10 +2369,12 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let name = game_name(o.name());
+        let own = self.pages.craft.session.as_ref().and_then(|s| craft::omen_why_not(o, &s.item));
+        let usable = usable && own.is_none();
         let hint = match (on, usable) {
             (true, _) => tr!("On: the next step it changes uses it up."),
             (false, true) => tr!("Click to switch it on."),
-            (false, false) => tr!("The currency it changes can't be used on the item now."),
+            (false, false) => own.unwrap_or(tr!("The currency it changes can't be used on the item now.")),
         };
         div()
             .id(ElementId::Name(format!("cr-omen:{o:?}").into()))
@@ -2394,8 +2433,17 @@ impl MainWindow {
             )
             .child(section_title(title))
             // The note wraps inside the column (on a line of its own when it doesn't fit beside the title).
-            .children(note.map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))))
-            .tooltip(tip(vec![if folded { tr!("Click to open") } else { tr!("Click to fold") }.into()]))
+            // Folded on the shared row, the note goes to the tooltip.
+            .children(
+                note.clone().filter(|_| !folded).map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))),
+            )
+            .tooltip(tip(
+                note.filter(|_| folded)
+                    .map(SharedString::from)
+                    .into_iter()
+                    .chain([SharedString::from(if folded { tr!("Click to open") } else { tr!("Click to fold") })])
+                    .collect(),
+            ))
             .on_click(cx.listener(move |this, _, _, cx| {
                 let f = &mut this.pages.craft.folded;
                 if !f.remove(id) {
@@ -2573,6 +2621,8 @@ impl MainWindow {
 
         // The sections after the orbs: the line naming those folded away goes over them.
         let mut secs = div().flex().flex_col().gap_2();
+        // Folded sections: their titles share one row, so the column stays short.
+        let mut shelf: Vec<Stateful<Div>> = Vec::new();
         let crafted: [(Crafted, String, &str); 3] = [
             (Crafted::Essence, i18n::game_word_plural("essence"), "cr-essences"),
             (Crafted::Alloy, tr!("Alloys").to_string(), "cr-alloys"),
@@ -2614,16 +2664,18 @@ impl MainWindow {
                     slots(tiers.into_iter().flat_map(|(_, l)| l).collect(), self, cx)
                 };
                 let fold = self.craft_fold(id, has);
-                secs = secs
-                    .child(self.craft_fold_head(id, title.into(), None, fold, cx))
-                    .when(!fold, |d| d.child(div().id(id).max_h(px(236.)).overflow_y_scroll().child(grid)));
+                let head = self.craft_fold_head(id, title.into(), None, fold, cx);
+                secs = shelve(secs, &mut shelf, head, fold, |d| {
+                    d.child(div().id(id).max_h(px(236.)).overflow_y_scroll().child(grid))
+                });
             }
         }
         let bone_title = i18n::game_word_plural("abyssal_bone");
         if kind.bone().is_some() && !dead(&Bone::ALL.map(Action::Desecrate), &bone_title) {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
             let fold = self.craft_fold("cr-bones", picked(&Bone::ALL.map(Action::Desecrate)));
-            secs = secs.child(self.craft_fold_head("cr-bones", bone_title.into(), None, fold, cx)).when(!fold, |d| d.child(bones));
+            let head = self.craft_fold_head("cr-bones", bone_title.into(), None, fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(bones));
         }
         // Conquerors of Wraeclast: marks on modifiers, then the Reforging Bench.
         let marks = kind.marks();
@@ -2646,30 +2698,28 @@ impl MainWindow {
             );
             let fold = self.craft_fold("cr-marks", picked(&mark_list));
             let note = tr!("marks on modifiers, reforged at the {}", bench).to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-marks", tr!("Conquerors of Wraeclast").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(list).child(div().flex().child(reforge)));
+            let head = self.craft_fold_head("cr-marks", tr!("Conquerors of Wraeclast").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list).child(div().flex().child(reforge)));
         }
         if !dead(&TEMPLE, &tr!("Atziri's Temple")) {
             let temple = slots(TEMPLE.to_vec(), self, cx);
             let fold = self.craft_fold("cr-temple", picked(&TEMPLE));
             let note = tr!("Vaal currency for corrupted items").to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-temple", tr!("Atziri's Temple").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(temple));
+            let head = self.craft_fold_head("cr-temple", tr!("Atziri's Temple").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(temple));
         }
         if kind.takes_catalysts() && !dead(&Catalyst::ALL.map(Action::Catalyst), &tr!("Catalysts")) {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             let fold = self.craft_fold("cr-catalysts", picked(&Catalyst::ALL.map(Action::Catalyst)));
             let note = tr!("fill the quality to 20%, not counted").to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-catalysts", tr!("Catalysts").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(list));
+            let head = self.craft_fold_head("cr-catalysts", tr!("Catalysts").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list));
         }
         if !kind.flux.is_empty() && !dead(&Element::ALL.map(Action::Flux), &tr!("Fluxes")) {
             let list = slots(Element::ALL.map(Action::Flux).to_vec(), self, cx);
             let fold = self.craft_fold("cr-fluxes", picked(&Element::ALL.map(Action::Flux)));
-            secs = secs.child(self.craft_fold_head("cr-fluxes", tr!("Fluxes").into(), None, fold, cx)).when(!fold, |d| d.child(list));
+            let head = self.craft_fold_head("cr-fluxes", tr!("Fluxes").into(), None, fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list));
         }
         let rune_title = i18n::game_word_plural("rune");
         if kind.takes_runes() {
@@ -2680,9 +2730,8 @@ impl MainWindow {
                 let any_rune = matches!(selected, Some(Action::Rune(_)));
                 let fold = self.craft_fold("cr-runes", picked(&list) || any_rune);
                 let list = slots(list, self, cx);
-                secs = secs
-                    .child(self.craft_fold_head("cr-runes", rune_title.into(), None, fold, cx))
-                    .when(!fold, |d| d.child(list).children(others));
+                let head = self.craft_fold_head("cr-runes", rune_title.into(), None, fold, cx);
+                secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list).children(others));
             }
         }
         // Omens, by the step they change.
@@ -2760,25 +2809,43 @@ impl MainWindow {
                     )),
             );
         }
-        p = p.child(secs);
-
-        if live_groups.is_empty() {
-            return p;
+        // The omens last: with them folded, their title joins the others'.
+        let mut omen_list = None;
+        if !live_groups.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(5.));
+            for (on, label) in live_groups {
+                let usable = works(on);
+                let toggles: Vec<Stateful<Div>> = Omen::TOGGLES
+                    .into_iter()
+                    .filter(|o| o.works_on() == on)
+                    .map(|o| self.craft_omen(o, omens.contains(&o), usable, currency_pic(pics, o.name()), cx))
+                    .collect();
+                list = list
+                    .child(small(label, theme::faint()))
+                    .child(div().flex().flex_wrap().gap(px(4.)).children(toggles));
+            }
+            let fold = self.craft_fold("cr-omens", false);
+            let note = tr!("on until the orb they change is used").to_string();
+            let head = self.craft_fold_head("cr-omens", omen_title.into(), Some(note), fold, cx);
+            omen_list = Some(shelve(div().flex().flex_col().gap_2(), &mut shelf, head, fold, |d| d.child(list)));
         }
-        let mut list = div().flex().flex_col().gap(px(5.));
-        for (on, label) in live_groups {
-            let usable = works(on);
-            let toggles: Vec<Stateful<Div>> = Omen::TOGGLES
-                .into_iter()
-                .filter(|o| o.works_on() == on)
-                .map(|o| self.craft_omen(o, omens.contains(&o), usable, currency_pic(pics, o.name()), cx))
-                .collect();
-            list =
-                list.child(small(label, theme::faint())).child(div().flex().flex_wrap().gap(px(4.)).children(toggles));
+        p = p.child(secs).children(omen_list);
+        if !shelf.is_empty() {
+            p = p.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(12.))
+                    .gap_y(px(4.))
+                    .pt(px(6.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .child(small(tr!("Folded"), theme::faint()))
+                    .children(shelf),
+            );
         }
-        let fold = self.craft_fold("cr-omens", false);
-        let note = tr!("on until the orb they change is used").to_string();
-        p.child(self.craft_fold_head("cr-omens", omen_title.into(), Some(note), fold, cx)).when(!fold, |d| d.child(list))
+        p
     }
 
     /// The item in the middle, with its picture: currency is dropped on it. Its modifiers show their tiers; an
@@ -2878,12 +2945,16 @@ impl MainWindow {
             },
             theme::faint(),
         );
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(frame)
-            .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts));
+        // The targets picked in the pool, counted where the card starts: the goal of the craft in view.
+        let (have, wanted) = item.targets_met(&targets);
+        let goal = (wanted > 0).then(|| {
+            let done = have == wanted;
+            let text = tr!("Targets on the item: {} of {}", have, wanted);
+            div().pt(px(2.)).flex().child(if done { chip(format!("✓ {text}"), theme::good()) } else { chip(text, theme::gold()) })
+        });
+        let head = div().flex().items_center().gap(px(10.)).child(frame).child(
+            div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts).children(goal),
+        );
         let mut card = panel()
             .on_drop(cx.listener(|this, d: &Dragged, _, cx| this.craft_apply(d.0.clone(), cx)))
             .drag_over::<Dragged>(|s, _, _, _| s.border_color(rgb(theme::accent_dim())))
@@ -3019,6 +3090,41 @@ impl MainWindow {
                 tr!("No modifiers yet: add one with a currency, or with + in the pool.").to_string()
             };
             card = card.child(small(next, theme::muted()).py(px(4.)));
+            // A fresh item: the page's flow in three steps.
+            if item.rarity == Rarity::Normal && targets.is_empty() && !can_undo {
+                let steps = [
+                    tr!("Star (☆) the tiers you want in the pool: they become targets."),
+                    tr!("Click a currency on the left: the pool shows each modifier's chance."),
+                    tr!("Double-click it, or drag it onto the item, to use it. Undo takes the step back."),
+                ];
+                card = card.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .p(px(8.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(theme::border()))
+                        .child(section_title(tr!("How it works")))
+                        .children(steps.into_iter().enumerate().map(|(i, t)| {
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .w(px(16.))
+                                        .flex_none()
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::accent()))
+                                        .child(format!("{}", i + 1)),
+                                )
+                                .child(div().flex_1().min_w(px(0.)).child(small(t, theme::muted())))
+                        })),
+                );
+            }
         }
         if marking {
             card = card.child(small(tr!("Click a modifier to put the mark on it."), theme::accent()));
@@ -3032,17 +3138,6 @@ impl MainWindow {
             if editing == Some(i) {
                 card = card.children(self.hand_mod_editor(Host::Craft, &item, i, pt, cx));
             }
-        }
-        let (have, wanted) = item.targets_met(&targets);
-        if wanted > 0 {
-            let done = have == wanted;
-            card = card.child(
-                small(
-                    tr!("Targets on the item: {} of {}", have, wanted),
-                    if done { theme::good() } else { theme::muted() },
-                )
-                .when(done, |d| d.font_weight(FontWeight::SEMIBOLD)),
-            );
         }
         // How to use a currency is in the Currency column: here only what the card itself does.
         card.child(small(
@@ -3519,7 +3614,6 @@ impl MainWindow {
                 .child(step_button("cr-sock-down", "−", n > 0, count(n.saturating_sub(1), cx)))
                 .child(div().w(px(36.)).flex().justify_center().text_size(px(12.)).child(format!("{n}/{most}")))
                 .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)));
-            let mut list_host = None;
             for s in 0..n {
                 let aug = item.sockets[s].and_then(|a| augment::all().get(a));
                 let (name, color) = match aug {
@@ -3534,16 +3628,18 @@ impl MainWindow {
                 }
                 lines.push(tr!("Click to change it.").into());
                 let on = open == Some(s);
-                // The open socket's augment list opens beside the card, over the modifier pool: the card's
-                // numbers it changes (defences, rune lines) stay in view.
+                // The open socket's augment list drops down from its chip, like a menu, its top edge in the chip's
+                // accent: the list reads as the chip's own, and the chip stays in view above it.
                 let popover = on.then(|| {
                     let list = self.hand_augment_list(host, item, s, pt, cx);
                     div().h(px(0.)).child(
                         deferred(
                             anchored().snap_to_window_with_margin(px(8.)).child(
-                                div().pt(px(4.)).child(
+                                div().pt(px(3.)).child(
                                     menu_panel()
                                         .w(px(320.))
+                                        .border_t_2()
+                                        .border_color(rgb(theme::accent_dim()))
                                         .occlude()
                                         .on_mouse_down_out(
                                             cx.listener(move |this, _, _, cx| this.hand_close_socket(host, cx)),
@@ -3564,26 +3660,19 @@ impl MainWindow {
                         .items_center()
                         .rounded(px(3.))
                         .border_1()
-                        .border_color(rgb(if on { theme::accent_dim() } else { theme::border_hi() }))
+                        .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
                         .bg(rgb(if on { theme::panel_hi() } else { theme::panel() }))
                         .text_size(px(11.))
                         .text_color(rgb(color))
                         .cursor_pointer()
                         .hover(|d| d.border_color(rgb(theme::accent_dim())))
                         .child(div().truncate().child(name))
+                        .when(on, |d| d.child(div().pl(px(4.)).text_size(px(9.)).text_color(rgb(theme::accent())).child("▾")))
                         .tooltip(tip(lines))
                         .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx)));
-                if popover.is_some() {
-                    list_host = popover;
-                }
-                row = row.child(chip);
+                row = row.child(div().flex().flex_col().child(chip).children(popover));
             }
-            // At the right edge of the card's value column, level with the chips.
-            let host_at = list_host.map(|p| div().absolute().top(px(-4.)).right(px(-14.)).w(px(0.)).child(p));
-            props = props.child(prop_row(
-                tr!("Sockets"),
-                div().relative().flex().flex_col().gap(px(4.)).child(row).children(host_at),
-            ));
+            props = props.child(prop_row(tr!("Sockets"), row));
         }
         props
     }
@@ -3965,7 +4054,7 @@ impl MainWindow {
             (Some(o), false) if all_on => {
                 let risk = if o.lost > 0.0 {
                     tr!(
-                        "{}: {} to remove one, {} to add another",
+                        "{}: {} to remove a target, {} to add another target",
                         orb_name,
                         chance_text(o.lost),
                         chance_text(o.any)
@@ -4071,7 +4160,8 @@ impl MainWindow {
                     .child(section_title(title))
                     .child(small(groups.len().to_string(), theme::faint()))
                     .child(div().flex_1())
-                    .child(small(tr!("share"), theme::muted()).w(px(44.)).flex_none().flex().justify_end())
+                    // A group's row shows its tier range there; "share" heads the opened group's tiers.
+                    .child(small(tr!("tiers"), theme::muted()).w(px(44.)).flex_none().flex().justify_end())
                     .child(small(tr!("chance"), theme::muted()).w(px(56.)).flex_none().flex().justify_end())
                     .child(div().w(px(18.)).flex_none()),
             );
@@ -4162,7 +4252,19 @@ impl MainWindow {
                             .child(div().w(px(24.)).flex_none().child(tr!("tier")))
                             .child(div().w(px(46.)).flex_none().child(tr!("level")))
                             .child(div().flex_1().min_w(px(0.)).child(tr!("modifier")))
-                            .child(div().w(px(44.)).flex_none().flex().justify_end().child(tr!("share")))
+                            .child(
+                                div()
+                                    .id(ElementId::Name(format!("cr-share-head:{g}").into()))
+                                    .w(px(44.))
+                                    .flex_none()
+                                    .flex()
+                                    .justify_end()
+                                    .child(tr!("share"))
+                                    .tooltip(tip(vec![
+                                        tr!("Share of the group's weight: how often this tier is the one that rolls when the group does.")
+                                            .into(),
+                                    ])),
+                            )
                             .child(div().w(px(56.)).flex_none().flex().justify_end().child(tr!("chance")))
                             .child(div().w(px(18.)).flex_none()),
                     );

@@ -148,7 +148,7 @@ fn key_stats(mods: &[String]) -> Vec<&'static str> {
                 tr!("added damage")
             })
         } else if l.contains("increased physical damage") {
-            Some(tr!("% physical"))
+            Some(tr!("increased physical damage"))
         } else if l.contains("level of all") {
             Some(tr!("skill levels"))
         } else if l.contains("attack speed") {
@@ -306,7 +306,7 @@ fn labeled(label: &str, body: impl IntoElement) -> Div {
 /// The labels' column, wide enough for the longest label in the language shown (a section title runs about 8 px a
 /// letter), so a long one doesn't break in two.
 fn label_w() -> f32 {
-    [tr!("Take out"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Stop using")]
+    [tr!("Also"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Stop using")]
         .iter()
         .map(|t| t.chars().count() as f32 * 8.)
         .fold(64., f32::max)
@@ -588,7 +588,7 @@ fn step_card(
         for n in &ch.gone_gems {
             row = row.child(gem_chip(n, false, true, pics));
         }
-        card = card.child(section().child(labeled(tr!("Take out"), row)));
+        card = card.child(section().child(labeled(tr!("Stop using"), row)));
     }
     let note = step_note(g, i);
     if !compact && !note.is_empty() {
@@ -620,7 +620,8 @@ fn step_card(
     if let Some(line) = passives_line(g, i, p) {
         card = card.child(section().child(labeled(tr!("Passives"), line)));
     }
-    let items = new_items(g, i);
+    // The pieces the guide names: a slot it leaves to any item has nothing to look for.
+    let items: Vec<_> = new_items(g, i).into_iter().filter(|it| !it.name.is_empty() || !it.base.is_empty()).collect();
     if !items.is_empty() {
         let mut row = chips();
         for it in items {
@@ -660,7 +661,7 @@ fn step_card(
         }
         if !nch.items.is_empty() {
             let n = nch.items.len();
-            counts.push(count(n, tr!("1 item"), tr!("{} items", n)));
+            counts.push(count(n, tr!("1 new item"), tr!("{} new items", n)));
         }
         let counts = (!counts.is_empty()).then(|| small(counts.join(" · "), theme::muted()));
         let title = match next.start() {
@@ -865,38 +866,32 @@ pub(crate) fn notice_view(
             }
         }
     }
-    if let Some(line) = passives_line(g, i, p) {
-        rows = rows.child(labeled(tr!("Passives"), line));
+    // The gems are what to act on now; the rest of the step in one line, whole on the card (the key below).
+    let mut also = Vec::new();
+    match p {
+        Some(p) if p.points + p.ascendancy > 0 => also.push(points_text(p)),
+        Some(_) => {}
+        None => {
+            let n = ch.new_nodes.len();
+            if n > 0 {
+                also.push(count(n, tr!("+1 passive"), tr!("+{} passives", n)));
+            }
+        }
     }
     if kind == NoticeKind::Level {
-        let items = new_items(g, i);
-        if !items.is_empty() {
-            let mut row = chips();
-            for it in items {
-                row = row.child(item_chip(it, pics));
-            }
-            rows = rows.child(labeled(tr!("Gear"), row));
+        let n = new_items(g, i).len();
+        if n > 0 {
+            also.push(count(n, tr!("1 gear change"), tr!("{} gear changes", n)));
         }
-        let lines: Vec<_> = step_note(g, i).into_iter().filter(|l| !l.is_blank()).collect();
-        if let Some(first) = lines.first() {
-            // The rest of the note is on the card: say so, a line left out could be the one that matters.
-            let more = lines.len() - 1;
-            rows = rows.child(labeled(
-                tr!("Note"),
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(px(12.)).line_height(px(18.)).line_clamp(2).child(first.text()))
-                    .when(more > 0, |d| {
-                        let text = if more == 1 {
-                            tr!("+1 more line on the card").to_string()
-                        } else {
-                            tr!("+{} more lines on the card", more)
-                        };
-                        d.child(small(text, theme::accent_hi()))
-                    }),
-            ));
+        if step_note(g, i).iter().any(|l| !l.is_blank()) {
+            also.push(tr!("the author's note").to_string());
         }
+    }
+    if !also.is_empty() {
+        rows = rows.child(labeled(
+            tr!("Also"),
+            div().pt(px(3.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(also.join(" · ")),
+        ));
     }
     let key = (!key.is_empty()).then(|| key.to_string());
     let footer = div()

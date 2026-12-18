@@ -380,7 +380,21 @@ impl MainWindow {
         let (count, last) = s.pob_changes();
         if count == 0 {
             self.pages.pob_save_confirm = false;
-            return None;
+            // Changing an item by hand: where the changes will show, said before the first one.
+            return (self.pages.pob_view == BuildView::Hand).then(|| {
+                div()
+                    .id("pob-changes")
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(theme::border_hi()))
+                    .child(small(
+                        tr!("No changes yet: click a modifier to change it, or + on a tier in the pool. Each change shows here."),
+                        theme::faint(),
+                    ))
+            });
         }
         let last = last.unwrap_or_default();
         let busy = s.pob.busy || self.pages.pob_saving;
@@ -1397,7 +1411,12 @@ impl MainWindow {
             "build-skills-edited" => Some("use"),
             _ => None,
         };
-        self.state.update(cx, |s, _| s.pob.skills.demo = demo);
+        self.state.update(cx, |s, _| {
+            s.pob.skills.demo = demo;
+            // These pages wait for Path of Building longer than the game's grace period: the status bar keeps
+            // telling the game as the quicker pages do ("in background"), not "not found".
+            s.game.last_seen = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+        });
         // The Passive tree tab: a notable next to the tree pointed at, or planned.
         let demo = match page {
             "build-tree-hover" => Some("hover"),

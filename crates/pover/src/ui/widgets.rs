@@ -289,12 +289,18 @@ pub fn segmented(id: &'static str, options: Vec<Segment>) -> Div {
         row = row.child(
             div()
                 .id((id, i))
+                .relative()
                 .h_full()
                 .px(px(10.))
                 .flex()
                 .items_center()
                 .when(i < last, |d| d.border_r_1().border_color(rgb(theme::border_hi())))
-                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.24)) } else { rgba(0) })
+                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.3)) } else { rgba(0) })
+                // The picked one also gets an accent bar along its bottom: a fill alone barely shows on the violet
+                // (Twilight) and blue (Frost) surfaces.
+                .when(on, |d| {
+                    d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(rgb(theme::accent())))
+                })
                 .text_size(px(12.))
                 .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
                 .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))

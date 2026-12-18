@@ -215,7 +215,7 @@
   "✓ Changes save on their own.": "✓ As mudanças são salvas sozinhas.",
   "Prices": "Preços",
   "Menus and chat": "Menus e chat",
-  "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Price check), it also prices the Remnant reward window.": "Enquanto segura, preços do poe.ninja sobre a aba especial do baú que você escolhe no topo ({g:currency:pl:l}, {g:fragment:pl:l}, {g:essence:pl:l}, {g:rune:pl:l} e mais). Com a leitura da janela de recompensas dos Remanescentes ligada (Configurações → Checagem de preço), também mostra os preços dessa janela.",
+  "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Stash prices & Remnants), it also prices the Remnant reward window.": "Enquanto segura, preços do poe.ninja sobre a aba especial do baú que você escolhe no topo ({g:currency:pl:l}, {g:fragment:pl:l}, {g:essence:pl:l}, {g:rune:pl:l} e mais). Com a leitura da janela de recompensas dos Remanescentes ligada (Configurações → Preços do baú e Remanescentes), também mostra os preços dessa janela.",
   "Scroll over min or max": "Rolar sobre mín ou máx",
   "Double-click min or max": "Clique duplo em mín ou máx",
   "Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after.": "Checagem de preço: digite um número; Enter mantém, ESC desiste. Depois o teclado volta para o jogo.",
@@ -339,5 +339,12 @@
   "✓ Done": "✓ Feito",
   "Marks this step done and moves on to the next one.": "Marca esta etapa como feita e passa para a próxima.",
   "Click: go back to this step": "Clique: voltar para esta etapa",
-  "Click: make this your step (the ones before count as done)": "Clique: fazer desta a sua etapa (as anteriores contam como feitas)"
+  "Click: make this your step (the ones before count as done)": "Clique: fazer desta a sua etapa (as anteriores contam como feitas)",
+  "Items, waystones & window": "Itens, {g:waystone:pl:l} e janela",
+  "Needs the price check on (poe.ninja prices).": "Precisa da checagem de preço ligada (preços do poe.ninja).",
+  "Stash prices & Remnants": "Preços do baú e Remanescentes",
+  "The HUD is off: the options below are kept and apply once it is on.": "O HUD está desligado: as opções abaixo ficam guardadas e valem quando ele for ligado.",
+  "This colour is close to the red of dangers: warnings may stand out less.": "Esta cor é parecida com o vermelho dos perigos: os avisos podem se destacar menos.",
+  "This colour is close to the yellow of warnings: they may stand out less.": "Esta cor é parecida com o amarelo dos avisos: eles podem se destacar menos.",
+  "e.g. +42% to Fire Resistance searches min {}": "ex.: +42% de Resistência a Fogo busca mín. {}"
 }

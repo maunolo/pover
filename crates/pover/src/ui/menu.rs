@@ -35,8 +35,8 @@ impl Render for QuickMenu {
         let entries = s.menu_entries(kind);
         let title = match kind {
             MenuKind::Macros => tr!("Macros"),
-            MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite searches"),
-            MenuKind::Regex => tr!("Searches"),
+            // The Regex page's own name for it.
+            MenuKind::Regex => tr!("Quick menu"),
         };
         // The key that opens it, after its name: "Macros · F3".
         let key = match kind {
@@ -135,11 +135,14 @@ impl Render for QuickMenu {
                                 .child(e.detail.clone()),
                         )
                         .child(
-                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
-                                "↵"
-                            } else {
-                                ""
-                            }),
+                            // A fixed box: the glyph on the picked row doesn't push its command left.
+                            div()
+                                .w(px(14.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::accent()))
+                                .child(if selected { "↵" } else { "" }),
                         ),
                     // How long the search is against the game's box (250): red when it doesn't fit. Then Enter on
                     // the one picked.
@@ -155,11 +158,14 @@ impl Render for QuickMenu {
                                 .child(format!("{}/250", e.detail.len())),
                         )
                         .child(
-                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
-                                "↵"
-                            } else {
-                                ""
-                            }),
+                            // A fixed box: the glyph on the picked row doesn't push its command left.
+                            div()
+                                .w(px(14.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::accent()))
+                                .child(if selected { "↵" } else { "" }),
                         ),
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
@@ -175,7 +181,7 @@ impl Render for QuickMenu {
         // A free number below the last search: how to fill it.
         let empty_slot = (kind == MenuKind::Regex && entries.len() < 9).then(|| {
             let text = if s.config.regex.quick.only_favorites {
-                tr!("Star a search on the Regex page to add it here")
+                tr!("Add a search to the quick menu on the Regex page")
             } else {
                 tr!("Save a search on the Regex page to add it here")
             };

@@ -157,7 +157,7 @@ pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
     if n == 1 { one.to_string() } else { many }
 }
 
-/// What a step adds, in the same words on every row: "+3 gems · −2 gems · +6 points · 2 items" (the first step
+/// What a step adds, in the same words on every row: "+3 gems · −2 gems · +6 points · 2 new items" (the first step
 /// adds all it has).
 fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
     let step = &steps[i];
@@ -172,7 +172,7 @@ fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
             parts.push(text);
         }
         if !step.items.is_empty() {
-            parts.push(count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len())));
+            parts.push(count(step.items.len(), tr!("1 new item"), tr!("{} new items", step.items.len())));
         }
     } else {
         let ch = bg::changes(steps.get(i - 1), step);
@@ -186,7 +186,7 @@ fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
             parts.push(text);
         }
         if !ch.items.is_empty() {
-            parts.push(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())));
+            parts.push(count(ch.items.len(), tr!("1 new item"), tr!("{} new items", ch.items.len())));
         }
     }
     if parts.is_empty() { tr!("No change").to_string() } else { parts.join(" · ") }
@@ -638,13 +638,21 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Works with")))
-                // Plain words, not buttons: the sources a link or code can come from, spaced apart (no dot that a
-                // wrapped line could end or start with).
-                .child(div().flex().flex_wrap().items_center().gap_x(px(16.)).gap_y(px(4.)).text_size(px(12.)).children(
-                    sites.iter().map(|s| {
-                        div().whitespace_nowrap().text_color(rgb(theme::muted())).child(s.to_string())
-                    }),
-                ))
+                // The sources a link or code can come from, as round tags: read as a list, never as buttons.
+                .child(div().flex().flex_wrap().items_center().gap(px(6.)).text_size(px(12.)).children(sites.iter().map(
+                    |s| {
+                        div()
+                            .whitespace_nowrap()
+                            .px(px(10.))
+                            .py(px(3.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(rgb(theme::border()))
+                            .bg(rgb(theme::panel_hi()))
+                            .text_color(rgb(theme::muted()))
+                            .child(s.to_string())
+                    },
+                )))
                 .child(small(
                     tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),
@@ -1447,7 +1455,8 @@ Pick up ^x7CC4FFFangs of Frost^7 after the first Act 3 town and use it for the J
 - Cap your ^xFACC15lightning resistance^7 before the Act 3 boss.
 
 ^xE8B04AGem links^7
-Lightning Spear: Rapid Attacks, Elemental Penetration, Chain, then Lightning Exposure from Act 4.
+Lightning Spear: Rapid Attacks, Elemental Penetration, Chain.
+Wind Serpent's Fury: Lightning Exposure, from Act 4.
 
 ^xE8B04AGear priorities^7
 - Spear: added lightning damage, attack speed.

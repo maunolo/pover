@@ -438,7 +438,7 @@ impl MainWindow {
         };
         // The last group is the league mechanics' items (Delirium, Breach, Expedition…): "Mechanics", not "League"
         // (which would read as a league picker under the league's chip). Favorites sit beside the search box.
-        let group_names = [tr!("Currency"), tr!("Socketables"), tr!("Gems"), tr!("Mechanics")];
+        let group_names = [tr!("General"), tr!("Socketables"), tr!("Gems"), tr!("Mechanics")];
         let mut grouped: [Vec<gpui::AnyElement>; 4] = Default::default();
         for (kind, label) in m.ninja_categories() {
             let loading = m.tables_loading.contains(&kind);
@@ -457,23 +457,17 @@ impl MainWindow {
                 .into_any_element(),
             );
         }
-        // The first group starts the line unlabelled: its first chip already says "Currency".
+        // Every group with its label, the first one too ("General": currency, fragments, essences, omens).
         let cats = grouped.into_iter().zip(group_names).enumerate().filter(|(_, (c, _))| !c.is_empty()).map(
-            |(g, (chips, name))| {
+            |(_, (chips, name))| {
                 div()
                     .flex()
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .when(g > 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::faint()))
-                                .mr(px(2.))
-                                .child(name.to_uppercase()),
-                        )
-                    })
+                    .child(
+                        div().text_size(px(10.)).text_color(rgb(theme::faint())).mr(px(2.)).child(name.to_uppercase()),
+                    )
                     .children(chips)
             },
         );
@@ -509,7 +503,6 @@ impl MainWindow {
         // 1 Divine Orb is already said on the left: the answer waits for an amount, another unit or an item.
         let asked = !typed.is_empty() && typed != "1" || unit != "divine" || picked.is_some();
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
-            _ if !asked => (String::new(), theme::faint()),
             (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::warn()),
             (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::muted()),
             (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::faint()),
@@ -567,8 +560,9 @@ impl MainWindow {
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
-                    // Read in order: what is typed above, "=", then the answer.
-                    .when(asked, |d| d.child(
+                    // Read in order: what is typed above, "=", then the answer (1 Divine Orb before anything is
+                    // typed, so the box shows what it does).
+                    .child(
                         div()
                             .w(px(70.))
                             .flex_none()
@@ -578,34 +572,28 @@ impl MainWindow {
                             .text_size(px(13.))
                             .text_color(rgb(theme::faint()))
                             .child("="),
-                    ))
-                    .when(asked, |d| {
-                        d.child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(answer_color))
-                                .child(answer),
-                        )
-                    })
-                    .when(!asked, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::faint()))
-                                .child(tr!("Type an amount, pick a currency, or click an item in the table")),
-                        )
-                    })
-                    .when(picked.is_none() && asked, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::faint()))
-                                .child(tr!("or click an item in the table")),
-                        )
-                    }),
-            );
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(answer_color))
+                            .child(answer),
+                    ),
+            )
+            .when(picked.is_none(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(if asked {
+                            tr!("or click an item in the table")
+                        } else {
+                            tr!("Type an amount, pick a currency, or click an item in the table")
+                        }),
+                )
+            });
         let strip = panel().child(
             div()
                 .flex()
@@ -672,7 +660,8 @@ impl MainWindow {
                     _ => tr!("In ex / div"),
                 },
             ))
-            .child(div().w(px(58.)).flex_none());
+            // The rows open their history: said in the header, not only on a row's hover.
+            .child(div().w(px(58.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("History")));
         let value_unit = VALUE_UNIT.with(|v| v.get());
         let rows: Vec<_> = items
             .iter()
@@ -761,8 +750,10 @@ impl MainWindow {
                             .justify_end()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
+                            // Under 100 traded: the count itself in the warning colour, with a mark.
+                            .text_color(rgb(if low { theme::warn() } else { theme::faint() }))
                             .child(match count {
+                                Some(n) if low => format!("⚠ {}", format_amount(n.round())),
                                 Some(n) => format_amount(n.round()),
                                 None => "—".to_string(),
                             }),

@@ -4,7 +4,6 @@
   "Could not read that filter: {}": "Não foi possível ler esse filtro: {}",
   "{} is already in the game's folder and Pover didn't make it: rename that file to save here.": "{} já está na pasta do jogo e não foi o Pover que fez: renomeie esse arquivo para salvar aqui.",
   "Could not save the filter: {}": "Não foi possível salvar o filtro: {}",
-  "beam {}": "feixe {}",
   "{} moved from {} to {} · {}": "{}: de {} para {} · {}",
   "{} shown · {}": "{} visível · {}",
   "{} hidden · {}": "{} oculto · {}",
@@ -120,7 +119,6 @@
   "Extra": "Extra",
   "{} (endgame)": "{} (fim de jogo)",
   "{} tiers": "{} tiers",
-  "♪ sound {}": "♪ som {}",
   "Other lists": "Outras listas",
   "\"{}\" in your account": "\"{}\" na sua conta",
   "filter version {}": "versão do filtro {}",
@@ -171,7 +169,6 @@
   "not saved for the game yet": "ainda não salvo para o jogo",
   "⚠ made before 1.0": "⚠ feito antes da 1.0",
   "Click for what it means": "Clique para ver o que significa",
-  "Click to see the edits, or undo one": "Clique para ver as edições ou desfazer uma",
   "Less ▴": "Menos ▴",
   "More ▾": "Mais ▾",
   "Hide this note": "Esconder este aviso",
@@ -187,5 +184,11 @@
   "{} bases · {} edits": "{} bases · {} edições",
   "┃ Remove the beam": "┃ Tirar o feixe",
   "◆ Remove the minimap icon": "◆ Tirar o ícone do minimapa",
-  "♪ Remove the sound": "♪ Tirar o som"
+  "♪ Remove the sound": "♪ Tirar o som",
+  "A fresh copy from FilterBlade (Save & Sync) has them. This one can still be imported.": "Uma cópia nova do FilterBlade (Save & Sync) já os tem. Esta ainda pode ser importada.",
+  "Beam: {}": "Feixe: {}",
+  "Hide edits ▴": "Esconder edições ▴",
+  "See edits ▾": "Ver edições ▾",
+  "The edits, each with its undo": "As edições, cada uma com seu desfazer",
+  "♪ Sound {}": "♪ Som {}"
 }

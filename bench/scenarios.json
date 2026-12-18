@@ -26,6 +26,12 @@
    "note": "Runs page: campaign speed-run history and splits"
   },
   {
+   "id": "runs-history",
+   "group": "runs",
+   "demo": "page:runs-history",
+   "note": "Runs page with three finished runs (one the record) and a run paused in Act 3: the act table against the record, the chart and the past runs"
+  },
+  {
    "id": "maps",
    "group": "maps",
    "demo": "page:maps",
@@ -493,6 +499,13 @@
    "group": "help",
    "demo": "page:help",
    "note": "Help page: hotkeys and what each feature does",
+   "size": "1280x1200"
+  },
+  {
+   "id": "help-end",
+   "group": "help",
+   "demo": "page:help-end",
+   "note": "Help page scrolled to its end: what each page is for (a name opens the page), the links and the settings folder",
    "size": "1280x1200"
   },
   {

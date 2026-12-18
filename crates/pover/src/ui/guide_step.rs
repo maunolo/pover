@@ -783,9 +783,12 @@ impl MainWindow {
     fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let before = i.checked_sub(1).map(|p| &g.steps[p]);
-        // The first step marks nothing new, as its gems: nothing came before it.
-        let changed: HashSet<String> =
-            if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
+        // The first step's gear is all new: marked as every other step marks what it brings.
+        let changed: HashSet<String> = if before.is_some() {
+            bg::changes(before, step).items.into_iter().collect()
+        } else {
+            step.items.iter().map(|it| it.slot.clone()).collect()
+        };
         let items: Vec<WornItem> = step.items.iter().map(worn).collect();
         let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
@@ -897,15 +900,15 @@ impl MainWindow {
         for (k, w) in rest.iter().enumerate() {
             extra = extra.child(slot_view(k, "guide-inv-more", &w.slot, cell * 1.2, cell * 1.2, cx));
         }
-        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step marks nothing: no legend.
-        let legend = has_before.then(|| {
+        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step keeps nothing: only "new".
+        let legend = (!changed.is_empty()).then(|| {
             div()
                 .flex()
                 .gap(px(12.))
                 .text_size(px(11.))
                 .text_color(rgb(theme::faint()))
                 .child(dot_label(theme::good(), tr!("new at this step").into()))
-                .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()))
+                .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())))
         });
         let inventory = div()
             .flex()
@@ -929,7 +932,7 @@ impl MainWindow {
         let right = if has_before {
             tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
         } else {
-            count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
+            count(step.items.len(), tr!("1 new"), tr!("{} new", step.items.len()))
         };
         let footer = open.map(|it| {
             let text = it.to_text();
@@ -987,7 +990,8 @@ impl MainWindow {
                 ))
         });
         match below {
-            None => column(tr!("Gear").into(), Some(right), body, footer, GEAR_W),
+            // Its own column: the buttons right under the card they act on, not at the column's foot.
+            None => column(tr!("Gear").into(), Some(right), body.children(footer), None, GEAR_W),
             Some(w) => column(tr!("Gear").into(), Some(right), body, footer, w),
         }
     }
@@ -1012,7 +1016,35 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
                 .child(div().flex_1().min_w(px(0.)).child(item_card(&worn(item))))
                 .when(fresh, |d| d.child(new_tag())),
         )
+        .children(base_line(&item.base).map(|t| small(t, theme::muted())))
         .child(small(item.slot.clone(), theme::faint()))
+}
+
+/// The base's own numbers, before any modifier ("Base: 20–38 physical · 6% crit · 1.50 attacks per second",
+/// "Base: Evasion 49"), as the game's tooltip starts; `None` for a base the data doesn't know.
+fn base_line(base: &str) -> Option<String> {
+    let b = pover_core::craft::base_stats(base);
+    let n = |v: f64| format!("{}", v.round() as i64);
+    let mut parts: Vec<String> = Vec::new();
+    if b.aps > 0. {
+        if b.phys[1] > 0. {
+            parts.push(tr!("{}–{} physical", n(b.phys[0]), n(b.phys[1])));
+        }
+        if b.crit > 0. {
+            parts.push(tr!("{}% crit", pover_core::i18n::decimal(&format!("{}", b.crit))));
+        }
+        parts.push(tr!("{} attacks per second", pover_core::i18n::decimal(&format!("{:.2}", b.aps))));
+    } else {
+        for (v, word) in [(b.armour, tr!("Armour")), (b.evasion, tr!("Evasion")), (b.es, tr!("Energy shield"))] {
+            if v > 0. {
+                parts.push(format!("{word} {}", n(v)));
+            }
+        }
+        if b.block > 0. {
+            parts.push(tr!("{}% block", n(b.block)));
+        }
+    }
+    (!parts.is_empty()).then(|| tr!("Base: {}", parts.join(" · ")))
 }
 
 impl MainWindow {
@@ -1224,7 +1256,7 @@ impl MainWindow {
         }
         if !ch.items.is_empty() {
             row =
-                row.child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
+                row.child(small(count(ch.items.len(), tr!("1 new item"), tr!("{} new items", ch.items.len())), theme::muted()));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {

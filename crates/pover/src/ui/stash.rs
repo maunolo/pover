@@ -47,7 +47,8 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
     let color = match weight {
         Weight::Best => theme::gold(),
         Weight::Plain => theme::text(),
-        Weight::Cheap => theme::muted(),
+        // Grey, but a step lighter than other grey text: it sits over bright item pictures.
+        Weight::Cheap => theme::mix(theme::muted(), theme::text(), 0.35),
     };
     div()
         .flex()
@@ -114,23 +115,6 @@ impl Render for StashLayer {
         let (slots, _) = tabs.layout(tab, h, opts);
         let exalted = s.market.rates.as_ref().map(|r| r.exalted);
         let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
-        // A screenshot of the bench has no game under it: faint slot outlines show where each tag sits.
-        #[cfg(debug_assertions)]
-        if crate::bench::capturing() {
-            for slot in &slots {
-                let size = (slot.size as f32 * k).round();
-                root = root.child(
-                    div()
-                        .absolute()
-                        .left(px((slot.x as f32 * k).round()))
-                        .top(px((slot.y as f32 * k).round()))
-                        .size(px(size))
-                        .rounded(px(2.))
-                        .border_1()
-                        .border_color(rgba(0xffffff1c)),
-                );
-            }
-        }
         let priced: Vec<_> = slots
             .into_iter()
             .filter_map(|slot| {
@@ -147,6 +131,21 @@ impl Render for StashLayer {
                 continue;
             }
             let size = slot.size as f32 * k;
+            // A screenshot of the bench has no game under it: a faint outline shows the slot each tag belongs to
+            // (only slots with a tag: an outline without one would read as a price missing).
+            #[cfg(debug_assertions)]
+            if crate::bench::capturing() {
+                root = root.child(
+                    div()
+                        .absolute()
+                        .left(px((slot.x as f32 * k).round()))
+                        .top(px((slot.y as f32 * k).round()))
+                        .size(px(size.round()))
+                        .rounded(px(2.))
+                        .border_1()
+                        .border_color(rgba(0xffffff1c)),
+                );
+            }
             let rank = best.iter().position(|id| *id == slot.ninja_id).map(|i| i + 1);
             // Small enough to leave the item's picture readable, large enough to read while holding the key; and
             // inside its own slot: a wide tag ("1.1k div") gets a smaller font, down to 8 px.
@@ -272,9 +271,9 @@ fn strip_toggle(id: (&'static str, usize), label: impl Into<gpui::SharedString>,
         .child(label.into())
 }
 
-/// A league's name short enough for the strip: its initials past 16 letters ("Conquerors of Wraeclast" → "CoW").
+/// A league's name short enough for the strip: its initials past 28 letters.
 fn short_league(name: &str) -> String {
-    if name.chars().count() <= 16 {
+    if name.chars().count() <= 28 {
         return name.to_string();
     }
     name.split_whitespace()
@@ -339,6 +338,10 @@ impl Render for StashStrip {
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_pick_tab(id, cx))),
             );
         }
+        // Nothing is read from the screen: what the tabs are for, after them.
+        row = row.child(div().pl(px(6.)).text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
+            "← pick the tab you have open"
+        )));
         // A switch: the game draws a tab in a folder lower.
         let state = self.state.clone();
         let folder = strip_toggle(("stash-folder", 0), tr!("In a folder"), in_folder)
@@ -356,6 +359,7 @@ impl Render for StashStrip {
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_min(cx)));
         // The rate the tags were worked out with, so "203 ex" and "1.8 div" can be weighed.
         let rate = s.market.rates.as_ref().map(|r| r.exalted).filter(|ex| *ex > 0.0);
+        let price_key = s.config.hotkeys.price_check.trim().to_string();
         let bottom = div()
             .flex()
             .items_center()
@@ -364,12 +368,16 @@ impl Render for StashStrip {
             .child(folder)
             .child(cheap)
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
-            // What to do, what a tag is (one item's price: the stack isn't read) and what its colours mean.
             .child(div().flex_1())
-            // Readable over a bright stash: full text colour, and no reminder of the key being held.
-            .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(tr!(
-                "Pick the tab you have open · one item's price · gold 1–3: most valuable · grey: under 1 ex"
-            )))
+            // What the tags' looks mean, each shown as it looks; then what a tag is (one item's price: the stack
+            // isn't read, the price check has the stack's worth).
+            .child(key_chip(rank_badge(1, 10.).relative().top_0().left_0(), tr!("most valuable")))
+            .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex")))
+            .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
+                tr!("one item each").to_string()
+            } else {
+                tr!("one item each · stack: {}", price_key)
+            }))
             .children(rate.map(|ex| {
                 div()
                     .flex_none()
@@ -378,7 +386,7 @@ impl Render for StashStrip {
                     .text_color(rgb(theme::gold()))
                     .child(format!("1 div = {} ex", pover_core::trade::format_amount(ex.round())))
             }))
-            // The league, short (its initials) with the whole name under the pointer, and room after it.
+            // The league by name (initials only for a very long one, whole under the pointer), room after it.
             .when(!league.is_empty(), |d| {
                 d.child(
                     div()
@@ -393,6 +401,17 @@ impl Render for StashStrip {
             });
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }
+}
+
+/// One entry of the strip's key: a tag as it looks, and what it means.
+fn key_chip(sample: Div, meaning: &'static str) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(sample)
+        .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(meaning))
 }
 
 fn strip_frame() -> Div {

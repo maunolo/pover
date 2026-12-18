@@ -330,7 +330,7 @@ pub(crate) fn slot_box(
     let border = match item {
         // The slot picked: a plain light ring, so the accent never reads as one of the legend's colours.
         _ if on => rgba(theme::with_alpha(theme::text(), 0.9)),
-        Some(i) => rgba(theme::with_alpha(rarity(i), 0.45)),
+        Some(i) => rgba(theme::with_alpha(rarity(i), 0.75)),
         None => rgba(theme::with_alpha(theme::border_hi(), 1.0)),
     };
     div()

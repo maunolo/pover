@@ -92,12 +92,15 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // A light apricot: apart from the brown-orange of unique items and the red of danger, and softer than the
-    // gold of prices and the yellow of rare items.
-    accent: 0xf29e4c,
-    accent_hi: 0xf8c08a,
-    accent_ink: 0x2a1604,
-    accent_dim: 0xa8661f,
+    // Amber: further from the orange of unique items and the salmon of desecrated modifiers than an orange
+    // accent, and apart from the red of danger. Prices take a paler cream gold, so they don't read as the accent.
+    accent: 0xf3b23f,
+    accent_hi: 0xf8cf80,
+    accent_ink: 0x2a1a02,
+    accent_dim: 0xa87818,
+    gold: 0xf1dc9a,
+    // Warnings a lemon yellow, a step away from the amber accent.
+    warn: 0xfde047,
     ..SLATE
 };
 
@@ -263,6 +266,31 @@ pub fn luminance(c: u32) -> f32 {
     0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
+/// Hue in degrees (0–360) and saturation (0–1) of a colour.
+fn hue_sat(c: u32) -> (f32, f32) {
+    let [r, g, b] = channels(c).map(|v| v / 255.);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    if d < 1e-6 {
+        return (0., 0.);
+    }
+    let h = if max == r {
+        60. * (((g - b) / d).rem_euclid(6.))
+    } else if max == g {
+        60. * ((b - r) / d + 2.)
+    } else {
+        60. * ((r - g) / d + 4.)
+    };
+    (h, d / max)
+}
+
+/// Whether two saturated colours have about the same hue (`within` degrees), so one could pass for the other.
+pub fn close_hues(a: u32, b: u32, within: f32) -> bool {
+    let ((ha, sa), (hb, sb)) = (hue_sat(a), hue_sat(b));
+    let d = (ha - hb).abs();
+    sa > 0.35 && sb > 0.35 && d.min(360. - d) <= within
+}
+
 macro_rules! colours {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
         $( $(#[$m])* pub fn $name() -> u32 { current().$name } )*
@@ -310,7 +338,16 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xf29e4c);
+        assert_eq!(palette("ember", None).accent, 0xf3b23f);
+    }
+
+    #[test]
+    fn close_hues_are_told() {
+        // Amber against the warning yellow, pink against the danger red: close. Teal against either: not.
+        assert!(close_hues(0xf5a524, SLATE.warn, 20.));
+        assert!(close_hues(0xf472b6, SLATE.danger, 35.));
+        assert!(!close_hues(0x2dd4bf, SLATE.warn, 20.));
+        assert!(!close_hues(0xcbd5e1, SLATE.danger, 35.), "a grey has no hue to mix up");
     }
 
     #[test]

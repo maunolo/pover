@@ -1306,6 +1306,25 @@ pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, item: &CraftItem) -> 
         .collect()
 }
 
+/// Why an omen would do nothing on `item` even when the currency it changes works there (None: it would work).
+pub fn omen_why_not(o: Omen, item: &CraftItem) -> Option<&'static str> {
+    let kind = item.kind();
+    if o.lord().is_some() && !matches!(kind.bone(), Some("Jawbone" | "Collarbone")) {
+        return Some(tr!("Works on weapons and jewellery only."));
+    }
+    if o == Omen::CatalysingExaltation && item.quality.is_none() {
+        return Some(if kind.takes_catalysts() {
+            tr!("Needs catalyst quality on the item first.")
+        } else {
+            tr!("Only rings, amulets and jewels take catalyst quality.")
+        });
+    }
+    if o == Omen::Sanctification && item.rarity != Rarity::Rare {
+        return Some(tr!("Works on rare items only."));
+    }
+    None
+}
+
 // ------------------------------------------------------------------ the item
 
 /// A desecrated modifier not revealed yet, with the choices the Well of Souls offers for it.

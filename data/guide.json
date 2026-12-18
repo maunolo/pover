@@ -29,7 +29,7 @@
           "title": "Fale com Renly e saia para Clearfell",
           "target": "g1_2",
           "notes": [
-            "Aproveite que está na cidade e veja o que os vendedores têm."
+            "Na cidade: confira os vendedores. O menu de regex cola uma busca salva na busca deles."
           ],
           "rewards": [
             {

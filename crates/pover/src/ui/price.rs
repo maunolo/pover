@@ -224,6 +224,9 @@ struct LineCtx {
     typing: Option<(usize, bool, AnyElement)>,
     /// Under the item: the lines the build picked, or how to connect Path of Building.
     build_note: Option<AnyElement>,
+    /// The "Use my build" chip for the Filters row, and how to connect Path of Building, when asked.
+    pob_chip: Option<AnyElement>,
+    pob_panel: Option<AnyElement>,
     /// The kind of augment the socket list shows, and how to pick another.
     aug_kind: Option<String>,
     set_aug_kind: Rc<dyn Fn(Option<String>, &mut App)>,
@@ -535,9 +538,8 @@ fn head(item: &ParsedItem, game: Option<&PtDicts>) -> Div {
         })
 }
 
-/// Under the item: Path of Building weighing the lines, the lines it picked, or (rare and magic equipment, no
-/// build set, the setting on) how to connect it, folded until asked.
-fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
+/// Under the item: Path of Building weighing the lines, or the lines it picked.
+fn build_note(p: &PriceCheck) -> Option<Div> {
     let note =
         |text: &'static str, color: u32| Some(div().py(px(3.)).flex().justify_center().child(small(text, color)));
     match p.build_pick {
@@ -549,8 +551,15 @@ fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
         }
         BuildPick::Usual => {}
     }
+    None
+}
+
+/// Rare and magic equipment, no build set, the setting on: a small "Use my build" chip in the Filters row (not a
+/// line between the item and its listings), with how to connect Path of Building folded under the row until asked.
+fn pob_hint(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<(AnyElement, Option<AnyElement>)> {
     let fits = s.config.trade.build_lines
         && p.query.is_some()
+        && p.build_pick == BuildPick::Usual
         && matches!(p.item.rarity.as_str(), "Rare" | "Magic")
         && pover_core::pob::is_equipment(&p.item.item_class);
     // Closed once, it stays closed (Settings → Price check still has the switch).
@@ -559,15 +568,36 @@ fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
     }
     let open = p.pob_help;
     let flip = st.clone();
-    let toggle = link("pc-pob-help", if open { tr!("Hide") } else { tr!("How?") }, move |_, _, cx| {
-        flip.update(cx, |s, cx| {
-            if let Some(p) = &mut s.price {
-                p.pob_help = !p.pob_help;
-            }
-            cx.notify();
+    let chip = div()
+        .id("pc-pob-help")
+        .flex_none()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(if open { theme::accent() } else { theme::accent_dim() }))
+        .text_size(px(10.5))
+        .text_color(rgb(theme::accent()))
+        .cursor_pointer()
+        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+        .child(tr!("⚔ Use my build"))
+        .tooltip(crate::ui::widgets::tip(vec![
+            tr!("Path of Building can start this check with the lines your build uses.").into(),
+        ]))
+        .on_click(move |_, _, cx| {
+            // The chip sits in the Filters row: a click here doesn't also open the filters.
+            cx.stop_propagation();
+            flip.update(cx, |s, cx| {
+                if let Some(p) = &mut s.price {
+                    p.pob_help = !p.pob_help;
+                }
+                cx.notify();
+            })
         })
-    })
-    .text_size(px(11.));
+        .into_any_element();
+    if !open {
+        return Some((chip, None));
+    }
     let to_page = st.clone();
     let page = button("pc-pob-page", tr!("Open the Build page"), move |_, _, cx| {
         if let Some(main) = to_page.read(cx).windows.main {
@@ -578,56 +608,30 @@ fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
         }
         to_page.update(cx, |s, cx| s.show_main(true, cx));
     });
-    Some(
-        div()
-            .py(px(3.))
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .flex()
-                    .justify_center()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(small(
-                        tr!("Path of Building can start this check with the lines your build uses."),
-                        theme::faint(),
-                    ))
-                    .child(toggle)
-                    .child({
-                        let st = st.clone();
-                        link("pc-pob-close", tr!("Don't show again"), move |_, _, cx| {
-                            st.update(cx, |s, cx| {
-                                s.config.trade.pob_hint = false;
-                                s.config_changed(cx);
-                            })
-                        })
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::muted()))
-                    }),
-            )
-            .when(open, |d| {
-                d.child(
-                    div()
-                        .p(px(8.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .rounded(px(5.))
-                        .border_1()
-                        .border_color(rgb(theme::border()))
-                        .bg(rgb(theme::panel()))
-                        .child(crate::ui::build::pob_steps(s, false))
-                        .child(
-                            div().flex().items_center().gap(px(8.)).child(page).child(small(
-                                tr!("Not using it? Settings → Price check turns this off."),
-                                theme::faint(),
-                            )),
-                        ),
-                )
-            }),
-    )
+    let close = {
+        let st = st.clone();
+        link("pc-pob-close", tr!("Don't show again"), move |_, _, cx| {
+            st.update(cx, |s, cx| {
+                s.config.trade.pob_hint = false;
+                s.config_changed(cx);
+            })
+        })
+        .text_size(px(11.))
+        .text_color(rgb(theme::muted()))
+    };
+    let panel = div()
+        .p(px(8.))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(theme::border()))
+        .bg(rgb(theme::panel()))
+        .child(small(tr!("Path of Building can start this check with the lines your build uses."), theme::muted()))
+        .child(crate::ui::build::pob_steps(s, false))
+        .child(div().flex().items_center().gap(px(8.)).child(page).child(div().flex_1()).child(close));
+    Some((chip, Some(panel.into_any_element())))
 }
 
 /// "Loading…" or the error with a retry; "Searching…" too unless the estimate panel says it.
@@ -916,9 +920,19 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     let last = lines.len().saturating_sub(1);
     let mut text = div().flex_1().min_w(px(0.)).py(px(1.)).flex().flex_col().justify_center();
     let mut tags = Some(tags);
+    // A damage line searches its DPS: "Physical Damage: 43-80" and the "80 pDPS" its min box takes, in a tag of
+    // its own, so the box reads as the DPS's and not the damage range's.
+    let dps_line = matches!(f.target, Target::Prop { field, .. } if field.ends_with("dps"));
     for (n, line) in lines.into_iter().enumerate() {
+        let (line, dps) = match line.rsplit_once(" · ") {
+            Some((head, dps)) if dps_line && dps.ends_with("DPS") => (head, Some(dps)),
+            _ => (line, None),
+        };
         let value_from = if prop { line.find(": ").map(|i| i + 2) } else { None };
-        let row_tags = if n == last { tags.take().unwrap_or_default() } else { Vec::new() };
+        let mut row_tags = if n == last { tags.take().unwrap_or_default() } else { Vec::new() };
+        if let Some(dps) = dps {
+            row_tags.insert(0, tag(dps.to_string(), if on { theme::accent() } else { theme::muted() }).into_any_element());
+        }
         // The tags go under the text when both don't fit on one line.
         text = text.child(
             div()
@@ -1231,16 +1245,15 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         sections.push(section(props));
     }
 
-    // Modifiers, a section per kind: augments and implicits, then the rest.
-    let mut lines = it.lines.iter().peekable();
-    while lines.peek().is_some() {
-        let first = matches!(lines.peek().map(|l| l.kind), Some(ModKind::Enchant | ModKind::Rune | ModKind::Implicit));
-        let mut rows = Vec::new();
-        while let Some(line) =
-            lines.next_if(|l| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit) == first)
-        {
-            // Centered between the tier gutter and as much room on the right, like the item's own lines.
-            let mut row = div().flex().items_center().gap(px(5.)).child(
+    // Modifiers, a section per kind: augments and implicits, then the rest; prefixes and suffixes under their own
+    // names when the listing says which is which, as the player's own item shows them.
+    let line_row = |line: &pover_core::trade::ListedLine| {
+        // Centered between the tier gutter and as much room on the right, like the item's own lines.
+        div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .child(
                 div()
                     .w(px(GUTTER))
                     .flex_none()
@@ -1250,8 +1263,8 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                     .text_size(px(9.5))
                     .text_color(rgb(theme::faint()))
                     .child(line.tier.clone().unwrap_or_default()),
-            );
-            row = row.child(
+            )
+            .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
@@ -1271,10 +1284,29 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                             .child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))
                             .when(n == 0, |d| d.children(line.origin.map(|o| tag(o, listed_color(line)))))
                     })),
-            );
-            rows.push(row.child(div().w(px(GUTTER)).flex_none()));
+            )
+            .child(div().w(px(GUTTER)).flex_none())
+    };
+    let augment = |l: &pover_core::trade::ListedLine| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit);
+    let tier_kind = |l: &pover_core::trade::ListedLine| l.tier.as_deref().and_then(|t| t.chars().next());
+    let mut lines = it.lines.iter().peekable();
+    while let Some(head) = lines.peek().copied() {
+        let first = augment(head);
+        let group: Vec<_> = std::iter::from_fn(|| lines.next_if(|l| augment(l) == first)).collect();
+        let affixed = !first && group.iter().any(|l| matches!(tier_kind(l), Some('P' | 'S')));
+        let mut sec = div().flex().flex_col().py(px(4.));
+        if affixed {
+            for (letter, label) in [(Some('P'), tr!("Prefixes")), (Some('S'), tr!("Suffixes"))] {
+                let these: Vec<_> = group.iter().filter(|l| tier_kind(l) == letter).collect();
+                if !these.is_empty() {
+                    sec = sec.child(section_label(label).pt(px(3.))).children(these.into_iter().map(|l| line_row(l)));
+                }
+            }
+            sec = sec.children(group.iter().filter(|l| !matches!(tier_kind(l), Some('P' | 'S'))).map(|l| line_row(l)));
+        } else {
+            sec = sec.children(group.iter().map(|l| line_row(l)));
         }
-        sections.push(div().flex().flex_col().py(px(4.)).children(rows));
+        sections.push(sec);
     }
     if it.sockets > 0 {
         let s =
@@ -1377,8 +1409,8 @@ pub(crate) fn kind_label(kind: &str) -> &'static str {
 /// Text color of an augment kind.
 pub(crate) fn augment_color(kind: &str) -> u32 {
     match kind {
-        "Rune" => 0x9fd3e6,
-        "Soul Core" => theme::gold(),
+        // Runes and soul cores are currency items: the game's currency tan.
+        "Rune" | "Soul Core" => 0xaa9e82,
         "Idol" => 0xb9a5f7,
         "Abyssal Eye" => 0xe58f8f,
         _ => theme::muted(),
@@ -1993,11 +2025,13 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                     .text_color(rgb(theme::muted()))
                     .child(summary),
             )
+            .children(lc.pob_chip.take())
             .on_click(move |_, _, cx| toggle(cx)),
     );
     if open {
         view = view.child(opts);
     }
+    view = view.children(lc.pob_panel.take());
 
     if q.unique_choices.len() > 1 {
         let picks = q.unique_choices.iter().enumerate().map(|(i, name)| {
@@ -2083,7 +2117,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
 
     // ---- the listings
     if p.phase == Phase::Done && !p.listings.is_empty() {
-        view = view.child(listings(p, market, st));
+        // Dimmed with the item while the augment list is open over them.
+        view = view.child(div().when(under_list, |d| d.opacity(0.08)).child(listings(p, market, st)));
     }
     view
 }
@@ -2151,17 +2186,16 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .text_color(rgb(theme::faint()))
                     .children(ex),
             )
-            .child(dot(status_color(l.status)))
-            // The seller, and "yours" right after the name on the player's own listings.
+            // Instant buyout: the seller needn't be there, so no status dot (and no key for it under the rows).
+            .child(if all_instant { div().w(px(6.)).flex_none() } else { dot(status_color(l.status)) })
+            // The seller, whole: "yours" goes in the last column, where the player's own listing has no button.
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .flex()
                     .items_center()
-                    .gap(px(5.))
-                    .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who))
-                    .when(l.own, |d| d.child(tag(tr!("yours · not counted"), theme::accent()).flex_none())),
+                    .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who)),
             )
             // Fixed columns, so every row lines up (yours or not).
             .child(
@@ -2184,7 +2218,11 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         // The last column: how to buy it (nothing on the player's own). A fixed width, so the item level and age
         // columns line up on every row whatever the badge.
         let last: gpui::AnyElement = if l.own {
-            div().into_any_element()
+            div()
+                .id(("pc-own", i))
+                .child(tag(tr!("yours"), theme::accent()))
+                .tooltip(crate::ui::widgets::tip(vec![tr!("Your own listing: not counted in the estimate.").into()]))
+                .into_any_element()
         } else if l.instant && !all_instant {
             chip(tr!("Instant"), theme::accent()).text_size(px(10.)).into_any_element()
         } else if l.instant {
@@ -2258,8 +2296,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .gap(px(10.))
         .px(px(4.))
         .pt(px(3.))
-        .child(key(theme::good(), tr!("online")))
-        .child(key(theme::warn(), tr!("away")))
+        .when(!all_instant, |d| d.child(key(theme::good(), tr!("online"))).child(key(theme::warn(), tr!("away"))))
         .child(small(tr!("in the trade site's order"), theme::faint()).text_size(px(10.)))
         .when(all_instant && !p.listings.is_empty(), |d| {
             d.child(small(tr!("instant buyout: buy it on the trade site"), theme::faint()).text_size(px(10.)))
@@ -2400,11 +2437,15 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         let rows = r.offers.iter().take(20).enumerate().map(|(i, o)| {
             let who = o.character.clone().unwrap_or_else(|| o.seller.clone());
             div()
+                .id(("pc-xrow", i))
+                .group("pc-xrow")
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .px(px(4.))
                 .py(px(2.))
+                .rounded(px(3.))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .child(
                     div()
                         .w(px(84.))
@@ -2441,7 +2482,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.5))
                         .text_color(rgb(theme::text()))
-                        .child(tr!("stock {}", o.stock)),
+                        .child(o.stock.to_string()),
                 )
                 .child(
                     div()
@@ -2457,11 +2498,37 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .flex_none()
                         .flex()
                         .justify_end()
+                        // Quiet until the row is under the mouse: a column of bright buttons drowns the prices.
+                        .opacity(0.45)
+                        .group_hover("pc-xrow", |d| d.opacity(1.))
                         .when_some(o.whisper.clone().filter(|_| o.status != SellerStatus::Offline), |d, w| {
                             d.child(small_button(("pc-xw", i), tr!("Whisper"), whisper(st, w)))
                         }),
                 )
         });
+        // Column names over the rows, at the rows' widths.
+        let head = |label: &'static str, w: Option<f32>, end: bool| {
+            let d = small(label, theme::faint()).text_size(px(10.));
+            match w {
+                Some(w) => d.w(px(w)).flex_none().flex().when(end, |d| d.justify_end()),
+                None => d.flex_1().min_w(px(0.)),
+            }
+        };
+        if shown > 0 {
+            view = view.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(4.))
+                    .child(head(tr!("Price each"), Some(84.), false))
+                    .child(div().w(px(6.)).flex_none())
+                    .child(head(tr!("Seller"), None, false))
+                    .child(head(tr!("Stock"), Some(72.), true))
+                    .child(head(tr!("Listed"), Some(30.), true))
+                    .child(div().w(px(58.)).flex_none()),
+            );
+        }
         // More rows than fit: the last one fades out over the bottom edge, so it reads as "scroll for more" and
         // not as a row cut in half.
         view = view.child(
@@ -2485,6 +2552,27 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     )))
                 }),
         );
+        // What the seller dots mean, as under an item's listings.
+        if shown > 0 {
+            let key = |color: u32, label: &'static str| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(dot(color))
+                    .child(small(label, theme::faint()).text_size(px(10.)))
+            };
+            view = view.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .px(px(4.))
+                    .child(key(theme::good(), tr!("online")))
+                    .child(key(theme::warn(), tr!("away")))
+                    .child(small(tr!("cheapest first"), theme::faint()).text_size(px(10.))),
+            );
+        }
     }
     view
 }
@@ -2599,6 +2687,8 @@ impl Render for PricePopup {
             typing,
             game: None,
             build_note: None,
+            pob_chip: None,
+            pob_panel: None,
             aug_kind: self.aug_kind.clone(),
             set_aug_kind: Rc::new(move |kind, cx| {
                 let _ = me2.update(cx, |this, cx| {
@@ -2615,7 +2705,11 @@ impl Render for PricePopup {
             lc.game = s.market.pt.clone();
         }
         lc.at_quality20 = p.query.as_ref().is_some_and(|q| q.at_quality20);
-        lc.build_note = build_note(p, s, &st).map(IntoElement::into_any_element);
+        lc.build_note = build_note(p).map(IntoElement::into_any_element);
+        if let Some((chip, panel)) = pob_hint(p, s, &st) {
+            lc.pob_chip = Some(chip);
+            lc.pob_panel = panel;
+        }
         let body = if p.lineage.is_some() {
             lineage_view(p, &s.market, &s.league_slug())
         } else if p.bulk.is_some() {

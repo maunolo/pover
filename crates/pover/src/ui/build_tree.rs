@@ -829,7 +829,8 @@ impl MainWindow {
         // Spent against what a level 100 character gets: the limits are the endgame's, not the build's level's,
         // so they read "max" ("Points 20 (max 123)") rather than "20/123", which looks like a level-35 build had them.
         let max = |n: i64| tr!("max {}", n);
-        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, max(p.max));
+        // Said in words for the main points: the max is a level 100 character's, whatever the build's level.
+        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, tr!("max {} at level 100", p.max));
         if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
             // Set III's only when the build has it.
             let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
@@ -1127,6 +1128,24 @@ impl MainWindow {
             None if !allocated && path.is_empty() && l != Look::Granted => None,
             None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::warn()))),
             Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::danger()))),
+            Some(Ok(t)) if [
+                (t.compare.boss.before.dps(), t.compare.boss.after.dps()),
+                (t.compare.map.before.dps(), t.compare.map.after.dps()),
+                (t.compare.boss.before.get("TotalEHP"), t.compare.boss.after.get("TotalEHP")),
+            ]
+            .into_iter()
+            .all(|(b, a)| change(b, a).0 == "0%") =>
+            {
+                // Nothing moves: one line, as the changes bar says it, not three "0%" tiles.
+                Some(
+                    div()
+                        .px(px(10.))
+                        .py(px(6.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
+                        .child(small(tr!("No change to boss DPS, map DPS or effective HP"), theme::faint())),
+                )
+            }
             Some(Ok(t)) => {
                 let c = &t.compare;
                 let cell = |label: String, (v, color): (String, u32), first: bool| {

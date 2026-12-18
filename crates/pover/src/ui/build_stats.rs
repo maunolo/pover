@@ -100,8 +100,11 @@ fn points(d: f64) -> String {
 }
 
 /// A change in points of a stat shown with a decimal (crit chance "29.1%"): with that decimal too.
+/// A whole change drops its ".0" ("+20 pts"), as the whole-point stats do.
 fn tenths(d: f64) -> String {
-    tr!("{} pts", pover_core::i18n::decimal(&format!("{d:+.1}")))
+    let t = format!("{d:+.1}");
+    let t = t.strip_suffix(".0").map(str::to_string).unwrap_or(t);
+    tr!("{} pts", pover_core::i18n::decimal(&t))
 }
 
 /// A box of the column, with its title (and a faint note on the right).
@@ -166,11 +169,13 @@ fn line(
     how: Change,
 ) -> Option<Div> {
     let now = now?;
-    let moved = change(was, Some(now), how, show);
+    let moved = change(was, Some(now), how, show).filter(|_| n.trying());
+    // While something is tried, a value that moved has its old value struck through under it, as the DPS above.
+    let old = moved.as_ref().and(was).map(show);
     Some(
         div()
             .flex()
-            .items_center()
+            .when(old.is_none(), |d| d.items_center())
             .gap(px(6.))
             .child(
                 div()
@@ -187,17 +192,19 @@ fn line(
                     .w(px(48.))
                     .flex_none()
                     .flex()
-                    .justify_end()
+                    .flex_col()
+                    .items_end()
                     .whitespace_nowrap()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .text_color(rgb(color))
-                    .child(show(now)),
+                    .child(show(now))
+                    .children(old.map(|o| struck(o).text_size(px(10.)))),
             )
             // The change column is always there, empty while nothing is tried: values never shift between states.
             // Wide enough for "+20.0 pts": a change never runs into its value.
             .child({
-                let (text, c) = moved.filter(|_| n.trying()).unwrap_or_default();
+                let (text, c) = moved.unwrap_or_default();
                 div()
                     .w(px(60.))
                     .flex_none()

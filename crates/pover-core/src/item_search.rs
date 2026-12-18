@@ -279,8 +279,24 @@ impl ItemCatalog {
         let common: Vec<String> = file.common.iter().map(|l| simplify(l)).collect();
         let decimals: &HashSet<&str> = &file.decimals.iter().map(String::as_str).collect();
         let mut groups: Vec<String> = Vec::new();
-        let types = file
-            .types
+        // The weapons split and ordered as the base builder has them (one-handed, two-handed): the two builders
+        // read alike.
+        let base_class = |name: &str| crate::mod_regex::BASE_CLASSES.iter().position(|c| c.en == name);
+        let mut file_types = file.types;
+        for t in &mut file_types {
+            if t.group == "Weapons"
+                && let Some(i) = base_class(&t.name)
+            {
+                t.group = crate::mod_regex::BASE_CLASSES[i].group.to_string();
+            }
+        }
+        // Groups in the base builder's order; the weapons in its order too, the other types as the file lists them.
+        let group_at = |g: &str| crate::mod_regex::CLASS_GROUPS.iter().position(|x| *x == g).unwrap_or(usize::MAX);
+        file_types.sort_by_key(|t| {
+            let weapon = matches!(t.group.as_str(), "One-handed" | "Two-handed");
+            (group_at(&t.group), if weapon { base_class(&t.name).unwrap_or(usize::MAX) } else { 0 })
+        });
+        let types = file_types
             .into_iter()
             .map(|t| {
                 if !groups.contains(&t.group) {
@@ -572,7 +588,7 @@ impl ItemType {
     }
 
     /// Snippet for the modifier at `i` with a value of at least `min` (1–999): the number with its sign and as few
-    /// words around it as make it unique, `\+(8\d|9\d|\d{3}) to maximum l`. `None` when the modifier has no single
+    /// words around it as make it unique, `\+([89]\d|\d{3}) to maximum l`. `None` when the modifier has no single
     /// whole number.
     pub fn min_token(&self, i: usize, min: u32) -> Option<String> {
         let shapes = self.min_shapes.get_or_init(|| {
@@ -865,7 +881,7 @@ mod tests {
     #[test]
     fn catalog_loads() {
         let c = catalog();
-        assert_eq!(c.groups, ["Armour", "Off-hand", "Jewellery", "Weapons", "Jewels & flasks"]);
+        assert_eq!(c.groups, ["Armour", "Off-hand", "One-handed", "Two-handed", "Jewellery", "Jewels & flasks"]);
         assert!(c.types.len() >= 30);
         let mut ids = HashSet::new();
         for t in &c.types {
@@ -880,7 +896,8 @@ mod tests {
         assert_eq!(c.get("timelost").unwrap().terms, ["time-lost"]);
         let traps = c.get("traps").unwrap();
         // Released in 1.0: no longer marked as coming.
-        assert!(!traps.upcoming && traps.group == "Weapons" && !boots.upcoming);
+        assert!(!traps.upcoming && traps.group == "Two-handed" && !boots.upcoming);
+        assert_eq!(c.get("wands").unwrap().group, "One-handed");
         assert!(traps.mods.iter().any(|m| m.text == "+# to Level of all Trap Skills"));
         assert_eq!(ModGroup::of("+#% to Fire Resistance"), ModGroup::Resistances);
         assert_eq!(ModGroup::of("Allies in your Presence have #% increased Attack Speed"), ModGroup::Minions);
@@ -932,7 +949,7 @@ mod tests {
         let boots = catalog().get("boots").unwrap();
         let life = boots.index_of("+# to maximum Life").unwrap();
         let tok = boots.min_token(life, 80).unwrap();
-        assert_eq!(tok, r"\+(8\d|9\d|\d{3}) to maximum l");
+        assert_eq!(tok, r"\+([89]\d|\d{3}) to maximum l");
         let re = rx(&tok);
         assert!(re.is_match("+80 to maximum Life") && re.is_match("+125 to maximum Life"));
         assert!(!re.is_match("+79 to maximum Life") && !re.is_match("+8 to maximum Life"));

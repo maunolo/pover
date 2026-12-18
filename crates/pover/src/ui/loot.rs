@@ -81,7 +81,7 @@ fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
             tr!("A sound of the game's: {}, at volume {} of 300.", id, volume)
         };
         out.push(
-            chip(tr!("♪ sound {}", id), theme::info())
+            chip(tr!("♪ Sound {}", id), theme::info())
                 .id(ElementId::Name(format!("loot-sound-{key}").into()))
                 .tooltip(tip(vec![why.into()]))
                 .into_any_element(),
@@ -100,7 +100,7 @@ fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
         out.push(swatch(shape_glyph(&shape.to_string()), &c.to_string(), format!("{c} {shape}")).into_any_element());
     }
     if let Some((c, _)) = style.shown_effect() {
-        out.push(swatch("┃", &c.to_string(), tr!("beam {}", c)).into_any_element());
+        out.push(swatch("┃", &c.to_string(), tr!("Beam: {}", c)).into_any_element());
     }
     out
 }
@@ -180,6 +180,8 @@ fn describe(c: &Change, tiers: &[TierList], rows: &[ListRow]) -> String {
 
 /// The day Path of Exile 2 1.0 came out: a filter its maker last changed before it doesn't know 1.0's items.
 const RELEASE_1_0: &str = "2026-12-11";
+/// The same day, in milliseconds since 1970 (a file's date).
+const RELEASE_1_0_MS: u128 = 1_796_947_200_000;
 
 /// A day with its month in words ("7 April 2025"), so it reads the same day-first or month-first.
 fn words(y: u32, m: u32, d: u32) -> String {
@@ -505,20 +507,21 @@ impl MainWindow {
                 )
             })
             .child(div().flex_1())
-            .child(
-                div()
-                    .id("loot-edits")
-                    .cursor_pointer()
-                    .child(chip(
-                        if edits == 1 { tr!("1 edit").to_string() } else { tr!("{} edits", edits) },
-                        if edits == 0 { theme::muted() } else { theme::accent() },
-                    ))
-                    .when(edits > 0, |d| d.tooltip(tip(vec![tr!("Click to see the edits, or undo one").into()])))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.pages.loot_edits = !this.pages.loot_edits;
-                        cx.notify();
-                    })),
-            )
+            // The edits list opens and closes here (Save already says how many).
+            .when(edits > 0, |d| {
+                let shown = self.pages.loot_edits;
+                d.child(
+                    link(
+                        "loot-edits",
+                        if shown { tr!("Hide edits ▴") } else { tr!("See edits ▾") },
+                        cx.listener(|this, _, _, cx| {
+                            this.pages.loot_edits = !this.pages.loot_edits;
+                            cx.notify();
+                        }),
+                    )
+                    .tooltip(tip(vec![tr!("The edits, each with its undo").into()])),
+                )
+            })
             .when(saved && v.unsaved, |d| d.child(chip(tr!("edits not saved yet"), theme::warn())))
             .child(primary_button(
                 "loot-save",
@@ -543,6 +546,10 @@ impl MainWindow {
                 }),
             ));
         let mut card = panel().child(line);
+        // Edits waiting: what Save does and the step after it, without opening More.
+        if !open && edits > 0 && v.unsaved && !in_use {
+            card = card.child(note(hint.clone(), hint_color));
+        }
         if open {
             let old_name = title.clone();
             card = card
@@ -770,11 +777,10 @@ impl MainWindow {
         let mut rows = div().flex().flex_col().gap(px(2.));
         for (i, f) in files.into_iter().enumerate() {
             let in_use = v.active.as_deref().is_some_and(|a| filter::is_active(&f, a));
-            let when = f
-                .modified
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| when(d.as_millis() as u64))
-                .unwrap_or_default();
+            let ms = f.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis());
+            let when = ms.map(|ms| when(ms as u64)).unwrap_or_default();
+            // A file older than 1.0 is said so before it is imported, with what can go wrong.
+            let old = ms.is_some_and(|ms| ms < RELEASE_1_0_MS);
             let file = f.clone();
             rows = rows.child(
                 div()
@@ -803,6 +809,17 @@ impl MainWindow {
                             )),
                     )
                     .when(in_use, |d| d.child(chip(tr!("in use"), theme::good())))
+                    .when(old, |d| {
+                        d.child(
+                            div().id(("loot-file-old", i)).child(chip(tr!("⚠ made before 1.0"), theme::warn())).tooltip(
+                                tip(vec![
+                                    tr!("Made before Path of Exile 2 1.0").into(),
+                                    tr!("1.0 split shields into Targes, Bucklers and Tower & Crest Shields, and added currencies: an older filter's rules can miss them, so some drops show plain or not at all.").into(),
+                                    tr!("A fresh copy from FilterBlade (Save & Sync) has them. This one can still be imported.").into(),
+                                ]),
+                            ),
+                        )
+                    })
                     .child({
                         let click = cx.listener(move |this, _, _, cx| {
                             this.pages.loot_import = false;

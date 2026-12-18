@@ -155,6 +155,8 @@ pub(crate) struct Pages {
     /// Rewards: act chip (0 = all), status chip (0 all, 1 should have, 2 still to get), open rows, closed acts.
     pub rw_act: u32,
     pub rw_status: u8,
+    /// Rewards page: the kind a summary card filters on (0 every kind, 1 passive points, 2 Spirit, 3 the rest).
+    pub rw_kind: u8,
     pub rw_open: HashSet<usize>,
     pub rw_closed: HashSet<u32>,
     pub maps_tab: MapsTab,
@@ -238,6 +240,8 @@ pub(crate) struct Pages {
     pub loot_scrolled: Option<String>,
     /// The Settings page's scroll, moved by its index.
     pub settings_scroll: gpui::ScrollHandle,
+    /// Help page scroll (the bench shows its end: the pages and the links).
+    pub help_scroll: gpui::ScrollHandle,
     /// Settings: the index entry last picked (drawn as the current one).
     pub settings_section: Option<usize>,
     /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
@@ -257,6 +261,7 @@ impl Default for Pages {
         Self {
             rw_act: 0,
             rw_status: 0,
+            rw_kind: 0,
             rw_open: HashSet::new(),
             rw_closed: HashSet::new(),
             maps_tab: MapsTab::Profiles,
@@ -305,6 +310,7 @@ impl Default for Pages {
             pob_skill_scroll: Default::default(),
             pob_skill_scroll_due: false,
             settings_scroll: Default::default(),
+            help_scroll: Default::default(),
             settings_section: None,
             loot_scrolled: None,
             pob_menu_scroll: Default::default(),
@@ -506,7 +512,7 @@ impl MainWindow {
     pub fn demo_page(&mut self, page: &str, cx: &mut Context<Self>) {
         self.tab = match page {
             "rewards" => Tab::Rewards,
-            "runs" => Tab::Runs,
+            "runs" | "runs-history" => Tab::Runs,
             "maps" | "maps-search" | "maps-runs" | "maps-catalog" => Tab::Maps,
             "regex"
             | "regex-import"
@@ -529,7 +535,7 @@ impl MainWindow {
             "craft" | "craft-reveal" | "craft-bone" | "craft-lock" | "craft-vaal" | "craft-temple" | "craft-forge"
             | "craft-empty" | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
             "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => Tab::Craft,
-            "help" => Tab::Help,
+            "help" | "help-end" => Tab::Help,
             "settings" | "settings-hud" | "settings-price" => Tab::Settings,
             "build"
             | "build-compare"
@@ -563,6 +569,16 @@ impl MainWindow {
         // The lower sections of Settings, as its index scrolls to them.
         match page {
             // After the page's first layout: the scroll needs its own place on screen to aim right.
+            "help-end" => {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.pages.help_scroll.scroll_to_bottom();
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
             "settings-hud" | "settings-price" => {
                 use crate::ui::settings::section;
                 let k = if page == "settings-hud" { section::HUD } else { section::PRICE };
@@ -577,6 +593,34 @@ impl MainWindow {
                 .detach();
             }
             _ => {}
+        }
+        // Three finished runs (the second the record) and one paused in Act 3, its guide on Act 3's first step.
+        if page == "runs-history" {
+            self.state.update(cx, |s, cx| {
+                use pover_core::timer::TimerRun;
+                let day = 86_400_000u64;
+                let now = 1_797_500_000_000u64;
+                let run = |n: u64, acts: [f64; 6], finished: bool| TimerRun {
+                    id: format!("bench-{n}"),
+                    started_at: now - n * day,
+                    acts: acts.to_vec(),
+                    finished,
+                    character: Some("BenchRanger".into()),
+                    last_act: finished.then_some(6),
+                };
+                s.timer.state.history = vec![
+                    run(2, [1490., 1985., 1620., 2105., 1760., 1210.], true),
+                    run(5, [1405., 1890., 1575., 2010., 1690., 1150.], true),
+                    run(9, [1630., 2210., 1800., 2340., 1955., 1395.], true),
+                ];
+                s.timer.state.run = Some(run(0, [1380., 1935., 640., 0., 0., 0.], false));
+                s.timer.state.current_act = 3;
+                s.timer.state.manual_pause = true;
+                if let Some(id) = s.data.steps.iter().find(|st| st.act == 3).map(|st| st.id.clone()) {
+                    s.guide_go_to(&id, cx);
+                }
+                cx.notify();
+            });
         }
         if self.tab == Tab::Build {
             self.build_demo(page, cx);
@@ -1037,6 +1081,11 @@ impl MainWindow {
         let with_steps: HashSet<u32> = view.steps.iter().map(|st| st.act).collect();
         let empty_acts: Vec<String> =
             (1..=last_act).filter(|a| !with_steps.contains(a)).map(|a| a.to_string()).collect();
+        // Each act's town, as the game names it: the page's subtitle and the act tabs' tooltips.
+        let town_of = |a: u32| -> Option<String> {
+            s.data.areas.iter().find(|x| x.act == a && x.town).map(|x| s.data.area_name(&x.id).to_string())
+        };
+        let act_town = town_of(act);
 
         let acts = div()
             .flex()
@@ -1072,6 +1121,10 @@ impl MainWindow {
                     .cursor_pointer()
                     // "Act" then 1…6: the acts as the timer, Rewards and Runs write them.
                     .child(a.to_string())
+                    .tooltip(tip(vec![match town_of(a) {
+                        Some(t) => tr!("Act {} · town: {}", a, t).into(),
+                        None => tr!("Act {}", a).into(),
+                    }]))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
@@ -1152,8 +1205,14 @@ impl MainWindow {
             let done = i < view.index || view.finished;
             let id = st.id.clone();
             let state = self.state.clone();
-            let range = title_target(&st.title, st.target.as_deref());
+            // The name only: a Portuguese title's article ("Derrote o Moleiro Inchado") stays out of the highlight.
+            let range = title_target(&st.title, st.target.as_deref()).map(|r| {
+                let part = &st.title[r.clone()];
+                let skip = ["o ", "a ", "os ", "as "].iter().find(|a| part.starts_with(**a)).map_or(0, |a| a.len());
+                if skip < r.len() { r.start + skip..r.end } else { r }
+            });
             let area = s.data.area_name(&st.area).to_string();
+            let show_optionals = s.config.guide.show_optionals;
             let mut row = div()
                 .id(("step", i))
                 .flex_none()
@@ -1229,11 +1288,36 @@ impl MainWindow {
             }
             if !current {
                 let bonuses = bonuses_of(s.data, st);
-                if !bonuses.is_empty() {
-                    text = text.child(div().flex().flex_wrap().gap_1().children(bonuses.into_iter().map(|b| {
-                        let color = if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
-                        chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
-                    })));
+                // Optional content on the way (a side boss, a chest): what "Show optional steps" adds.
+                let optionals = if show_optionals { st.optionals.len() } else { 0 };
+                if !bonuses.is_empty() || optionals > 0 {
+                    text = text.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(bonuses.into_iter().map(|b| {
+                                let color =
+                                    if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
+                                chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
+                            }))
+                            .when(optionals > 0, |d| {
+                                let names: Vec<String> = st.optionals.iter().map(|o| o.text.clone()).collect();
+                                d.child(
+                                    div()
+                                        .id(("step-opt", i))
+                                        .child(chip(
+                                            if optionals == 1 {
+                                                tr!("+1 optional").to_string()
+                                            } else {
+                                                tr!("+{} optional", optionals)
+                                            },
+                                            theme::muted(),
+                                        ))
+                                        .tooltip(tip(names.into_iter().map(Into::into).collect())),
+                                )
+                            }),
+                    );
                 }
             }
             if current {
@@ -1259,7 +1343,7 @@ impl MainWindow {
                     let n = if list { format!("· {n}") } else { n.clone() };
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(n));
                 }
-                for (n, o) in st.optionals.iter().enumerate() {
+                for (n, o) in st.optionals.iter().enumerate().filter(|_| show_optionals) {
                     text = text.child(check(
                         ("optional", n),
                         optional_key(&st.id, n),
@@ -1341,6 +1425,18 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
+            // The page's title as the other pages have it, with the act's town beside it.
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Campaign guide")))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(match &act_town {
+                        Some(t) => tr!("Act {} · {}", act, t),
+                        None => tr!("Act {}", act),
+                    })),
+            )
             .child(
                 div()
                     .flex()
@@ -1359,16 +1455,28 @@ impl MainWindow {
                         .child(tr!("The guide has no steps for this act yet. The timer still times it.")),
                 )
             })
+            // The list scrolls under a fade at its foot: the act goes on below the window's edge.
             .child(
                 div()
-                    .id("steps")
                     .flex_1()
                     .min_h(px(0.))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.))
-                    .children(rows),
+                    .relative()
+                    .child(
+                        div()
+                            .id("steps")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.))
+                            .pb(px(24.))
+                            .children(rows),
+                    )
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                        gpui::linear_color_stop(rgb(theme::bg()), 1.),
+                    ))),
             );
 
         let side = div()
@@ -1527,14 +1635,21 @@ impl MainWindow {
                 let on = above == Some(a)
                     || (a == -4 && above.is_some_and(|x| x < -4))
                     || (a == 6 && above.is_some_and(|x| x > 6));
-                let shade = level_color(
-                    &pover_core::level::LevelInfo::new(
-                        Some(info.char_level.unwrap_or(1)),
-                        Some((info.char_level.unwrap_or(1) as i32 + a).max(1) as u32),
-                    )
-                    .state,
+                let there = pover_core::level::LevelInfo::new(
+                    Some(info.char_level.unwrap_or(1)),
+                    Some((info.char_level.unwrap_or(1) as i32 + a).max(1) as u32),
                 );
+                let shade = level_color(&there.state);
+                // What this gap means, in words: the colour alone doesn't say it.
+                let gap: SharedString = match a {
+                    0 => tr!("Same level as you: {}", there.state_label()),
+                    a if a > 0 => tr!("Area {} levels above you: {}", a, there.state_label()),
+                    a => tr!("Area {} levels below you: {}", -a, there.state_label()),
+                }
+                .into();
                 div()
+                    .id(("lvl-gap", (a + 4) as usize))
+                    .tooltip(tip(vec![gap, tr!("Green: full experience, at a good pace.").into()]))
                     .flex_1()
                     .h(px(20.))
                     .flex()
@@ -1550,13 +1665,7 @@ impl MainWindow {
                     .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
                     .text_color(rgb(if on { theme::bg() } else { theme::text() }))
                     .child(if a > 0 { format!("+{a}") } else { a.to_string() })
-            }))
-            .tooltip(tip(vec![
-                tr!("The area's level against yours.").into(),
-                tr!("Green: full experience, at a good pace.").into(),
-                tr!("Below you (left): you are ahead of the route; move on.").into(),
-                tr!("Far above you (right): less experience and harder monsters.").into(),
-            ]));
+            }));
         panel()
             .child(
                 div().flex().child(section_title(tr!("Area level"))).child(div().flex_1()).child(
@@ -1912,8 +2021,9 @@ impl MainWindow {
                     })
                 }))
         });
-        let add = st.clone();
-        // The menu's free keys, greyed: one click gives the next one a macro.
+        // The menu's free keys, as empty rows the size of the others: a click gives the next one a macro (the one
+        // way to add one).
+        let first_free = macros.len();
         let free = (macros.len()..9).map(|k| {
             let st = st.clone();
             div()
@@ -1921,11 +2031,9 @@ impl MainWindow {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .h(px(26.))
-                .rounded(px(4.))
                 .cursor_pointer()
-                .text_color(rgb(theme::faint()))
-                .hover(|d| d.bg(rgb(theme::panel_hi())).text_color(rgb(theme::accent())))
+                .text_color(rgb(if k == first_free { theme::muted() } else { theme::faint() }))
+                .hover(|d| d.text_color(rgb(theme::accent())))
                 .child(
                     div()
                         .w(px(22.))
@@ -1934,7 +2042,23 @@ impl MainWindow {
                         .text_size(px(12.))
                         .child(format!("{}", k + 1)),
                 )
-                .child(div().text_size(px(12.)).child(tr!("Free key · + Add a macro")))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(rgb(theme::border_hi()))
+                        .text_size(px(12.))
+                        .hover(|d| d.border_color(rgb(theme::accent_dim())))
+                        .child(if k == first_free { tr!("+ Add a macro on this key") } else { tr!("Free key") }),
+                )
+                // The room of the ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
+                .child(div().w(px(79.)).flex_none())
                 .on_click(move |_, _, cx| {
                     st.update(cx, |s, cx| {
                         if s.config.macros.len() < 9 {
@@ -1975,23 +2099,6 @@ impl MainWindow {
                                 tr!("{} of 9 keys · changes save on their own", macros.len())
                             }),
                     )
-                    .child(div().when(macros.len() >= 9, |d| d.opacity(0.45)).child(primary_button(
-                        "mc-new",
-                        tr!("+ New macro"),
-                        move |_, _, cx| {
-                            add.update(cx, |s, cx| {
-                                if s.config.macros.len() >= 9 {
-                                    return;
-                                }
-                                s.config.macros.push(ChatMacro {
-                                    label: tr!("New macro").into(),
-                                    command: "/".into(),
-                                    ..Default::default()
-                                });
-                                s.config_changed(cx);
-                            })
-                        },
-                    ))),
             )
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",
@@ -2037,6 +2144,57 @@ impl MainWindow {
                                     .child(head)
                                     .children(rows)
                                     .children(free)
+                                    // The hideout key is a macro of its own, set in Settings: listed here too.
+                                    .child(
+                                        div()
+                                            .mt(px(4.))
+                                            .pt(px(6.))
+                                            .border_t_1()
+                                            .border_color(rgb(theme::border()))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(6.))
+                                            .child(
+                                                div()
+                                                    .min_w(px(22.))
+                                                    .flex_none()
+                                                    .font_family(theme::FONT_MONO)
+                                                    .text_size(px(12.))
+                                                    .font_weight(FontWeight::BOLD)
+                                                    .text_color(rgb(if hideout.trim().is_empty() {
+                                                        theme::faint()
+                                                    } else {
+                                                        theme::accent_hi()
+                                                    }))
+                                                    .child(if hideout.trim().is_empty() {
+                                                        "–".to_string()
+                                                    } else {
+                                                        hideout.clone()
+                                                    }),
+                                            )
+                                            .child(
+                                                div()
+                                                    .w(px(190.))
+                                                    .flex_none()
+                                                    .px(px(8.))
+                                                    .text_size(px(13.))
+                                                    .child(tr!("Go to hideout")),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .px(px(8.))
+                                                    .font_family(theme::FONT_MONO)
+                                                    .text_size(px(13.))
+                                                    .text_color(rgb(theme::muted()))
+                                                    .child("/hideout"),
+                                            )
+                                            .child(link(
+                                                "mc-hideout-key",
+                                                if hideout.trim().is_empty() { tr!("Set a key") } else { tr!("Change key") },
+                                                cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
+                                            )),
+                                    )
                                     .when(macros.len() > 9, |d| {
                                         d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                                             "The menu's keys go up to 9: move a macro up to give it one."
@@ -2111,7 +2269,18 @@ fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
                     .text_color(rgb(theme::muted()))
                     .child(title),
             )
-            .children(rows),
+            .children(rows)
+            // The menu's own key line: why the first line is lit (it is the one Enter sends).
+            .child(
+                div()
+                    .h(px(22.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(tr!("1-9 send · ↑↓ Enter · Esc close")),
+            ),
     )
 }
 

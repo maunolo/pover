@@ -103,7 +103,7 @@ pub(crate) mod section {
     pub const HUD: usize = 4;
     #[cfg_attr(not(debug_assertions), allow(dead_code))] // only the benchmark opens it
     pub const PRICE: usize = 7;
-    pub const UPDATES: usize = 8;
+    pub const UPDATES: usize = 9;
 }
 
 fn row(label: &'static str, control: impl IntoElement) -> Div {
@@ -315,6 +315,7 @@ impl MainWindow {
         let conflicts = s.hotkey_conflicts.clone();
         let config_path = s.config_path();
         let (update_text, update_error) = s.update.status.describe(s.update.release.as_ref());
+        let update_head = update_text.clone();
         let update_to = s
             .update
             .release
@@ -439,9 +440,19 @@ impl MainWindow {
             .map(|(label, _, field)| (label, field(&mut c.hotkeys.clone()).trim().to_string()))
             .collect();
         let recording = self.pages.hk_recording.filter(|_| self.key_focus.is_focused(window));
+        // Each group's heading, then its hotkeys two to a line (short boxes): the three groups fit in one view.
         let mut hk_rows = Vec::new();
+        let mut hk_group: Vec<Div> = Vec::new();
+        let pairs = |rows: &mut Vec<Div>| {
+            div().flex().flex_wrap().gap_y(px(6.)).children(
+                std::mem::take(rows).into_iter().map(|r| div().w(gpui::relative(0.5)).min_w(px(0.)).pr(px(12.)).child(r)),
+            )
+        };
         for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
             if let Some(group) = hotkey_group(i) {
+                if !hk_group.is_empty() {
+                    hk_rows.push(pairs(&mut hk_group));
+                }
                 hk_rows.push(
                     div()
                         .pt(px(if i == 0 { 2. } else { 8. }))
@@ -489,7 +500,10 @@ impl MainWindow {
             };
             let key_box = div()
                 .id(ElementId::Name(format!("hk-box-{id}").into()))
-                .w(px(190.))
+                .w(px(164.))
+                .flex_none()
+                .overflow_hidden()
+                .whitespace_nowrap()
                 .h(px(28.))
                 .px_2()
                 .flex()
@@ -525,7 +539,7 @@ impl MainWindow {
                     })
                 }
             };
-            hk_rows.push(row(
+            hk_group.push(row(
                 label,
                 div()
                     .flex()
@@ -555,6 +569,9 @@ impl MainWindow {
                     .children(note),
             ));
         }
+        if !hk_group.is_empty() {
+            hk_rows.push(pairs(&mut hk_group));
+        }
         let hotkeys = panel()
             .child(section_title(tr!("Hotkeys")))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
@@ -569,6 +586,11 @@ impl MainWindow {
         let hud = panel()
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
+            .when(!c.hud.enabled, |d| {
+                d.child(div().pl(px(36.)).text_size(px(11.)).text_color(rgb(theme::warn())).child(tr!(
+                    "The HUD is off: the options below are kept and apply once it is on."
+                )))
+            })
             // The rest only matters with the HUD on: dimmed (still editable) while it is off.
             .child(
                 div()
@@ -822,7 +844,19 @@ impl MainWindow {
                     .child(row(tr!("Listings"), div().flex().child(segmented("tr-st", statuses))))
                     .child(row(tr!("Listed"), div().flex().child(segmented("tr-ls", listed))))
                     .child(row(tr!("Priced in"), div().flex().child(segmented("tr-pr", priced))))
-                    .child(row(tr!("Filters start at"), div().flex().child(crate::ui::widgets::segmented("tr-spread", spreads))))
+                    .child(row(
+                        tr!("Filters start at"),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(crate::ui::widgets::segmented("tr-spread", spreads))
+                            // What the pick does to a line, worked out.
+                            .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                                "e.g. +42% to Fire Resistance searches min {}",
+                                trade::format_number((42.0 * (1.0 - f64::from(c.trade.spread) / 100.0)).floor())
+                            ))),
+                    ))
                     .child(row(tr!("Bulk items priced in"), div().flex().child(segmented("tr-pay", pays))))
                     .child(toggle(
                         "tr-build",
@@ -833,48 +867,36 @@ impl MainWindow {
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
                         "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
                     )))
-                    // A feature of its own: a rule above, and its name as a section's.
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .pt(px(10.))
-                            .border_t_1()
-                            .border_color(rgb(theme::border()))
-                            .child(section_title(tr!("Stash prices"))),
-                    )
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
-                        tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
-                    } else {
-                        tr!(
-                            "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.",
-                            stash_key
-                        )
-                    }))
-                    .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
-                    .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
-                    .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
-                    .child(toggle(
-                        "st-remnant",
-                        tr!("Read the Remnant reward window (reads the screen)"),
-                        c.stash.read_remnant,
-                        flip(&st, |c| &mut c.stash.read_remnant),
-                    ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
-                    )))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                                "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
-                            )))
-                            .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
-                                refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
-                            })),
-                    )
             });
+
+        // ---- stash prices and Remnants: a feature of its own, with the price check's poe.ninja prices.
+        let stash = panel()
+            .child(section_title(tr!("Stash prices & Remnants")))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
+                tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
+            } else {
+                tr!(
+                    "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.",
+                    stash_key
+                )
+            }))
+            .when(!c.trade.enabled, |d| {
+                d.child(div().text_size(px(12.)).text_color(rgb(theme::warn())).child(tr!(
+                    "Needs the price check on (poe.ninja prices)."
+                )))
+            })
+            .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
+            .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
+            .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
+            .child(toggle(
+                "st-remnant",
+                tr!("Read the Remnant reward window (reads the screen)"),
+                c.stash.read_remnant,
+                flip(&st, |c| &mut c.stash.read_remnant),
+            ))
+            .child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
+            )));
 
         // ---- window
         let title = self.field(
@@ -968,6 +990,22 @@ impl MainWindow {
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
             ))
+            // The trade site's data: refreshed on its own once a day, downloaded again here.
+            .child(
+                div()
+                    .pt(px(6.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                        "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
+                    )))
+                    .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
+                        refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
+                    })),
+            )
             .child(folder);
 
         // ---- appearance
@@ -1140,6 +1178,22 @@ impl MainWindow {
                             .child(tr!("now {}", theme::to_hex(theme::accent()))),
                     ),
             )))
+            // A picked accent close to the warning or danger colour: those stand out less.
+            .when_some(
+                (!own_on)
+                    .then(|| {
+                        let a = theme::accent();
+                        if theme::close_hues(a, theme::danger(), 35.) {
+                            Some(tr!("This colour is close to the red of dangers: warnings may stand out less."))
+                        } else if theme::close_hues(a, theme::warn(), 20.) {
+                            Some(tr!("This colour is close to the yellow of warnings: they may stand out less."))
+                        } else {
+                            None
+                        }
+                    })
+                    .flatten(),
+                |d, note| d.child(div().text_size(px(12.)).text_color(rgb(theme::warn())).child(note)),
+            )
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours."
             )));
@@ -1185,15 +1239,16 @@ impl MainWindow {
 
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
         // (Two sections share a row: the entry names both.)
-        let sections: [&'static str; 9] = [
+        let sections: [&'static str; 10] = [
             tr!("Appearance"),
             tr!("Language"),
             tr!("Game log"),
             tr!("Hotkeys"),
             tr!("Campaign HUD & timer"),
             tr!("Build guide"),
-            tr!("Items & window"),
+            tr!("Items, waystones & window"),
             tr!("Price check"),
+            tr!("Stash prices & Remnants"),
             tr!("Updates"),
         ];
         // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach
@@ -1246,6 +1301,7 @@ impl MainWindow {
             .child(build_guide)
             .child(div().flex().gap(px(8.)).child(column(items)).child(column(win)))
             .child(trade)
+            .child(stash)
             // Rarely changed: last, with a note at the top when there is an update.
             .child(updates);
         div()
@@ -1282,6 +1338,22 @@ impl MainWindow {
                                         cx.notify();
                                     }),
                                 ))
+                            })
+                            // No update: the version and the last check, at the top (Updates is the last section).
+                            .when(update_to.is_none(), |d| {
+                                d.child(div().flex_1()).child(
+                                    link(
+                                        "settings-update-state",
+                                        update_head,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.pages.settings_section = Some(section::UPDATES);
+                                            this.pages.settings_scroll.scroll_to_top_of_item(section::UPDATES);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .text_size(px(11.))
+                                    .text_color(rgb(if update_error { theme::danger() } else { theme::faint() })),
+                                )
                             }),
                     )
                     .child(index),

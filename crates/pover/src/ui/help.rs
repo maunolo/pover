@@ -45,7 +45,7 @@ fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 12] {
             tr!("Stash prices (hold)"),
             |h| &h.stash_prices,
             tr!(
-                "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Price check), it also prices the Remnant reward window."
+                "While held, poe.ninja prices over the special stash tab you pick at the top (currency, fragments, essences, runes and more). With the Remnant reader on (Settings → Stash prices & Remnants), it also prices the Remnant reward window."
             ),
         ),
         (
@@ -150,14 +150,22 @@ fn pages(trade_on: bool) -> Vec<(Tab, &'static str, &'static str)> {
     v
 }
 
-/// A mouse action: plain text, not a key cap (it isn't a key to press).
+/// A mouse action as a chip: rounded and in the text font, so it reads as a click, not a key to press.
 fn mouse(text: &str) -> Div {
-    div()
-        .w_full()
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme::text()))
-        .child(text.to_string())
+    div().w_full().flex().child(
+        div()
+            .max_w(px(CLICK_W))
+            .px(px(8.))
+            .py(px(1.))
+            .rounded(px(9.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel_hi()))
+            .text_size(px(11.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::text()))
+            .child(text.to_string()),
+    )
 }
 
 /// A cap per key: "Ctrl+F  Ctrl+V" (two spaces) are pressed one after the other ("then"), "Ctrl+Z / Ctrl+Y" are
@@ -193,10 +201,10 @@ fn keycap(key: &str) -> Div {
         .bg(rgb(if off { theme::panel() } else { theme::panel_hi() }))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(if off { theme::muted() } else { theme::text() }))
-        // Unset reads as Settings writes it, muted: a click on it opens Settings there.
-        .when(off, |d| d.font_family(theme::FONT_UI))
-        .child(if off { tr!("Not set").to_string() } else { key.to_string() })
+        .text_color(rgb(if off { theme::accent() } else { theme::text() }))
+        // Unset says what a click does: it opens Settings at the hotkeys, to set one.
+        .when(off, |d| d.font_family(theme::FONT_UI).border_color(rgb(theme::accent_dim())))
+        .child(if off { tr!("+ Set a key").to_string() } else { key.to_string() })
 }
 
 /// One row: the key in a fixed column (`w` wide), then the name and what it does.
@@ -237,6 +245,14 @@ impl MainWindow {
         let esc_on = s.config.window.esc_menu;
         let trade_on = s.config.trade.enabled;
         let dir = s.config_path().parent().map(|p| p.display().to_string()).unwrap_or_default();
+        // The folder as Windows writes it short (%APPDATA%\pover): the full path is long and personal.
+        let short_dir = ["APPDATA", "LOCALAPPDATA", "USERPROFILE"]
+            .iter()
+            .find_map(|v| {
+                let base = std::env::var(v).ok().filter(|b| !b.is_empty())?;
+                dir.strip_prefix(&base).map(|rest| format!("%{v}%{rest}"))
+            })
+            .unwrap_or_else(|| dir.clone());
 
         let keys = panel()
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Hotkeys")))).child(link(
@@ -300,12 +316,12 @@ impl MainWindow {
         let links = [
             ("help-repo", tr!("Pover on GitHub"), REPO.to_string()),
             ("help-news", tr!("What's new in each version"), RELEASES_PAGE.to_string()),
-            ("help-issue", tr!("Report a problem or ask for a feature"), format!("{REPO}/issues")),
+            ("help-issue", tr!("Report a problem"), format!("{REPO}/issues")),
             ("help-trade", tr!("Trade site"), "https://www.pathofexile.com/trade2".to_string()),
             ("help-ninja", tr!("poe.ninja prices"), "https://poe.ninja/poe2/economy".to_string()),
             ("help-db", "PoE2DB", "https://poe2db.tw/us/".to_string()),
         ];
-        let open_dir = dir.clone();
+        let (open_dir, copy_dir) = (dir.clone(), dir.clone());
         let links = panel()
             .child(section_title(tr!("Links")))
             // Two columns: the card ends with the column of keys beside it, its folder row in view.
@@ -322,7 +338,15 @@ impl MainWindow {
                     .child(
                         div().flex_1().min_w(px(0.)).text_size(px(12.)).child(tr!("Settings, saved searches and runs")),
                     )
-                    .child(button("help-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
+                    .child(button("help-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir)))
+                    .child(button(
+                        "help-dir-copy",
+                        tr!("Copy path"),
+                        cx.listener(move |this, _, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_dir.clone()));
+                            this.toast(tr!("Folder path copied"), theme::good(), cx);
+                        }),
+                    )),
             )
             .child(
                 div()
@@ -331,13 +355,14 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(theme::muted()))
-                    .child(dir),
+                    .child(short_dir),
             );
 
         div()
             .id("help-page")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.pages.help_scroll)
             .p(px(10.))
             .flex()
             .flex_col()

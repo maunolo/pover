@@ -259,7 +259,7 @@ impl MainWindow {
             let first = match (dashed.is_empty(), least) {
                 (false, Some(g)) => Some(
                     tr!(
-                        "Where to look first: {} add no damage Path of Building can count. Start there, or with {} ({}), the support adding the least.",
+                        "Start with: {} (no damage Path of Building can measure), or {} ({}).",
                         dashed.join(", "),
                         g.name,
                         percent(g.adds_dps).0
@@ -267,10 +267,10 @@ impl MainWindow {
                     .to_string(),
                 ),
                 (false, None) => Some(
-                    tr!("Where to look first: {} add no damage Path of Building can count.", dashed.join(", ")).to_string(),
+                    tr!("Start with: {} (no damage Path of Building can measure).", dashed.join(", ")).to_string(),
                 ),
                 (true, Some(g)) => Some(
-                    tr!("Where to look first: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
+                    tr!("Start with: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
                         .to_string(),
                 ),
                 (true, None) => None,
@@ -287,7 +287,7 @@ impl MainWindow {
                     .border_color(rgb(theme::accent_dim()))
                     .bg(rgba(theme::with_alpha(theme::accent(), 0.06)))
                     .child(text(
-                        tr!("Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
+                        tr!("Click a support to rank what could replace it, best first for boss damage."),
                         theme::text(),
                     ))
                     .children(first.map(|t| small(t, theme::muted()))),
@@ -455,7 +455,8 @@ impl MainWindow {
                 tr!("None of these supports changes this skill's boss or map DPS in Path of Building: they help in other ways (area, chaining, projectiles, speed of use)."),
                 theme::faint(),
             ));
-        } else if flat_count * 2 > count {
+        } else if flat_count * 2 > count && !gems.editable {
+            // Editable: the hint on the right already names the supports with a dash and what it means.
             out = out.child(small(
                 tr!("A dash: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
                 theme::faint(),
@@ -545,8 +546,8 @@ impl MainWindow {
             .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .when(!g.enabled, |d| d.opacity(0.5))
             .when(editable, |d| {
-                d.cursor_pointer()
-                    .hover(|d| d.border_color(rgb(if on { theme::accent() } else { theme::muted() })))
+                // Hover tints the row; only the support picked carries an outline.
+                d.cursor_pointer().hover(|d| if on { d } else { d.bg(rgb(theme::raised())) })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));

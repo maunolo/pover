@@ -64,24 +64,55 @@ impl MainWindow {
         let pct = if rows.is_empty() { 0. } else { count as f32 * 100. / rows.len() as f32 };
         let missed = rows.iter().zip(&got).filter(|(r, ok)| r.behind && !**ok).count();
 
+        // A total card is also a filter: a click lists only its rewards, a second click every kind again.
+        let kind_on = self.pages.rw_kind;
+        let kind_card = |k: u8, card: Div, cx: &Context<Self>| {
+            let on = kind_on == k;
+            div()
+                .id(("rw-kind", k as usize))
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|d| d.opacity(0.85))
+                .when(on, |d| d.border_1().border_color(rgb(theme::accent())))
+                .child(card)
+                .tooltip(tip(vec![
+                    tr!("Totals over Acts 1–6.").into(),
+                    if on { tr!("Click: show every kind again") } else { tr!("Click: list only these rewards") }.into(),
+                ]))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pages.rw_kind = if this.pages.rw_kind == k { 0 } else { k };
+                    cx.notify();
+                }))
+        };
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(
-                format!("{}/{}", passive.0, passive.1),
-                // Each book gives as many weapon set points: one count for both.
-                total_label(tr!("Passive points, and as many weapon set points"), passive.2),
-                theme::gold(),
+            .child(kind_card(
+                1,
+                stat_card(
+                    format!("{}/{}", passive.0, passive.1),
+                    // Each book gives as many weapon set points: one count for both.
+                    total_label(tr!("Passive points, and as many weapon set points"), passive.2),
+                    theme::gold(),
+                ),
+                cx,
             ))
-            .child(stat_card(
-                format!("{}/{}", spirit.0, spirit.1),
-                total_label(tr!("Spirit"), spirit.2),
-                theme::tag_town(),
+            .child(kind_card(
+                2,
+                stat_card(format!("{}/{}", spirit.0, spirit.1), total_label(tr!("Spirit"), spirit.2), theme::tag_town()),
+                cx,
             ))
-            .child(stat_card(
-                format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
-                tr!("Resist, life, mana, charms"),
-                theme::text(),
+            .child(kind_card(
+                3,
+                stat_card(
+                    format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
+                    tr!("Resist, life, mana, charms"),
+                    theme::text(),
+                ),
+                cx,
             ))
             // Opens the list of the missed ones.
             .child(
@@ -93,7 +124,12 @@ impl MainWindow {
                     .when(missed > 0, |d| d.cursor_pointer().hover(|d| d.opacity(0.85)))
                     .child(stat_card(
                         format!("{missed}"),
-                        if missed > 0 { tr!("Missed so far · click to see them") } else { tr!("Nothing missed so far") },
+                        // Missed is read from the guide: bonuses of the steps before yours.
+                        if missed > 0 {
+                            tr!("Missed so far · click to see them")
+                        } else {
+                            tr!("Nothing missed so far (by your guide step)")
+                        },
                         // Good news in green: grey would read as disabled.
                         if missed > 0 { theme::danger() } else { theme::good() },
                     ))
@@ -146,6 +182,12 @@ impl MainWindow {
             .iter()
             .enumerate()
             .filter(|(_, r)| act == 0 || r.bonus.act == act)
+            .filter(|(_, r)| match p.rw_kind {
+                1 => r.kind == BonusKind::Passive,
+                2 => r.kind == BonusKind::Spirit,
+                3 => !matches!(r.kind, BonusKind::Passive | BonusKind::Spirit | BonusKind::Other),
+                _ => true,
+            })
             .filter(|(i, r)| match p.rw_status {
                 1 => r.behind,
                 2 => !r.behind,
@@ -264,6 +306,7 @@ impl MainWindow {
         let more = !b.options.is_empty() || b.warn.is_some() || b.how.chars().count() > 150;
         let line = div()
             .id(("rw-row", i))
+            .group("rw-row")
             .flex()
             .items_start()
             .gap(px(8.))
@@ -286,16 +329,21 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            // Unlocks and pickups get colours of their own: grey would read as disabled.
-            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(
-                kind_label(r),
-                match (r.kind, kind_label(r) == tr!("Unlock")) {
-                    // Hues no other kind uses: blue is Resist's, yellow Passive's.
-                    (BonusKind::Other, true) => theme::text(),
-                    (BonusKind::Other, false) => 0xfdba74,
-                    _ => color,
-                },
-            )))
+            // Unlocks and pickups get colours of their own: grey would read as disabled. The Campaign page's tag
+            // style (capitals, semibold), so a kind reads the same on both pages.
+            .child(div().w(px(64.)).flex_none().flex().justify_center().child(
+                chip(
+                    kind_label(r).to_uppercase(),
+                    match (r.kind, kind_label(r) == tr!("Unlock")) {
+                        // Hues no other kind uses: blue is Resist's, yellow Passive's.
+                        (BonusKind::Other, true) => theme::text(),
+                        (BonusKind::Other, false) => 0xfdba74,
+                        _ => color,
+                    },
+                )
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(10.)),
+            ))
             // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
@@ -339,6 +387,7 @@ impl MainWindow {
                     .when(!open, |d| {
                         d.child(
                             div()
+                                .max_w(px(760.))
                                 .overflow_hidden()
                                 .line_clamp(2)
                                 .text_ellipsis()
@@ -360,8 +409,10 @@ impl MainWindow {
                         .py(px(1.))
                         .rounded(px(3.))
                         .text_size(px(11.))
-                        // Quiet until pointed at: ten of these must not be the loudest thing on the page.
+                        // Shown on the row under the mouse (and on the current one): ten of these must not be the
+                        // loudest thing on the page.
                         .text_color(rgb(theme::muted()))
+                        .when(!r.now, |d| d.opacity(0.).group_hover("rw-row", |d| d.opacity(1.)))
                         .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                         .child(tr!("Step →"))
                         .tooltip(tip(vec![tr!("Go to this step in the guide").into()]))

@@ -94,7 +94,7 @@ impl MainWindow {
 
         // All, the starred ones, then each kind that has searches.
         let mut filters =
-            vec![(LibFilter::All, tr!("All").to_string()), (LibFilter::Favorites, tr!("★ Favorites").into())];
+            vec![(LibFilter::All, tr!("All").to_string()), (LibFilter::Favorites, tr!("★ In quick menu").into())];
         for v in RegexView::ALL.into_iter().skip(1).chain([RegexView::Library]) {
             if saved.iter().any(|s| search_view(s) == v) {
                 filters.push((LibFilter::Of(v), kind_label(v).to_string()));
@@ -174,7 +174,7 @@ impl MainWindow {
         if shown.is_empty() {
             list = list.child(div().p(px(10.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(
                 if saved.is_empty() {
-                    tr!("No saved searches yet. Build one in the tabs above, or star a ready-made one below.")
+                    tr!("No saved searches yet. Build one in the tabs above, or add a ready-made one below.")
                 } else {
                     tr!("No saved search matches.")
                 },
@@ -194,7 +194,7 @@ impl MainWindow {
             .child(section_title(tr!("Quick menu")))
             .child(toggle(
                 "q-fav",
-                tr!("Only starred searches"),
+                tr!("Only searches marked ★"),
                 q.only_favorites,
                 flip(&st, |c| &mut c.regex.quick.only_favorites),
             ))
@@ -216,7 +216,7 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                "Your saved searches. Star the ones you want in the quick menu: press {} in game with a stash or vendor open and pick one with 1–9. Edit opens the builder a search was made in.",
+                "Your saved searches. Mark the ones you want in the quick menu with ★: press {} in game with a stash or vendor open and pick one with 1–9. Edit opens the builder a search was made in.",
                 if hotkey.is_empty() { tr!("the regex menu hotkey").to_string() } else { hotkey }
             )))
             .child(panel().child(quick))
@@ -244,6 +244,12 @@ impl MainWindow {
             .text_color(rgb(if s.fav { theme::gold() } else { theme::faint() }))
             .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if s.fav { "★" } else { "☆" })
+            .tooltip(tip(vec![if s.fav {
+                tr!("In the quick menu: click to take it out")
+            } else {
+                tr!("Click to add it to the quick menu")
+            }
+            .into()]))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state.update(cx, |s, cx| {
                     if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == fav_id) {
@@ -564,7 +570,7 @@ impl MainWindow {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
-                        .child(tr!("+ Library adds one to your searches above, starred for the quick menu.")),
+                        .child(tr!("+ Library adds one to your searches above, in the quick menu (★).")),
                 ),
         );
         for group in [LibraryGroup::Essentials, LibraryGroup::Weapons, LibraryGroup::OffHand] {
@@ -599,7 +605,7 @@ impl MainWindow {
                             .text_size(px(11.))
                             .text_color(rgb(theme::faint()))
                             .child(tr!("✓ In library"))
-                            .tooltip(tip(vec![tr!("Already in your searches above: star or delete it there.").into()]))
+                            .tooltip(tip(vec![tr!("Already in your searches above: mark it ★ or delete it there.").into()]))
                     } else {
                         div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(link(
                             ElementId::Name(format!("lib-star:{}", e.id).into()),
@@ -611,7 +617,7 @@ impl MainWindow {
                                     added
                                 });
                                 if added {
-                                    this.toast(tr!("Added to the library, starred."), theme::good(), cx);
+                                    this.toast(tr!("Added to the library and the quick menu."), theme::good(), cx);
                                 }
                             }),
                         ))

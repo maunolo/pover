@@ -156,7 +156,7 @@ impl Render for Hud {
                     && c >= top + 6
                 {
                     body = body
-                        .child(line(tr!("Level {}: this step is for level {} · › to catch up", c, top), theme::warn()));
+                        .child(line(tr!("You're level {}, this step is for level {}: press › to skip ahead.", c, top), theme::warn()));
                 }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
                 let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
@@ -294,10 +294,10 @@ impl Render for Hud {
                 let c = level.char_level.unwrap_or(0);
                 // The gap in words ("1 over": you're a level above the area), coloured as the Campaign page's verdict.
                 let text = match (level.area_level, level.diff) {
-                    (Some(a), Some(d)) if d > 0 => tr!("Lv. {} · area {} · {} over", c, a, d),
-                    (Some(a), Some(d)) if d < 0 => tr!("Lv. {} · area {} · {} under", c, a, -d),
-                    (Some(a), _) => tr!("Lv. {} · area {}", c, a),
-                    (None, _) => tr!("Lv. {}", c),
+                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {} over", c, a, d),
+                    (Some(a), Some(d)) if d < 0 => tr!("Level {} · area {} · {} under", c, a, -d),
+                    (Some(a), _) => tr!("Level {} · area {}", c, a),
+                    (None, _) => tr!("Level {}", c),
                 };
                 d.child(div().text_color(rgb(level_color(&level.state))).child(text))
             })
