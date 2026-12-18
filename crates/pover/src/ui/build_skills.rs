@@ -513,9 +513,10 @@ impl MainWindow {
         let index = g.index;
         let name = g.name.clone();
         let none = flat(g);
-        // No damage Path of Building can count: said in words (a lone dash read like the − buttons above it).
-        let (adds, color) = if none { (tr!("no dmg").to_string(), theme::faint()) } else { percent(g.adds_dps) };
-        let (adds_map, map_color) = if none { (tr!("no dmg").to_string(), theme::faint()) } else { percent(g.adds_map) };
+        // No damage Path of Building can count: said once in words across both columns (a lone dash read like the −
+        // buttons above it, the same words twice like a failed calculation); the row's hover says why.
+        let (adds, color) = if none { (String::new(), theme::faint()) } else { percent(g.adds_dps) };
+        let (adds_map, map_color) = if none { (String::new(), theme::faint()) } else { percent(g.adds_map) };
         let why = if none {
             vec![
                 SharedString::from(tr!("Path of Building counts no boss or map DPS from {}.", g.name)),
@@ -568,28 +569,42 @@ impl MainWindow {
             )
             .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
             .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint())))
-            .child(
-                div()
-                    .w(px(SUPPORT_COL))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(12.))
-                    .text_color(rgb(color))
-                    .child(adds),
-            )
-            .child(
-                div()
-                    .w(px(SUPPORT_COL))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(12.))
-                    .text_color(rgb(map_color))
-                    .child(adds_map),
-            )
+            .when(none, |d| {
+                d.child(
+                    div()
+                        .w(px(SUPPORT_COL * 2. + 7.))
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("not measured")),
+                )
+            })
+            .when(!none, |d| {
+                d.child(
+                    div()
+                        .w(px(SUPPORT_COL))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(color))
+                        .child(adds),
+                )
+                .child(
+                    div()
+                        .w(px(SUPPORT_COL))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(map_color))
+                        .child(adds_map),
+                )
+            })
             .when(editable, |d| {
                 d.child(
                     div()

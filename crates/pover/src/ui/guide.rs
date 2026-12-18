@@ -18,7 +18,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::build::{dropdown, saved_at, small, text};
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, icon_button, menu_panel, menu_row, primary_button, section_title};
+use crate::ui::widgets::{button, chip, icon_button, menu_panel, menu_row, primary_button, section_title, tip};
 
 /// The import box's input.
 const LINK_KEY: &str = "guide-link";
@@ -838,7 +838,8 @@ impl MainWindow {
             .child(div().px(px(8.)).pt(px(2.)).child(section_title(tr!("Your guides"))))
             .child(guides)
             .child(separator())
-            .child(div().px(px(8.)).child(section_title(tr!("Import a build: link or code"))))
+            // Another build: the guide followed is in the list above, its update in the row below.
+            .child(div().px(px(8.)).child(section_title(tr!("Import another build: link or code"))))
             .child(div().px(px(8.)).pb(px(4.)).child(import))
             .child(separator());
         if let Some((id, label, checked)) = update {
@@ -1235,11 +1236,12 @@ impl MainWindow {
             Box::new(move |s, t| s.guide_set_level(&state_id, i, t.trim().parse().ok())),
             cx,
         );
+        // Beside the box only when it says something: the guide's own value needs no words (its hover says it).
         let from = match (own, theirs) {
-            (Some(_), Some(l)) => small(tr!("yours; the guide says {}", l), theme::faint()),
-            (Some(_), None) => small(tr!("yours"), theme::faint()),
-            (None, Some(_)) => small(tr!("the guide's value · type another to change it"), theme::muted()),
-            (None, None) => small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()),
+            (Some(_), Some(l)) => Some(small(tr!("yours; the guide says {}", l), theme::faint())),
+            (Some(_), None) => Some(small(tr!("yours"), theme::faint())),
+            (None, Some(_)) => None,
+            (None, None) => Some(small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn())),
         };
         let reset_id = id.clone();
         let reset = own.is_some().then(|| {
@@ -1288,7 +1290,25 @@ impl MainWindow {
                     .flex_col()
                     .gap(px(2.))
                     .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::BOLD).child(title))
-                    .child(small(sub, theme::muted())),
+                    // The level it starts at, in the step's own line: a small box to change it.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(small(sub, theme::muted()))
+                            .child(small(tr!("· starts at"), theme::muted()))
+                            .child(
+                                div()
+                                    .id("guide-lv-box")
+                                    .w(px(48.))
+                                    .tooltip(tip(vec![tr!("The level this step starts at: the guide's, or type yours.").into()]))
+                                    .child(input),
+                            )
+                            .children(from)
+                            .children(reset),
+                    ),
             )
             // The character on the step's bar; a step with no end has no bar, the badge then.
             .map(|d| match bar {
@@ -1307,14 +1327,6 @@ impl MainWindow {
                 ))
             })
             .child(div().flex().gap(px(4.)).child(prev).child(next));
-        let level_line = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(small(tr!("Starts at level"), theme::muted()))
-            .child(div().w(px(56.)).child(input))
-            .child(from)
-            .children(reset);
         let body = self.guide_step_body(g, i, width, tree_h, cx);
         let drawer = self.guide_notes_drawer(g, i, cx);
         div()
@@ -1337,8 +1349,7 @@ impl MainWindow {
                     .pb(px(10.))
                     .border_b_1()
                     .border_color(rgb(theme::border()))
-                    .child(header)
-                    .child(level_line),
+                    .child(header),
             )
             .child(body.flex_1())
             .children(drawer)
@@ -1357,7 +1368,8 @@ impl MainWindow {
         });
         let pasted = match page {
             "guide-empty" => Some("https://maxroll.gg/poe2/build-guides/demo-amazon-leveling-guide"),
-            "guide-menu" => Some("https://pobb.in/3fKq9xLm2"),
+            // Another build than the one followed: the menu imports a new guide.
+            "guide-menu" => Some("https://pobb.in/Qm7xT2pLk"),
             _ => None,
         };
         if let Some(p) = pasted {

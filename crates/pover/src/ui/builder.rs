@@ -625,6 +625,12 @@ impl MainWindow {
                     t.name
                 )))
             })
+            // What Any or All finds, beside the switch (the searches column stays short enough for its first view).
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(if all {
+                tr!("All: items with every picked modifier.")
+            } else {
+                tr!("Any: items with at least one picked modifier.")
+            }))
             .when(multi, |d| d.child(tabs))
             .child(filter)
             .child(list)
@@ -678,18 +684,31 @@ impl MainWindow {
         }
         row = row.child(min);
         // A small action, framed like one: it adds the modifier to the other picked types that can roll it, named
-        // ("+ Rings") or counted; once it is on all of them, a quiet "✓ all types".
+        // ("+ Rings") or counted; once it is on all of them, a quiet "✓ on 2 types".
         let mut everywhere = div().w(px(92.)).flex_none().flex().justify_end();
         if multi {
             let missing = self.pages.builder.missing_on(&m.text);
             if missing.is_empty() {
+                // Said as what it is: picked on these types (named on hover), every picked one that can roll it.
+                let b = &self.pages.builder;
+                let on: Vec<SharedString> = b
+                    .types
+                    .iter()
+                    .filter_map(|id| catalog().get(id))
+                    .filter(|x| b.picked(&x.id).contains(&m.text))
+                    .map(|x| SharedString::from(type_label(x)))
+                    .collect();
+                let mut lines = vec![SharedString::from(tr!("Picked on:"))];
+                let label = if on.len() <= 1 { tr!("✓ only here").to_string() } else { tr!("✓ on {} types", on.len()) };
+                lines.extend(on);
+                lines.push(tr!("Every picked type that can roll it.").into());
                 everywhere = everywhere.child(
                     div()
                         .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
-                        .child(tr!("✓ all types"))
-                        .tooltip(tip(vec![tr!("On every picked type that can roll it.").into()])),
+                        .child(label)
+                        .tooltip(tip(lines)),
                 );
             } else {
                 let names: Vec<SharedString> = missing.iter().map(|t| SharedString::from(type_label(t))).collect();
@@ -784,6 +803,24 @@ impl MainWindow {
                             }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
+                    // At the limit: said beside the count, in the card's first line (a line under the text would fall
+                    // below the window's edge with the editing controls open), the whole of it on hover.
+                    .when(near, |d| {
+                        d.child(
+                            div()
+                                .id(ElementId::Name(format!("{id}:near").into()))
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::warn()))
+                                .child(tr!("at the limit"))
+                                .tooltip(tip(vec![if card == Card::Joined {
+                                    tr!("At the game's limit: one more pick will make it too long, then split it into a search per type.")
+                                } else {
+                                    tr!("At the game's limit: one more pick will make it too long.")
+                                }
+                                .into()])),
+                        )
+                    })
                     // Over the limit the game cuts the search: copying it is still possible, but said plainly.
                     .child(button(
                         ElementId::Name(id.into()),
@@ -803,13 +840,6 @@ impl MainWindow {
                     .child(regex_text(&s.text)),
             )
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
-            .when(near, |d| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::warn())).child(if card == Card::Joined {
-                    tr!("At the game's limit: one more pick will make it too long, then split it into a search per type.")
-                } else {
-                    tr!("At the game's limit: one more pick will make it too long.")
-                }))
-            })
             // How far over, what to drop, and (joined) the way out: a search per type.
             .when(s.too_long(), |d| {
                 d.child(
@@ -864,10 +894,15 @@ impl MainWindow {
             .child(level(tr!("Max required level"), self.search_input(REQ_KEY, tr!("any"), cx)));
         let editing = self.builder_editing(cx);
         let b = &self.pages.builder;
-        let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
+        let (joined, multi) = (b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
         // A joined search over the game's limit can't be saved: pasted, the game would cut its end off.
         let blocked = self.builder_joined(cx).is_some_and(|s| s.too_long());
+        // Left empty, the name it gets, as the other builders say it.
+        let suggested = (!searches.is_empty() && self.query("builder-name", cx).trim().is_empty()).then(|| {
+            let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+            save_name("", &names)
+        });
         let switch = |a: (&'static str, &'static str, bool),
                       b: (&'static str, &'static str, bool),
                       set: fn(&mut BuilderState, bool),
@@ -894,21 +929,18 @@ impl MainWindow {
                     }),
                 ))
         };
+        // What each way does, on hover: the cards under it show the result (one per type, or one for all).
         let join = switch(
             ("bld-each", tr!("Separate"), !joined),
             ("bld-joined", tr!("Joined"), joined),
             |b, on| b.joined = on,
             cx,
-        );
-        let mut hint = if all {
-            tr!("Items with every picked modifier.")
-        } else {
-            tr!("Items with at least one picked modifier.")
-        }
-        .to_string();
-        if joined {
-            hint = format!("{hint} {}", tr!("One search for every type, each with its own modifiers."));
-        }
+        )
+        .id("bld-join")
+        .tooltip(tip(vec![
+            tr!("Separate: a search for each type.").into(),
+            tr!("Joined: one search for every type, each with its own modifiers.").into(),
+        ]));
         let active = b.active.clone();
         let cards: Vec<Div> = match self.builder_joined(cx) {
             Some(s) => {
@@ -1123,9 +1155,14 @@ impl MainWindow {
                             cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
                         )),
                 )
+                .children(suggested.map(|name| {
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Saved as \"{}\" unless you type a name.", name))
+                }))
             })
             .children(cards)
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
             .child(pieces)
             .child(picked_chips)
             .when(multi && !joined, |d| {

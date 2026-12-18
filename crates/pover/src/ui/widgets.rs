@@ -170,7 +170,14 @@ pub fn choice(
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    choice_frame(id, on, on_click).child(label.into())
+    // The picked one says so with a ✓ as well as its colour: in themes whose accent sits near a game colour
+    // (Ember's copper, a custom accent) the shape still tells picked from not.
+    choice_frame(id, on, on_click)
+        .gap(px(4.))
+        .when(on, |d| {
+            d.child(div().font_family(theme::FONT_SYMBOL).text_size(px(10.)).text_color(rgb(theme::accent())).child("✓"))
+        })
+        .child(label.into())
 }
 
 fn choice_frame(
@@ -295,14 +302,15 @@ pub fn segmented(id: &'static str, options: Vec<Segment>) -> Div {
                 .flex()
                 .items_center()
                 .when(i < last, |d| d.border_r_1().border_color(rgb(theme::border_hi())))
-                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.3)) } else { rgba(0) })
+                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.38)) } else { rgba(0) })
                 // The picked one also gets an accent bar along its bottom: a fill alone barely shows on the violet
                 // (Twilight) and blue (Frost) surfaces.
                 .when(on, |d| {
                     d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(rgb(theme::accent())))
                 })
                 .text_size(px(12.))
-                .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
+                // White on the fill (not the accent's light tint): the picked one reads brightest in every theme.
+                .text_color(rgb(if on { theme::text() } else { theme::muted() }))
                 .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .cursor_pointer()
                 .hover(|d| d.text_color(rgb(theme::text())))

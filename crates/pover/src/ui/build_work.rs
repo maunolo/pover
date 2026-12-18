@@ -19,12 +19,12 @@ use pover_core::trade::{self, ListedItem, SellerStatus};
 use crate::images::Picture;
 use crate::pob::upgrades::{Upgrade, UpgradePhase, Upgrades};
 use crate::theme;
-use crate::ui::build::{BuildMenu, BuildView, delta, dropdown, focus_label, num, pob_rarity, small, text};
+use crate::ui::build::{BuildView, delta, focus_label, num, pob_rarity, small, text};
 use crate::ui::icons;
 use crate::ui::inventory::{art, item_lines, rarity};
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, link, menu_row, primary_button, segmented, select_box, tip};
+use crate::ui::widgets::{button, chip, choice, link, primary_button, segmented, tip};
 use crate::win32::window::open_external;
 
 type Pics = HashMap<Picture, PathBuf>;
@@ -154,6 +154,45 @@ fn gains(slot: &SlotCompare, focus: UpgradeFocus) -> Div {
             .child(dps),
         _ => row.child(dps).child(gain(tr!("Map DPS"), delta(slot.map.before.dps(), slot.map.after.dps()))).child(ehp),
     }
+}
+
+/// The resistances an item would take under their cap, each with its new value, cap and change ("Lightning",
+/// 45, 75, -16). Chaos is left out for Chaos Inoculation (life 1 with energy shield), where it doesn't matter.
+fn uncapped(slot: &SlotCompare) -> Vec<(&'static str, i64, i64, i64)> {
+    let (was, now) = (&slot.boss.before, &slot.boss.after);
+    let ci = now.get("Life").is_some_and(|l| l <= 1.) && now.get("EnergyShield").is_some_and(|e| e > 0.);
+    let mut out = Vec::new();
+    for (label, key) in [
+        (tr!("Fire"), "FireResist"),
+        (tr!("Cold"), "ColdResist"),
+        (tr!("Lightning"), "LightningResist"),
+        (tr!("Chaos"), "ChaosResist"),
+    ] {
+        if ci && key == "ChaosResist" {
+            continue;
+        }
+        let (Some(w), Some(v)) = (was.get(key), now.get(key)) else { continue };
+        let cap = now.get(&format!("{key}Max")).unwrap_or(75.).round() as i64;
+        let (w, v) = (w.round() as i64, v.round() as i64);
+        if v < cap && v < w {
+            out.push((label, v, cap, v - w));
+        }
+    }
+    out
+}
+
+/// Under a card's gains, in red: each resistance it would take under its cap ("Lightning 45/75 (−16)").
+fn uncapped_line(list: &[(&'static str, i64, i64, i64)]) -> Option<Div> {
+    (!list.is_empty()).then(|| {
+        let said: Vec<String> =
+            list.iter().map(|(l, v, cap, d)| format!("{l} {v}/{cap} ({})", format!("{d}").replace('-', "−"))).collect();
+        div()
+            .px(px(8.))
+            .pt(px(5.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::danger()))
+            .child(tr!("Under the cap: {}", said.join(" · ")))
+    })
 }
 
 /// A weapon's DPS on its card, as the game's tooltip puts it first: the total, then its physical and elemental parts.
@@ -382,7 +421,6 @@ impl MainWindow {
             }),
             cx,
         );
-        let focus_menu = (self.pages.pob_menu == Some(BuildMenu::Focus)).then(|| self.pob_focus_menu(summary, cx));
         let s = self.state.read(cx);
         let capped = s.config.pob.upgrade_max.is_some();
         let u = &s.pob.upgrades;
@@ -463,18 +501,33 @@ impl MainWindow {
                 }
             })
         };
-        let focus_box = select_box(
-            "pob-focus-box",
-            focus_label(focus, speed_kind.as_deref()),
-            None,
-            focus_menu.is_some(),
-            cx.listener(|this, _, _, cx| this.pob_toggle_menu(BuildMenu::Focus, cx)),
-        );
-        let focus_box = dropdown(focus_box, focus_menu);
+        // What to look for: the same chips as the item's card, a click searching again with the new aim.
+        let mut look = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(div().pr(px(2.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Look for")));
+        for f in UpgradeFocus::ALL {
+            look = look.child(choice(
+                ("pob-up-focus", f as usize),
+                focus_label(f, speed_kind.as_deref()),
+                focus == f,
+                cx.listener(move |this, _, _, cx| {
+                    if this.state.read(cx).pob.upgrades.focus == f {
+                        return;
+                    }
+                    this.pages.pob_preview = None;
+                    this.state.update(cx, |s, cx| {
+                        s.pob_upgrade_focus(f, cx);
+                        s.pob_upgrade_search(cx);
+                    });
+                }),
+            ));
+        }
         let controls: Vec<AnyElement> = vec![
             crumb("pob-crumb-upgrades", tr!("Upgrades for your {}", label)).on_click(close).into_any_element(),
             div().flex_1().into_any_element(),
-            focus_box.into_any_element(),
             // The top price, kept on one line.
             div()
                 .flex()
@@ -504,47 +557,79 @@ impl MainWindow {
             }),
         );
 
-        // What was found, how it is ranked, and where to see the search.
+        // What was found, how it is ranked, and where to see the search: one row, its sentence wrapping in the middle
+        // and the search's two links kept together at its end.
         let has_mods = mods.is_some();
+        let aim = focus_label(focus, speed_kind.as_deref()).to_lowercase();
+        let rule = focus_rule(focus);
+        let said = found.map(|n| {
+            if ranked.is_empty() {
+                tr!("{} found on trade", n).to_string()
+            } else {
+                tr!("{} found on trade · best first for {}", n, aim).to_string()
+            }
+        });
         let info = div()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(px(8.))
             .child(div().flex_none().child(search))
             .children(status.map(|c| div().flex_none().child(c)))
-            .children(found.map(|n| {
-                small(
-                    if ranked.is_empty() {
-                        tr!("{} found on trade", n)
-                    } else {
-                        tr!("{} found on trade · ranked by {} (the % on each card) · click one to see its changes in the stats", n, focus_rule(focus))
-                    },
-                    theme::faint(),
-                )
-                .min_w(px(0.))
-            }))
-            .when(!searched && !busy, |d| {
-                d.child(
-                    small(
-                        tr!("Path of Building weighs every mod this slot can roll for your build, and the trade site finds items with several of the best."),
-                        theme::faint(),
-                    )
-                    .min_w(px(0.)),
-                )
-            })
-            .child(div().flex_1())
-            .when(has_mods, |d| {
-                d.child(link(
-                    "pob-up-mods",
-                    if show_mods { tr!("Hide the mods searched") } else { tr!("Mods searched") },
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.pob_up_mods = !this.pages.pob_up_mods;
-                        cx.notify();
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .children(said.map(|t| small(t, theme::faint()).min_w(px(0.))))
+                    // How the ranking weighs the changes, a hover away.
+                    .when(!ranked.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .id("pob-up-rule")
+                                .flex_none()
+                                .px(px(5.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(rgb(theme::border_hi()))
+                                .text_size(px(10.))
+                                .text_color(rgb(theme::muted()))
+                                .child("?")
+                                .tooltip(tip(vec![
+                                    tr!("How the cards are ranked").into(),
+                                    tr!("By {}: the % on each card. Click a card to try it in the stats.", rule).into(),
+                                ])),
+                        )
+                    })
+                    .when(!searched && !busy, |d| {
+                        d.child(
+                            small(
+                                tr!("Path of Building weighs every mod this slot can roll for your build, and the trade site finds items with several of the best."),
+                                theme::faint(),
+                            )
+                            .min_w(px(0.)),
+                        )
                     }),
-                ))
-            })
-            .children(page.map(|url| link("pob-up-site", tr!("Open on the trade site"), move |_, _, _| open_external(&url))));
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .when(has_mods, |d| {
+                        d.child(link(
+                            "pob-up-mods",
+                            if show_mods { tr!("Hide the mods searched") } else { tr!("Mods searched") },
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.pob_up_mods = !this.pages.pob_up_mods;
+                                cx.notify();
+                            }),
+                        ))
+                    })
+                    .children(page.map(|url| link("pob-up-site", tr!("Open on the trade site"), move |_, _, _| open_external(&url)))),
+            );
 
         // The cards: the item worn, then the best upgrades first.
         let cols = if width >= 860. {
@@ -617,6 +702,7 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(10.))
+            .child(look)
             .child(info)
             .when(show_mods, |d| d.children(mods))
             .children(problem)
@@ -646,15 +732,7 @@ impl MainWindow {
                         .flex_wrap()
                         .items_center()
                         .gap(px(10.))
-                        .child(div().flex_1().min_w(px(200.)).child(text(say, theme::muted())))
-                        // The other things to look for, a click away.
-                        .when(none_better, |d| {
-                            d.child(link(
-                                "pob-up-other-focus",
-                                tr!("Look for something else…"),
-                                cx.listener(|this, _, _, cx| this.pob_toggle_menu(BuildMenu::Focus, cx)),
-                            ))
-                        }),
+                        .child(div().flex_1().min_w(px(200.)).child(text(say, theme::muted()))),
                 )
             })
             .child(grid)
@@ -666,29 +744,6 @@ impl MainWindow {
                 ))
             });
         (controls, body)
-    }
-
-    /// What an upgrade should improve, as a menu.
-    fn pob_focus_menu(&mut self, summary: &Summary, cx: &mut Context<Self>) -> Div {
-        let focus = self.state.read(cx).pob.upgrades.focus;
-        let mut menu = self.pob_menu_box(220., cx);
-        for f in UpgradeFocus::ALL {
-            menu = menu.child(menu_row(
-                ("pob-focus", f as usize),
-                focus_label(f, summary.speed_kind.as_deref()),
-                None,
-                focus == f,
-                cx.listener(move |this, _, _, cx| {
-                    this.pob_close_menu(cx);
-                    this.pages.pob_preview = None;
-                    this.state.update(cx, |s, cx| {
-                        s.pob_upgrade_focus(f, cx);
-                        s.pob_upgrade_search(cx);
-                    });
-                }),
-            ));
-        }
-        menu
     }
 
     /// An upgrade found: what it would change, its mods, its price and how to buy it. A click tries it in the stats.
@@ -705,6 +760,11 @@ impl MainWindow {
         let color = rarity_color(&l.item.rarity);
         let file = listed_art(&l.item).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
         let icon = inventory::base_class(&l.item.base).and_then(icons::icon);
+        // A resistance it would take under its cap, said on the card (the stats say it only while it's tried).
+        let under = match &up.compare {
+            Some(Ok(c)) => c.slots.first().map(uncapped).unwrap_or_default(),
+            _ => Vec::new(),
+        };
         let middle = match &up.compare {
             None => Some(div().px(px(8.)).py(px(6.)).child(small(tr!("Comparing…"), theme::faint()))),
             Some(Err(e)) => Some(div().px(px(8.)).py(px(6.)).child(small(e.clone(), theme::warn()))),
@@ -712,7 +772,7 @@ impl MainWindow {
                 None => Some(
                     div().px(px(8.)).py(px(6.)).child(small(tr!("Your build can't use this item."), theme::warn())),
                 ),
-                Some(s) => Some(gains(s, focus)),
+                Some(s) => Some(div().flex().flex_col().child(gains(s, focus)).children(uncapped_line(&under))),
             },
         };
         let price = l
@@ -776,7 +836,11 @@ impl MainWindow {
             // A rank only for a real upgrade; one worse overall says so. Both with the overall score the ranking uses
             // (the rule is said above the cards): a card losing effective HP can still rank first, and says by how much.
             badge: match up.score(focus) {
-                Some(s) if s > 0.0 => Some((format!("#{} · {}", i + 1, overall(s)), theme::accent())),
+                // One that uncaps a resistance keeps its rank but not the accent, unless only damage was looked for.
+                Some(s) if s > 0.0 => Some((
+                    format!("#{} · {}", i + 1, overall(s)),
+                    if under.is_empty() || focus == UpgradeFocus::Damage { theme::accent() } else { theme::warn() },
+                )),
                 // "Worse overall": its gains and losses together, as the weighing picked counts them.
                 Some(s) => Some((format!("{} · {}", tr!("worse overall").to_uppercase(), overall(s)), theme::faint())),
                 None => None,

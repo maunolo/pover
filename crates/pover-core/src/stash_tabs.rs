@@ -199,6 +199,9 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
         format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
     } else if v >= 9.95 {
         format!("{:.0}", v.round())
+    } else if (0.95..1.0).contains(&v) {
+        // Just under 1: "0.96", not a "1" that the tag's dim look (under 1 ex) would contradict.
+        format!("{v:.2}")
     } else if v >= 0.095 {
         format!("{v:.1}").trim_end_matches(".0").to_string()
     } else if v > 0.0 {
@@ -312,6 +315,8 @@ mod tests {
         assert_eq!(price_tag(51.8, ex), ("52".into(), "div"));
         assert_eq!(price_tag(9.96, ex), ("10".into(), "div"));
         assert_eq!(price_tag(9.9, ex), ("9.9".into(), "div"));
+        // Just under 1 ex: two decimals, never a "1" in the dim look of the cheap tags.
+        assert_eq!(price_tag(0.96 / 400.0, ex), ("0.96".into(), "ex"));
         assert!(passes_min(0.01, ex, 4.0));
         assert!(!passes_min(0.001, ex, 4.0));
         assert!(!passes_min(0.0, ex, 0.0));

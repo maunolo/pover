@@ -268,7 +268,8 @@ impl Render for Hud {
             .border_color(rgb(theme::border()))
             .font_family(theme::FONT_MONO)
             .text_size(sz(12.))
-            .when(show_timer, |d| {
+            // A timer not started has no time to show: its state says it once, at the right.
+            .when(show_timer && status != TimerStatus::Idle, |d| {
                 let running = status == TimerStatus::Running;
                 d.child(
                     div()
@@ -296,7 +297,8 @@ impl Render for Hud {
                 // Over the area is a pacing hint for a speedrun (the area gives less than the next one would), not
                 // an experience penalty: said as what to do.
                 let text = match (level.area_level, level.diff) {
-                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {} over: move on", c, a, d),
+                    // As the Campaign page says it ("Ahead: move on").
+                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {}", c, a, level.state_label()),
                     (Some(a), Some(d)) if d < 0 => tr!("Level {} · area {} · {} under", c, a, -d),
                     (Some(a), _) => tr!("Level {} · area {}", c, a),
                     (None, _) => tr!("Level {}", c),
@@ -311,7 +313,7 @@ impl Render for Hud {
                     (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::warn())),
                     (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::warn())),
                     (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
-                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::faint())),
+                    (TimerStatus::Idle, _) => Some((format!("⏱ {}", tr!("Not started")), theme::faint())),
                 };
                 // A status in words, not a button: it can't be clicked.
                 d.children(

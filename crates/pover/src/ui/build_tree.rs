@@ -562,6 +562,13 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                     radius_px(n.kind, place.zoom)
                 };
                 let origin = point(at.x - line.width / 2., at.y + px(r + 3.));
+                // A name the canvas's edge would cut ("Dis…") isn't drawn: whole names only.
+                if origin.x - px(3.) < b.left()
+                    || origin.x + line.width + px(3.) > b.right()
+                    || origin.y + px(14.) > b.bottom()
+                {
+                    continue;
+                }
                 window.paint_quad(fill(
                     Bounds::new(point(origin.x - px(3.), origin.y), gpui::size(line.width + px(6.), px(14.))),
                     rgba(theme::with_alpha(BACKDROP, 0.82)),
@@ -690,7 +697,10 @@ impl MainWindow {
                 .px(px(6.))
                 .py(px(3.))
                 .rounded(px(6.))
-                .bg(rgba(theme::with_alpha(theme::panel(), 0.85)))
+                // Solid: the faded nodes under it don't show through.
+                .bg(rgb(theme::panel()))
+                .border_1()
+                .border_color(rgb(theme::border()))
                 .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(label.to_string()))
         };
         let options = div()

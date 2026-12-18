@@ -107,8 +107,10 @@ impl MainWindow {
             });
 
         let status_text = match (status, reason) {
-            // The card above says it already.
-            (TimerStatus::Idle, _) if run.is_none() => String::new(),
+            // Before any run: how one starts, beside the button that starts it.
+            (TimerStatus::Idle, _) if run.is_none() => {
+                tr!("Press Start, or just enter Act 1: the timer starts on its own.").to_string()
+            }
             (TimerStatus::Idle, _) => tr!("Stopped").to_string(),
             (TimerStatus::Running, _) => tr!("Running").into(),
             (TimerStatus::Finished, _) => tr!("Finished").into(),
@@ -200,7 +202,7 @@ impl MainWindow {
             .child(div().w(px(50.)).child(tr!("Act")))
             .child(div().flex_1().child(tr!("Progress")))
             .child(div().w(px(96.)).mr(px(16.)).flex().justify_end().child(tr!("Steps")))
-            .child(div().w(px(TIME_W)).child(tr!("Current")))
+            .child(div().w(px(TIME_W)).child(tr!("This run")))
             .child(div().w(px(TIME_W)).child(tr!("Record")))
             .child(div().w(px(TIME_W)).child(tr!("Difference")));
         let table_rows = acts.iter().map(|r| {
@@ -235,7 +237,8 @@ impl MainWindow {
                 // The bar fills its column up to the step count, so no gap opens between them.
                 .child(div().flex_1().min_w(px(0.)).map(|d| {
                     if r.total > 0 {
-                        d.child(progress_bar(pct, if r.done == r.total { theme::good() } else { theme::accent() }))
+                        // A finished act in a quiet tone: green and red are kept for the time differences.
+                        d.child(progress_bar(pct, if r.done == r.total { theme::muted() } else { theme::accent() }))
                     } else {
                         d.text_size(px(11.))
                             .text_color(rgb(theme::faint()))
@@ -349,7 +352,7 @@ impl MainWindow {
                         .child(section_title(tr!("Time per act")))
                         .child(div().flex_1())
                         .child(div().size(px(8.)).bg(rgb(theme::accent())))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Current")))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("This run")))
                         .child(div().size(px(8.)).bg(rgba(record_color)))
                         .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Record"))),
                 )
@@ -394,7 +397,7 @@ impl MainWindow {
             .child(div().w(px(120.)).flex_none().child(tr!("Started")))
             .child(div().w(px(110.)).flex_none().child(tr!("Character")))
             .child(div().w(px(70.)).flex_none().child(tr!("Total")))
-            .child(div().w(px(70.)).flex_none())
+            .child(div().w(px(70.)).flex_none().child(tr!("Result")))
             .children((1..=last_act).map(|a| div().w(px(SPLIT_W)).flex_none().child(tr!("Act {}", a))))
             .child(div().flex_1());
         let past = history.iter().map(|r| {
@@ -437,15 +440,20 @@ impl MainWindow {
                     }
                 }))
                 .child(div().flex_1())
-                .child(button(
-                    gpui::ElementId::Name(key.clone().into()),
-                    if armed { tr!("Delete? Click again") } else { "✕" },
-                    cx.listener(move |this, _, _, cx| {
+                // A quiet ✕ (deleting is the rarest thing done here), a button asking again once clicked.
+                .map(|d| {
+                    let on_click = cx.listener(move |this, _, _, cx| {
                         if this.confirmed(&key, cx) {
                             this.state.update(cx, |s, cx| s.delete_run(&id, cx));
                         }
-                    }),
-                ))
+                    });
+                    let el_id = gpui::ElementId::Name(format!("runs-del:{}", r.id).into());
+                    if armed {
+                        d.child(button(el_id, tr!("Delete? Click again"), on_click))
+                    } else {
+                        d.child(crate::ui::widgets::icon_button(el_id, "✕", on_click))
+                    }
+                })
         });
         let past_panel = panel()
             .gap(px(2.))
@@ -467,7 +475,7 @@ impl MainWindow {
                         .text_size(px(12.))
                         .text_color(rgb(theme::muted()))
                         .child(tr!(
-                            "No past runs yet. Press Start: each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them."
+                            "No past runs yet. Each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them."
                         )),
                 )
             })

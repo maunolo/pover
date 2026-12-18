@@ -471,41 +471,46 @@ impl MainWindow {
             .gap(px(8.))
             .child(div().min_w(px(0.)).truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(title.clone()))
             .child(div().id("loot-status").child(status).tooltip(tip(vec![hint.clone().into()])))
-            .when(warn_old, |d| {
+            // Made before 1.0, said once: the note under this line while it shows; once put away, this chip (a
+            // click brings the note back).
+            .when(old && dismissed, |d| {
                 d.child(
                     div()
                         .id("loot-old")
                         .cursor_pointer()
                         .child(chip(tr!("⚠ made before 1.0"), theme::warn()))
-                        // What can go wrong, then the fix: said on hover, the fix's button a click away.
+                        // What can go wrong, then the fix: said on hover, the note a click away.
                         .tooltip(tip(vec![
                             tr!("Made before Path of Exile 2 1.0").into(),
                             tr!("1.0 split shields into Targes, Bucklers and Tower & Crest Shields, and added currencies: an older filter's rules can miss them, so some drops show plain or not at all.").into(),
-                            tr!("Fix: get a fresh copy on FilterBlade (Save & Sync), then Look for a newer copy. Your edits stay. Click for more.").into(),
+                            tr!("Fix: get a fresh copy on FilterBlade (Save & Sync), then Look again. Your edits stay. Click for the note.").into(),
                         ]))
                         .on_click(cx.listener(|_, _, _, cx| {
-                            CARD_OPEN.with(|c| c.set(true));
+                            OLD_DISMISSED.with(|d| *d.borrow_mut() = None);
                             cx.notify();
                         })),
                 )
             })
-            // Every filter-level action in this one bar: looking for a newer copy too.
-            .child(
-                div()
-                    .id("loot-refresh-tip")
-                    .tooltip(tip(vec![
-                        tr!("Look in the game's filter folder again").into(),
-                        tr!("Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.")
-                            .into(),
-                    ]))
-                    .child(link(
-                        "loot-refresh",
-                        tr!("↻ Look for a newer copy"),
-                        cx.listener(|this, _, _, cx| {
-                            this.state.update(cx, |s, cx| s.loot_open(cx));
-                        }),
-                    )),
-            )
+            // Every filter-level action in this one bar: looking in the folder again too (in the note instead while
+            // the 1.0 note shows, as its fix's last step).
+            .when(!warn_old, |d| {
+                d.child(
+                    div()
+                        .id("loot-refresh-tip")
+                        .tooltip(tip(vec![
+                            tr!("Look in the game's filter folder again").into(),
+                            tr!("Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.")
+                                .into(),
+                        ]))
+                        .child(link(
+                            "loot-refresh",
+                            tr!("↻ Look again"),
+                            cx.listener(|this, _, _, cx| {
+                                this.state.update(cx, |s, cx| s.loot_open(cx));
+                            }),
+                        )),
+                )
+            })
             .child(div().flex_1())
             // The edits list opens and closes here (Save already says how many).
             .when(edits > 0, |d| {
@@ -555,9 +560,17 @@ impl MainWindow {
                     .items_center()
                     .gap(px(8.))
                     .child(small(
-                        tr!("Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look for a newer copy: your edits stay."),
+                        tr!("⚠ Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look again: your edits stay."),
                         theme::warn(),
                     ).flex_1())
+                    // The fix's last step in the note itself.
+                    .child(link(
+                        "loot-old-look-short",
+                        tr!("↻ Look again"),
+                        cx.listener(|this, _, _, cx| {
+                            this.state.update(cx, |s, cx| s.loot_open(cx));
+                        }),
+                    ))
                     .child(link(
                         "loot-old-hide-short",
                         tr!("Hide this note"),
@@ -610,7 +623,7 @@ impl MainWindow {
                             // The fix's last step right here: after the fresh copy, look for it.
                             .child(button(
                                 "loot-old-look",
-                                tr!("↻ Look for a newer copy"),
+                                tr!("↻ Look again"),
                                 cx.listener(|this, _, _, cx| {
                                     this.state.update(cx, |s, cx| s.loot_open(cx));
                                 }),
@@ -725,9 +738,9 @@ impl MainWindow {
                 });
                 // Before any import it's the way out when the filter isn't listed: a button.
                 if first {
-                    button("loot-files-again-first", tr!("Look again"), again).into_any_element()
+                    button("loot-files-again-first", tr!("↻ Look again"), again).into_any_element()
                 } else {
-                    link("loot-files-again", tr!("Look again"), again).into_any_element()
+                    link("loot-files-again", tr!("↻ Look again"), again).into_any_element()
                 }
             });
         let missing = note(
@@ -1191,7 +1204,7 @@ impl MainWindow {
         let tier_name = t.name.clone();
         controls = controls.child(button(
             id("look"),
-            if look_open { tr!("Look ▲") } else { tr!("Look ▼") },
+            if look_open { tr!("Look ▴") } else { tr!("Look ▾") },
             cx.listener(move |this, _, _, cx| {
                 this.pages.loot_look = if this.pages.loot_look.as_deref() == Some(tier_name.as_str()) {
                     None

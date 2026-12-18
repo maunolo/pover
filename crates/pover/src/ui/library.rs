@@ -592,7 +592,6 @@ impl MainWindow {
                     // What it looks for: the item class, or the stat for the essentials.
                     .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
                     .child(one_line(div().flex_1().min_w(px(0.))).text_size(px(12.)).child(e.name.clone()))
-                    .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Copy")))
                     .tooltip(tip(vec![
                         e.name.clone().into(),
                         e.desc.clone().into(),
@@ -616,13 +615,14 @@ impl MainWindow {
                     .child(if held {
                         div()
                             .id(ElementId::Name(format!("lib-held:{}", e.id).into()))
-                            .size(px(22.))
+                            .flex_none()
+                            .h(px(22.))
+                            .px(px(4.))
                             .flex()
                             .items_center()
-                            .justify_center()
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::good()))
-                            .child("✓")
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("In library"))
                             .tooltip(tip(vec![tr!("Already in your searches above: mark it ★ or delete it there.").into()]))
                     } else {
                         div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(icon_button(

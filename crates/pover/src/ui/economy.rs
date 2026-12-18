@@ -118,13 +118,24 @@ fn bars(values: &[f64], width: f32, height: f32, color: u32) -> Div {
     chart
 }
 
-/// Like [`format_number`], with two significant digits under 0.01 (a chaos orb in divine orbs).
+/// Like [`format_amount`] (thousands grouped, as in the table), with two significant digits under 0.01 (a chaos
+/// orb in divine orbs).
 fn amount_label(v: f64) -> String {
     if v > 0.0 && v < 0.01 {
         let digits = (-v.log10()).ceil() as usize + 1;
         format!("{v:.digits$}")
     } else {
-        format_number(v)
+        format_amount(v)
+    }
+}
+
+/// A rate with its hundredths up to 100 ("11.03"): the figures beside it are worked out from it, so a reader who
+/// divides one by the other gets the same answer (246 / 11.03 = 22.3, not 246 / 11 = 22.4).
+fn rate_label(v: f64) -> String {
+    if v.abs() < 100.0 {
+        format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        format_amount(v)
     }
 }
 
@@ -232,12 +243,12 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 .child(value_label(item.divine, rates)),
         );
     if let Some(r) = rates {
-        let mut worth = vec![format!("{} div", format_number(item.divine))];
+        let mut worth = vec![format!("{} div", format_amount(item.divine))];
         if r.exalted > 0.0 && item.id != "exalted" {
-            worth.push(format!("{} ex", format_number(item.divine * r.exalted)));
+            worth.push(format!("{} ex", format_amount(item.divine * r.exalted)));
         }
         if r.chaos > 0.0 && item.id != "chaos" {
-            worth.push(format!("{} chaos", format_number(item.divine * r.chaos)));
+            worth.push(format!("{} chaos", format_amount(item.divine * r.chaos)));
         }
         card = card.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(worth.join(" · ")));
         if item.divine > 0.0 && item.divine < 1.0 {
@@ -422,12 +433,12 @@ impl MainWindow {
             line
         };
         let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
-            let mut divine = vec![format!("{} ex", format_number(r.exalted))];
+            let mut divine = vec![format!("{} ex", format_amount(r.exalted))];
             if r.chaos > 0.0 {
-                divine.push(format!("{} chaos", format_number(r.chaos)));
+                divine.push(format!("{} chaos", format_amount(r.chaos)));
             }
             div().flex().flex_col().gap(px(6.)).child(rate_line("Divine Orb", divine)).when(r.chaos > 0.0, |d| {
-                d.child(rate_line("Chaos Orb", vec![format!("{} ex", format_number(r.exalted / r.chaos))]))
+                d.child(rate_line("Chaos Orb", vec![format!("{} ex", rate_label(r.exalted / r.chaos))]))
             })
         });
 
@@ -741,8 +752,8 @@ impl MainWindow {
                             .flex()
                             .justify_end()
                             .text_size(px(if few { 11. } else { 12. }))
-                            .text_color(rgb(color))
-                            .when(low, |d| d.opacity(0.55))
+                            // Few traded: the change in grey, not green or red (it may be a handful of trades).
+                            .text_color(rgb(if low { theme::muted() } else { color }))
                             .child(change)
                             .when(low, |d| {
                                 d.tooltip(tip(vec![

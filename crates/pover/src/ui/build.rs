@@ -37,8 +37,6 @@ pub(crate) enum BuildMenu {
     Build,
     /// The main skill.
     Skill,
-    /// What an upgrade should improve.
-    Focus,
     /// The group whose gems the Skills tab shows.
     Gems,
 }

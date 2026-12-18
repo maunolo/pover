@@ -2000,7 +2000,11 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ListedWithin::AnyTime => tr!("any age").to_string(),
         listed => listed.label().to_lowercase(),
     });
-    summary.push(p.priced.label().to_lowercase());
+    // Short in the line ("ex or div"): the chips under it spell it out.
+    summary.push(match p.priced {
+        PricedIn::ExaltedOrDivine => tr!("ex or div").to_string(),
+        priced => priced.label().to_lowercase(),
+    });
     if q.has_quality20() && q.at_quality20 {
         summary.push(tr!("at 20% quality").to_string());
     }
@@ -2029,8 +2033,15 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                 "▸"
             }))
             .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Filters")))
-            // Wraps to a second line rather than cutting the last choice (often the one just changed).
-            .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(theme::muted())).child(summary))
+            // One line, so the row keeps its height in every state; a cut summary ends in "…" and the whole of it
+            // is on hover (the chips are a click away).
+            .child(
+                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
+                    .text_size(px(11.5))
+                    .text_color(rgb(theme::muted()))
+                    .child(summary.clone()),
+            )
+            .tooltip(crate::ui::widgets::tip(vec![summary.into()]))
             .children(lc.pob_chip.take())
             .on_click(move |_, _, cx| toggle(cx)),
     );
@@ -2388,7 +2399,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         if let Some(n) = stack_size(&p.item) {
             left = left.child(small(
                 tr!(
-                    "Selling your {}: about {} {} at the cheapest asks ({} × {} {})",
+                    "Selling your {}: about {} {} at the cheapest price ({} × {} {})",
                     n,
                     format_number(lo * f64::from(n)),
                     unit,

@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString, Stateful,
+    InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Window, WindowControlArea, div, px, rgb, rgba,
 };
 use pover_core::config::{ChatMacro, Config};
@@ -242,6 +242,10 @@ pub(crate) struct Pages {
     pub settings_scroll: gpui::ScrollHandle,
     /// Help page scroll (the bench shows its end: the pages and the links).
     pub help_scroll: gpui::ScrollHandle,
+    /// The Campaign step list's scroll, and the step it was last brought into view for: the current step is in view
+    /// when the page opens and when the guide moves on, even far down an act.
+    pub steps_scroll: gpui::ScrollHandle,
+    pub steps_scrolled: Option<String>,
     /// Settings: the index entry last picked (drawn as the current one).
     pub settings_section: Option<usize>,
     /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
@@ -311,6 +315,8 @@ impl Default for Pages {
             pob_skill_scroll_due: false,
             settings_scroll: Default::default(),
             help_scroll: Default::default(),
+            steps_scroll: Default::default(),
+            steps_scrolled: None,
             settings_section: None,
             loot_scrolled: None,
             pob_menu_scroll: Default::default(),
@@ -594,7 +600,7 @@ impl MainWindow {
             }
             _ => {}
         }
-        // Three finished runs (the second the record) and one paused in Act 3, its guide on Act 3's first step.
+        // Three finished runs (the second the record) and one paused in Act 3, its guide 6 steps into Act 3.
         if page == "runs-history" {
             self.state.update(cx, |s, cx| {
                 use pover_core::timer::TimerRun;
@@ -616,7 +622,7 @@ impl MainWindow {
                 s.timer.state.run = Some(run(0, [1380., 1935., 640., 0., 0., 0.], false));
                 s.timer.state.current_act = 3;
                 s.timer.state.manual_pause = true;
-                if let Some(id) = s.data.steps.iter().find(|st| st.act == 3).map(|st| st.id.clone()) {
+                if let Some(id) = s.data.steps.iter().filter(|st| st.act == 3).nth(6).map(|st| st.id.clone()) {
                     s.guide_go_to(&id, cx);
                 }
                 cx.notify();
@@ -1143,6 +1149,11 @@ impl MainWindow {
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
         let done_in_act = in_act.iter().filter(|(i, _)| *i < view.index || view.finished).count();
+        // The current step's row in this act's list (none when another act is shown), to bring it into view.
+        let current_row = in_act
+            .iter()
+            .position(|(i, _)| *i == view.index && !view.finished)
+            .map(|k| (format!("{act}:{}", in_act[k].1.id), k));
         // The count, then ‹ › to move the guide by hand (as the HUD's keys do).
         let (back_state, on_state) = (self.state.clone(), self.state.clone());
         let step_nav = |id: &'static str, glyph: &'static str, why: SharedString, on: Box<dyn Fn(&mut App)>| {
@@ -1276,7 +1287,8 @@ impl MainWindow {
                             .text_color(rgb(if done { theme::muted() } else { theme::text() }))
                             .child({
                                 let title = running_text(&st.title);
-                                if current { highlighted(&title, range) } else { highlighted(&title, None) }
+                                // The boss or place to find, on every step still to do (done ones stay plain).
+                                if done { highlighted(&title, None) } else { highlighted(&title, range) }
                             }),
                     )
                     .child(
@@ -1294,7 +1306,12 @@ impl MainWindow {
                 && !done
                 && let Some(n) = st.notes.first()
             {
-                text = text.child(one_line(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(running_text(n))));
+                text = text.child(one_line(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(with_menu_key(&running_text(n), &s.config.hotkeys.regex_menu)),
+                ));
             }
             if !current {
                 let bonuses = bonuses_of(s.data, st);
@@ -1357,7 +1374,8 @@ impl MainWindow {
                 // A bullet only for a list: one note reads as a sentence, as on the other steps.
                 let list = st.notes.len() > 1;
                 for n in &st.notes {
-                    let n = if list { format!("· {}", running_text(n)) } else { running_text(n) };
+                    let n = with_menu_key(&running_text(n), &s.config.hotkeys.regex_menu);
+                    let n = if list { format!("· {n}") } else { n };
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(n));
                 }
                 for (n, o) in st.optionals.iter().enumerate().filter(|_| show_optionals) {
@@ -1382,10 +1400,11 @@ impl MainWindow {
                             .gap(px(8.))
                             .text_size(px(12.))
                             .child(div().text_color(rgb(theme::gold())).child(tr!("◆ Vendor")))
+                            // The Regex page's own word for the searches F6 pastes.
                             .child(div().text_color(rgb(theme::muted())).child(if favs == 1 {
-                                tr!("1 favorite search").to_string()
+                                tr!("1 search in the quick menu").to_string()
                             } else {
-                                tr!("{} favorite searches", favs)
+                                tr!("{} searches in the quick menu", favs)
                             }))
                             .child(link(
                                 "vendor-open",
@@ -1487,6 +1506,7 @@ impl MainWindow {
                             .flex_col()
                             .gap(px(1.))
                             .pb(px(24.))
+                            .track_scroll(&self.pages.steps_scroll)
                             .children(rows),
                     )
                     .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
@@ -1495,6 +1515,19 @@ impl MainWindow {
                         gpui::linear_color_stop(rgb(theme::bg()), 1.),
                     ))),
             );
+
+        // The current step in view, with the step before it above: when the page opens far into an act and when
+        // the guide moves on. GPUI scrolls with the rows' places from the frame before, so it waits for a frame
+        // that has placed them.
+        if let Some((key, k)) = current_row
+            && self.pages.steps_scrolled.as_deref() != Some(key.as_str())
+        {
+            if self.pages.steps_scroll.bounds_for_item(k).is_some() {
+                self.pages.steps_scroll.scroll_to_top_of_item(k.saturating_sub(1));
+                self.pages.steps_scrolled = Some(key);
+            }
+            cx.notify();
+        }
 
         let side = div()
             .w(px(230.))
@@ -1779,21 +1812,35 @@ impl MainWindow {
                     .text_color(rgb(theme::faint()))
                     .child(tr!("The current step and the timer in a small window over the game.")),
             )
-            // How to show or hide it from the game: its key, or where to set one.
+            // How to show or hide it from the game: the label on its own line, then the key (or "No key set") with
+            // the link right after it, so nothing wraps mid-sentence.
+            .child(
+                div()
+                    .pl(px(36.))
+                    .pt(px(2.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(tr!("Show / hide in game")),
+            )
             .child(
                 div()
                     .pl(px(36.))
                     .flex()
-                    .items_start()
-                    .gap_x(px(6.))
+                    .items_center()
+                    .gap_x(px(8.))
                     .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
-                    // The sentence wraps in its own box (a long translation stays inside the card), the link beside it.
-                    .child(div().flex_1().min_w(px(0.)).child(if key.trim().is_empty() {
-                        tr!("Show / hide in game: no key set.").to_string()
+                    .child(if key.trim().is_empty() {
+                        div().text_color(rgb(theme::muted())).child(tr!("No key set"))
                     } else {
-                        tr!("Show / hide in game: {}", key)
-                    }))
+                        div()
+                            .px(px(5.))
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_color(rgb(theme::border()))
+                            .bg(rgb(theme::panel_hi()))
+                            .text_color(rgb(theme::text()))
+                            .child(key.clone())
+                    })
                     .child(crate::ui::widgets::link(
                         "o-hud-key",
                         if key.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
@@ -1807,7 +1854,7 @@ impl MainWindow {
 
 impl MainWindow {
     /// Regex page: the library, and a builder for each kind of search (tabs with their icons).
-    fn regex_page(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn regex_page(&mut self, cx: &mut Context<Self>) -> Div {
         let view = self.pages.regex_view;
         let tabs = div().flex().flex_wrap().gap(px(4.)).children(RegexView::ALL.map(|v| {
             let id = ElementId::Name(format!("rx-tab:{v:?}").into());
@@ -1825,11 +1872,12 @@ impl MainWindow {
                 self.mod_regex_view(view.mod_kind().unwrap_or(ModKind::Base), cx)
             }
         };
-        div()
+        let page = div()
             .id("regex-page")
             .size_full()
             .overflow_y_scroll()
             .p(px(10.))
+            .pb(px(28.))
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -1841,7 +1889,16 @@ impl MainWindow {
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Regex")))
                     .child(tabs),
             )
-            .child(body)
+            .child(body);
+        // A fade over the window's bottom edge: the builders go on below (the page scrolls), and a row cut there
+        // reads as cut, not as the whole thing.
+        div().relative().size_full().child(page).child(
+            div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                gpui::linear_color_stop(rgb(theme::bg()), 1.),
+            )),
+        )
     }
 
     /// Copies every saved search as one line of text, to share.
@@ -2001,8 +2058,9 @@ impl MainWindow {
                         div()
                             .pl(px(28.))
                             .text_size(px(12.))
-                            .text_color(rgb(if bad { theme::warn() } else { theme::text() }))
-                            .child(w)
+                            // A warning in its colour; a hint (the F5 note) as the page's quiet hints are.
+                            .text_color(rgb(if bad { theme::warn() } else { theme::muted() }))
+                            .child(if bad { w } else { format!("ⓘ {w}") })
                     })),
             );
         }
@@ -2122,7 +2180,8 @@ impl MainWindow {
                     )
                     .child(link(
                         "mc-keys",
-                        if hotkey.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
+                        // The same words as the F5 row's link.
+                        if hotkey.trim().is_empty() { tr!("Set a key") } else { tr!("Change key") },
                         cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
                     ))
                     .child(div().flex_1())
@@ -2305,7 +2364,7 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
                     .items_center()
                     .text_size(px(11.))
                     .text_color(rgb(theme::faint()))
-                    .child(tr!("1-9 send · ↑↓ Enter · Esc close")),
+                    .child(tr!("1–9 send · ↑↓ Enter · Esc close")),
             ),
     )
     // The hideout key works without the menu: its own line under it.
@@ -2318,7 +2377,7 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
                 .gap(px(8.))
                 .text_size(px(12.))
                 .child(div().font_family(theme::FONT_MONO).font_weight(FontWeight::BOLD).text_color(rgb(theme::accent_hi())).child(hideout.to_string()))
-                .child(div().flex_1().text_color(rgb(theme::muted())).child(tr!("Go to hideout, without the menu")))
+                .child(div().flex_1().text_color(rgb(theme::muted())).child(tr!("Go to hideout")))
                 .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child("/hideout")),
         )
     })
@@ -2326,6 +2385,16 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
 
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {
     chip(text.to_string(), if ok { theme::good() } else { theme::danger() })
+}
+
+/// A guide note that names the regex menu, with the menu's key after it ("The regex menu (F6) pastes…"), so the tip
+/// says which key to press. Unchanged without a key or without the words.
+fn with_menu_key(text: &str, key: &str) -> String {
+    let words = tr!("The regex menu");
+    if key.trim().is_empty() || !text.contains(words) {
+        return text.to_string();
+    }
+    text.replacen(words, &tr!("The regex menu ({})", key.trim()), 1)
 }
 
 /// Guide text as a sentence reads in English: "follow the river to the Red Vale", not "to The Red Vale" (the area's

@@ -51,8 +51,8 @@
   "Move here": "Mover para cá",
   "minimal": "mínimo",
   "Shown": "Visível",
-  "Look ▲": "Aparência ▲",
-  "Look ▼": "Aparência ▼",
+  "Look ▴": "Aparência ▴",
+  "Look ▾": "Aparência ▾",
   "Look like:": "Igual a:",
   "No sound": "Sem som",
   "No minimap icon": "Sem ícone no minimapa",
@@ -128,7 +128,6 @@
   "Save {} edits for the game": "Salvar {} edições para o jogo",
   "Look in the game's filter folder again": "Procurar de novo na pasta de filtros do jogo",
   "Looked in {}": "Procurado em {}",
-  "Look again": "Procurar de novo",
   "Not listed? After \"Save & Sync\" on FilterBlade, start the game once so it downloads the filter; or put a downloaded .filter file in this folder. Then press Look again.": "Não está na lista? Depois de \"Save & Sync\" no FilterBlade, abra o jogo uma vez para ele baixar o filtro; ou coloque um arquivo .filter baixado nesta pasta. Depois clique em Procurar de novo.",
   "The game's alert sound {} (of its 16) at volume {} of 300: it plays when such an item drops.": "O som de alerta {} do jogo (de 16), no volume {} de 300: toca quando um item assim cai.",
   "A sound of the game's: {}, at volume {} of 300.": "Um som do jogo: {}, no volume {} de 300.",
@@ -162,7 +161,7 @@
   "{}: tier {} looks different": "{}: tier {} com outra aparência",
   "{} {} {}": "{} de {} de {}",
   "Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.": "Encontra uma cópia mais nova do seu filtro (aí aparece Atualizar) ou filtros adicionados depois. Suas edições ficam.",
-  "↻ Look for a newer copy": "↻ Procurar uma cópia mais nova",
+  "↻ Look again": "↻ Procurar de novo",
   "NeverSink filter {}": "filtro NeverSink {}",
   "the game uses it": "o jogo usa este",
   "not picked in game": "não escolhido no jogo",
@@ -176,7 +175,7 @@
   "as hidden tiers look:": "como os tiers ocultos:",
   "Hidden tier": "Tier oculto",
   "1.0 split shields into Targes, Bucklers and Tower & Crest Shields, and added currencies: an older filter's rules can miss them, so some drops show plain or not at all.": "A 1.0 dividiu os escudos em Tarjas, Broquéis e Escudos (torre e brasão), e adicionou moedas: as regras de um filtro antigo podem não pegá-los, e alguns drops aparecem sem destaque ou nem aparecem.",
-  "Fix: get a fresh copy on FilterBlade (Save & Sync), then Look for a newer copy. Your edits stay. Click for more.": "Para corrigir: pegue uma cópia nova no FilterBlade (Save & Sync) e depois Procurar uma cópia mais nova. Suas edições ficam. Clique para mais.",
+  "Fix: get a fresh copy on FilterBlade (Save & Sync), then Look again. Your edits stay. Click for the note.": "Para corrigir: pegue uma cópia nova no FilterBlade (Save & Sync) e depois Procurar de novo. Suas edições ficam. Clique para ver o aviso.",
   "Hidden tiers' looks:": "Visuais dos tiers ocultos:",
   "Made before Path of Exile 2 1.0": "Feito antes do Path of Exile 2 1.0",
   "Sound, icon, beam:": "Som, ícone, feixe:",
@@ -192,5 +191,5 @@
   "The edits, each with its undo": "As edições, cada uma com seu desfazer",
   "♪ Sound {}": "♪ Som {}",
   "Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. A fresh copy from FilterBlade (Save & Sync) has them.": "Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Uma cópia nova do FilterBlade (Save & Sync) tem tudo isso.",
-  "Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look for a newer copy: your edits stay.": "Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Pegue uma cópia nova no FilterBlade e depois Procurar uma cópia mais nova: suas edições ficam."
+  "⚠ Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look again: your edits stay.": "⚠ Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Pegue uma cópia nova no FilterBlade e depois Procurar de novo: suas edições ficam."
 }

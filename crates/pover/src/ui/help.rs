@@ -109,7 +109,7 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
             ),
         ),
         (game, Input::Keys("Ctrl+F  Ctrl+V"), tr!("Pastes a search Pover copied into the stash or vendor search.")),
-        (game, Input::Mouse(tr!("Tray icon")), tr!("Left click opens Pover, right click shows the menu.")),
+        (game, Input::Mouse(tr!("Click the tray icon")), tr!("Left click opens Pover, right click shows the menu.")),
         (price, Input::Mouse(tr!("Click a line")), tr!("Searches for that line, or drops it.")),
         (
             price,
@@ -124,7 +124,7 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
         (price, Input::Mouse(tr!("Drag the header")), tr!("Moves the price check, or the campaign HUD.")),
         (
             campaign,
-            Input::Mouse(tr!("The ‹ › buttons")),
+            Input::Mouse(tr!("Click ‹ or ›")),
             tr!("On the Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand."),
         ),
         (craft, Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Undoes a step, or takes it again.")),
@@ -136,8 +136,10 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
         (
             tree,
             Input::Mouse(tr!("Drag · wheel")),
-            tr!("Moves it, zooms in or out. ◎ your tree, ✦ your ascendancy, ⤢ the whole tree."),
+            tr!("Moves it, zooms in or out."),
         ),
+        // The tree's three view buttons, drawn as they are on the tree.
+        (tree, Input::Mouse("◎   ✦   ⤢"), tr!("Your tree, your ascendancy, the whole tree.")),
         (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
     ]
 }
@@ -317,20 +319,26 @@ impl MainWindow {
 
         // What each page is for; a name opens its page.
         // First on the page, in two columns: what Pover has, for a new player.
+        // Read down each column, in the sidebar's order.
+        let all_pages = pages(trade_on);
+        let half = all_pages.len().div_ceil(2);
+        let mut page_cols = vec![Vec::new(), Vec::new()];
+        for (i, (tab, name, text)) in all_pages.into_iter().enumerate() {
+            page_cols[usize::from(i >= half)].push(key_row(
+                div().child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
+                    this.tab = tab;
+                    cx.notify();
+                }))),
+                KEY_W,
+                None,
+                text,
+            ));
+        }
         let page_list = panel().child(section_title(tr!("Pages · click one to open it"))).child(
-            div().flex().flex_wrap().gap_y(px(2.)).children(pages(trade_on).into_iter().enumerate().map(
-                |(i, (tab, name, text))| {
-                    div().w_1_2().pr(px(12.)).child(key_row(
-                        div().child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
-                            this.tab = tab;
-                            cx.notify();
-                        }))),
-                        KEY_W,
-                        None,
-                        text,
-                    ))
-                },
-            )),
+            div()
+                .flex()
+                .gap(px(12.))
+                .children(page_cols.into_iter().map(|col| div().flex_1().min_w(px(0.)).flex().flex_col().gap_y(px(2.)).children(col))),
         );
 
         let links = [
@@ -344,9 +352,9 @@ impl MainWindow {
         let (open_dir, copy_dir) = (dir.clone(), dir.clone());
         let links = panel()
             .child(section_title(tr!("Links")))
-            // Two columns: the card ends with the column of keys beside it, its folder row in view.
+            // Three columns across the page's foot, under both columns of keys.
             .child(div().flex().flex_wrap().gap_y(px(6.)).children(links.into_iter().map(|(id, label, url)| {
-                div().w_1_2().child(link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.)))
+                div().w_1_3().child(link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.)))
             })))
             // The label and the button on one line, the folder on its own below (a path breaks badly).
             .child(
@@ -395,20 +403,8 @@ impl MainWindow {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(px(8.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
-                    .child(
-                        div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
-                            .child(concat!("Pover v", env!("CARGO_PKG_VERSION"))),
-                    ),
-            )
+            // The version is in the title bar already.
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
             .child(page_list)
             .child(
                 div()
@@ -417,7 +413,9 @@ impl MainWindow {
                     .gap(px(8.))
                     // The hotkeys on the left; the other keys and the links on the right.
                     .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys))
-                    .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other).child(links)),
+                    .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other)),
             )
+            // The links across the whole width: the two columns above end at about the same height.
+            .child(links)
     }
 }

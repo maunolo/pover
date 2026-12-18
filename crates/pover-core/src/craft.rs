@@ -469,6 +469,18 @@ pub struct DefenceValue {
     pub value: f64,
 }
 
+/// One defence's total, step by step: (base + flat) x (1 + increased %) x (1 + quality %).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DefenceBreakdown {
+    pub defence: Defence,
+    pub base: f64,
+    pub flat: f64,
+    /// Increased %, all lines added together.
+    pub increased: f64,
+    pub quality: u32,
+    pub value: f64,
+}
+
 /// What adds to the item's defences: a modifier, an enchantment or a socketed augment (by position), or the quality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DefenceSource {
@@ -1322,6 +1334,36 @@ pub fn omen_why_not(o: Omen, item: &CraftItem) -> Option<&'static str> {
     if o == Omen::Sanctification && item.rarity != Rarity::Rare {
         return Some(tr!("Works on rare items only."));
     }
+    // Omens that pick a side: adding needs room on it, removing needs a modifier there that can go.
+    if item.rarity != Rarity::Normal {
+        use Omen::*;
+        let side = match o {
+            SinistralExaltation | SinistralNecromancy | SinistralErasure | SinistralAnnulment
+            | SinistralCrystallisation => Some(PREFIX),
+            DextralExaltation | DextralNecromancy | DextralErasure | DextralAnnulment | DextralCrystallisation => {
+                Some(SUFFIX)
+            }
+            _ => None,
+        };
+        if let Some(side) = side {
+            let adds = matches!(o, SinistralExaltation | DextralExaltation | SinistralNecromancy | DextralNecromancy);
+            if adds && !item.room(side) {
+                return Some(if side == PREFIX {
+                    tr!("No room for another prefix on the item.")
+                } else {
+                    tr!("No room for another suffix on the item.")
+                });
+            }
+            let allowed = if side == PREFIX { [true, false] } else { [false, true] };
+            if !adds && item.removable(allowed).is_empty() {
+                return Some(if side == PREFIX {
+                    tr!("No prefix on the item that can be removed.")
+                } else {
+                    tr!("No suffix on the item that can be removed.")
+                });
+            }
+        }
+    }
     None
 }
 
@@ -1766,17 +1808,41 @@ impl CraftItem {
         })
     }
 
-    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
-        let stats = base_stats(&self.base);
+    /// The flat and increased amounts the item's local lines add to each defence, without those of `skip`.
+    fn defence_adds(&self, skip: Option<DefenceSource>) -> ([f64; 5], [f64; 5]) {
         let mut flat = [0.0; 5];
         let mut inc = [0.0; 5];
-        let lines = self.local_lines(skip);
-        for line in &lines {
+        for line in &self.local_lines(skip) {
             for (d, f, p) in local_defence(line) {
                 flat[d as usize] += f;
                 inc[d as usize] += p;
             }
         }
+        (flat, inc)
+    }
+
+    /// How each defence's total is made: (base + flat) x (1 + increased) x (1 + quality), the way the game counts it.
+    pub fn defence_breakdown(&self) -> Vec<DefenceBreakdown> {
+        let stats = base_stats(&self.base);
+        let (flat, inc) = self.defence_adds(None);
+        let values = self.defence_values(None);
+        Defence::ALL
+            .into_iter()
+            .filter(|d| d.of(&stats) > 0.0 && *d != Defence::Block)
+            .map(|d| DefenceBreakdown {
+                defence: d,
+                base: d.of(&stats),
+                flat: flat[d as usize],
+                increased: inc[d as usize],
+                quality: self.item_quality,
+                value: values[d as usize],
+            })
+            .collect()
+    }
+
+    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
+        let stats = base_stats(&self.base);
+        let (flat, inc) = self.defence_adds(skip);
         let quality = if skip == Some(DefenceSource::Quality) { 0 } else { self.item_quality };
         let mut out = [0.0; 5];
         for d in Defence::ALL {
@@ -1816,6 +1882,33 @@ impl CraftItem {
             }
             _ => m.lines(),
         }
+    }
+
+    /// The modifier's lines with their ranges as the catalyst quality makes them ("+(96-118)" for "+(80-99)" at
+    /// 20%), rounded down as the game does; `None` when the quality doesn't enhance it.
+    pub fn boosted_text(&self, m: &CraftMod) -> Option<Vec<String>> {
+        let (d, (_, q)) = (m.def()?, self.quality?);
+        if !self.enhanced(m) {
+            return None;
+        }
+        let boost = |v: &str, dec: usize| {
+            let scale = 10f64.powi(dec as i32);
+            let x = v.parse::<f64>().unwrap_or(0.) * (1.0 + f64::from(q) / 100.0) * scale;
+            format_value((x.abs() + 1e-9).floor().copysign(x) / scale, dec)
+        };
+        Some(
+            d.text
+                .iter()
+                .map(|l| {
+                    RANGE
+                        .replace_all(l, |c: &regex::Captures| {
+                            let dec = decimals(&c[1]).max(decimals(&c[2]));
+                            format!("({}-{})", boost(&c[1], dec), boost(&c[2], dec))
+                        })
+                        .into_owned()
+                })
+                .collect(),
+        )
     }
 
     /// Whether the catalyst quality enhances this modifier.
@@ -3654,6 +3747,39 @@ mod tests {
         assert!(!lords.is_empty());
         assert!(lords.iter().all(|g| g.tiers.iter().all(|&(id, w)| w == 0 && rings.desecrated.contains(&id))));
         assert_eq!(rings.tier(rings.desecrated[0]).map(|(t, _)| t >= 1), Some(true));
+    }
+
+    /// Omens that pick a side are greyed when that side is full (adding) or has nothing removable (removing).
+    #[test]
+    fn side_omens_need_their_side() {
+        let mut rng = Rng::new(5);
+        let mut it = rare("rings", 2, &mut rng);
+        while it.count(PREFIX) < it.max(PREFIX) {
+            it = it.apply(&Action::Exalted(Grade::Normal), &with(&[Omen::SinistralExaltation]), &mut rng).unwrap().item;
+        }
+        assert!(omen_why_not(Omen::SinistralNecromancy, &it).is_some());
+        assert!(omen_why_not(Omen::SinistralExaltation, &it).is_some());
+        assert!(omen_why_not(Omen::SinistralAnnulment, &it).is_none());
+        if it.count(SUFFIX) < it.max(SUFFIX) {
+            assert!(omen_why_not(Omen::DextralNecromancy, &it).is_none());
+        }
+        if it.count(SUFFIX) == 0 {
+            assert!(omen_why_not(Omen::DextralAnnulment, &it).is_some());
+        }
+    }
+
+    /// The defence breakdown's steps give the total the item shows.
+    #[test]
+    fn defence_breakdown_adds_up() {
+        let mut rng = Rng::new(3);
+        for id in ["body_armours_str", "boots_dex", "helmets_str_int"] {
+            let Some(_) = data().kinds.iter().position(|k| k.id == id) else { continue };
+            let it = rare(id, 6, &mut rng);
+            for b in it.defence_breakdown() {
+                let raw = (b.base + b.flat) * (1.0 + b.increased / 100.0) * (1.0 + f64::from(b.quality) / 100.0);
+                assert!((raw - b.value).abs() <= 0.5 + 1e-6, "{id} {:?}: {raw} vs {}", b.defence, b.value);
+            }
+        }
     }
 
     /// The bone odds against many desecrations: how often each modifier is among the choices, and a target.

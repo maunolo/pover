@@ -482,6 +482,10 @@ fn waystone(
     });
     // Its rarity in words too (magic waystones can still be made rare, rares desecrated), the title in its colour.
     let rarity_word = match rarity {
+        // In the line's own language: an English line keeps "Rare" whatever the client (no "Raro · Area level").
+        "Magic" | "Rare" | "Unique" | "Normal" if pover_core::i18n::lang() == pover_core::i18n::Lang::En => {
+            Some(rarity.to_string())
+        }
         "Magic" | "Rare" | "Unique" | "Normal" => Some(pover_core::i18n::game_word(&rarity.to_lowercase())),
         _ => None,
     };
@@ -533,18 +537,26 @@ fn waystone(
     card = card.child(profiles);
     let tiles: Vec<&str> = info.summary.iter().take(3).map(|st| st.prop.as_str()).collect();
     if !info.summary.is_empty() {
-        card = card.child(div().flex().gap(px(4.)).children(
-            info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
-        ));
-        // What a tile's mark means, once: a tile without one isn't a farm criterion of the profile.
-        if info.summary.iter().take(3).any(|st| st.ok.is_some()) {
-            card = card.child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!("★ met · ☆ not met · no mark: not in your farm profile")),
-            );
-        }
+        // What a tile's mark means, on hover: a tile without one isn't a farm criterion of the profile. Kept out of
+        // the card, which is read in a second.
+        let marked = info.summary.iter().take(3).any(|st| st.ok.is_some());
+        card = card.child(
+            div()
+                .id("ws-tiles")
+                .flex()
+                .gap(px(4.))
+                .children(
+                    info.summary
+                        .iter()
+                        .take(3)
+                        .map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
+                )
+                .when(marked, |d| {
+                    d.tooltip(crate::ui::widgets::tip(vec![
+                        tr!("★ met · ☆ not met · no mark: not in your farm profile").into(),
+                    ]))
+                }),
+        );
     }
     // What it's run for first, right under the tiles that carry it; then what to watch out for.
     if v.farm_hits > 0 || !v.wanted.is_empty() {
@@ -576,6 +588,7 @@ fn waystone(
         card = card
             .child(
                 div()
+                    .id("ws-danger")
                     .flex()
                     .gap(px(4.))
                     .text_size(px(12.))
@@ -586,16 +599,11 @@ fn waystone(
                         tr!("1 dangerous modifier").to_string()
                     } else {
                         tr!("{} dangerous modifiers", v.key.len())
-                    }),
+                    })
+                    // What the number in the chip means, on hover (as the ★ legend of the tiles).
+                    .tooltip(crate::ui::widgets::tip(vec![tr!("☠ 1–3: how much your risk profile fears it").into()])),
             )
-            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())))
-            // What the number in the chip means, once (as the ★ legend does for the tiles).
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!("☠ 1–3: how much your risk profile fears it")),
-            );
+            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())));
     }
     let more = v.rest.len() + neutral.len() + info.unknown.len();
     if more > 0 {
@@ -712,7 +720,7 @@ impl Render for ItemPopup {
             sub.push(tr!("Item level {}", l));
         }
         if let Some(q) = item.quality {
-            sub.push(format!("Q {q}%"));
+            sub.push(tr!("Quality {}%", q));
         }
         // What the item rolled, so it needn't be opened to remember: a weapon's DPS and its first modifiers.
         let mut rolled: Vec<Div> = Vec::new();
@@ -720,11 +728,12 @@ impl Render for ItemPopup {
             let mut parts = Vec::new();
             for (v, label) in [(p, "pDPS"), (e, "eDPS"), (c, "cDPS")] {
                 if v > 0.0 {
-                    parts.push(format!("{} {label}", pover_core::trade::format_number(v.round())));
+                    // As the price check writes it (cut to the tenth): "79.9 pDPS" in both windows.
+                    parts.push(format!("{} {label}", pover_core::trade::format_number(v)));
                 }
             }
             if parts.len() > 1 {
-                parts.insert(0, format!("{} DPS", pover_core::trade::format_number((p + e + c).round())));
+                parts.insert(0, format!("{} DPS", pover_core::trade::format_number(pover_core::trade::floor_tenth(p + e + c))));
             }
             // What a buyer weighs next: the speed and the critical chance, as the tooltip writes them.
             if let Some(aps) = item.property("Attacks per Second") {
@@ -940,12 +949,12 @@ impl Render for ItemPopup {
                                 }
                             },
                         ));
-                    // What a click on them does, under them (a column beside them would be too narrow to read).
+                    // What a click on them does, in one short line under them.
                     let row = div().flex().flex_col().gap(px(2.)).child(row).child(
                         div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("⇄ judges again with your next profile · ↗ opens the Maps page")
+                            tr!("Click a profile to try your next one")
                         } else {
-                            tr!("↗ opens the Maps page: with a second profile, a click here judges again with it")
+                            tr!("Profiles are made on the Maps page")
                         }),
                     );
                     d.child(waystone(s, info, &card.item.rarity, v, expanded, row, toggle))

@@ -181,7 +181,11 @@ impl MainWindow {
                 d.child(
                     button(
                         "history-clear",
-                        if clear_armed { tr!("Clear every check? Click again") } else { tr!("Clear all") },
+                        if clear_armed {
+                            tr!("Delete all {} checks? Click again", total)
+                        } else {
+                            tr!("Clear all").to_string()
+                        },
                         cx.listener(move |this, _, _, cx| {
                             if this.confirmed("history-clear", cx) {
                                 this.pages.history_open.clear();
@@ -189,8 +193,8 @@ impl MainWindow {
                             }
                         }),
                     )
-                    // A danger action: red text, a red frame once armed.
-                    .text_color(rgb(theme::danger()))
+                    // Quiet until clicked (a page mostly for reading); then the danger colour, asking once more.
+                    .text_color(rgb(if clear_armed { theme::danger() } else { theme::muted() }))
                     .when(clear_armed, |b| b.border_color(rgb(theme::danger()))),
                 )
             });
@@ -318,13 +322,26 @@ impl MainWindow {
             facts.push(small(text, theme::faint()));
         }
         let mut facts_row = div().flex().flex_wrap().items_center().gap(px(6.));
+        // Each "·" goes with the fact after it: a wrapped line starts with "· 37 offers", never ends on a lone "·".
         for (n, f) in facts.into_iter().enumerate() {
-            if n > 0 {
-                facts_row = facts_row.child(small("·", theme::faint()));
-            }
-            facts_row = facts_row.child(f);
+            facts_row = facts_row.child(if n > 0 {
+                div().flex().items_center().gap(px(6.)).child(small("·", theme::faint())).child(f)
+            } else {
+                f
+            });
         }
         let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
+        // The first two lines searched, their text only ("+42% to Critical Damage Bonus"), then how many more.
+        let mut searched: Vec<String> = Vec::new();
+        if !r.bulk {
+            let texts: Vec<&str> = r.lines.iter().map(|l| l.rfind(" (").map_or(l.as_str(), |at| &l[..at])).collect();
+            searched.extend(texts.iter().take(2).map(|t| t.to_string()));
+            if texts.len() > 2 {
+                if let Some(last) = searched.last_mut() {
+                    *last = tr!("{} · +{} more", last, texts.len() - 2);
+                }
+            }
+        }
         let url = r.url.clone();
         let del = st.clone();
         // Delete sits in the opened row, away from the row's link and chevron, and asks once more: a check
@@ -381,7 +398,8 @@ impl MainWindow {
             )
             .child(
                 div()
-                    .flex_1()
+                    .w(px(300.))
+                    .flex_none()
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
@@ -407,6 +425,17 @@ impl MainWindow {
                         chip(r.value_label(), theme::muted())
                     })
                     .child(facts_row),
+            )
+            // What was searched, in short (its first lines, without their bounds): two checks of the same base read
+            // apart without opening them. The whole list is in the opened row.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .children(searched.into_iter().map(|l| small(l, theme::muted()).truncate())),
             )
             .child(
                 div()

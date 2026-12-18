@@ -125,7 +125,7 @@ impl MainWindow {
             ))
             .child(kind_card(
                 2,
-                stat_card(format!("{}/{}", spirit.0, spirit.1), total_label(tr!("Spirit"), spirit.2), theme::tag_town()),
+                stat_card(format!("{}/{}", spirit.0, spirit.1), total_label(tr!("Spirit from quests"), spirit.2), theme::tag_town()),
                 cx,
             ))
             .child(kind_card(
@@ -420,7 +420,7 @@ impl MainWindow {
                     .when(!open, |d| {
                         d.child(
                             div()
-                                .max_w(px(760.))
+                                .max_w(px(860.))
                                 .overflow_hidden()
                                 .line_clamp(2)
                                 .text_ellipsis()

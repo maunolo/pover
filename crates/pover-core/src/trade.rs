@@ -450,12 +450,16 @@ pub fn format_number(v: f64) -> String {
 
 // ---------------------------------------------------------------- item → query
 
-/// A DPS as the line shows it: whole, as the trade site's minimum box takes it ("83" for 83.7), so the line and
-/// the exact minimum under it show the same number.
-/// A DPS as the trade site lists it: whole, or with its tenth ("80", "83.9").
+/// A DPS as the trade site lists it: whole, or with its tenth ("80", "83.8"), cut and not rounded, so the
+/// minimum under it never asks for more than the item has.
 fn dps_number(v: f64) -> String {
-    let t = (v * 10.0).round() / 10.0;
+    let t = floor_tenth(v);
     if t.fract() == 0.0 { format!("{t:.0}") } else { format!("{t:.1}") }
+}
+
+/// Down to the tenth: 79.95 → 79.9. A hair of slack keeps 72.0 (stored as 71.99999…) whole.
+pub fn floor_tenth(v: f64) -> f64 {
+    (v * 10.0 + 1e-6).floor() / 10.0
 }
 
 /// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
@@ -590,7 +594,8 @@ pub fn weapon_dps(item: &ParsedItem) -> Option<(f64, f64, f64)> {
             ele += avg;
         }
     }
-    let r = |v: f64| (v * aps * 10.0).round() / 10.0;
+    // Cut to the tenth, not rounded: a 79.95 pDPS bow searched at "80" would miss its own exact search.
+    let r = |v: f64| floor_tenth(v * aps);
     Some((r(phys), r(ele), r(chaos)))
 }
 
@@ -1298,8 +1303,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         for f in &mut props {
             let (Target::Prop { field, .. }, Some(v)) = (&f.target, f.value) else { continue };
             let raised = match (*field, pdps) {
-                ("pdps", _) => (at20(v, increased[0]) * 10.0).round() / 10.0,
-                ("dps", Some(p)) => ((v - p + at20(p, increased[0])) * 10.0).round() / 10.0,
+                ("pdps", _) => floor_tenth(at20(v, increased[0])),
+                ("dps", Some(p)) => floor_tenth(v - p + at20(p, increased[0])),
                 ("ar", _) => at20(v, increased[1]).round(),
                 ("ev", _) => at20(v, increased[2]).round(),
                 ("es", _) => at20(v, increased[3]).round(),
@@ -2113,6 +2118,22 @@ Corrupted";
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
         assert_eq!(body["query"]["filters"]["misc_filters"]["filters"]["corrupted"]["option"], "true");
+    }
+
+    #[test]
+    fn dps_min_never_above_the_item() {
+        // 43-80 at 1.30 attacks per second is 79.95 pDPS: cut to 79.9, never rounded up to 80, so an exact
+        // search still finds the item itself.
+        let bow = BOW.replace("Physical Damage: 40-80 (augmented)\nCold Damage: 10-20 (augmented)\nAttacks per Second: 1.20",
+            "Physical Damage: 43-80 (augmented)\nAttacks per Second: 1.30");
+        let item = parse_item(&bow).unwrap();
+        assert_eq!(weapon_dps(&item), Some((79.9, 0.0, 0.0)));
+        let q = build_query(&item, &data(), 0.0);
+        let pdps = q.filters.iter().find(|f| matches!(&f.target, Target::Prop { field: "pdps", .. })).unwrap();
+        assert!(pdps.min.unwrap() <= 79.95, "{:?}", pdps.min);
+        assert_eq!(pdps.text, "Physical Damage: 43-80 · 79.9 pDPS");
+        assert_eq!(floor_tenth(72.0), 72.0);
+        assert_eq!(floor_tenth(83.85), 83.8);
     }
 
     #[test]

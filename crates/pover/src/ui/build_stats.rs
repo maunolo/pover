@@ -91,20 +91,20 @@ fn signed_short(d: f64) -> String {
     format!("{sign}{}", pob::short_number(d.abs()))
 }
 
-/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. At the
-/// values' own precision (whole points: "+170%" to "+212%" is "+42 pts"); only a change under a point shows a
-/// decimal ("+0.8 pts").
+/// A change in a percentage stat (crit damage, movement speed, block): what is added to it, not a relative percent
+/// ("+170%" to "+212%" is "+42%", as the game adds such stats). At the values' own precision; only a change under
+/// a point shows a decimal ("+0.8%").
 fn points(d: f64) -> String {
     let n = if d.abs() >= 1. { format!("{:+}", d.round() as i64) } else { format!("{d:+.1}") };
-    tr!("{} pts", pover_core::i18n::decimal(&n))
+    format!("{}%", pover_core::i18n::decimal(&n))
 }
 
-/// A change in points of a stat shown with a decimal (crit chance "29.1%"): with that decimal too.
-/// A whole change drops its ".0" ("+20 pts"), as the whole-point stats do.
+/// A change added to a stat shown with a decimal (crit chance "29.1%"): with that decimal too.
+/// A whole change drops its ".0" ("+20%"), as the whole-point stats do.
 fn tenths(d: f64) -> String {
     let t = format!("{d:+.1}");
     let t = t.strip_suffix(".0").map(str::to_string).unwrap_or(t);
-    tr!("{} pts", pover_core::i18n::decimal(&t))
+    format!("{}%", pover_core::i18n::decimal(&t))
 }
 
 /// A box of the column, with its title (and a faint note on the right).
@@ -213,7 +213,7 @@ fn line(
                     .child(show(now)),
             )
             // The change column is always there, empty while nothing is tried: values never shift between states.
-            // Wide enough for "+51 pts": a change never runs into its value.
+            // Wide enough for "+51%" or "−12.5%": a change never runs into its value.
             .child({
                 let (text, c) = moved.unwrap_or_default();
                 div()
@@ -304,7 +304,7 @@ fn resists(n: Numbers, ci: bool) -> Div {
                         }),
                 )
                 .child(div().text_size(px(10.)).text_color(rgb(color)).child(if immune {
-                    tr!("Chaos (CI)").to_string()
+                    tr!("Chaos").to_string()
                 } else {
                     label.to_string()
                 }))
@@ -382,7 +382,7 @@ pub(crate) fn stats_column(
             .child(figure(second, boss, second_key, false)),
     );
     if summary.per_use {
-        boss_card = boss_card.child(small(tr!("Hits once per use: DPS if used back to back"), theme::faint()));
+        boss_card = boss_card.child(small(tr!("One hit per use: DPS if used non-stop"), theme::faint()));
     }
     col = col.child(boss_card).child(
         card(tr!("Maps"), Some(tr!("normal monsters"))).child(
@@ -480,7 +480,8 @@ pub(crate) fn stats_column(
         |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::RatioOr(signed_short));
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
-    let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
+    // Chaos Inoculation: life is 1 on purpose, so it's grey; the chaos tile says Immune.
+    let life = if ci { plain(tr!("Life"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
     let defence = card(tr!("Defence"), None)
         .children(life)
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))

@@ -29,7 +29,7 @@ use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, se
 
 const CARD_W: f32 = 440.;
 /// The compact card's width: narrower, its skills a line each.
-const CARD_W_COMPACT: f32 = 380.;
+const CARD_W_COMPACT: f32 = 400.;
 const NOTICE_W: f32 = 470.;
 /// The most lines of the author's note on the card.
 const CARD_NOTE_LINES: usize = 6;
@@ -490,8 +490,20 @@ fn step_card(
         }
         let supports: Vec<_> = gems.iter().filter(|x| x.support).collect();
         let only_supports = supports.len() == gems.len();
+        let all = supports.len();
         let supports: Vec<_> =
             if compact { supports.into_iter().filter(|x| is_new(&x.name)).collect() } else { supports };
+        // Compact: the supports left out are counted, so the line doesn't read as the skill dropping them.
+        let hidden = all - supports.len();
+        let left_out = (compact && hidden > 0).then(|| {
+            if !supports.is_empty() {
+                tr!("+{} more", hidden).to_string()
+            } else if hidden == 1 {
+                tr!("1 support").to_string()
+            } else {
+                tr!("{} supports", hidden).to_string()
+            }
+        });
         let mut block = div().flex().flex_col().gap(px(5.));
         for (k, gem) in gems.iter().filter(|x| !x.support).enumerate() {
             let size = if compact { 18. } else { 22. };
@@ -510,10 +522,10 @@ fn step_card(
                             .items_center()
                             .gap(px(6.))
                             .child(
+                                // The skill's name stays whole on the compact line; its supports give way instead.
                                 div()
-                                    .flex_shrink()
-                                    .min_w(px(40.))
-                                    .truncate()
+                                    .when(inline, |d| d.flex_none())
+                                    .when(!inline, |d| d.flex_shrink().min_w(px(40.)).truncate())
                                     .text_size(px(if compact { 12.5 } else { 13. }))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(gem.name.clone()),
@@ -524,14 +536,18 @@ fn step_card(
                             .when(inline, |d| {
                                 d.children(supports.iter().map(|x| {
                                     div()
-                                        .flex_none()
+                                        .flex_shrink()
+                                        .min_w(px(0.))
                                         .flex()
                                         .items_center()
                                         .gap(px(4.))
                                         .text_size(px(11.5))
                                         .text_color(rgb(theme::muted()))
-                                        .child(format!("+ {}", x.name))
-                                        .child(new_tag())
+                                        .child(div().min_w(px(0.)).truncate().child(format!("+ {}", x.name)))
+                                        .child(div().flex_none().child(new_tag()))
+                                }))
+                                .children(left_out.clone().map(|t| {
+                                    div().flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t)
                                 }))
                             }),
                     )
@@ -569,14 +585,8 @@ fn step_card(
         .child(header)
         .child(bar);
     if step.skills.iter().any(|g| g.enabled && g.gems.iter().any(|x| x.enabled)) {
-        // Named as on the Guide page, "lv" said once to be the gem's level (not one to reach).
-        let title = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(section_title(tr!("Skill gems")))
-            .child(div().flex_1())
-            .child(small(tr!("lv = gem level"), theme::faint()));
+        // Named as on the Guide page; "lv 11" beside a gem reads as its level, as in Path of Building.
+        let title = div().flex().items_center().gap(px(8.)).child(section_title(tr!("Skill gems")));
         card =
             card.child(section().flex().flex_col().gap(px(if compact { 5. } else { 7. })).child(title).child(skills));
     }
@@ -798,10 +808,11 @@ pub(crate) fn notice_view(
             step_sub(g, i),
         ),
         NoticeKind::Area { area_level } => (
-            tr!("This area reaches your next build step · area level {}", area_level),
+            // Short, read mid-fight: the area's level, then the step ahead.
+            tr!("Area level {} · next build step ahead", area_level),
             match (start, level) {
                 (Some(s), Some(l)) => {
-                    small(format!("{} · {}", g.name, tr!("It starts at level {}: you're {}", s, l)), theme::faint())
+                    small(format!("{} · {}", g.name, tr!("step starts at {}, you're {}", s, l)), theme::faint())
                 }
                 _ => step_sub(g, i),
             },

@@ -603,7 +603,7 @@ impl MainWindow {
                     .child(small(label, theme::muted())),
             );
         }
-        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, None, GEMS_W)
+        column(tr!("Skill gems").into(), None, list, None, GEMS_W)
     }
 
     /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
@@ -860,9 +860,10 @@ impl MainWindow {
             let fresh = changed.contains(slot);
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
-                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
-                // Kept gear steps well back, so the new pieces read without the colour (as the legend says).
-                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.32))
+                // A new piece: a thick green frame, seen at a glance even on the small slots.
+                .when(fresh && !on, |d| d.border_2().border_color(rgb(theme::good())))
+                // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
+                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.5))
                 // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
                 // pictures covered the art or spilled over the next slot).
                 .when(fresh, |d| {

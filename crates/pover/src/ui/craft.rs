@@ -238,7 +238,7 @@ fn lower_first(text: &str) -> String {
                 && text
                     .split(' ')
                     .next()
-                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This"].contains(&w)) =>
+                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This", "Needs", "Works", "Can't", "Not"].contains(&w)) =>
         {
             f.to_lowercase().chain(c).collect()
         }
@@ -2884,7 +2884,6 @@ impl MainWindow {
                     .pt(px(6.))
                     .border_t_1()
                     .border_color(rgb(theme::border()))
-                    .child(small(tr!("Folded"), theme::faint()))
                     .children(shelf),
             );
         }
@@ -3053,10 +3052,26 @@ impl MainWindow {
                         || item.dps_gain(DefenceSource::Mod(i)).abs() >= 0.05
                 })
                 .count();
-            card = card.child(d.when(gains > 1, |d| {
+            // How each total is made, in numbers that add up exactly: (base + added) x increased x quality.
+            // Named only when the item has two defences (armour and evasion): the row above names a single one.
+            let steps: Vec<craft::DefenceBreakdown> = item
+                .defence_breakdown()
+                .into_iter()
+                .filter(|b| b.flat.abs() >= 0.5 || b.increased.abs() >= 0.5 || b.quality > 0)
+                .collect();
+            let named = item.defence_breakdown().len() > 1;
+            let sums: Vec<Div> = steps
+                .iter()
+                .map(|b| {
+                    let text = defence_sum(b);
+                    let text = if named { format!("{}: {}", i18n::game_word(b.defence.word()), text) } else { text };
+                    small(text, theme::faint())
+                })
+                .collect();
+            card = card.child(d.children(sums).when(gains > 1, |d| {
                 d.child(
                     small(
-                        tr!("A line's green + is what the item would lose without it: increases multiply, so they add up to less than the total."),
+                        tr!("A line's green + is what the item would lose without it: increases multiply, so the +s don't add up to the total."),
                         theme::faint(),
                     )
                     .pt(px(2.)),
@@ -3404,7 +3419,10 @@ impl MainWindow {
             }
             None => (game_lines(&item.lines_of(m), pt), color, None),
         };
-        let range = def.map(|d| game_ranged(&d.text, pt));
+        // With catalyst quality, the range the quality makes (the value is boosted too), the base one under it.
+        let boosted = item.boosted_text(m).map(|t| game_ranged(&t, pt));
+        let base_range = boosted.as_ref().and(def).map(|d| game_ranged(&d.text, pt));
+        let range = boosted.or_else(|| def.map(|d| game_ranged(&d.text, pt)));
         row.flex()
             .items_start()
             .gap(px(6.))
@@ -3419,6 +3437,9 @@ impl MainWindow {
                     .child(div().text_size(px(12.)).text_color(rgb(color)).children(lines))
                     .when_some(range, |d, r| {
                         d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hybrid(r)))
+                    })
+                    .when_some(base_range, |d, r| {
+                        d.child(small(tr!("without quality: {}", r.join(" / ")), theme::faint()))
                     })
                     .when_some(note, |d, n| d.child(small(n, theme::faint())))
                     .when(def.is_none() && m.mark.is_none(), |d| {
@@ -4001,7 +4022,7 @@ impl MainWindow {
         // The choices in fixed rows (rarity orbs, modifier orbs, bones, the bench): each stays where it is from item
         // to item, whichever of them the item takes.
         let mut rows: Vec<Vec<OddsFor>> = vec![Vec::new(); 4];
-        for o in choices {
+        for &o in &choices {
             let row = match o {
                 OddsFor::Transmutation | OddsFor::Augmentation | OddsFor::Regal | OddsFor::Alchemy => 0,
                 OddsFor::Exalted | OddsFor::Chaos => 1,
@@ -4024,7 +4045,7 @@ impl MainWindow {
                     cx.notify();
                 }),
             )
-            .when(!ok, |d| d.opacity(0.7))
+            .when(!ok, |d| d.opacity(0.45).line_through())
             .when_some(item.check(&o.action(grade), &omens).err(), |d, why| {
                 d.tooltip(tip(vec![action_label(&o.action(grade), kind).into(), why.into()]))
             })
@@ -4059,10 +4080,27 @@ impl MainWindow {
                         .children(counted.iter().map(|o| chip(game_name(o.name()), theme::info()))),
                 )
             })
+            // Why the struck-out ones can't be used, in words: one line per reason ("Orb of Transmutation, Orb of
+            // Augmentation: the item is rare").
             .when(greyed, |d| {
-                d.child(
-                    small(tr!("Greyed: not usable on the item now (hover one for why)."), theme::faint()).pl(px(74.)),
-                )
+                let mut why: Vec<(String, Vec<String>)> = Vec::new();
+                for o in &choices {
+                    if let Err(reason) = item.check(&o.action(grade), &omens) {
+                        let label = action_label(&o.action(grade), kind).to_string();
+                        match why.iter_mut().find(|(r, _)| r.as_str() == reason) {
+                            Some((_, names)) => names.push(label),
+                            None => why.push((reason.to_string(), vec![label])),
+                        }
+                    }
+                }
+                // One paragraph, so the odds stay high in the panel.
+                let text: Vec<String> = why
+                    .into_iter()
+                    .map(|(reason, names)| {
+                        format!("{}: {}", names.join(", "), lower_first(reason.trim_end_matches('.')))
+                    })
+                    .collect();
+                d.child(small(format!("{}.", text.join(" · ")), theme::faint()).pl(px(74.)))
             });
         let orb_name = action_label(&action, kind);
         let gold = |text: String| {
@@ -4363,7 +4401,7 @@ impl MainWindow {
                                         .text_color(rgb(tier_color(t as u8 + 1)))
                                         .child(format!("T{}", t + 1)),
                                 )
-                                .child(div().w(px(46.)).flex_none().child(tr!("lvl {}", d.lvl)))
+                                .child(div().w(px(46.)).flex_none().child(d.lvl.to_string()))
                                 .child(
                                     div()
                                         .flex_1()
@@ -4634,6 +4672,26 @@ fn weapon_rows(item: &CraftItem) -> Vec<Div> {
 
 /// The item's own defences (those its base has), or a weapon's damage: the base's value and the item's, with its
 /// modifiers, augments and quality. `None` for items without any (jewellery).
+/// "Armour: (45 base + 14 added) × 2.42 increased × 1.20 quality = 171", leaving out the steps the item doesn't have.
+fn defence_sum(b: &craft::DefenceBreakdown) -> String {
+    let factor = |x: f64| {
+        let s = format!("{:.2}", x);
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    let mut s = if b.flat.abs() >= 0.5 {
+        tr!("({} base + {} added)", b.base.round(), b.flat.round()).to_string()
+    } else {
+        tr!("{} base", b.base.round()).to_string()
+    };
+    if b.increased.abs() >= 0.5 {
+        s = tr!("{} × {} increased", s, factor(1.0 + b.increased / 100.0)).to_string();
+    }
+    if b.quality > 0 {
+        s = tr!("{} × {} quality", s, factor(1.0 + f64::from(b.quality) / 100.0)).to_string();
+    }
+    format!("{} = {}", s, b.value.round())
+}
+
 pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
     let values = item.defences();
     let weapon = weapon_rows(item);

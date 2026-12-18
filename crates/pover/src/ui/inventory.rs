@@ -139,7 +139,9 @@ fn item_lines_tiered<'a>(
                 .pt(px(2.))
                 .when(hybrid, |d| d.border_l_2().border_color(rgb(theme::border_hi())).pl(px(5.)))
                 .flex()
-                .items_baseline()
+                // Tags and tiers beside the line's first line, also when a long line wraps (a baseline would put
+                // them beside its last line).
+                .items_start()
                 .gap(px(6.))
                 .child(
                     div()
@@ -156,11 +158,19 @@ fn item_lines_tiered<'a>(
                         (None, true) => Some(tr!("not counted").to_string()),
                         (t, false) => t,
                     }
-                    .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
+                    .map(|t| {
+                        div()
+                            .flex_none()
+                            .pt(px((size - 9.5) * 0.75))
+                            .text_size(px(9.5))
+                            .text_color(rgb(theme::faint()))
+                            .child(t)
+                    }),
                 )
                 .children(badge.map(|t| {
                     div()
                         .flex_none()
+                        .mt(px((size - 9.5) * 0.4))
                         .px(px(3.))
                         .rounded(px(2.))
                         .bg(rgb(theme::panel_hi()))

@@ -867,7 +867,7 @@ impl MainWindow {
                         flip(&st, |c| &mut c.trade.build_lines),
                     ))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
+                        "Rare and magic gear: the check starts with the lines your build on the Build page values most. Without a build there, it starts as usual."
                     )))
             });
 
@@ -878,7 +878,7 @@ impl MainWindow {
                 tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
             } else {
                 tr!(
-                    "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.",
+                    "Hold {} in your stash: each slot of the special tab you pick shows its poe.ninja price, the three most valuable marked. Nothing is read from the screen: pick the tab you have open.",
                     stash_key
                 )
             }))
@@ -897,7 +897,7 @@ impl MainWindow {
                 flip(&st, |c| &mut c.stash.read_remnant),
             ))
             .child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
+                "With the Runeshape Combinations window open, the same key prices each reward. Pover copies only that part of the screen once per key press, reads it with Windows' text recognition and keeps nothing. Off by default: GGG's rules allow it, but don't promise any tool stays allowed."
             )));
 
         // ---- window

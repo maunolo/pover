@@ -172,11 +172,15 @@ impl Render for QuickMenu {
                                 .child(if selected { "↵" } else { "" }),
                         ),
                 })
+                // A search cut on a row not picked: the whole of it on hover (↑↓ picks it, which wraps it too).
+                .when(kind == MenuKind::Regex && !selected, |d| {
+                    d.tooltip(crate::ui::widgets::tip(vec![e.detail.clone().into()]))
+                })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
         let hint = match kind {
-            MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
-            MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
+            MenuKind::Macros => tr!("1–9 send · ↑↓ Enter · Esc close"),
+            MenuKind::Regex => tr!("1–9 paste · ↑↓ Enter · Esc close"),
         };
         let goes_to = match kind {
             MenuKind::Macros => tr!("sends to chat"),
@@ -206,7 +210,11 @@ impl Render for QuickMenu {
                         .flex()
                         .items_center()
                         .justify_center()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(theme::border_hi()))
                         .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::faint()))
                         .child(format!("{}", entries.len() + 1)),
                 )

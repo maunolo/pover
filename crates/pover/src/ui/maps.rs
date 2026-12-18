@@ -38,6 +38,10 @@ thread_local! {
     static DEMO_SCROLLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// The catalog's place among the Profiles tab's parts (see `maps_profiles`): where the bench scrolls to.
+#[cfg(debug_assertions)]
+const CATALOG_ITEM: usize = 2;
+
 /// Up to this many modifiers rated in the two profiles together, the catalog starts open.
 const FEW_RATINGS: usize = 8;
 
@@ -173,17 +177,18 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
     }))
 }
 
-/// Where marks can't be given (the skulls of a waystone property): a dash as wide as the three buttons, with why on
-/// hover, so it doesn't read as three marks not given yet.
+/// Where marks can't be given (the skulls of a waystone property): said in words ("no risk"), as wide as the three
+/// buttons, with why on hover, so it reads neither as three marks not given yet nor as a missing value.
 fn muted_marks(id: String, w: f32, why: &'static str) -> Stateful<Div> {
     div()
         .id(ElementId::Name(id.into()))
         .w(px(w * 3. + 2.))
         .flex()
         .justify_center()
-        .text_size(px(12.))
+        .whitespace_nowrap()
+        .text_size(px(11.))
         .text_color(rgb(theme::faint()))
-        .child("—")
+        .child(tr!("no risk"))
         .tooltip(tip(vec![why.into()]))
 }
 
@@ -207,7 +212,7 @@ impl MainWindow {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
                 let _ = this.update(cx, |_, cx| {
-                    PROFILES_SCROLL.with(|h| h.scroll_to_top_of_item(3));
+                    PROFILES_SCROLL.with(|h| h.scroll_to_top_of_item(CATALOG_ITEM));
                     cx.notify();
                 });
             })
@@ -235,7 +240,7 @@ impl MainWindow {
             }),
         );
         let body: AnyElement = match tab {
-            // Its parts are the scrolled list's items: the bench scrolls to the catalog (item 3).
+            // Its parts are the scrolled list's items: the bench scrolls to the catalog (`CATALOG_ITEM`).
             MapsTab::Profiles => self
                 .maps_profiles(cx)
                 .id("maps-body")
@@ -273,6 +278,7 @@ impl MainWindow {
 
     // ------------------------------------------------------------------ profiles
 
+    /// The profiles' parts, in order: the cards (0), the line under them (1), the catalog (2). The bench scrolls to it.
     fn maps_profiles(&mut self, cx: &mut Context<Self>) -> Div {
         let avoid = self.profile_column(true, cx);
         let find = self.profile_column(false, cx);
@@ -1007,18 +1013,8 @@ impl MainWindow {
                                 .flex()
                                 .text_size(px(11.))
                                 .whitespace_nowrap()
-                                // One look for the three, plain text: Shown and Hidden switch on a click (their
-                                // pointer and hover say so), Always doesn't.
-                                .when(prop, |d| {
-                                    d.child(
-                                        div()
-                                            .id(ElementId::Name(format!("eye:{id}").into()))
-                                            .px(px(6.))
-                                            .text_color(rgb(theme::faint()))
-                                            .child(tr!("Always shown"))
-                                            .tooltip(tip(vec![tr!("Waystone properties always show.").into()])),
-                                    )
-                                })
+                                // Shown and Hidden switch on a click. A waystone property is always listed: its
+                                // cell stays empty (the line under the table says so), not the same words on every row.
                                 .when(!prop, |d| {
                                     // A small select of two: Shown or Hidden, the chevron says it changes.
                                     d.child(
@@ -1095,6 +1091,7 @@ impl MainWindow {
                         div()
                             .id("cat-find-h")
                             .w(px(56.))
+                            .whitespace_nowrap()
                             .child(tr!("FIND ⓘ"))
                             .tooltip(tip(vec![
                                 tr!("Find: how much your farm profile wants it").into(),
@@ -1108,7 +1105,7 @@ impl MainWindow {
                             .child(tr!("WAYSTONE POPUP ⓘ"))
                             .tooltip(tip(vec![
                                 tr!("In the waystone popup").into(),
-                                tr!("Shown: the popup lists the modifier. Hidden: left out, and it adds no risk. Always: waystone properties, always listed.").into(),
+                                tr!("Shown: the popup lists the modifier. Hidden: left out, and it adds no risk. Waystone properties are always listed.").into(),
                             ])),
                     )
                     .child(div().w(px(56.))),
