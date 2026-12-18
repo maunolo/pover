@@ -21,8 +21,15 @@ use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{
     button, chip, icon_button, link, menu_row, panel, primary_button, section_title, tip, toggle,
 };
-use crate::win32::shell::date_time;
+use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
+
+thread_local! {
+    /// The filter card opened past its one line (Import another, the folder, the notes).
+    static CARD_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The "made before 1.0" warning put away, for the filter of this name.
+    static OLD_DISMISSED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
 
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
@@ -139,8 +146,16 @@ fn picture(base: &str) -> Picture {
     }
 }
 
-/// What an edit did, in words.
-fn describe(c: &Change, tiers: &[TierList]) -> String {
+/// A list as the index names it: its group and its own name ("Currency › General").
+fn list_heading(list: &str, rows: &[ListRow]) -> String {
+    rows.iter()
+        .find(|r| r.list == list)
+        .map(|r| if r.group.is_empty() { r.name.clone() } else { format!("{} › {}", r.group, r.name) })
+        .unwrap_or_else(|| filter::list_label(list))
+}
+
+/// What an edit did, in words, naming the list and the tier ("Currency › General: tier S hidden").
+fn describe(c: &Change, tiers: &[TierList], rows: &[ListRow]) -> String {
     let tier = |list: &str, name: &str| {
         tiers
             .iter()
@@ -151,24 +166,41 @@ fn describe(c: &Change, tiers: &[TierList]) -> String {
     };
     match c {
         Change::Move { list, base, from, to } => {
-            tr!("{} moved from {} to {} · {}", base, tier(list, from), tier(list, to), filter::list_label(list))
+            tr!("{}: tier {} → {} ({})", base, tier(list, from), tier(list, to), list_heading(list, rows))
         }
-        Change::Show { list, tier: t, show: true } => tr!("{} shown · {}", tier(list, t), filter::list_label(list)),
-        Change::Show { list, tier: t, show: false } => tr!("{} hidden · {}", tier(list, t), filter::list_label(list)),
-        Change::Style { list, tier: t, .. } => tr!("{} looks different · {}", tier(list, t), filter::list_label(list)),
+        Change::Show { list, tier: t, show: true } => tr!("{}: tier {} shown", list_heading(list, rows), tier(list, t)),
+        Change::Show { list, tier: t, show: false } => {
+            tr!("{}: tier {} hidden", list_heading(list, rows), tier(list, t))
+        }
+        Change::Style { list, tier: t, .. } => {
+            tr!("{}: tier {} looks different", list_heading(list, rows), tier(list, t))
+        }
     }
 }
 
 /// The day Path of Exile 2 1.0 came out: a filter its maker last changed before it doesn't know 1.0's items.
 const RELEASE_1_0: &str = "2026-12-11";
 
-/// "2025-04-07" as the page writes dates ("07/04/2025").
+/// A day with its month in words ("7 April 2025"), so it reads the same day-first or month-first.
+fn words(y: u32, m: u32, d: u32) -> String {
+    tr!("{} {} {}", d, crate::ui::history::month_name(m), y)
+}
+
+/// "2025-04-07" as the page writes dates ("7 April 2025").
 fn day(iso: &str) -> String {
     let mut p = iso.splitn(3, '-');
-    match (p.next(), p.next(), p.next()) {
-        (Some(y), Some(m), Some(d)) if y.len() == 4 => format!("{d}/{m}/{y}"),
+    let n = |t: Option<&str>| t.and_then(|t| t.parse::<u32>().ok());
+    match (n(p.next()), n(p.next()), n(p.next())) {
+        (Some(y), Some(m), Some(d)) if (1..=12).contains(&m) => words(y, m, d),
         _ => iso.to_string(),
     }
+}
+
+/// A moment as the page writes it: "10 April 2025 22:06".
+fn when(ms: u64) -> String {
+    local_time(ms)
+        .map(|(y, mo, d, h, mi)| format!("{} {h:02}:{mi:02}", words(y.into(), mo.into(), d.into())))
+        .unwrap_or_default()
 }
 
 /// What the page shows, read from the state at once (the listeners need the window's context free).
@@ -206,6 +238,9 @@ struct ListRow {
     /// Its name in the group.
     name: String,
     matches: bool,
+    /// The bases its tiers name, and the player's edits to it (shown beside it in the index).
+    bases: usize,
+    edits: usize,
 }
 
 /// What the filter does with the item copied last.
@@ -252,7 +287,17 @@ impl View {
                 } else {
                     (String::new(), filter::list_label(&l.list))
                 };
-                ListRow { list: l.list.clone(), group, name, matches: matches(l) }
+                let edits = loot
+                    .changes
+                    .iter()
+                    .filter(|c| match c {
+                        Change::Move { list, .. } | Change::Show { list, .. } | Change::Style { list, .. } => {
+                            *list == l.list
+                        }
+                    })
+                    .count();
+                let bases = l.tiers.iter().map(|t| t.bases.len()).sum();
+                ListRow { list: l.list.clone(), group, name, matches: matches(l), bases, edits }
             })
             .collect();
         // Groups by name, "Other lists" last; "General" first in its group.
@@ -340,10 +385,14 @@ impl MainWindow {
             .child(
                 div()
                     .id("loot-refresh-tip")
-                    .tooltip(tip(vec![tr!("Look in the game's filter folder again").into()]))
-                    .child(icon_button(
+                    .tooltip(tip(vec![
+                        tr!("Look in the game's filter folder again").into(),
+                        tr!("Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.")
+                            .into(),
+                    ]))
+                    .child(link(
                         "loot-refresh",
-                        "↻",
+                        tr!("↻ Look for a newer copy"),
                         cx.listener(|this, _, _, cx| {
                             this.state.update(cx, |s, cx| s.loot_open(cx));
                         }),
@@ -399,101 +448,141 @@ impl MainWindow {
         // One source line, each date said for what it is, as the import list says it: the filter's own version
         // (NeverSink's "0.7.0", not Pover's), the day its maker made it, the file's date, the import.
         if !v.version.is_empty() {
-            about.push(tr!("filter version {}", v.version));
+            // NeverSink's filters say their version in their header: named for whose it is, not read as Pover's.
+            about.push(tr!("NeverSink filter {}", v.version));
         }
         if !v.updated.is_empty() {
             about.push(tr!("made {}", day(&v.updated)));
         }
         if let Some(f) = v.files.iter().find(|f| Some(&f.name) == v.file.as_ref()) {
             if let Some(ms) = f.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
-                let when = date_time(ms.as_millis() as u64);
-                about.push(if f.online { tr!("downloaded {}", when) } else { tr!("file from {}", when) });
+                let at = when(ms.as_millis() as u64);
+                about.push(if f.online { tr!("downloaded {}", at) } else { tr!("file from {}", at) });
             }
         }
-        about.push(tr!("imported {}", date_time(v.imported)));
+        about.push(tr!("imported {}", when(v.imported)));
         // Made before 1.0: the new item classes and currencies aren't in it.
         let old = !v.updated.is_empty() && v.updated.as_str() < RELEASE_1_0;
         let edits = v.changes.len();
         let folder = v.folder.clone();
         let reset_armed = self.armed("loot-reset");
-        let mut card = panel()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(title))
-                            .child(small(about.join(" · "), theme::faint())),
-                    )
-                    .child(
-                        div()
-                            .id("loot-edits")
-                            .cursor_pointer()
-                            .child(chip(
-                                if edits == 1 { tr!("1 edit").to_string() } else { tr!("{} edits", edits) },
-                                if edits == 0 { theme::muted() } else { theme::accent() },
-                            ))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.pages.loot_edits = !this.pages.loot_edits;
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(primary_button(
-                        "loot-save",
-                        match edits {
-                            _ if !v.unsaved => tr!("Save for the game").to_string(),
-                            0 => tr!("Save for the game").to_string(),
-                            1 => tr!("Save 1 edit for the game").to_string(),
-                            n => tr!("Save {} edits for the game", n),
-                        },
-                        cx.listener(|this, _, _, cx| {
-                            if let Some(file) = this.state.update(cx, |s, cx| s.loot_save(cx)) {
-                                this.toast(tr!("Saved {}", file), theme::good(), cx);
-                            }
-                        }),
-                    ))
-                    .when(saved, |d| {
-                        d.child(if v.unsaved {
-                            chip(tr!("edits not saved yet"), theme::warn())
-                        } else {
-                            chip(tr!("saved"), theme::good())
-                        })
-                    })
-                    .child(button(
-                        "loot-import",
-                        tr!("Import another"),
-                        cx.listener(|this, _, _, cx| {
-                            this.pages.loot_import = !this.pages.loot_import;
+        // One line once imported (the tiers are the page's work): the name, whether the game uses it, the edits and
+        // Save; "More" opens the rest.
+        let open = CARD_OPEN.with(|c| c.get());
+        let dismissed = OLD_DISMISSED.with(|d| d.borrow().as_deref() == Some(title.as_str()));
+        let warn_old = old && !dismissed;
+        let status = if in_use {
+            chip(tr!("the game uses it"), theme::good())
+        } else if saved {
+            chip(tr!("not picked in game"), theme::warn())
+        } else {
+            chip(tr!("not saved for the game yet"), theme::muted())
+        };
+        let line = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(div().min_w(px(0.)).truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(title.clone()))
+            .child(div().id("loot-status").child(status).tooltip(tip(vec![hint.clone().into()])))
+            .when(warn_old, |d| {
+                d.child(
+                    div()
+                        .id("loot-old")
+                        .cursor_pointer()
+                        .child(chip(tr!("⚠ made before 1.0"), theme::warn()))
+                        .tooltip(tip(vec![tr!("Click for what it means").into()]))
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            CARD_OPEN.with(|c| c.set(true));
                             cx.notify();
-                        }),
+                        })),
+                )
+            })
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("loot-edits")
+                    .cursor_pointer()
+                    .child(chip(
+                        if edits == 1 { tr!("1 edit").to_string() } else { tr!("{} edits", edits) },
+                        if edits == 0 { theme::muted() } else { theme::accent() },
                     ))
-                    .when_some(folder, |d, folder| {
-                        d.child(button("loot-folder", tr!("Open the folder"), move |_, _, _| {
-                            open_external(&folder.to_string_lossy());
-                        }))
-                    }),
+                    .when(edits > 0, |d| d.tooltip(tip(vec![tr!("Click to see the edits, or undo one").into()])))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.pages.loot_edits = !this.pages.loot_edits;
+                        cx.notify();
+                    })),
             )
-            .child(note(hint, hint_color))
-            .when(old, |d| {
-                d.child(note(
-                    tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade (Save & Sync, then start the game once): when it is in the game's folder, an Update button shows here and keeps your edits."),
-                    theme::warn(),
-                ))
-            });
+            .when(saved && v.unsaved, |d| d.child(chip(tr!("edits not saved yet"), theme::warn())))
+            .child(primary_button(
+                "loot-save",
+                match edits {
+                    _ if !v.unsaved => tr!("Save for the game").to_string(),
+                    0 => tr!("Save for the game").to_string(),
+                    1 => tr!("Save 1 edit for the game").to_string(),
+                    n => tr!("Save {} edits for the game", n),
+                },
+                cx.listener(|this, _, _, cx| {
+                    if let Some(file) = this.state.update(cx, |s, cx| s.loot_save(cx)) {
+                        this.toast(tr!("Saved {}", file), theme::good(), cx);
+                    }
+                }),
+            ))
+            .child(link(
+                "loot-more",
+                if open { tr!("Less ▴") } else { tr!("More ▾") },
+                cx.listener(|_, _, _, cx| {
+                    CARD_OPEN.with(|c| c.set(!c.get()));
+                    cx.notify();
+                }),
+            ));
+        let mut card = panel().child(line);
+        if open {
+            let old_name = title.clone();
+            card = card
+                .child(small(about.join(" · "), theme::faint()))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(button(
+                            "loot-import",
+                            tr!("Import another"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.loot_import = !this.pages.loot_import;
+                                cx.notify();
+                            }),
+                        ))
+                        .when_some(folder, |d, folder| {
+                            d.child(button("loot-folder", tr!("Open the folder"), move |_, _, _| {
+                                open_external(&folder.to_string_lossy());
+                            }))
+                        }),
+                )
+                .child(note(hint, hint_color))
+                .when(warn_old, |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(8.))
+                            .child(note(
+                                tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade (Save & Sync, then start the game once): when it is in the game's folder, an Update button shows here and keeps your edits."),
+                                theme::warn(),
+                            ).flex_1())
+                            .child(link(
+                                "loot-old-hide",
+                                tr!("Hide this note"),
+                                cx.listener(move |_, _, _, cx| {
+                                    OLD_DISMISSED.with(|d| *d.borrow_mut() = Some(old_name.clone()));
+                                    cx.notify();
+                                }),
+                            )),
+                    )
+                });
+        }
         if let Some(newer) = v.newer.clone() {
             card = card.child(
                 div()
@@ -529,7 +618,7 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(note(describe(c, &lists), if skipped { theme::faint() } else { theme::text() }).flex_1())
+                        .child(note(describe(c, &lists, &v.lists), if skipped { theme::faint() } else { theme::text() }).flex_1())
                         .when(skipped, |d| d.child(chip(tr!("skipped"), theme::warn())))
                         .child(icon_button(
                             ("loot-undo", i),
@@ -670,7 +759,7 @@ impl MainWindow {
             let when = f
                 .modified
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| date_time(d.as_millis() as u64))
+                .map(|d| when(d.as_millis() as u64))
                 .unwrap_or_default();
             let file = f.clone();
             rows = rows.child(
@@ -879,7 +968,12 @@ impl MainWindow {
                 menu_row(
                     ("loot-list", i),
                     r.name.clone(),
-                    None,
+                    // Its edits when it has some, else how many bases its tiers name.
+                    Some(match r.edits {
+                        0 => tr!("{} bases", r.bases).into(),
+                        1 => tr!("1 edit").into(),
+                        n => tr!("{} edits", n).into(),
+                    }),
                     on,
                     cx.listener(move |this, _, _, cx| {
                         // Clicked, so already in view: the column stays where it is.
@@ -993,7 +1087,7 @@ impl MainWindow {
                     .child(name),
             )
             // The tier's look, on one of its bases: said as an example, so a move doesn't read as a rename.
-            .child(small(tr!("looks like"), theme::faint()))
+            .child(small(tr!("In game:"), theme::faint()))
             .child(label(sample, &t.style, hidden))
             .child(small(
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
@@ -1127,22 +1221,23 @@ impl MainWindow {
             div().flex().flex_wrap().items_center().gap(px(4.)).child(note(tr!("Look like:"), theme::muted()));
         // The lettered tiers, then (after a divider) the special looks, each said what it is: the catch-all's loud
         // look and the hidden tier's.
-        let special = |o: &Tier| {
-            if o.names.iter().any(|n| n == "restex") {
-                Some(tr!("catch-all"))
-            } else if o.visibility == Visibility::Hide {
-                Some(tr!("hidden tier's look"))
-            } else {
-                None
-            }
+        let special = |o: &Tier| o.names.iter().any(|n| n == "restex") || o.visibility == Visibility::Hide;
+        // Said once, before them: the looks of the hidden tiers (taking one doesn't hide this tier: Shown does).
+        let caption = |o: &Tier| {
+            if o.names.iter().any(|n| n == "restex") { Some(tr!("catch-all")) } else { None }
         };
         let others: Vec<(usize, &Tier)> = list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name).collect();
-        let (specials, plain): (Vec<_>, Vec<_>) = others.into_iter().partition(|(_, o)| special(o).is_some());
+        let (specials, plain): (Vec<_>, Vec<_>) = others.into_iter().partition(|(_, o)| special(o));
         let n_plain = plain.len();
+        let mut hidden_said = false;
         for (k, (j, other)) in plain.into_iter().chain(specials).enumerate() {
             let c = change(Style::whole(&other.style));
             if k == n_plain && k > 0 {
                 like = like.child(div().w(px(1.)).h(px(18.)).mx(px(4.)).bg(rgb(theme::border_hi())));
+            }
+            if other.visibility == Visibility::Hide && !hidden_said {
+                hidden_said = true;
+                like = like.child(small(tr!("as hidden tiers look:"), theme::faint()));
             }
             like = like.child(
                 div()
@@ -1153,7 +1248,7 @@ impl MainWindow {
                     .cursor_pointer()
                     // A hidden tier's look shows framed, as in the Move row.
                     .child(label(filter::tier_label(other), &other.style, other.visibility == Visibility::Hide))
-                    .children(special(other).map(|what| small(what, theme::faint())))
+                    .children(caption(other).map(|what| small(what, theme::faint())))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
                     })),

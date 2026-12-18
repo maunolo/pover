@@ -14,9 +14,7 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::widgets::{
-    check_line, chip, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target,
-};
+use crate::ui::widgets::{check_line, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
 
 pub struct Hud {
     slot: Slot,
@@ -274,18 +272,15 @@ impl Render for Hud {
                 })
             })
             .when(level.char_level.is_some(), |d| {
-                let text = match level.area_level {
-                    Some(a) => tr!("Lv. {} · area {} ({})", level.char_level.unwrap_or(0), a, level.diff_label()),
-                    None => tr!("Lv. {}", level.char_level.unwrap_or(0)),
+                let c = level.char_level.unwrap_or(0);
+                // The gap in words ("1 over": you're a level above the area), coloured as the Campaign page's verdict.
+                let text = match (level.area_level, level.diff) {
+                    (Some(a), Some(d)) if d > 0 => tr!("Lv. {} · area {} · {} over", c, a, d),
+                    (Some(a), Some(d)) if d < 0 => tr!("Lv. {} · area {} · {} under", c, a, -d),
+                    (Some(a), _) => tr!("Lv. {} · area {}", c, a),
+                    (None, _) => tr!("Lv. {}", c),
                 };
-                // Above the area but inside the game's safe range (3 + level/16): no experience lost, so no warning
-                // colour (the Campaign page's scale still marks it, as "ahead of the route").
-                let harmless = match (level.diff, level.char_level) {
-                    (Some(d), Some(c)) => d > 0 && d <= 3 + (c / 16) as i32,
-                    _ => false,
-                };
-                let color = if harmless { theme::text() } else { level_color(&level.state) };
-                d.child(div().text_color(rgb(color)).child(text))
+                d.child(div().text_color(rgb(level_color(&level.state))).child(text))
             })
             .child(div().flex_1())
             .when(show_timer, |d| {
@@ -296,7 +291,12 @@ impl Render for Hud {
                     (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
                     (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::faint())),
                 };
-                d.children(label.map(|(t, c)| chip(t, c).font_family(theme::FONT_UI)))
+                // A status in words, not a button: it can't be clicked.
+                d.children(
+                    label.map(|(t, c)| {
+                        div().font_family(theme::FONT_UI).text_size(sz(11.5)).text_color(rgb(c)).child(t)
+                    }),
+                )
             });
 
         let content = div()

@@ -498,8 +498,27 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 node(scene, n, l, b, window);
             }
         }
+        // Far away, a passive is a few pixels wide: the build's own ones get a lit dot on top, so its path reads as a
+        // chain of passives, not a few long lines across the tree.
+        let far = radius_px(NodeKind::Normal, place.zoom) < 5.;
         for n in later {
-            node(scene, n, look(now, n.id, scene.set), b, window);
+            let l = look(now, n.id, scene.set);
+            node(scene, n, l, b, window);
+            let lit = match l {
+                Look::Own(0) | Look::Granted => Some(OWN),
+                Look::Own(_) => Some(SET),
+                _ => None,
+            };
+            if let Some(color) = lit.filter(|_| far && n.kind != NodeKind::Class) {
+                let at = place.screen(&b, n.x, n.y);
+                let r = if matches!(n.kind, NodeKind::Notable | NodeKind::Keystone) { 4. } else { 3. };
+                window.paint_quad(
+                    fill(Bounds::new(point(at.x - px(r), at.y - px(r)), size(px(2. * r), px(2. * r))), rgb(color))
+                        .corner_radii(px(r))
+                        .border_widths(px(1.))
+                        .border_color(rgb(BACKDROP)),
+                );
+            }
         }
         // Names of notables and keystones, close enough to read.
         if radius_px(NodeKind::Notable, place.zoom) >= 9. {
@@ -709,7 +728,7 @@ impl MainWindow {
             return (controls, div().p(px(12.)).child(note));
         };
         // The points and colours get a strip of their own under the tree: they never cover a node.
-        const KEY_H: f32 = 50.;
+        const KEY_H: f32 = 58.;
         let (w, h) = (width.max(320.), height.max(360.) - KEY_H);
         // Placed on the build's own passives, once per build and tree version.
         let key = (build, drawing.data.version.clone());
@@ -1546,5 +1565,41 @@ mod tests {
         assert_eq!(on_screen(&pts, 0.01).collect::<Vec<_>>(), vec![&(48., 0.)]);
         // A straight line: its end.
         assert_eq!(on_screen(&[(0., 0.), (100., 0.)], 0.01).count(), 1);
+    }
+}
+
+impl StillView {
+    /// A guide step's view, placed for `key` before its canvas draws: the passives taken so far (outside the
+    /// ascendancy) with room at the sides for their names, and under them for the names and the zoom buttons.
+    pub(crate) fn place_for_step(&mut self, key: &str, drawing: &Drawing, now: &Now, w: f32, h: f32) {
+        if self.place.is_some() && self.placed_for.as_deref() == Some(key) {
+            return;
+        }
+        // Pixels kept clear: a notable's name is centred under it (half of a long one at the sides), and the
+        // buttons sit in the bottom right corner.
+        const SIDE: f32 = 80.;
+        const TOP: f32 = 28.;
+        const BOTTOM: f32 = 64.;
+        let ids = drawing
+            .data
+            .nodes
+            .iter()
+            .filter(|n| n.ascendancy.is_none() && n.kind != NodeKind::Class && now.alloc.contains_key(&n.id))
+            .map(|n| n.id);
+        self.place = extent(drawing, ids)
+            .map(|(min, max)| {
+                let (iw, ih) = ((w - 2. * SIDE).max(80.), (h - TOP - BOTTOM).max(80.));
+                let (bw, bh) = ((max.0 - min.0).max(400.), (max.1 - min.1).max(400.));
+                // An early step's few passives aren't drawn up close: the tree round them shows where they lead.
+                let zoom = (iw / bw).min(ih / bh).min(MAX_ZOOM).min(w.min(h) / 1100.);
+                // The box's middle sits in the middle of the room left, a little above the view's.
+                Place { x: (min.0 + max.0) / 2., y: (min.1 + max.1) / 2. + (BOTTOM - TOP) / 2. / zoom, zoom }
+            })
+            .or_else(|| frame(drawing, now, Frame::Whole, w, h));
+        self.placed_for = Some(key.to_string());
+        self.hover = None;
+        self.picked = None;
+        self.drag = None;
+        self.dragged = false;
     }
 }

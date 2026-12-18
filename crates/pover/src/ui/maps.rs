@@ -4,7 +4,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, px, relative, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use pover_core::atlas::{LEVEL_FILTERS, boss_label, format_mss};
 use pover_core::config::{BuilderPicks, MapInfoConfig, SavedSearch, WaystonePicks};
@@ -22,6 +22,11 @@ use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
     button, chip, choice, icon_button, link, panel, primary_button, regex_text, section_title, stat_card, tip, toggle,
 };
+
+thread_local! {
+    /// The profile list that is open: Some(true) the risk one, Some(false) the farm one.
+    static PROFILE_MENU: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
 
 /// The Map runs list's first row: every map together.
 const ALL_MAPS: &str = "*all";
@@ -49,6 +54,20 @@ fn example(data: &GameData, id: &str) -> Option<String> {
         return Some(tr!("New in a patch, or not in Pover's list yet: rate them all at once here.").into());
     }
     data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.game_text())
+}
+
+/// A waystone property as the waystone's tooltip names it ("Waystone Drop Chance"), for the catalog; the short name
+/// stays on the tiles.
+fn game_prop_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "p-rarity" => tr!("Item Rarity"),
+        "p-quantity" => tr!("Item Quantity"),
+        "p-pack" => tr!("Monster Pack Size"),
+        "p-monsterRarity" => tr!("Monster Rarity"),
+        "p-waystones" => tr!("Waystone Drop Chance"),
+        "p-effectiveness" => tr!("Monster Effectiveness"),
+        _ => return None,
+    })
 }
 
 fn kind_of(data: &GameData, id: &str) -> MapModType {
@@ -83,15 +102,16 @@ fn skull_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
         let on = n <= current;
         div()
             .id(ElementId::Name(format!("skull:{id}:{n}").into()))
-            .w(px(18.))
+            .w(px(20.))
             .flex()
             .justify_center()
             .cursor_pointer()
-            // As big as the stars beside the other list.
-            .text_size(px(16.))
+            .text_size(px(18.))
             .font_family(theme::FONT_SYMBOL)
+            // A skull not given is faded, not only grey: the count reads by shape as well as colour.
             .text_color(rgb(if on { skull_color(current) } else { theme::faint() }))
-            .hover(|d| d.text_color(rgb(skull_color(n))))
+            .when(!on, |d| d.opacity(0.4))
+            .hover(|d| d.opacity(1.).text_color(rgb(skull_color(n))))
             .child("☠")
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.edit_maps(cx, |c| profiles::set_skulls(c, &mod_id, if current == n { 0 } else { n }));
@@ -249,25 +269,76 @@ impl MainWindow {
         let del_key = format!("pf-del:{risk}");
         let del_armed = self.armed(&del_key);
 
-        let chips = div().flex().flex_wrap().gap(px(4.)).children(names.iter().enumerate().map(|(n, name)| {
-            let target = name.clone();
-            choice(
-                ElementId::Name(format!("pf:{risk}:{n}").into()),
-                name.clone(),
-                *name == active,
-                cx.listener(move |this, _, _, cx| {
-                    this.edit_maps(cx, |c| {
-                        if risk {
-                            profiles::switch::<Risk>(c, &target);
-                        } else {
-                            profiles::switch::<Farm>(c, &target);
-                        }
-                    });
-                    this.drop_inputs("min:");
-                    cx.notify();
-                }),
-            )
-        }));
+        // A dropdown: the profile in use with a chevron; the others open under it.
+        let menu_open = PROFILE_MENU.with(|m| m.get()) == Some(risk);
+        let picker = div()
+            .id(ElementId::Name(format!("pf-pick:{risk}").into()))
+            .h(px(22.))
+            .px(px(8.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(3.))
+            .border_1()
+            .border_color(rgb(if menu_open { theme::accent() } else { theme::border_hi() }))
+            .bg(rgb(theme::panel_hi()))
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(theme::accent())))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(active.clone()))
+            .child(div().text_size(px(10.)).text_color(rgb(theme::muted())).child(if menu_open { "▴" } else { "▾" }))
+            .tooltip(tip(vec![tr!("Switch profile").into(), tr!("{} profiles", names.len()).into()]))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                PROFILE_MENU.with(|m| m.set(if m.get() == Some(risk) { None } else { Some(risk) }));
+                cx.notify();
+            }));
+        let menu = menu_open.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .p(px(4.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::bg()))
+                .children(names.iter().enumerate().map(|(n, name)| {
+                    let target = name.clone();
+                    let on = *name == active;
+                    div()
+                        .id(ElementId::Name(format!("pf:{risk}:{n}").into()))
+                        .px(px(6.))
+                        .py(px(3.))
+                        .rounded(px(3.))
+                        .cursor_pointer()
+                        .text_size(px(12.))
+                        .text_color(rgb(if on { theme::accent_hi() } else { theme::text() }))
+                        .hover(|d| d.bg(rgb(theme::panel_hi())))
+                        .child(if on { format!("✓ {name}") } else { format!("   {name}") })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            PROFILE_MENU.with(|m| m.set(None));
+                            this.edit_maps(cx, |c| {
+                                if risk {
+                                    profiles::switch::<Risk>(c, &target);
+                                } else {
+                                    profiles::switch::<Farm>(c, &target);
+                                }
+                            });
+                            this.drop_inputs("min:");
+                            cx.notify();
+                        }))
+                }))
+                .when(names.len() == 1, |d| {
+                    d.child(
+                        div()
+                            .px(px(6.))
+                            .py(px(3.))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("The only one so far: New adds another to switch to.")),
+                    )
+                })
+        });
+        let chips = div().flex().flex_col().gap(px(4.)).child(div().flex().child(picker)).children(menu);
 
         let open_form = move |f: ProfileForm| {
             move |this: &mut MainWindow, cx: &mut Context<MainWindow>| {
@@ -312,6 +383,17 @@ impl MainWindow {
                 tr!("Rename"),
                 cx.listener(move |this, _, _, cx| on_rename(this, cx)),
             ))
+            // Always there; with one profile left it says why it can't.
+            .when(!can_delete, |d| {
+                d.child(
+                    div()
+                        .id(("pf-del-no", risk as usize))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Delete"))
+                        .tooltip(tip(vec![tr!("The last profile can't be deleted. New adds another.").into()])),
+                )
+            })
             .when(can_delete, |d| {
                 d.child(link(
                     ("pf-del", risk as usize),
@@ -698,7 +780,16 @@ impl MainWindow {
                 .into_iter()
                 .filter(|id| legacy || is_current_mod(id) || id == "000")
                 .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
-                .map(|id| (label(data, &id), example(data, &id), id))
+                // Named as the waystone's tooltip names it; under it, the line as the game writes it.
+                .map(|id| {
+                    let name = game_prop_name(&id).map_or_else(|| label(data, &id), str::to_string);
+                    let line = match game_prop_name(&id) {
+                        Some(p) => Some(tr!("In game: {}", format!("{p}: +#%"))),
+                        None if id == pover_core::map::UNKNOWN_MOD => example(data, &id),
+                        None => example(data, &id).map(|e| tr!("In game: {}", e)),
+                    };
+                    (name, line, id)
+                })
                 .filter(|(l, ex, _)| {
                     q.is_empty()
                         || l.to_lowercase().contains(&q)
@@ -736,12 +827,12 @@ impl MainWindow {
                                 })),
                         )
                         // A waystone property only helps: the skulls are there, faded, and say why on hover.
-                        .child(div().w(px(58.)).flex_none().child(if prop {
+                        .child(div().w(px(64.)).flex_none().child(if prop {
                             muted_marks(
                                 format!("norisk:{id}"),
                                 "☠",
+                                20.,
                                 18.,
-                                16.,
                                 tr!("Waystone properties only help: rate them under Find."),
                             )
                             .into_any_element()
@@ -768,7 +859,8 @@ impl MainWindow {
                                 .flex()
                                 .text_size(px(11.))
                                 .whitespace_nowrap()
-                                // One look for the three: Shown and Hidden switch on a click, Always doesn't.
+                                // One look for the three, plain text: Shown and Hidden switch on a click (their
+                                // pointer and hover say so), Always doesn't.
                                 .when(prop, |d| {
                                     d.child(
                                         div()
@@ -781,18 +873,12 @@ impl MainWindow {
                                 })
                                 .when(!prop, |d| {
                                     d.child(
-                                        // A small switch: framed, so it reads as something to click.
                                         div()
                                             .id(ElementId::Name(format!("eye:{id}").into()))
                                             .cursor_pointer()
-                                            .px(px(5.))
-                                            .rounded(px(3.))
-                                            .border_1()
-                                            .border_color(rgb(theme::border_hi()))
+                                            .px(px(6.))
                                             .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
-                                            .hover(|d| {
-                                                d.text_color(rgb(theme::accent())).border_color(rgb(theme::accent()))
-                                            })
+                                            .hover(|d| d.text_color(rgb(theme::accent())))
                                             .child(if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") })
                                             .tooltip(tip(vec![
                                                 tr!("Click to show it in the waystone popup or leave it out.").into(),
@@ -836,7 +922,7 @@ impl MainWindow {
                     .text_size(px(10.))
                     .text_color(rgb(theme::faint()))
                     .child(div().flex_1().child(tr!("MODIFIER")))
-                    .child(div().w(px(58.)).child(tr!("AVOID")))
+                    .child(div().w(px(64.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
                     .child(div().w(px(76.)).child(tr!("IN THE POPUP")))
                     .child(div().w(px(56.))),
@@ -1355,6 +1441,8 @@ impl MainWindow {
                 }))
         });
 
+        // Once there are runs, the maps never run are faded, so the ones played stand out.
+        let any_runs = s.maps.stats_all(0).runs > 0;
         let list = data
             .atlas
             .iter()
@@ -1392,6 +1480,7 @@ impl MainWindow {
                                     .truncate()
                                     .text_size(px(12.))
                                     .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if any_runs && runs == 0 { theme::muted() } else { theme::text() }))
                                     .child(m.name.clone()),
                             )
                             .child(div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(
@@ -1399,15 +1488,16 @@ impl MainWindow {
                             )),
                     )
                     .when(here, |d| d.child(chip(tr!("You are here"), theme::good())))
-                    .when(runs > 0, |d| {
-                        d.child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::muted()))
-                                .child(format!("{runs}")),
-                        )
-                    })
+                    // Its run count, as on "All maps" (0 faint).
+                    .child(
+                        div()
+                            .id(ElementId::Name(format!("atlas-n:{}", m.id).into()))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(if runs > 0 { theme::muted() } else { theme::faint() }))
+                            .child(format!("{runs}"))
+                            .tooltip(tip(vec![tr!("{} runs", runs).into()])),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.atlas_pick = Some(id.clone());
                         this.pages.atlas_follow = false;
@@ -1540,47 +1630,19 @@ impl MainWindow {
                     )
                     .child(numbers(&stats))
                     .child(if stats.runs == 0 {
-                        // What will be here, faded: the two lists with blank rows, under what fills them.
-                        let blank = |title: &'static str, value: &'static str| {
-                            div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(5.)).child(section_title(title)).children(
-                                [0.62f32, 0.48, 0.55, 0.4, 0.5].into_iter().map(move |w| {
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(8.))
-                                        .child(div().flex_1().child(
-                                            div().h(px(9.)).w(relative(w)).rounded(px(3.)).bg(rgb(theme::border_hi())),
-                                        ))
-                                        .child(
-                                            div()
-                                                .font_family(theme::FONT_MONO)
-                                                .text_size(px(11.))
-                                                .text_color(rgb(theme::faint()))
-                                                .child(value),
-                                        )
-                                }),
-                            )
-                        };
+                        // A plain message: nothing that looks like it is still loading.
                         div()
+                            .p(px(10.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(theme::border()))
                             .flex()
                             .flex_col()
-                            .gap(px(10.))
+                            .gap(px(4.))
+                            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("No map run recorded yet")))
                             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                                "No map run recorded yet. Run a map to start: Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here."
+                                "Run a map to start: Pover notes each map's time and deaths on its own when you enter it. Your slowest and deadliest maps then show here."
                             )))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(px(16.))
-                                    .p(px(10.))
-                                    .rounded(px(4.))
-                                    .border_1()
-                                    .border_dashed()
-                                    .border_color(rgb(theme::border_hi()))
-                                    .opacity(0.6)
-                                    .child(blank(tr!("Slowest maps"), "m:ss"))
-                                    .child(blank(tr!("Deadliest maps"), "%")),
-                            )
                     } else {
                         div()
                             .flex()

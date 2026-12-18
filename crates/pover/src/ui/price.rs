@@ -38,8 +38,8 @@ const WIDTH: f32 = 500.;
 /// Left gutter (tier marks) and the min / max boxes of a line.
 const GUTTER: f32 = 30.;
 const BOX: f32 = 46.;
-/// The score column.
-const SCORE: f32 = 30.;
+/// The score column ("1.7/10").
+const SCORE: f32 = 40.;
 
 pub struct PricePopup {
     slot: Slot,
@@ -53,6 +53,8 @@ pub struct PricePopup {
     aug_input: Option<Entity<TextInput>>,
     aug_subs: Vec<Subscription>,
     aug_query: String,
+    /// The search's filter chips (rarity, listing status, age…) shown; folded into one summary line otherwise.
+    filters_open: bool,
     _observe: Subscription,
 }
 
@@ -64,7 +66,8 @@ impl PricePopup {
                 this.stop_typing(false, cx);
             }
             // The augment list closed: its filter goes with it.
-            let list_open = state.read(cx).price.as_ref().and_then(|p| p.augments.as_ref()).is_some_and(|a| a.open.is_some());
+            let list_open =
+                state.read(cx).price.as_ref().and_then(|p| p.augments.as_ref()).is_some_and(|a| a.open.is_some());
             if !list_open && (this.aug_input.is_some() || !this.aug_query.is_empty()) {
                 this.stop_aug_filter(cx);
                 this.aug_query.clear();
@@ -80,6 +83,7 @@ impl PricePopup {
             aug_input: None,
             aug_subs: Vec::new(),
             aug_query: String::new(),
+            filters_open: false,
             _observe: observe,
         }
     }
@@ -227,6 +231,9 @@ struct LineCtx {
     aug_filter: Option<AnyElement>,
     aug_query: String,
     start_aug_filter: Rc<dyn Fn(&mut Window, &mut App)>,
+    /// The filter chips shown, and how to show or fold them.
+    filters_open: bool,
+    toggle_filters: Rc<dyn Fn(&mut App)>,
 }
 
 /// Click handler that changes the open check (the Search button runs it again).
@@ -277,6 +284,25 @@ fn edit_line(state: &Entity<Pover>, i: usize, f: impl Fn(&mut Filter) + 'static)
             })
         })
     })
+}
+
+/// A small outlined button for rows of many (each bulk offer's Whisper): it doesn't outweigh the price beside it.
+fn small_button(id: impl Into<gpui::ElementId>, label: &'static str, on_click: OnClick) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(20.))
+        .px(px(7.))
+        .flex()
+        .items_center()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(rgb(theme::accent_dim()))
+        .text_size(px(10.5))
+        .text_color(rgb(theme::accent()))
+        .cursor_pointer()
+        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+        .child(label)
+        .on_click(on_click)
 }
 
 /// Whisper button: one click, one chat message (the row under it does not expand).
@@ -525,7 +551,8 @@ fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
         && p.query.is_some()
         && matches!(p.item.rarity.as_str(), "Rare" | "Magic")
         && pover_core::pob::is_equipment(&p.item.item_class);
-    if !fits || s.config.pob.build.is_some() {
+    // Closed once, it stays closed (Settings → Price check still has the switch).
+    if !fits || s.config.pob.build.is_some() || !s.config.trade.pob_hint {
         return None;
     }
     let open = p.pob_help;
@@ -565,7 +592,18 @@ fn build_note(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<Div> {
                         tr!("Path of Building can start this check with the lines your build uses."),
                         theme::faint(),
                     ))
-                    .child(toggle),
+                    .child(toggle)
+                    .child({
+                        let st = st.clone();
+                        link("pc-pob-close", tr!("Don't show again"), move |_, _, cx| {
+                            st.update(cx, |s, cx| {
+                                s.config.trade.pob_hint = false;
+                                s.config_changed(cx);
+                            })
+                        })
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::muted()))
+                    }),
             )
             .when(open, |d| {
                 d.child(
@@ -597,7 +635,7 @@ fn phase_line(p: &PriceCheck, st: &Entity<Pover>, searching: bool) -> Option<Div
         Phase::Searching if searching => small(tr!("Searching {}…", p.league), theme::muted()),
         Phase::Private => small(
             tr!(
-                "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the page gets them all.",
+                "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the browser search uses every line you pick.",
                 p.league
             ),
             theme::muted(),
@@ -783,9 +821,13 @@ fn score_cell(score: Option<LineScore>, modifier: bool) -> Div {
             } else {
                 theme::muted()
             };
-            cell.text_color(rgb(color)).child(format!("{:.1}", s.value))
+            // Out of 10, said on every score: a lone "1.7" doesn't tell its scale.
+            cell.items_baseline()
+                .text_color(rgb(color))
+                .child(format!("{:.1}", s.value))
+                .child(div().text_size(px(8.5)).text_color(rgb(theme::faint())).child("/10"))
         }
-        // A modifier without a score: counted in a DPS or speed line, or too little data.
+        // A modifier or a picked line without a score: counted in a DPS or speed line, or too little data.
         None if modifier => cell.text_color(rgb(theme::muted())).child("—"),
         None => cell,
     }
@@ -939,7 +981,11 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
             );
             let mut right = div().relative().flex_none().flex().items_center().gap(px(6.));
             if let Some(s) = score {
-                right = right.child(if covered.is_some() { score_cell(None, false) } else { score_cell(s, modifier) });
+                right = right.child(if covered.is_some() {
+                    score_cell(None, false)
+                } else {
+                    score_cell(s, modifier || on)
+                });
             }
             right = if bounds {
                 right.child(bound_box(i, false, f, lc)).child(bound_box(i, true, f, lc))
@@ -1027,22 +1073,14 @@ fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -
         .border_color(rgb(theme::border()))
         .bg(rgb(theme::card()))
         .children(sections)
-        .child(
-            div()
-                .py(px(4.))
-                .border_t_1()
-                .border_color(rgb(theme::border()))
-                .flex()
-                .justify_center()
-                .child(small(
-                    if scored {
-                        tr!("Click a line to search for it · wheel or double-click min/max · score: worth to the price")
-                    } else {
-                        tr!("Click a line to search for it · wheel or double-click min or max to change it")
-                    },
-                    theme::faint(),
-                )),
-        )
+        .child(div().py(px(4.)).border_t_1().border_color(rgb(theme::border())).flex().justify_center().child(small(
+            if scored {
+                tr!("Click a line to search for it · wheel or double-click min/max · score: worth to the price")
+            } else {
+                tr!("Click a line to search for it · wheel or double-click min or max to change it")
+            },
+            theme::faint(),
+        )))
 }
 
 /// A property line not searched for, in half a row: a click searches for it.
@@ -1146,12 +1184,28 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         if ele > 0.0 {
             parts.push(format!("eDPS {}", format_number(ele.round())));
         }
-        props.push(center(parts.join(" · "), theme::gold()));
-        // The trade site's numbers count the weapon at 20% quality, whatever it has.
-        props.push(
-            center(tr!("DPS at 20% quality, as the trade site counts it").to_string(), theme::faint())
-                .text_size(px(10.5)),
-        );
+        // The trade site's numbers count the weapon at 20% quality, whatever it has: the pDPS it has now and its
+        // quality first, so it compares with the player's own item, then the site's figures.
+        match physical_dps(&it.properties).filter(|_| phys > 0.0) {
+            Some(now) => {
+                let quality = item_quality(&it.properties).unwrap_or(0);
+                props.push(center(
+                    tr!("pDPS {} now · quality +{}%", format_number(now.round()), quality),
+                    theme::gold(),
+                ));
+                props.push(
+                    center(tr!("At 20% quality, as the trade site counts it: {}", parts.join(" · ")), theme::muted())
+                        .text_size(px(11.)),
+                );
+            }
+            None => {
+                props.push(center(parts.join(" · "), theme::gold()));
+                props.push(
+                    center(tr!("DPS at 20% quality, as the trade site counts it").to_string(), theme::faint())
+                        .text_size(px(10.5)),
+                );
+            }
+        }
     }
     if !it.requirements.is_empty() {
         let req = if game.is_some() { item_lang::pt_requirements(&it.requirements) } else { it.requirements.clone() };
@@ -1233,10 +1287,17 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         .py(px(5.))
         .child(small(price, theme::gold()).font_family(theme::FONT_MONO))
         .child(dot(status_color(l.status)))
-        .child(small(who, theme::muted()).flex_1().min_w(px(0.)).truncate());
-    if l.own {
-        foot = foot.child(tag(tr!("yours"), theme::accent()));
-    }
+        // The seller, with "yours" right after the name.
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .child(small(who, theme::muted()).min_w(px(0.)).truncate())
+                .when(l.own, |d| d.child(tag(tr!("yours"), theme::accent()).flex_none())),
+        );
     if let Some(fee) = l.fee {
         foot = foot.child(small(tr!("gold fee {}", pover_core::trade::format_amount(fee as f64)), theme::faint()));
     }
@@ -1258,6 +1319,22 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         .bg(rgb(theme::card()))
         .child(card)
         .child(foot.border_t_1().border_color(rgb(theme::border())))
+}
+
+/// A listed weapon's physical DPS as it is, from its properties ("Physical Damage: 49-85", "Attacks per Second:
+/// 1.30"): the trade site's own figure counts it at 20% quality.
+fn physical_dps(properties: &[String]) -> Option<f64> {
+    let value = |label: &str| properties.iter().find_map(|p| p.strip_prefix(label)?.strip_prefix(": ").map(str::trim));
+    let (lo, hi) = value("Physical Damage")?.split_once('-')?;
+    let aps: f64 = value("Attacks per Second")?.parse().ok()?;
+    let (lo, hi): (f64, f64) = (lo.trim().parse().ok()?, hi.trim().parse().ok()?);
+    Some((lo + hi) / 2.0 * aps)
+}
+
+/// A listed item's quality ("Quality: +12%" → 12).
+fn item_quality(properties: &[String]) -> Option<u32> {
+    let v = properties.iter().find_map(|p| p.strip_prefix("Quality: "))?;
+    v.trim().trim_start_matches('+').trim_end_matches('%').parse().ok()
 }
 
 /// Augments by kind (runes, soul cores, idols...), the strongest first in each.
@@ -1388,10 +1465,7 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &mut 
                 continue;
             }
             let effect = augment::lines_on(x, item_class).join(" · ");
-            if !query.is_empty()
-                && !x.name.to_lowercase().contains(&query)
-                && !effect.to_lowercase().contains(&query)
-            {
+            if !query.is_empty() && !x.name.to_lowercase().contains(&query) && !effect.to_lowercase().contains(&query) {
                 continue;
             }
             if last.map(|(k, _)| k) != Some(x.kind.as_str()) {
@@ -1484,22 +1558,39 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &mut 
                     .shadow_lg()
                     .child(div().flex().px(px(3.)).pb(px(4.)).child(filter_box))
                     .child(div().flex().flex_wrap().gap(px(4.)).px(px(3.)).pb(px(4.)).children(kind_chips))
-                    .child(div().id("pc-aug-list").max_h(px(260.)).overflow_y_scroll().flex().flex_col().children(list))
+                    // The last entry seen fades out over the list's bottom edge, so a cut one never reads as a
+                    // whole rune without its effect.
                     .child(
                         div()
-                            .px(px(6.))
-                            .pt(px(3.))
-                            .border_t_1()
-                            .border_color(rgb(theme::border()))
-                            .child(small(
-                                if count > 8 {
-                                    tr!("{} augments · scroll for more", count)
-                                } else {
-                                    tr!("{} augments", count)
-                                },
-                                theme::faint(),
-                            )),
-                    ),
+                            .relative()
+                            .child(
+                                div()
+                                    .id("pc-aug-list")
+                                    .max_h(px(260.))
+                                    .overflow_y_scroll()
+                                    .flex()
+                                    .flex_col()
+                                    .pb(px(if count > 8 { 18. } else { 0. }))
+                                    .children(list),
+                            )
+                            .when(count > 8, |d| {
+                                d.child(div().absolute().left_0().right_0().bottom_0().h(px(30.)).bg(
+                                    gpui::linear_gradient(
+                                        180.,
+                                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::card(), 0.0)), 0.),
+                                        gpui::linear_color_stop(rgb(theme::card()), 1.),
+                                    ),
+                                ))
+                            }),
+                    )
+                    .child(div().px(px(6.)).pt(px(3.)).border_t_1().border_color(rgb(theme::border())).child(small(
+                        if count > 8 {
+                            tr!("{} augments · scroll for more", count)
+                        } else {
+                            tr!("{} augments", count)
+                        },
+                        theme::faint(),
+                    ))),
             )
             .with_priority(1),
         );
@@ -1653,7 +1744,7 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .when(private, |d| {
             d.child(small(
                 tr!(
-                    "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the page gets them all.",
+                    "{} is a private league: the trade site searches it only for its members, logged in, so the search opens in your browser. Pick the lines first; the browser search uses every line you pick.",
                     p.league
                 ),
                 theme::muted(),
@@ -1826,7 +1917,75 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             }),
         ));
     }
-    view = view.child(opts);
+    // Folded under one line by default: the choices that differ from the defaults, and a click shows the chips.
+    let mut summary: Vec<String> = Vec::new();
+    if q.by_base && q.category.is_some() && q.name.is_none() && q.rarity == Some("nonunique") {
+        summary.push(tr!("Same base").to_string());
+    }
+    if q.name.is_none() && q.rarity.is_some_and(|r| r != "unique" && r != "nonunique") {
+        summary.push(
+            match q.rarity {
+                Some("rare") => tr!("Rare only"),
+                Some("magic") => tr!("Magic only"),
+                _ => tr!("Normal only"),
+            }
+            .to_string(),
+        );
+    }
+    if q.corrupted.is_some() {
+        summary.push(corrupted.to_string());
+    }
+    if p.status != ListingStatus::default() {
+        summary.push(p.status.label().to_string());
+    }
+    if p.listed != ListedWithin::AnyTime {
+        summary.push(tr!("Listed: {}", p.listed.label().to_lowercase()));
+    }
+    if p.priced != PricedIn::Any {
+        summary.push(tr!("Priced in {}", p.priced.label().to_lowercase()));
+    }
+    if q.has_quality20() && q.at_quality20 {
+        summary.push(tr!("At 20% quality").to_string());
+    }
+    summary.extend(q.toggles.iter().filter(|t| t.enabled).map(|t| toggle_label(t.label).to_string()));
+    let summary = if summary.is_empty() {
+        tr!("{} · any age · any currency", p.status.label().to_lowercase())
+    } else {
+        summary.join(" · ")
+    };
+    let open = lc.filters_open;
+    let toggle = lc.toggle_filters.clone();
+    view = view.child(
+        div()
+            .id("pc-filters")
+            .h(px(24.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(rgb(if open { theme::accent_dim() } else { theme::border_hi() }))
+            .bg(rgb(theme::panel()))
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(theme::accent_dim())))
+            .child(div().w(px(10.)).text_size(px(10.)).text_color(rgb(theme::muted())).child(if open {
+                "▾"
+            } else {
+                "▸"
+            }))
+            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Filters")))
+            .child(
+                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
+                    .text_size(px(11.5))
+                    .text_color(rgb(theme::muted()))
+                    .child(summary),
+            )
+            .on_click(move |_, _, cx| toggle(cx)),
+    );
+    if open {
+        view = view.child(opts);
+    }
 
     if q.unique_choices.len() > 1 {
         let picks = q.unique_choices.iter().enumerate().map(|(i, name)| {
@@ -1850,6 +2009,9 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     if let Some(a) = &p.augments {
         view = view.child(augments_row(a, &p.item.item_class, st, lc));
     }
+    // The augment list open over the item: the item under it all but hidden, so no line shows half cut by the
+    // list's edge.
+    let under_list = p.augments.as_ref().is_some_and(|a| a.open.is_some());
 
     // ---- the item, or the listing under the mouse over it
     // A pinned listing stays (the mouse on other rows doesn't swap it) and takes the item's place in the flow, so the
@@ -1875,6 +2037,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         view = view
             .child(
                 div()
+                    .when(under_list, |d| d.opacity(0.08))
                     .flex()
                     .items_end()
                     .gap(px(6.))
@@ -1885,6 +2048,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                     .child(column(tr!("max"), BOX)),
             )
             .child(match preview {
+                _ if under_list => div().opacity(0.08).child(tooltip(&q.filters, &scores, lc)),
                 Some(card) if pinned => div().child(card),
                 preview => div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
                     // Over the item, the same size, so the listings under it stay where they are.
@@ -1973,7 +2137,17 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .children(ex),
             )
             .child(dot(status_color(l.status)))
-            .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+            // The seller, and "yours" right after the name on the player's own listings.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(div().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+                    .when(l.own, |d| d.child(tag(tr!("yours"), theme::accent()).flex_none())),
+            )
             // Fixed columns, so every row lines up (yours or not).
             .child(
                 div()
@@ -1992,10 +2166,10 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .justify_end()
                     .child(small(age_label(&l.indexed, now), theme::faint())),
             );
-        // The last column: who can take it ("yours" in place of how to buy it). A fixed width, so the item level
-        // and age columns line up on every row whatever the badge.
+        // The last column: how to buy it (nothing on the player's own). A fixed width, so the item level and age
+        // columns line up on every row whatever the badge.
         let last: gpui::AnyElement = if l.own {
-            tag(tr!("yours"), theme::accent()).into_any_element()
+            div().into_any_element()
         } else if l.instant && !all_instant {
             chip(tr!("Instant"), theme::accent()).text_size(px(10.)).into_any_element()
         } else if l.instant {
@@ -2058,12 +2232,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .child(head(tr!("ilvl"), Some(30.), true))
         .child(head(tr!("Listed"), Some(34.), true))
         .child(div().w(px(64.)).flex_none());
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .child(header)
-        .child(div().when(stale, |d| d.opacity(0.5)).child(list))
+    div().flex().flex_col().gap(px(2.)).child(header).child(div().when(stale, |d| d.opacity(0.5)).child(list))
 }
 
 fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
@@ -2186,6 +2355,8 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             };
             view = view.child(small(msg, theme::warn()));
         }
+        // Price, seller, then the stock right-aligned in a column of its own, the age, and a small Whisper: the
+        // price and the stock are what the rows compare.
         let rows = r.offers.iter().take(20).enumerate().map(|(i, o)| {
             let who = o.character.clone().unwrap_or_else(|| o.seller.clone());
             div()
@@ -2193,7 +2364,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 .items_center()
                 .gap(px(8.))
                 .px(px(4.))
-                .py(px(3.))
+                .py(px(2.))
                 .child(
                     div()
                         .w(px(84.))
@@ -2204,21 +2375,52 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .text_color(rgb(theme::gold()))
                         .child(format!("{} {}", format_number(o.rate()), currency_short(&o.pay_currency))),
                 )
-                // The trade as listed only when it isn't one for one (the rate says that already).
-                .child(small(
-                    if o.get == 1.0 {
-                        tr!("stock {}", o.stock)
-                    } else {
-                        tr!("{} for {} · stock {}", format_number(o.pay), format_number(o.get), o.stock)
-                    },
-                    theme::text(),
-                ))
                 .child(dot(status_color(o.status)))
-                .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
-                .child(small(age_label(&o.indexed, now), theme::faint()))
-                .when_some(o.whisper.clone().filter(|_| o.status != SellerStatus::Offline), |d, w| {
-                    d.child(button(("pc-xw", i), tr!("Whisper"), whisper(st, w)))
-                })
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
+                        // The trade as listed only when it isn't one for one (the rate says that already).
+                        .when(o.get != 1.0, |d| {
+                            d.child(
+                                small(tr!("{} for {}", format_number(o.pay), format_number(o.get)), theme::faint())
+                                    .flex_none(),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .w(px(72.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.5))
+                        .text_color(rgb(theme::text()))
+                        .child(tr!("stock {}", o.stock)),
+                )
+                .child(
+                    div()
+                        .w(px(30.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .child(small(age_label(&o.indexed, now), theme::faint())),
+                )
+                .child(
+                    div()
+                        .w(px(58.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .when_some(o.whisper.clone().filter(|_| o.status != SellerStatus::Offline), |d, w| {
+                            d.child(small_button(("pc-xw", i), tr!("Whisper"), whisper(st, w)))
+                        }),
+                )
         });
         view = view.child(div().id("pc-offers").max_h(px(320.)).overflow_y_scroll().flex().flex_col().children(rows));
     }
@@ -2301,6 +2503,7 @@ impl Render for PricePopup {
         });
         let me2 = me.clone();
         let me3 = me.clone();
+        let me4 = me.clone();
         let aug_filter = self.aug_input.as_ref().map(|input| {
             div()
                 .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
@@ -2314,6 +2517,13 @@ impl Render for PricePopup {
                 .into_any_element()
         });
         let mut lc = LineCtx {
+            filters_open: self.filters_open,
+            toggle_filters: Rc::new(move |cx| {
+                let _ = me4.update(cx, |this, cx| {
+                    this.filters_open = !this.filters_open;
+                    cx.notify();
+                });
+            }),
             aug_filter,
             aug_query: self.aug_query.clone(),
             start_aug_filter: Rc::new(move |window, cx| {

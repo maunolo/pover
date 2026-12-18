@@ -53,7 +53,7 @@ fn hotkey_rows() -> [(&'static str, &'static str, Binding, &'static str); 12] {
             "Omnikey",
             |h| &h.omnikey,
             tr!(
-                "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, what it changes in your build, or a waystone's verdict."
+                "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, what it changes in your build, or a waystone's verdict. It sends the game's Ctrl+Alt+C, so keep that bound in game."
             ),
         ),
         (
@@ -250,6 +250,7 @@ impl MainWindow {
                     .cursor_pointer()
                     .hover(|d| d.opacity(0.8))
                     .child(keycap(key(&hotkeys)))
+                    .tooltip(crate::ui::widgets::tip(vec![tr!("Click to change it in Settings").into()]))
                     .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
                 let head = first.then(|| {
                     // Muted, not the accent: only links are coloured.

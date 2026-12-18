@@ -72,10 +72,7 @@ const CHIPS_ROW: f32 = 26.;
 
 /// An empty element the size of its parent that keeps that height in the room's field, and draws the window again
 /// when it changed.
-fn measure(
-    room: &std::rc::Rc<std::cell::RefCell<TreeRoom>>,
-    field: fn(&mut TreeRoom) -> &mut f32,
-) -> gpui::Canvas<()> {
+fn measure(room: &std::rc::Rc<std::cell::RefCell<TreeRoom>>, field: fn(&mut TreeRoom) -> &mut f32) -> gpui::Canvas<()> {
     let room = room.clone();
     gpui::canvas(
         move |bounds, window, _| {
@@ -286,8 +283,49 @@ fn links(text: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
-/// A line of the author's notes in their colours (a heading bolder), its links opening in the browser.
-pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElement {
+/// The colour gem names are picked out in, in notes the author left plain.
+const GEM_NAME: u32 = 0x7cc4ff;
+
+/// The names of the guide's gems to pick out in its notes, the longest first: each as the guide has it, and without
+/// its tier ("Chain I" is "Chain" in the author's words).
+pub(crate) fn gem_names(g: &Guide) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for gem in g.steps.iter().flat_map(|s| &s.skills).flat_map(|k| &k.gems) {
+        let name = gem.name.trim();
+        let bare = name.trim_end_matches([' ', 'I', 'V', 'X']).trim_end();
+        let bare = if bare.len() < name.len() && name[bare.len()..].starts_with(' ') { bare } else { name };
+        for n in [name, bare] {
+            if n.len() >= 4 && !out.iter().any(|o| o == n) {
+                out.push(n.to_string());
+            }
+        }
+    }
+    out.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    out
+}
+
+/// Where the gem names `gems` stand in `text` as whole words, outside `taken`.
+fn gem_spans(text: &str, gems: &[String], taken: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+    for name in gems {
+        let mut from = 0;
+        while let Some(at) = text[from..].find(name.as_str()).map(|a| a + from) {
+            let r = at..at + name.len();
+            from = r.end;
+            let whole = !word(text[..r.start].chars().next_back()) && !word(text[r.end..].chars().next());
+            let clear = taken.iter().chain(out.iter()).all(|t| t.end <= r.start || t.start >= r.end);
+            if whole && clear {
+                out.push(r);
+            }
+        }
+    }
+    out
+}
+
+/// A line of the author's notes in their colours (a heading bolder), its links opening in the browser, and the
+/// guide's gem names (`gems`) picked out where the author left them plain.
+pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[String]) -> AnyElement {
     let text = line.text();
     if text.trim().is_empty() {
         return div().h(px(8.)).into_any_element();
@@ -302,6 +340,13 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine) -> AnyElemen
         at = end;
     }
     let found = links(&text);
+    if !line.heading {
+        let taken: Vec<Range<usize>> =
+            highlights.iter().map(|(r, _)| r.clone()).chain(found.iter().map(|(r, _)| r.clone())).collect();
+        for r in gem_spans(&text, gems, &taken) {
+            highlights.push((r, HighlightStyle { color: Some(rgb(GEM_NAME).into()), ..Default::default() }));
+        }
+    }
     for (range, _) in &found {
         // Over the author's colour: a link looks like one.
         highlights.retain(|(r, _)| r.end <= range.start || r.start >= range.end);
@@ -632,6 +677,7 @@ impl MainWindow {
                 let picks = passives.picks;
                 // Framed again when the tree grows into its column.
                 let key = format!("{}:{i}:{}:{}", g.id, drawing.data.version, h.round());
+                self.pages.guide.tree.place_for_step(&key, &drawing, &now, inner, h);
                 let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
                 let mut chips = div().flex().flex_wrap().gap(px(5.));
                 for (id, name, asc) in picks {
@@ -737,8 +783,12 @@ impl MainWindow {
     fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let before = i.checked_sub(1).map(|p| &g.steps[p]);
-        let changed: HashSet<String> =
-            if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
+        // The first step's gear is all new: nothing came before it.
+        let changed: HashSet<String> = if before.is_some() {
+            bg::changes(before, step).items.into_iter().collect()
+        } else {
+            step.items.iter().map(|it| it.slot.clone()).collect()
+        };
         let items: Vec<WornItem> = step.items.iter().map(worn).collect();
         let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
@@ -769,10 +819,8 @@ impl MainWindow {
         // The first step has nothing before it: none of its gear is "kept", so none is dimmed.
         let has_before = before.is_some();
         // An empty weapon slot says so as the others do: the off hand "two-handed" when the weapon takes both hands.
-        let two_handed = by_slot
-            .get("Weapon 1")
-            .and_then(|w| inventory::base_class(w.base.as_deref()?))
-            .is_some_and(|c| {
+        let two_handed =
+            by_slot.get("Weapon 1").and_then(|w| inventory::base_class(w.base.as_deref()?)).is_some_and(|c| {
                 c.starts_with("Two Hand") || matches!(c, "Crossbows" | "Quarterstaves" | "Staves" | "Warstaves")
             });
         let empty_weapon = |slot: &str, w: f32, h: f32| {
@@ -806,18 +854,17 @@ impl MainWindow {
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
                 // Kept gear steps back, so the new pieces read without the colour (always, as the legend says).
                 .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.55))
-                // A small slot (ring, amulet, belt) gets a dot, so its picture stays visible.
+                // A small slot (ring, amulet, belt) gets its tag over the corner, so its picture stays visible.
                 .when(fresh && w.min(h) < 40., |d| {
                     d.child(
-                        div()
-                            .absolute()
-                            .top(px(2.))
-                            .right(px(2.))
-                            .size(px(7.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(rgb(theme::bg()))
-                            .bg(rgb(theme::good())),
+                        // The big slots' tag, on a backing so it reads over the slot's border.
+                        div().absolute().top(px(-7.)).right(px(-7.)).rounded(px(3.)).bg(rgb(theme::bg())).child(
+                            chip(tr!("NEW"), theme::good())
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(7.5))
+                                .px(px(2.))
+                                .py(px(0.)),
+                        ),
                     )
                 })
                 .when(fresh && w.min(h) >= 40., |d| {
@@ -863,8 +910,8 @@ impl MainWindow {
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
             .child(dot_label(theme::good(), tr!("new at this step").into()))
-            // Kept gear is drawn dimmed: a grey dot, never the accent.
-            .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()));
+            // Kept gear is drawn dimmed: a grey dot, never the accent. The first step keeps nothing.
+            .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())));
         let inventory = div()
             .flex()
             .flex_col()
@@ -872,7 +919,7 @@ impl MainWindow {
             .gap(px(8.))
             .child(doll)
             .when(!rest.is_empty(), |d| d.child(extra))
-            .when(before.is_some(), |d| d.child(legend));
+            .child(legend);
         let open = picked.as_deref().and_then(|s| step.items.iter().find(|it| it.slot == s));
         let card = open.map(|it| item_box(it, changed.contains(&it.slot)));
         let body = match below {
@@ -884,15 +931,13 @@ impl MainWindow {
                 .child(inventory)
                 .child(div().flex_1().min_w(px(0.)).max_w(px(380.)).children(card)),
         };
-        let right = if before.is_some() {
-            tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
-        } else {
-            count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
-        };
+        let right = tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()));
         let footer = open.map(|it| {
             let text = it.to_text();
             let unique =
                 (it.rarity == Rarity::Unique && !it.name.is_empty()).then(|| (it.name.clone(), it.base.clone()));
+            // A rare, magic or normal item: its base on trade, any mods (the guide's are one roll of many).
+            let base = (unique.is_none() && !it.base.is_empty()).then(|| it.base.clone());
             div()
                 .flex()
                 .items_center()
@@ -911,6 +956,27 @@ impl MainWindow {
                             open_external(&pover_core::trade::search_link(&league, &body));
                         }),
                     ))
+                })
+                .when_some(base, |d, base| {
+                    d.child(
+                        button(
+                            "guide-item-trade",
+                            tr!("Search on trade"),
+                            cx.listener(move |this, _, _, cx| {
+                                let league = this.state.read(cx).league();
+                                let query = serde_json::json!({
+                                    "status": { "option": "online" },
+                                    "type": base,
+                                    "filters": { "type_filters": { "filters": { "rarity": { "option": "nonunique" } } } },
+                                });
+                                let body = serde_json::json!({ "query": query, "sort": { "price": "asc" } });
+                                open_external(&pover_core::trade::search_link(&league, &body));
+                            }),
+                        )
+                        .tooltip(crate::ui::widgets::tip(vec![
+                            tr!("Opens the trade site on this base, any mods: add the stats you want there.").into(),
+                        ])),
+                    )
                 })
                 .child(button(
                     "guide-item-copy",
@@ -959,12 +1025,13 @@ impl MainWindow {
             return None;
         }
         let more = lines.len() > NOTE_LINES;
+        let gems = gem_names(g);
         let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
         if lines.is_empty() {
             body = body.child(small(tr!("No note for this step."), theme::faint()));
         }
         for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
-            body = body.child(note_line(("guide-note", k), line));
+            body = body.child(note_line(("guide-note", k), line, &gems));
         }
         if more {
             body = body.child(small(tr!("More in All notes."), theme::faint()));
@@ -1011,6 +1078,7 @@ impl MainWindow {
             return None;
         }
         let lines = notes::parse(&g.notes);
+        let gems = gem_names(g);
         let part = g.steps.get(i).and_then(|st| notes::step_part(&lines, &st.title));
         // Opened, or another step picked: at the step's part.
         if self.pages.guide.notes_for != Some(i) {
@@ -1065,7 +1133,7 @@ impl MainWindow {
                             .border_color(rgb(theme::accent_dim()))
                             .bg(rgba(theme::with_alpha(theme::accent(), 0.05)))
                     })
-                    .child(note_line(("guide-notes-line", k), line)),
+                    .child(note_line(("guide-notes-line", k), line, &gems)),
             );
         }
         let drawer = div()

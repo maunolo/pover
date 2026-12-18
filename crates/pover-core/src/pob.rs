@@ -915,6 +915,9 @@ pub struct SkillGroup {
     /// A buff, aura or other persistent skill that doesn't deal damage itself.
     #[serde(default)]
     pub buff: bool,
+    /// Each skill a buff, aura, banner or one that reserves spirit (a herald), as `skills`: faint in the list.
+    #[serde(default)]
+    pub buffs: Vec<bool>,
     /// Path of Building's id of each skill ("TriggeredLivingLightningAttackPlayerTwo"), as `skills`.
     #[serde(default)]
     pub ids: Vec<String>,
@@ -1511,6 +1514,7 @@ mod skill_label_tests {
             supports: 0,
             unknown: 0,
             buff: false,
+            buffs: Vec::new(),
             ids: ids.iter().map(|s| s.to_string()).collect(),
         }
     }

@@ -166,10 +166,13 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
     for (i, step) in steps.into_iter().enumerate() {
         // Steps keep their number; one already done says so at its end.
         let ok = ticks && done[i];
+        // Not installed yet: where to get it, right after the step that says so.
+        let get = ticks && i == 0 && !installed;
         list = list.child(
             div()
                 .flex()
-                .items_start()
+                .when(get, |d| d.items_center())
+                .when(!get, |d| d.items_start())
                 .gap(px(6.))
                 .child(
                     div()
@@ -181,13 +184,16 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                 )
                 .child(
                     div()
-                        .flex_1()
+                        .when(!get, |d| d.flex_1())
                         .text_size(px(12.))
                         .text_color(rgb(if ok { theme::muted() } else { theme::text() }))
                         .child(step),
                 )
                 .when(ok, |d| {
                     d.child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::good())).child(tr!("✓ done")))
+                })
+                .when(get, |d| {
+                    d.child(button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
                 }),
         );
     }
@@ -581,7 +587,7 @@ impl MainWindow {
 
     /// No PoB found: where to get it, or which folder it's in.
     fn pob_setup(&mut self, cx: &mut Context<Self>) -> Div {
-        let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
+        let input = self.search_input("pob-dir", tr!("Path of Building (PoE2) folder"), cx);
         // The folder set in the settings, in the box once (to fix by hand); the box exists by now.
         if !self.pages.pob_dir_filled {
             self.pages.pob_dir_filled = true;
@@ -592,12 +598,20 @@ impl MainWindow {
         let typed = self.query("pob-dir", cx);
         let s = self.state.read(cx);
         // The folder in the box is the one just found wanting: "Use this folder" waits for another one.
-        let rejected = s.pob.install_error.is_some()
-            && s.config.pob.dir.as_ref().is_some_and(|d| d.display().to_string().trim() == typed.trim());
+        // An empty box has no folder to use either.
+        let empty = typed.trim().is_empty();
+        let rejected = empty
+            || s.pob.install_error.is_some()
+                && s.config.pob.dir.as_ref().is_some_and(|d| d.display().to_string().trim() == typed.trim());
         // The folder the error is about, or none given: then Pover looked in the usual places.
+        // A warning only about a folder picked: on a first start, Pover looking in the usual folders is a plain note.
         let error = match (s.pob.install_error.clone(), s.config.pob.dir.as_ref()) {
-            (Some(e), Some(dir)) => Some(format!("{e}: {}", dir.display())),
-            (Some(_), None) => Some(tr!("Pover didn't find Path of Building (PoE2) in its usual folders.").to_string()),
+            (Some(e), Some(dir)) => Some((format!("{e}: {}", dir.display()), theme::warn())),
+            (Some(_), None) => Some((
+                tr!("Pover looked in Path of Building's usual folders and didn't find it. Installed somewhere else? Pick its folder:")
+                    .to_string(),
+                theme::muted(),
+            )),
             (None, _) => None,
         };
         let steps = pob_steps(s, true);
@@ -609,7 +623,10 @@ impl MainWindow {
                 ),
                 theme::muted(),
             ))
-            .children(error.map(|e| text(e, theme::warn())))
+            .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
+            .child(steps)
+            .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Its folder")))
+            .children(error.map(|(e, c)| text(e, c)))
             .child(
                 div()
                     .flex()
@@ -643,8 +660,12 @@ impl MainWindow {
                         disabled_button(
                             "pob-dir-use-off",
                             tr!("Use this folder"),
-                            tr!("Path of Building (PoE2) isn't in this folder: pick the folder it is installed in (Browse…), or type another.")
-                                .into(),
+                            if empty {
+                                tr!("Type or pick (Browse…) the folder Path of Building (PoE2) is installed in.").into()
+                            } else {
+                                tr!("Path of Building (PoE2) isn't in this folder: pick the folder it is installed in (Browse…), or type another.")
+                                    .into()
+                            },
                         )
                         .into_any_element()
                     } else {
@@ -660,16 +681,13 @@ impl MainWindow {
                     })
                     .child(button(
                         "pob-dir-find",
-                        tr!("Look again"),
+                        tr!("Find it automatically"),
                         cx.listener(|this, _, _, cx| {
                             this.set_query("pob-dir", "", cx);
                             this.state.update(cx, |s, cx| s.pob_set_dir("", cx));
                         }),
                     )),
             )
-            .child(link("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
-            .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
-            .child(steps)
     }
 
     /// The toolbar: the build, the main skill, the weapon set and the boss; the item copied in game, and the
@@ -973,7 +991,7 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         "pob-rescan",
-                        tr!("Look again"),
+                        tr!("Refresh list"),
                         cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_find(cx))),
                     )),
             )
@@ -1094,7 +1112,7 @@ impl MainWindow {
                         if listing {
                             tr!("Listing…")
                         } else if list.is_some() {
-                            tr!("List again")
+                            tr!("Refresh list")
                         } else {
                             tr!("List my characters")
                         },
@@ -1174,7 +1192,12 @@ impl MainWindow {
                                 });
                             }),
                         )
-                        .ml(px(16.)),
+                        .ml(px(16.))
+                        // A buff or reservation skill in a group that also deals damage (Herald of Chayula beside the
+                        // Dreamer's Wrath it triggers): faint on its own.
+                        .when(g.buffs.get(i).copied().unwrap_or(false) && !(on && g.active == n), |d| {
+                            d.opacity(0.55)
+                        }),
                     );
                 }
             }
@@ -1311,6 +1334,11 @@ impl MainWindow {
                 s.config.pob.dir = Some(std::env::temp_dir());
             }
             s.pob_open(cx);
+            // A first start without PoB: Pover looked in the usual folders (a folder without PoB stands in for them
+            // here, PoB being installed on this machine), and no folder was picked yet.
+            if page == "build-missing" {
+                s.config.pob.dir = None;
+            }
             // POVER_DEMO_BUILD=<file> loads that build instead of the most recent one.
             if let Some(file) = std::env::var_os("POVER_DEMO_BUILD") {
                 s.pob_load_file(file.into(), cx);

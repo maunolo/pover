@@ -95,7 +95,7 @@
   "Gear with cast speed.": "Equipamento com velocidade de conjuração.",
   "+ level of skills": "+ nível de habilidades",
   "Any \"+# to Level of all ... Skills\".": "Qualquer \"+# to Level of all ... Skills\".",
-  "+ level of spell skills": "+ nível de habilidades de magia",
+  "+ Level of spell skills": "+ Nível de habilidades de magia",
   "\"+# to Level of all Spell Skills\" and per-element spell skills.": "\"+# to Level of all Spell Skills\" e as habilidades de magia de cada elemento.",
   "Bow": "Arco",
   "Crossbow": "Besta",
@@ -265,5 +265,16 @@
   "{} characters over the game's {}: take out a modifier or a base.": "{} caracteres acima dos {} do jogo: tire um modificador ou uma base.",
   "Select none": "Desmarcar todos",
   "Select all": "Marcar todos",
-  "+ Level of skills": "+ Nível de habilidades"
+  "+ Level of skills": "+ Nível de habilidades",
+  "Typed by hand": "Digitadas à mão",
+  "Another line for the same search, e.g. one per item type. Copy and the quick menu paste the first; hover the search to see them all.": "Outra linha para a mesma busca, por exemplo uma por tipo de item. Copiar e o menu rápido colam a primeira; passe o mouse na busca para ver todas.",
+  "A new search: Save keeps it, Cancel removes it.": "Uma busca nova: Salvar guarda, Cancelar remove.",
+  "Editing \"{}\" from the library. Update keeps the changes, Cancel puts it back as it was.": "Editando \"{}\" da biblioteca. Atualizar mantém as mudanças, Cancelar volta como estava.",
+  "+ Library adds one to your searches above, starred for the quick menu.": "+ Biblioteca adiciona uma às suas buscas acima, com estrela para o menu rápido.",
+  "✓ In library": "✓ Na biblioteca",
+  "Already in your searches above: star or delete it there.": "Já está nas suas buscas acima: marque com estrela ou apague lá.",
+  "+ Library": "+ Biblioteca",
+  "Any: items with at least one pick. All: items with every pick.": "Qualquer: itens com pelo menos uma escolha. Todas: itens com todas as escolhas.",
+  "No prefix-and-suffix choice here: the modifiers of these item types aren't split into prefixes and suffixes in Pover's list.": "Sem a opção de prefixo e sufixo aqui: os modificadores destes tipos de item não estão separados em prefixos e sufixos na lista do Pover.",
+  "Add to all types": "Adicionar a todos os tipos"
 }

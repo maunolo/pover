@@ -36,6 +36,11 @@ pub struct PriceRecord {
     pub url: String,
     /// Lines searched ("+45 to maximum Life", "Item Level: 81"...).
     pub lines: Vec<String>,
+    /// The search's settings, in words, as they were for this check ("Any base of Bows", "Instant buyout",
+    /// "Listed: last 3 days"...). Empty for checks saved before 0.7.1.
+    pub searched: Vec<String>,
+    /// How many the copied stack held (a bulk check prices one), when more than one.
+    pub stack: Option<u32>,
 }
 
 impl PriceRecord {
@@ -77,6 +82,12 @@ impl PriceRecord {
             }
             _ => None,
         }
+    }
+
+    /// What the whole stack was worth, when a bulk check's stack held more than one.
+    pub fn stack_total(&self) -> Option<String> {
+        let (n, v) = (self.stack.filter(|n| *n > 1)?, self.value?);
+        Some(self.money(v * n as f64))
     }
 
     /// The name, with the base after a rare or unique one.

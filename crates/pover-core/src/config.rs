@@ -642,6 +642,8 @@ pub struct TradeConfig {
     /// Rare and magic equipment starts with the lines that matter to the build on the Build page (Path of
     /// Building weighs them), when it is calculated.
     pub build_lines: bool,
+    /// The price check's line on connecting Path of Building, until the player closes it.
+    pub pob_hint: bool,
 }
 
 impl Default for TradeConfig {
@@ -659,6 +661,7 @@ impl Default for TradeConfig {
             private_league: String::new(),
             account: String::new(),
             build_lines: true,
+            pob_hint: true,
         }
     }
 }

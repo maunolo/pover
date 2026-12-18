@@ -44,6 +44,7 @@ impl Render for QuickMenu {
             MenuKind::Regex => s.config.hotkeys.regex_menu.clone(),
         };
         let title = if key.trim().is_empty() { title.to_string() } else { format!("{title} · {key}") };
+        let hideout = s.config.hotkeys.hideout.trim().to_string();
         let rows = entries.iter().enumerate().map(|(i, e)| {
             let selected = i == menu.selected;
             let state = self.state.clone();
@@ -88,24 +89,44 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's start under its name, as the macros show their command: which one it is
-                        // at a glance, without opening the Regex page.
-                        // All of it, wrapped where a search may break, to check before pasting.
+                        // A search's text under its name, as code: one line cut with "…", and all of it on the
+                        // one picked, wrapped where a search may break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
-                            d.child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(rgb(if selected { theme::text() } else { theme::muted() }))
-                                    .child(crate::ui::widgets::regex_text(&e.detail)),
-                            )
+                            let code = div()
+                                .mt(px(2.))
+                                .px(px(4.))
+                                .py(px(1.))
+                                .rounded(px(3.))
+                                .bg(rgb(theme::raised()))
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }));
+                            d.child(if selected {
+                                code.child(crate::ui::widgets::regex_text(&e.detail))
+                            } else {
+                                crate::ui::widgets::one_line(code).child(e.detail.clone())
+                            })
                         }),
                 )
                 .child(match kind {
+                    // The hideout has a key of its own, shown on its row: no need to open this menu for it.
                     MenuKind::Macros => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
+                        .when(!hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"), |d| {
+                            d.child(
+                                div()
+                                    .px(px(4.))
+                                    .rounded(px(3.))
+                                    .border_1()
+                                    .border_color(rgb(theme::border_hi()))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(theme::muted()))
+                                    .child(hideout.clone()),
+                            )
+                        })
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
@@ -120,18 +141,21 @@ impl Render for QuickMenu {
                                 ""
                             }),
                         ),
-                    // How long the search is (the game's box takes 250), and Enter on the one picked.
+                    // How long the search is only when it is too long for the game's box (250), and Enter on
+                    // the one picked.
                     MenuKind::Regex => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(11.))
-                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::muted() }))
-                                .child(format!("{}/250", e.detail.len())),
-                        )
+                        .when(e.detail.len() > 250, |d| {
+                            d.child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::danger()))
+                                    .child(format!("{}/250", e.detail.len())),
+                            )
+                        })
                         .child(
                             div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
                                 "↵"
@@ -146,13 +170,41 @@ impl Render for QuickMenu {
             MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
             MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
         };
-        // The hideout has a key of its own: no need to open this menu for it.
-        let hideout = s.config.hotkeys.hideout.trim();
         let goes_to = match kind {
-            MenuKind::Macros if !hideout.is_empty() => format!("{} · {hideout}: /hideout", tr!("sends to chat")),
-            MenuKind::Macros => tr!("sends to chat").to_string(),
-            MenuKind::Regex => tr!("pastes in the search box").to_string(),
+            MenuKind::Macros => tr!("sends to chat"),
+            MenuKind::Regex => tr!("pastes in the search box"),
         };
+        // A free number below the last search: how to fill it.
+        let empty_slot = (kind == MenuKind::Regex && entries.len() < 9).then(|| {
+            let text = if s.config.regex.quick.only_favorites {
+                tr!("Star a search on the Regex page to add it here")
+            } else {
+                tr!("Save a search on the Regex page to add it here")
+            };
+            div()
+                .min_h(px(28.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(4.))
+                .border_1()
+                .border_dashed()
+                .border_color(rgb(theme::border()))
+                .child(
+                    div()
+                        .size(px(18.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(format!("{}", entries.len() + 1)),
+                )
+                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
+        });
         // The page where they are made, in the main window.
         let edit = {
             let state = self.state.clone();
@@ -213,6 +265,7 @@ impl Render for QuickMenu {
                     .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(goes_to)),
             )
             .children(rows)
+            .children(empty_slot)
             .child(
                 div()
                     .mt(px(3.))

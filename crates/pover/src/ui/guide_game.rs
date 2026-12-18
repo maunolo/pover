@@ -28,6 +28,8 @@ use crate::ui::main_window::{MainWindow, flip};
 use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, segmented, toggle};
 
 const CARD_W: f32 = 440.;
+/// The compact card's width: narrower, its skills a line each.
+const CARD_W_COMPACT: f32 = 380.;
 const NOTICE_W: f32 = 470.;
 /// The most lines of the author's note on the card.
 const CARD_NOTE_LINES: usize = 6;
@@ -136,7 +138,7 @@ fn item_chip(item: &StepItem, pics: &Pics) -> Div {
                     crate::ui::craft::game_name(&item.base)
                 } else {
                     // The guide names no item for the slot: any will do.
-                    tr!("{} (any)", slot_name(&item.slot))
+                    tr!("{}: any item", slot_name(&item.slot))
                 }),
         )
 }
@@ -286,9 +288,9 @@ fn step_card(
         .items_center()
         .gap(px(10.))
         .px(px(14.))
-        .pt(px(11.))
-        .pb(px(10.))
-        .child(class_badge(g, 30.))
+        .pt(px(if compact { 8. } else { 11. }))
+        .pb(px(if compact { 6. } else { 10. }))
+        .child(class_badge(g, if compact { 24. } else { 30. }))
         .child(
             div()
                 .flex_1()
@@ -297,7 +299,7 @@ fn step_card(
                 .flex_col()
                 .gap(px(2.))
                 .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).truncate().child(step_title(g, i)))
-                .child(step_sub(g, i).truncate()),
+                .when(!compact, |d| d.child(step_sub(g, i).truncate())),
         )
         .child(icon_button("card-close", "✕", move |_, _, cx| {
             close.update(cx, |s, cx| {
@@ -322,28 +324,31 @@ fn step_card(
                 .child(div().h_full().rounded(px(2.)).w(gpui::relative(fill)).bg(rgb(theme::accent()))),
         )
         .children(level.map(|l| {
-            if inside {
-                you_badge(l)
-            } else {
-                small(tr!("you: {}", l), theme::muted()).font_family(theme::FONT_MONO)
-            }
+            if inside { you_badge(l) } else { small(tr!("you: {}", l), theme::muted()).font_family(theme::FONT_MONO) }
         }));
 
-    // The skills: each a line, its supports under it.
-    let mut skills = div().flex().flex_col().gap(px(8.));
+    // The skills: each a line, its supports under it. Compact: a line each, its new supports on it (what the card
+    // is glanced at for), the others left out.
+    let mut skills = div().flex().flex_col().gap(px(if compact { 4. } else { 8. }));
     for group in step.skills.iter().filter(|g| g.enabled) {
         let gems: Vec<_> = group.gems.iter().filter(|x| x.enabled).collect();
         if gems.is_empty() {
             continue;
         }
+        let supports: Vec<_> = gems.iter().filter(|x| x.support).collect();
+        let only_supports = supports.len() == gems.len();
+        let supports: Vec<_> =
+            if compact { supports.into_iter().filter(|x| is_new(&x.name)).collect() } else { supports };
         let mut block = div().flex().flex_col().gap(px(5.));
-        for gem in gems.iter().filter(|x| !x.support) {
+        for (k, gem) in gems.iter().filter(|x| !x.support).enumerate() {
+            let size = if compact { 18. } else { 22. };
+            let inline = compact && k == 0;
             block = block.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(gem_icon(&gem.name, 22., pics))
+                    .child(gem_icon(&gem.name, size, pics))
                     .child(
                         div()
                             .flex_1()
@@ -353,38 +358,47 @@ fn step_card(
                             .gap(px(6.))
                             .child(
                                 div()
+                                    .flex_shrink()
+                                    .min_w(px(40.))
                                     .truncate()
-                                    .text_size(px(13.))
+                                    .text_size(px(if compact { 12.5 } else { 13. }))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(gem.name.clone()),
                             )
-                            .when(is_new(&gem.name), |d| d.child(new_tag())),
+                            .when(is_new(&gem.name), |d| d.child(new_tag()))
+                            // Compact: the new supports on the skill's line, "+ Chain I".
+                            .when(inline, |d| {
+                                d.children(supports.iter().map(|x| {
+                                    div()
+                                        .flex_none()
+                                        .text_size(px(11.5))
+                                        .text_color(rgb(theme::good()))
+                                        .child(format!("+ {}", x.name))
+                                }))
+                            }),
                     )
                     .when(gem.level > 0, |d| {
                         d.child(small(tr!("lv {}", gem.level), theme::faint()).font_family(theme::FONT_MONO))
                     }),
             );
         }
-        let supports: Vec<_> = gems.iter().filter(|x| x.support).collect();
-        let only_supports = supports.len() == gems.len();
-        // Compact keeps the supports new at this step (what the card is glanced at for).
-        let supports: Vec<_> = if compact && !only_supports {
-            supports.into_iter().filter(|x| is_new(&x.name)).collect()
-        } else {
-            supports
-        };
-        if !supports.is_empty() {
+        if !supports.is_empty() && (!compact || only_supports) {
             let mut row = chips().pl(px(if only_supports { 0. } else { 30. }));
             for gem in supports {
                 row = row.child(gem_chip(&gem.name, is_new(&gem.name), false, pics));
             }
             block = block.child(row);
         }
+        if compact && only_supports && !gems.iter().any(|x| is_new(&x.name)) {
+            continue;
+        }
         skills = skills.child(block);
     }
-    let section = || div().px(px(14.)).py(px(9.)).border_t_1().border_color(rgb(theme::border()));
+    let section =
+        || div().px(px(14.)).py(px(if compact { 6. } else { 9. })).border_t_1().border_color(rgb(theme::border()));
     let mut card = div()
-        .w(px(CARD_W))
+        .group("guide-card")
+        .w(px(if compact { CARD_W_COMPACT } else { CARD_W }))
         .rounded(px(8.))
         .border_1()
         .border_color(rgb(theme::border_hi()))
@@ -397,7 +411,16 @@ fn step_card(
         .child(header)
         .child(bar);
     if step.skills.iter().any(|g| g.enabled && g.gems.iter().any(|x| x.enabled)) {
-        card = card.child(section().flex().flex_col().gap(px(7.)).child(section_title(tr!("Skills"))).child(skills));
+        // Named as on the Guide page, "lv" said once to be the gem's level (not one to reach).
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(section_title(tr!("Skill gems")))
+            .child(div().flex_1())
+            .child(small(tr!("lv = gem level"), theme::faint()));
+        card =
+            card.child(section().flex().flex_col().gap(px(if compact { 5. } else { 7. })).child(title).child(skills));
     }
     if before.is_some() && !ch.gone_gems.is_empty() {
         let mut row = chips();
@@ -409,8 +432,9 @@ fn step_card(
     let note = step_note(g, i);
     if !compact && !note.is_empty() {
         let mut lines = div().flex().flex_col();
+        let gems = crate::ui::guide_step::gem_names(g);
         for (k, line) in note.iter().take(CARD_NOTE_LINES).enumerate() {
-            lines = lines.child(note_line(("card-note", k), line));
+            lines = lines.child(note_line(("card-note", k), line, &gems));
         }
         if note.len() > CARD_NOTE_LINES {
             lines = lines.child(small(tr!("More on Pover's Guide page."), theme::faint()));
@@ -489,35 +513,49 @@ fn step_card(
                         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .children(to_go.map(|t| small(t, theme::faint()))),
                 )
-                // Compact keeps what the next step brings, without its counts.
-                .when(!nch.new_gems.is_empty(), |d| d.child(what))
-                .when(!compact, |d| d.children(counts)),
+                // Compact keeps the one-line summary of what it brings, without its gems.
+                .when(!compact && !nch.new_gems.is_empty(), |d| d.child(what))
+                .children(counts),
         );
     }
     let (prev, next) = (state.clone(), state.clone());
+    // The step arrows to click; Q and E only while the pointer is on the card (the game's keys otherwise), so their
+    // hint shows only then.
     let footer = div()
         .flex()
         .items_center()
         .gap(px(6.))
         .px(px(14.))
-        .py(px(8.))
+        .py(px(if compact { 5. } else { 8. }))
         .border_t_1()
         .border_color(rgb(theme::border()))
         .bg(rgb(theme::panel()))
         .child(
-            key_cap("Q")
+            key_cap("‹")
                 .id("card-prev")
                 .cursor_pointer()
                 .on_click(move |_, _, cx| prev.update(cx, |s, cx| s.guide_card_move(-1, cx))),
         )
-        .child(small("/", theme::faint()))
         .child(
-            key_cap("E")
+            key_cap("›")
                 .id("card-next")
                 .cursor_pointer()
                 .on_click(move |_, _, cx| next.update(cx, |s, cx| s.guide_card_move(1, cx))),
         )
-        .child(small(tr!("previous / next step (mouse over the card)"), theme::muted()).flex_1())
+        .child(small(tr!("step"), theme::muted()))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .opacity(0.)
+                .group_hover("guide-card", |s| s.opacity(1.))
+                .child(small(tr!("or"), theme::faint()))
+                .child(key_cap("Q"))
+                .child(small("/", theme::faint()))
+                .child(key_cap("E")),
+        )
+        .child(div().flex_1())
         .child(key_cap("Esc"))
         .child(small(tr!("closes"), theme::muted()));
     card.child(footer)
@@ -1092,14 +1130,16 @@ impl MainWindow {
                     )))
                     .when(!hud_on, |d| {
                         let on = st.clone();
-                        d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(
-                            crate::ui::widgets::link("bg-hud-on", tr!("Turn it on"), move |_, _, cx| {
+                        d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(crate::ui::widgets::link(
+                            "bg-hud-on",
+                            tr!("Turn it on"),
+                            move |_, _, cx| {
                                 on.update(cx, |s, cx| {
                                     s.config.hud.enabled = true;
                                     s.config_changed(cx);
                                 })
-                            }),
-                        )
+                            },
+                        ))
                     }),
             ))
             .child(setting(

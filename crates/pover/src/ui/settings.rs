@@ -479,7 +479,7 @@ impl MainWindow {
                 }
                 Some(_) => (tr!("Press a key… (Esc cancels)").to_string(), theme::accent()),
                 // As the Help page shows an unset key: a dashed box asking for one.
-                None if value.is_empty() => (tr!("Set a key…").to_string(), theme::accent()),
+                None if value.is_empty() => (tr!("Not set · click to set").to_string(), theme::muted()),
                 None => (value.clone(), theme::text()),
             };
             let key_box = div()
@@ -495,7 +495,8 @@ impl MainWindow {
                 .bg(rgb(theme::bg()))
                 .font_family(theme::FONT_MONO)
                 .when(value.is_empty() && held.is_none(), |d| {
-                    d.border_dashed().border_color(rgb(theme::accent_dim())).font_family(theme::FONT_UI)
+                    // Muted and dashed: unset, and not the accent of a box that is listening for keys.
+                    d.border_dashed().border_color(rgb(theme::border_hi())).font_family(theme::FONT_UI)
                 })
                 .text_size(px(13.))
                 .text_color(rgb(shown.1))
@@ -669,6 +670,9 @@ impl MainWindow {
             });
 
         // ---- items
+        // Each toggle with a line on what it does, as the other cards have.
+        let explain =
+            |text: &'static str| div().pl(px(42.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         let items = panel()
             .child(section_title(tr!("Items & waystones")))
             .child(toggle(
@@ -677,18 +681,21 @@ impl MainWindow {
                 c.item_info.enabled,
                 flip(&st, |c| &mut c.item_info.enabled),
             ))
+            .child(explain(tr!("A small window by the item: price check, crafting, links and what it does to your build.")))
             .child(toggle(
                 "i-omni",
                 tr!("Omnikey sends one Ctrl+Alt+C"),
                 c.item_info.omnikey,
                 flip(&st, |c| &mut c.item_info.omnikey),
             ))
+            .child(explain(tr!("Its key (Hotkeys above) copies the item with the game's Ctrl+Alt+C. Off: the key stays free for the game.")))
             .child(toggle(
                 "i-map",
                 tr!("Waystone verdict"),
                 c.map_info.enabled,
                 flip(&st, |c| &mut c.map_info.enabled),
-            ));
+            ))
+            .child(explain(tr!("A copied waystone is judged with your risk and farm profiles from the Maps page.")));
 
         // ---- trade
         let mut league_picks = vec![
@@ -762,7 +769,7 @@ impl MainWindow {
             c.stash.min = MINS.iter().copied().find(|v| *v > min_now + 1e-9).unwrap_or(MINS[MINS.len() - 1])
         });
         let min_label =
-            if min_now > 0.0 { format!("{} ex", trade::format_number(min_now)) } else { tr!("all").to_string() };
+            if min_now > 0.0 { format!("{} ex", trade::format_number(min_now)) } else { tr!("Off").to_string() };
         let stash_key = c.hotkeys.stash_prices.clone();
         let (ox, oy) = (c.stash.offset_x, c.stash.offset_y);
         let x_minus = set_trade(&st, |c| c.stash.offset_x = (c.stash.offset_x - 1).max(-STASH_OFFSET));
@@ -1087,7 +1094,7 @@ impl MainWindow {
         });
         let hex_field = self.field(
             "theme:accent",
-            tr!("Any: #hex"),
+            "#hex",
             &c.appearance.accent.clone().unwrap_or_default(),
             Box::new(|s, t| {
                 let t = t.trim();

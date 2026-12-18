@@ -146,5 +146,16 @@
   "Flask": "Frasco",
   "Charm": "Patuá",
   "next: {}": "próxima: {}",
-  "Compact shows only the new supports, without the note": "O compacto mostra só os suportes novos, sem a nota"
+  "Compact shows only the new supports, without the note": "O compacto mostra só os suportes novos, sem a nota",
+  "calculated at level {} (the end of levels {})": "calculado no nível {} (o fim dos níveis {})",
+  "calculated at level {}": "calculado no nível {}",
+  "Path of Building codes": "códigos do Path of Building",
+  "set level": "definir nível",
+  "Back to my step: {}": "Voltar à minha etapa: {}",
+  "Opens the trade site on this base, any mods: add the stats you want there.": "Abre o site de trade nesta base, com quaisquer modificadores: adicione lá os atributos que você quer.",
+  "{}: any item": "{}: qualquer item",
+  "step": "etapa",
+  "Lv. {} · area {} · {} over": "Nv. {} · área {} · {} acima",
+  "Lv. {} · area {} · {} under": "Nv. {} · área {} · {} abaixo",
+  "Lv. {} · area {}": "Nv. {} · área {}"
 }

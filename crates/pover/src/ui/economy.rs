@@ -22,6 +22,33 @@ use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{button, chip, choice, link, panel, section_title, tip};
 use crate::win32::window::open_external;
 
+thread_local! {
+    /// The unit of the Value column: 0 each row in its clearest unit, 1 every row in exalted orbs, 2 in divine orbs.
+    static VALUE_UNIT: std::cell::Cell<u8> = const { std::cell::Cell::new(1) };
+}
+
+/// Under this many traded, a big change may be a handful of trades: the row's trend is faded and says so.
+const LOW_VOLUME: f64 = 100.0;
+
+/// A row's value and the same in the other unit, in the unit picked above the table.
+fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String>) {
+    let ex = rates.filter(|r| r.exalted > 0.0).map(|r| divine * r.exalted);
+    // Big amounts whole and grouped ("1,088 div"), small ones with their decimals.
+    let amount_label = |v: f64| if v >= 100.0 { format_amount(v.round()) } else { amount_label(v) };
+    match (unit, ex) {
+        // Big amounts whole, small ones with their decimals (a few exalted orbs).
+        (1, Some(ex)) => {
+            let n = if ex >= 100.0 { format_amount(ex.round()) } else { amount_label(ex) };
+            (format!("{n} ex"), (divine > 0.0).then(|| format!("{} div", amount_label(divine))))
+        }
+        (2, Some(ex)) => {
+            let n = if ex >= 100.0 { format_amount(ex.round()) } else { amount_label(ex) };
+            (format!("{} div", amount_label(divine)), (divine > 0.0).then(|| format!("{n} ex")))
+        }
+        _ => (value_label(divine, rates), other_unit(divine, rates)),
+    }
+}
+
 /// Category chip for the player's starred items.
 pub(crate) const FAVORITES: &str = "favorites";
 
@@ -456,7 +483,10 @@ impl MainWindow {
         let typed = typed_amount.trim().replace(',', ".");
         let amount =
             if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
+        // 1 Divine Orb is already said on the left: the answer waits for an amount, another unit or an item.
+        let asked = !typed.is_empty() && typed != "1" || unit != "divine" || picked.is_some();
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
+            _ if !asked => (String::new(), theme::faint()),
             (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::warn()),
             (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::muted()),
             (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::faint()),
@@ -520,15 +550,25 @@ impl MainWindow {
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
-                    .child(
-                        div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(answer_color))
-                            .child(answer),
-                    )
-                    .when(picked.is_none(), |d| {
+                    .when(asked, |d| {
+                        d.child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(answer_color))
+                                .child(answer),
+                        )
+                    })
+                    .when(!asked, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::faint()))
+                                .child(tr!("Type an amount, pick a currency, or click an item in the table")),
+                        )
+                    })
+                    .when(picked.is_none() && asked, |d| {
                         d.child(
                             div()
                                 .text_size(px(11.))
@@ -582,15 +622,20 @@ impl MainWindow {
                     .id("eco-s-volume-tip")
                     .tooltip(tip(vec![
                         tr!("Traded").into(),
-                        tr!("How many poe.ninja saw traded on the currency exchange in its last count. Sorting goes by their worth.").into(),
+                        tr!("How many poe.ninja saw traded on the currency exchange in its latest count (it doesn't say over how long). Under 100, the row's change is faded: it may be a few trades. Sorting goes by their worth.").into(),
                     ]))
                     .child(sort_head("eco-s-volume", tr!("Traded"), EcoSort::Volume, 70., cx)),
             )
             .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx))
-            .child(
-                div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("In ex / div")),
-            )
-            .child(div().w(px(10.)).flex_none());
+            .child(div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(
+                match VALUE_UNIT.with(|v| v.get()) {
+                    1 => tr!("In div"),
+                    2 => tr!("In ex"),
+                    _ => tr!("In ex / div"),
+                },
+            ))
+            .child(div().w(px(58.)).flex_none());
+        let value_unit = VALUE_UNIT.with(|v| v.get());
         let rows: Vec<_> = items
             .iter()
             .enumerate()
@@ -603,10 +648,14 @@ impl MainWindow {
                 // The line takes the change's colour: grey when flat or too few trades to tell.
                 let trend = if item.change.is_some() && !few { color } else { theme::muted() };
                 let count = traded(item);
+                // Few trades: its change may be noise (a handful of trades), faded and said on hover.
+                let low = !few && count.is_some_and(|n| n < LOW_VOLUME);
+                let (value, other) = values(item.divine, rates, value_unit);
                 let (id, category, details) = (item.id.clone(), item.category.clone(), item.details_id.clone());
                 let st = st.clone();
                 div()
                     .id(("eco-row", i))
+                    .group("eco-row")
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -640,17 +689,25 @@ impl MainWindow {
                             div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
                         )
                     } else {
-                        spark_bars(&item.spark, 60., 16., trend)
+                        spark_bars(&item.spark, 60., 16., trend).when(low, |d| d.opacity(0.45))
                     })
                     .child(
                         div()
+                            .id(("eco-change", i))
                             .w(px(64.))
                             .flex_none()
                             .flex()
                             .justify_end()
                             .text_size(px(if few { 11. } else { 12. }))
                             .text_color(rgb(color))
-                            .child(change),
+                            .when(low, |d| d.opacity(0.55))
+                            .child(change)
+                            .when(low, |d| {
+                                d.tooltip(tip(vec![
+                                    tr!("Low volume").into(),
+                                    tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
+                                ]))
+                            }),
                     )
                     .child(
                         div()
@@ -677,11 +734,7 @@ impl MainWindow {
                             .font_weight(FontWeight::SEMIBOLD)
                             // Few trades: an uncertain price, "~" and a quieter colour, as the 7 days say.
                             .text_color(rgb(if few { theme::muted() } else { theme::gold() }))
-                            .child(if few {
-                                format!("~{}", value_label(item.divine, rates))
-                            } else {
-                                value_label(item.divine, rates)
-                            }),
+                            .child(if few { format!("~{value}") } else { value }),
                     )
                     // The same in the other unit, to compare rows across the 1 divine line.
                     .child(
@@ -693,16 +746,25 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(theme::faint()))
-                            .children(other_unit(item.divine, rates)),
+                            .children(other),
                     )
-                    // Opens its history (and puts it in the converter).
+                    // Opens its history (and puts it in the converter): said on hover.
                     .child(
                         div()
-                            .w(px(10.))
+                            .w(px(58.))
                             .flex_none()
-                            .text_size(px(13.))
+                            .flex()
+                            .justify_end()
+                            .gap(px(3.))
+                            .text_size(px(11.))
                             .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
-                            .child("›"),
+                            .child(
+                                div()
+                                    .when(!on, |d| d.invisible())
+                                    .group_hover("eco-row", |d| d.visible())
+                                    .child(tr!("History")),
+                            )
+                            .child(div().text_size(px(13.)).child("›")),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.eco_pick = Some(id.clone());
@@ -736,6 +798,17 @@ impl MainWindow {
         } else {
             m.category_label(&cat).to_string()
         };
+        let unit_toggle = div().flex().gap(px(4.)).children(
+            [(1u8, tr!("ex")), (2, tr!("div")), (0, tr!("Mixed"))].into_iter().map(|(u, label)| {
+                choice(("eco-vu", u as usize), label, value_unit == u, cx.listener(move |_, _, _, cx| {
+                    VALUE_UNIT.with(|v| v.set(u));
+                    cx.notify();
+                }))
+                .when(u == 0, |d| {
+                    d.tooltip(tip(vec![tr!("Each row in its clearest unit: divine orbs from 1 up, exalted orbs below.").into()]))
+                })
+            }),
+        );
         let shown_count = if rows.len() == 1 { tr!("1 item").to_string() } else { tr!("{} items", rows.len()) };
         let table =
             panel()
@@ -751,7 +824,10 @@ impl MainWindow {
                         .px(px(6.))
                         .pb(px(4.))
                         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count)),
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count))
+                        .child(div().flex_1())
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
+                        .child(unit_toggle),
                 )
                 .child(head)
                 .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
@@ -788,8 +864,12 @@ impl MainWindow {
             .child(div().flex_1().min_h(px(0.)).flex().items_start().gap(px(8.)).child(table).children(
                 picked.map(|p| div().id("eco-detail").h_full().overflow_y_scroll().child(detail(p, m, rates, &slug))),
             ))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(tr!(
-                "Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs."
-            ))))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(
+                if VALUE_UNIT.with(|v| v.get()) == 0 {
+                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs.")
+                } else {
+                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Click a row for its history.")
+                },
+            )))
     }
 }

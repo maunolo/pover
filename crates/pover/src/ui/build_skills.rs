@@ -195,7 +195,7 @@ impl MainWindow {
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
-            None => self.pob_skills_start(summary, &gems, shown, &pics, cx),
+            None => self.pob_skills_start(summary, &gems, shown, cx),
             Some((group, gem)) => {
                 let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
                 let skill = gems.skills().next().map(|g| g.name.clone()).unwrap_or_default();
@@ -228,17 +228,9 @@ impl MainWindow {
         (controls, body)
     }
 
-    /// Beside the gems before a support is clicked: where to look first (the supports that add the least, a click
-    /// from what could replace each), and the build's other skills, a click from their gems.
-    fn pob_skills_start(
-        &mut self,
-        summary: &Summary,
-        gems: &SkillGems,
-        shown: Option<u32>,
-        pics: &Pictures,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let group = gems.group;
+    /// Beside the gems before a support is clicked: where to look first (the support adding the least, in words: the
+    /// table on the left is the list), and the build's other skills, a click from their gems.
+    fn pob_skills_start(&mut self, summary: &Summary, gems: &SkillGems, shown: Option<u32>, cx: &mut Context<Self>) -> Div {
         let row = |id: (&'static str, usize)| {
             div()
                 .id(id)
@@ -254,47 +246,33 @@ impl MainWindow {
                 .cursor_pointer()
                 .hover(|d| d.border_color(rgb(theme::muted())))
         };
-        let mut out = div().flex().flex_col().gap(px(14.)).child(text(
-            tr!("Click a support to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
-            theme::faint(),
-        ));
-        // The supports, the least boss DPS first (those PoB can't measure first of all).
-        let mut supports: Vec<&Gem> = gems.supports().filter(|g| g.enabled).collect();
-        supports.sort_by(|a, b| {
-            let key = |g: &Gem| if flat(g) { f64::MIN } else { g.adds_dps.unwrap_or(f64::MAX) };
-            key(a).total_cmp(&key(b))
-        });
-        if gems.editable && !supports.is_empty() {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(section_title(tr!("Where to look first")))
-                .child(small(tr!("Your supports, the one adding the least first: click one for what could replace it."), theme::faint()));
-            for g in supports.iter().take(MAX_SUPPORTS) {
-                let index = g.index;
-                let (gain, color) = if flat(g) { (tr!("no DPS counted").to_string(), theme::faint()) } else { percent(g.adds_dps) };
-                list = list.child(
-                    row(("pob-start-support", index as usize))
-                        .child(gem_icon(&g.name, g.color.as_deref(), 20., pics))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .truncate()
-                                .text_size(px(12.))
-                                .text_color(rgb(theme::text()))
-                                .child(g.name.clone()),
-                        )
-                        .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(color)).child(gain))
-                        .child(small(tr!("Replacements →"), theme::accent_hi()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.pages.pob_skill_all = false;
-                            this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
-                        })),
-                );
-            }
-            out = out.child(list);
+        // The supports are the table on the left, with what each adds: one click there opens what could replace it
+        // (no second list of them here). Where to look first, in words: the one adding the least.
+        let mut out = div().flex().flex_col().gap(px(14.));
+        let mut supports: Vec<&Gem> = gems.supports().filter(|g| g.enabled && !flat(g)).collect();
+        supports.sort_by(|a, b| a.adds_dps.unwrap_or(f64::MAX).total_cmp(&b.adds_dps.unwrap_or(f64::MAX)));
+        if gems.editable && gems.supports().any(|g| g.enabled) {
+            let first = supports.first().map(|g| {
+                tr!("Where to look first: {}, the support adding the least boss DPS ({}), or one with a dash.", g.name, percent(g.adds_dps).0)
+                    .to_string()
+            });
+            out = out.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(rgb(theme::accent_dim()))
+                    .bg(rgba(theme::with_alpha(theme::accent(), 0.06)))
+                    .child(text(
+                        tr!("Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
+                        theme::text(),
+                    ))
+                    .children(first.map(|t| small(t, theme::muted()))),
+            );
         }
         // The build's other skills: their gems a click away (the menu above does the same).
         let main = summary.main_group;

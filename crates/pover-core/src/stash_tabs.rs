@@ -193,14 +193,14 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
         Some(v) if divine < 1.0 => (v, "ex"),
         _ => (divine, "div"),
     };
-    // The same look for every size: two significant digits under 1 ("0.18", "0.1"), "<0.1" below, one decimal under 100, none
-    // from 100, a thousands separator from 1,000 and "k" from 10,000; no trailing zeros.
+    // The same look for every size: two significant digits under 1 ("0.18", "0.1"), "<0.1" below, one decimal under 10, none
+    // from 10 ("10", "52"), a thousands separator from 1,000 and "k" from 10,000; no trailing zeros.
     let text = if v >= 10_000.0 {
         format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
     } else if v >= 1000.0 {
         let n = v.round() as u64;
         format!("{},{:03}", n / 1000, n % 1000)
-    } else if v >= 100.0 {
+    } else if v >= 9.95 {
         format!("{:.0}", v.round())
     } else if v >= 1.0 {
         format!("{v:.1}").trim_end_matches(".0").to_string()
@@ -312,6 +312,11 @@ mod tests {
         assert_eq!(price_tag(0.00001, ex), ("<0.1".into(), "ex"));
         assert_eq!(price_tag(0.5, None), ("0.5".into(), "div"));
         assert_eq!(price_tag(12345.0, ex), ("12.3k".into(), "div"));
+        // No decimals from 10: "10", "52", as wide as the next tag.
+        assert_eq!(price_tag(10.3, ex), ("10".into(), "div"));
+        assert_eq!(price_tag(51.8, ex), ("52".into(), "div"));
+        assert_eq!(price_tag(9.96, ex), ("10".into(), "div"));
+        assert_eq!(price_tag(9.9, ex), ("9.9".into(), "div"));
         assert!(passes_min(0.01, ex, 4.0));
         assert!(!passes_min(0.001, ex, 4.0));
         assert!(!passes_min(0.0, ex, 0.0));

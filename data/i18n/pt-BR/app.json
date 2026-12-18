@@ -306,5 +306,15 @@
   "Hide prices under": "Esconder preços abaixo de",
   "all": "todos",
   "The Campaign HUD is off": "O HUD da campanha está desligado",
-  "Turn it on": "Ligar"
+  "Turn it on": "Ligar",
+  "+{} weapon set points": "+{} pontos de conjunto de armas",
+  "Runs and time per act": "Corridas e tempo por ato",
+  "No runs yet. Press Start: each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them.": "Nenhuma corrida ainda. Aperte Iniciar: cada corrida terminada aparece aqui com o tempo por ato, num gráfico ao lado do seu recorde (a corrida mais rápida). Você pode exportar as corridas para uma planilha ou apagá-las.",
+  "Click to change it in Settings": "Clique para mudar em Configurações",
+  "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, what it changes in your build, or a waystone's verdict. It sends the game's Ctrl+Alt+C, so keep that bound in game.": "Copia o item sob o mouse: links para a Wiki, PoE2DB e Craft of Exile, o que ele muda na sua build, ou o veredito de um waystone. Ele envia o Ctrl+Alt+C do jogo, então mantenha esse atalho no jogo.",
+  "Off": "Desligado",
+  "Not set · click to set": "Sem atalho · clique para definir",
+  "A small window by the item: price check, crafting, links and what it does to your build.": "Uma janela pequena junto ao item: checagem de preço, criação, links e o que ele faz na sua build.",
+  "Its key (Hotkeys above) copies the item with the game's Ctrl+Alt+C. Off: the key stays free for the game.": "A tecla dele (em Atalhos, acima) copia o item com o Ctrl+Alt+C do jogo. Desligado: a tecla fica livre para o jogo.",
+  "A copied waystone is judged with your risk and farm profiles from the Maps page.": "Um waystone copiado é avaliado com seus perfis de risco e de farm da página Mapas."
 }

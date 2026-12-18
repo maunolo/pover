@@ -5,6 +5,7 @@ use gpui::{
     App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
+use pover_core::data::MapModType;
 use pover_core::i18n::{self, Lang};
 use pover_core::item::{ModKind, ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
 use pover_core::item_lang::PtDicts;
@@ -370,29 +371,29 @@ fn mod_line(s: &Pover, hit: &MapModHit, color: u32) -> Div {
     let n = skulls(hit.rank);
     let label = hit_text(s, hit);
     let text = if hit.value.is_empty() { label } else { format!("{} ({})", label, hit.value) };
-    // Its danger as the Maps page rates it, three skulls with as many lit, in a column of its own: every line's
-    // text starts in one place.
+    // Its danger as the Maps page rates it: one skull and the number (1–3) in a small chip, readable over the game,
+    // in a column of its own so every line's text starts in one place.
     div()
         .flex()
         .gap(px(6.))
         .text_size(px(12.))
         .line_height(px(16.))
-        .child(
-            div()
-                .w(px(36.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .font_family(theme::FONT_SYMBOL)
-                .text_size(px(11.))
-                .when(n > 0, |d| {
-                    d.children((0..3u8).map(|k| {
-                        div()
-                            .text_color(if k < n { rgb(theme::danger()) } else { rgba(theme::with_alpha(theme::faint(), 0.5)) })
-                            .child("☠")
-                    }))
-                }),
-        )
+        .child(div().w(px(34.)).flex_none().flex().items_center().when(n > 0, |d| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .px(px(4.))
+                    .h(px(16.))
+                    .rounded(px(3.))
+                    .bg(rgba(theme::with_alpha(theme::danger(), 0.18)))
+                    .text_color(rgb(theme::danger()))
+                    .font_weight(FontWeight::BOLD)
+                    .child(div().font_family(theme::FONT_SYMBOL).text_size(px(11.)).child("☠"))
+                    .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).child(n.to_string())),
+            )
+        }))
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
 
@@ -426,7 +427,11 @@ fn profile_pill(
         .bg(rgb(theme::panel_hi()))
         .border_color(rgb(theme::border_hi()))
         .hover(|s| s.border_color(rgb(theme::accent_dim())))
-        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(if others { "⇄" } else { "↗" }))
+        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(if others {
+            "⇄"
+        } else {
+            "↗"
+        }))
         .on_click(on_click)
 }
 
@@ -442,8 +447,12 @@ fn waystone(
         Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
-    // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has.
-    let count = tr!("modifiers: {}", info.mods.len() + info.unknown.len());
+    // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has: its own lines only
+    // (a starred property is a tile, not a modifier), the same count in every client language.
+    let own: Vec<&MapModHit> = info.mods.iter().filter(|m| m.kind != MapModType::Props).collect();
+    let count = tr!("modifiers: {}", own.len() + info.unknown.len());
+    // Neutral modifiers (no skull, no star): not in the verdict's lists, but in "show more" so every line is there.
+    let neutral: Vec<&MapModHit> = own.iter().copied().filter(|m| m.rank == 0 && m.interest == 0).collect();
     let area = Some(match info.tier.filter(|t| (1..=16).contains(t)) {
         Some(t) => format!("{} · {count}", tr!("Area level {}", 64 + t)),
         None => count,
@@ -486,6 +495,15 @@ fn waystone(
         card = card.child(div().flex().gap(px(4.)).children(
             info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
         ));
+        // What a tile's mark means, once: a tile without one isn't a farm criterion of the profile.
+        if info.summary.iter().take(3).any(|st| st.ok.is_some()) {
+            card = card.child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("★ met · ☆ not met · no mark: not in your farm profile")),
+            );
+        }
     }
     if !v.key.is_empty() {
         card = card
@@ -530,14 +548,17 @@ fn waystone(
             ))
             .children(listed.into_iter().map(|h| mod_line(s, h, theme::gold())));
     }
-    let more = v.rest.len() + info.unknown.len();
+    let more = v.rest.len() + neutral.len() + info.unknown.len();
     if more > 0 {
         if expanded {
-            card = card.children(v.rest.iter().map(|h| mod_line(s, h, theme::muted()))).children(
-                info.unknown
-                    .iter()
-                    .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
-            );
+            card = card
+                .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
+                .children(neutral.iter().map(|h| mod_line(s, h, theme::faint())))
+                .children(
+                    info.unknown
+                        .iter()
+                        .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
+                );
         }
         card = card.child(
             div()
@@ -649,16 +670,42 @@ impl Render for ItemPopup {
             if parts.len() > 1 {
                 parts.insert(0, format!("{} DPS", pover_core::trade::format_number((p + e + c).round())));
             }
+            // What a buyer weighs next: the speed and the critical chance, as the tooltip writes them.
+            if let Some(aps) = item.property("Attacks per Second") {
+                parts.push(tr!("{} APS", aps.split_whitespace().next().unwrap_or(aps)));
+            }
+            if let Some(crit) = item.property("Critical Hit Chance") {
+                parts.push(tr!("{} crit", crit.split_whitespace().next().unwrap_or(crit)));
+            }
             rolled.push(div().text_size(px(11.5)).text_color(rgb(theme::gold())).child(parts.join(" · ")));
+        } else {
+            // Armour pieces: their defences, as the tooltip writes them.
+            let defences: Vec<String> = [
+                ("Armour", tr!("Armour")),
+                ("Evasion Rating", tr!("Evasion")),
+                ("Energy Shield", tr!("Energy Shield")),
+                ("Block chance", tr!("Block")),
+            ]
+            .into_iter()
+            .filter_map(|(prop, label)| {
+                item.property(prop).map(|v| format!("{} {label}", v.split_whitespace().next().unwrap_or(v)))
+            })
+            .collect();
+            if !defences.is_empty() {
+                rolled.push(div().text_size(px(11.5)).text_color(rgb(theme::gold())).child(defences.join(" · ")));
+            }
         }
         if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
             let lines: Vec<&String> = item
                 .mods
                 .iter()
-                .filter(|m| matches!(m.kind, ModKind::Prefix | ModKind::Suffix | ModKind::Explicit | ModKind::Desecrated))
+                .filter(|m| {
+                    matches!(m.kind, ModKind::Prefix | ModKind::Suffix | ModKind::Explicit | ModKind::Desecrated)
+                })
                 .flat_map(|m| m.lines.iter())
                 .collect();
-            let shown = 3;
+            // Three lines; a fourth is shown rather than counted ("+1 more" would take its room).
+            let shown = if lines.len() == 4 { 4 } else { 3 };
             for line in lines.iter().take(shown) {
                 let text = game.map_or_else(|| line.to_string(), |d| d.pt_stat(line, None));
                 rolled.push(div().text_size(px(11.5)).text_color(rgb(0x8ea8ff)).child(text));
@@ -667,8 +714,8 @@ impl Render for ItemPopup {
                 rolled.push(
                     div()
                         .text_size(px(10.5))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("+{} more: Price check shows them all", lines.len() - shown)),
+                        .text_color(rgb(theme::muted()))
+                        .child(tr!("+{} more modifiers (see Price check)", lines.len() - shown)),
                 );
             }
         }
@@ -749,48 +796,46 @@ impl Render for ItemPopup {
                         }
                         state.update(cx, |s, cx| s.show_main(true, cx));
                     };
-                    let row =
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(profile_pill(
-                                "ws-risk",
-                                "☠",
-                                theme::danger(),
-                                tr!("Risk"),
-                                &m.profile,
-                                risks > 1,
-                                move |_, _, cx| {
-                                    if risks > 1 {
-                                        st1.update(cx, |s, cx| s.next_map_profile(true, cx))
-                                    } else {
-                                        open_maps(&st1, cx)
-                                    }
-                                },
-                            ))
-                            .child(profile_pill(
-                                "ws-farm",
-                                "★",
-                                theme::gold(),
-                                tr!("Farm"),
-                                &m.farm_profile,
-                                farms > 1,
-                                move |_, _, cx| {
-                                    if farms > 1 {
-                                        st2.update(cx, |s, cx| s.next_map_profile(false, cx))
-                                    } else {
-                                        open_maps(&st2, cx)
-                                    }
-                                },
-                            ))
-;
+                    let row = div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(profile_pill(
+                            "ws-risk",
+                            "☠",
+                            theme::danger(),
+                            tr!("Risk"),
+                            &m.profile,
+                            risks > 1,
+                            move |_, _, cx| {
+                                if risks > 1 {
+                                    st1.update(cx, |s, cx| s.next_map_profile(true, cx))
+                                } else {
+                                    open_maps(&st1, cx)
+                                }
+                            },
+                        ))
+                        .child(profile_pill(
+                            "ws-farm",
+                            "★",
+                            theme::gold(),
+                            tr!("Farm"),
+                            &m.farm_profile,
+                            farms > 1,
+                            move |_, _, cx| {
+                                if farms > 1 {
+                                    st2.update(cx, |s, cx| s.next_map_profile(false, cx))
+                                } else {
+                                    open_maps(&st2, cx)
+                                }
+                            },
+                        ));
                     // What a click on them does, under them (a column beside them would be too narrow to read).
                     let row = div().flex().flex_col().gap(px(2.)).child(row).child(
-                        div().text_size(px(10.)).text_color(rgb(theme::faint())).child(if risks > 1 || farms > 1 {
-                            tr!("click to switch profile")
+                        div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
+                            tr!("Click a profile to switch · add profiles on the Maps page")
                         } else {
-                            tr!("one profile each: click to add more on Maps")
+                            tr!("Click a profile to make more on the Maps page")
                         }),
                     );
                     d.child(waystone(s, info, v, expanded, row, toggle))

@@ -55,7 +55,7 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ("lib-gems", tr!("+ Level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
         (
             "lib-spellskills",
-            tr!("+ level of spell skills"),
+            tr!("+ Level of spell skills"),
             tr!("\"+# to Level of all Spell Skills\" and per-element spell skills."),
             r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
         ),

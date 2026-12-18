@@ -528,5 +528,18 @@
   "It starts on the attribute your build's own attribute passives give most.": "Começa no atributo que as passivas de atributo da sua build mais dão.",
   "Not counted: Path of Building doesn't calculate these lines yet, so the stats and the upgrades compared leave them out.": "Não contado: o Path of Building ainda não calcula estas linhas, então os atributos e as melhorias comparadas as deixam de fora.",
   "Buy on trade": "Comprar no trade",
-  "Seller offline": "Vendedor offline"
+  "Seller offline": "Vendedor offline",
+  "worse overall": "pior no geral",
+  "Comparing with what you wear: {} of {} done": "Comparando com o que você usa: {} de {} feitos",
+  "Set to 0%": "Zerar (0%)",
+  "Set to max ({}%)": "Máximo ({}%)",
+  "Find it automatically": "Encontrar automaticamente",
+  "Refresh list": "Atualizar lista",
+  "Path of Building (PoE2) folder": "Pasta do Path of Building (PoE2)",
+  "Pover looked in Path of Building's usual folders and didn't find it. Installed somewhere else? Pick its folder:": "O Pover procurou nas pastas de costume do Path of Building e não o encontrou. Instalado em outro lugar? Escolha a pasta:",
+  "Its folder": "A pasta dele",
+  "Where to look first: {}, the support adding the least boss DPS ({}), or one with a dash.": "Por onde começar: {}, o suporte que menos adiciona DPS contra chefes ({}), ou um com traço.",
+  "Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it.": "Clique em um suporte à esquerda para ver o que poderia ir no lugar dele, os melhores primeiro para dano em chefes. Experimente um nas estatísticas e depois mantenha.",
+  "Item level {}": "Nível do item {}",
+  "Type or pick (Browse…) the folder Path of Building (PoE2) is installed in.": "Digite ou escolha (Procurar…) a pasta onde o Path of Building (PoE2) está instalado."
 }

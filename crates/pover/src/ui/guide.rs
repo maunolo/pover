@@ -314,36 +314,43 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
     let (color, said) = match level {
         Some(l) if l < start => {
             let n = start - l;
-            (theme::warn(), Some(format!("{} · {}", tr!("you: {}", l), count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n)))))
+            (
+                theme::warn(),
+                Some(format!(
+                    "{} · {}",
+                    tr!("you: {}", l),
+                    count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n))
+                )),
+            )
         }
         Some(l) if l > end => (theme::muted(), Some(format!("{} · {}", tr!("you: {}", l), tr!("past this step")))),
         Some(l) => (theme::accent(), Some(tr!("you: {}", l))),
         None => (theme::faint(), None),
     };
     let inside = level.is_some_and(|l| (start..=end).contains(&l));
-    let track = div()
-        .relative()
-        .w(px(BAR_W))
-        .h(px(10.))
-        .flex()
-        .items_center()
-        .child(
-            div().w_full().h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(
-                pos.filter(|_| inside)
-                    .map(|p| div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgba(theme::with_alpha(color, 0.6)))),
-            ),
-        )
-        .children(pos.map(|p| {
-            div()
-                .absolute()
-                .top(px(0.))
-                .left(px((p * BAR_W - 5.).clamp(0., BAR_W - 10.)))
-                .size(px(10.))
-                .rounded_full()
-                .border_2()
-                .border_color(rgb(theme::panel()))
-                .bg(rgb(color))
-        }));
+    let track =
+        div()
+            .relative()
+            .w(px(BAR_W))
+            .h(px(10.))
+            .flex()
+            .items_center()
+            .child(div().w_full().h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(
+                pos.filter(|_| inside).map(|p| {
+                    div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgba(theme::with_alpha(color, 0.6)))
+                }),
+            ))
+            .children(pos.map(|p| {
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .left(px((p * BAR_W - 5.).clamp(0., BAR_W - 10.)))
+                    .size(px(10.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(rgb(theme::panel()))
+                    .bg(rgb(color))
+            }));
     Some(
         div()
             .flex()
@@ -390,35 +397,31 @@ fn what_you_get() -> Div {
             )
             .child(small(body, theme::muted()))
     };
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .pt(px(14.))
-        .child(section_title(tr!("What you get")))
-        .child(
-            div()
-                .flex()
-                .gap(px(10.))
-                .child(card(
-                    "◆",
-                    theme::good(),
-                    tr!("Each step's gems"),
-                    tr!("The gems a step adds marked NEW, the ones it drops, and a stash search that finds the new ones."),
-                ))
-                .child(card(
-                    "✦",
-                    theme::gold(),
-                    tr!("Its tree and gear"),
-                    tr!("The passives it takes on Path of Building's tree, its items in the inventory, the author's notes."),
-                ))
-                .child(card(
-                    "▣",
-                    theme::accent(),
-                    tr!("In game"),
-                    tr!("A notice when your level reaches a new step, and the step's card on a key (Alt+B by default)."),
-                )),
-        )
+    div().flex().flex_col().gap(px(8.)).pt(px(14.)).child(section_title(tr!("What you get"))).child(
+        div()
+            .flex()
+            .gap(px(10.))
+            .child(card(
+                "◆",
+                theme::good(),
+                tr!("Each step's gems"),
+                tr!("The gems a step adds marked NEW, the ones it drops, and a stash search that finds the new ones."),
+            ))
+            .child(card(
+                "✦",
+                theme::gold(),
+                tr!("Its tree and gear"),
+                tr!(
+                    "The passives it takes on Path of Building's tree, its items in the inventory, the author's notes."
+                ),
+            ))
+            .child(card(
+                "▣",
+                theme::accent(),
+                tr!("In game"),
+                tr!("A notice when your level reaches a new step, and the step's card on a key (Alt+B by default)."),
+            )),
+    )
 }
 
 pub(crate) fn you_badge(level: u32) -> Div {
@@ -451,14 +454,21 @@ impl MainWindow {
     /// On the Build page, over its stats, while it shows a guide's step (Open in Build): which step, and the way back
     /// to it on the Guide page. `None` otherwise.
     pub(crate) fn guide_build_strip(&mut self, cx: &mut Context<Self>) -> Option<Div> {
-        let (name, title, i, n, end) = self.state.update(cx, |s, _| {
+        let (name, title, i, n, end, range) = self.state.update(cx, |s, _| {
             let (g, i) = s.guide_opened_step()?;
             let end = bg::title_end(&g.steps[i]).or_else(|| bg::step_end(&g.steps, i)).or(g.steps[i].start());
-            Some((g.name.clone(), bg::short_title(&g.steps[i].title), i, g.steps.len(), end))
+            let range = level_range(&g.steps, i);
+            Some((g.name.clone(), bg::short_title(&g.steps[i].title), i, g.steps.len(), end, range))
         })?;
         let mut what = tr!("Guide: {} · step {} of {}", title, i + 1, n);
+        // The level its numbers are worked out at: the step's last, said against the levels the Guide page shows.
         if let Some(l) = end {
-            what = format!("{what} · {}", tr!("at level {}", l));
+            let at = if range.contains('–') {
+                tr!("calculated at level {} (the end of levels {})", l, range)
+            } else {
+                tr!("calculated at level {}", l)
+            };
+            what = format!("{what} · {at}");
         }
         Some(
             div()
@@ -479,7 +489,10 @@ impl MainWindow {
                         .flex()
                         .flex_col()
                         .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(what))
-                        .child(small(tr!("{}: these stats, tree and gear are this step's, not your character's.", name), theme::muted())),
+                        .child(small(
+                            tr!("{}: these stats, tree and gear are this step's, not your character's.", name),
+                            theme::muted(),
+                        )),
                 )
                 .child(crate::ui::widgets::link(
                     "guide-strip-back",
@@ -588,8 +601,15 @@ impl MainWindow {
     fn guide_first(&mut self, cx: &mut Context<Self>) -> Div {
         let import = self.guide_import_box(cx);
         let files = self.pages.guide.files.then(|| self.guide_files_list(cx));
-        let sites =
-            ["Path of Building", "pobb.in", tr!("poe.ninja PoB links"), "Maxroll", "poe2db", "Pastebin", "Rentry"];
+        let sites = [
+            tr!("Path of Building codes"),
+            "pobb.in",
+            tr!("poe.ninja PoB links"),
+            "Maxroll",
+            "poe2db",
+            "Pastebin (pastebin.com)",
+            "Rentry (rentry.co)",
+        ];
         div().w_full().flex().justify_center().pt(px(36.)).child(
             div()
                 .w(px(640.))
@@ -611,17 +631,18 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Works with")))
-                // Flat tags, not buttons (no border, no pointer): the sources a link or code can come from.
-                .child(div().flex().flex_wrap().gap(px(6.)).children(sites.iter().map(|s| {
-                    div()
-                        .px(px(8.))
-                        .py(px(3.))
-                        .rounded(px(4.))
-                        .bg(rgb(theme::panel_hi()))
-                        .text_size(px(12.))
-                        .text_color(rgb(theme::muted()))
-                        .child(s.to_string())
-                })))
+                // Plain words, not buttons: the sources a link or code can come from, a dot after each but the last (a
+                // wrapped line never starts with one).
+                .child(div().flex().flex_wrap().items_center().gap(px(6.)).text_size(px(12.)).children(
+                    sites.iter().enumerate().map(|(k, s)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(div().text_color(rgb(theme::muted())).child(s.to_string()))
+                            .when(k + 1 < sites.len(), |d| d.child(div().text_color(rgb(theme::faint())).child("·")))
+                    }),
+                ))
                 .child(small(
                     tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),
@@ -1139,13 +1160,14 @@ impl MainWindow {
                                 }))
                             }),
                     )
+                    // A step with no level says what it needs, not a bare "?".
                     .child(
                         div()
                             .flex_none()
-                            .font_family(theme::FONT_MONO)
+                            .when(!missing, |d| d.font_family(theme::FONT_MONO))
                             .text_size(px(11.))
                             .text_color(rgb(if missing { theme::warn() } else { theme::muted() }))
-                            .child(level_range(&g.steps, i)),
+                            .child(if missing { tr!("set level").to_string() } else { level_range(&g.steps, i) }),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(i);
@@ -1267,7 +1289,7 @@ impl MainWindow {
             .when_some(now.filter(|&k| k != i), |d, k| {
                 d.child(crate::ui::widgets::link(
                     "guide-back",
-                    tr!("Back to my step ({})", k + 1),
+                    tr!("Back to my step: {}", bg::short_title(&g.steps[k].title)),
                     cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(k);
                         cx.notify();
@@ -1406,7 +1428,7 @@ pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     <Spec title="Act 3" treeVersion="0_5" classId="8" ascendClassId="1" ascendancyInternalId="Huntress1" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104,29843,20831,55397,44527,13783,30695,41736,2702,3065"/>
   </Tree>
   <Notes>
-^xE8B04ALeveling^7
+^xE8B04ALevelling^7
 Start with Twister and Whirling Slash: your spear does the work until ^x7CC4FFLightning Spear^7 at level 8. Pick up every ^x4ADE80movement speed^7 boots you see.
 
 ^xE8B04AAct 3^7

@@ -267,5 +267,17 @@
   "tier": "tier",
   "level": "nível",
   "modifier": "modificador",
-  "+{}% · {}": "+{}% · {}"
+  "+{}% · {}": "+{}% · {}",
+  "1 base": "1 base",
+  "Other omens": "Outros {g:omen:pl:l}",
+  "Click to open": "Clique para abrir",
+  "Click to fold": "Clique para recolher",
+  "All targets on the item": "Todos os alvos estão no item",
+  "{}: {} to remove one, {} to add another": "{}: {} de chance de remover um, {} de adicionar outro",
+  "{}: {} to add another target": "{}: {} de chance de adicionar outro alvo",
+  "About 1 in {} tries from this item (≈ {} with the omens)": "Cerca de 1 em {} tentativas a partir deste item (≈ {} com os {g:omen:pl:l})",
+  "About 1 in {} tries from this item (≈ {}, orbs only)": "Cerca de 1 em {} tentativas a partir deste item (≈ {}, só os orbes)",
+  "{}: {} destroyed, {} corrupted again": "{}: {} de chance de destruir, {} de corromper de novo",
+  "Corrupted again: one more corruption enchantment, of another kind than the item's. Half and half is a community estimate: the game doesn't publish the odds.": "Corrompido de novo: mais um encantamento de corrupção, de outro tipo que o do item. Metade e metade é uma estimativa da comunidade: o jogo não publica as chances.",
+  "Omens for it": "{g:omen:pl} para ele"
 }

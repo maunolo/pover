@@ -161,8 +161,16 @@ pub fn run(cx: &mut App) {
 }
 
 fn open_main(cx: &mut App, state: &Entity<Pover>, show: bool) -> Option<(WindowHandle<MainWindow>, isize)> {
+    // A bench capture ("offscreen" demo) starts off every monitor, so the real mouse can't leave a hover on it.
+    let parked = cfg!(debug_assertions)
+        && std::env::var("POVER_DEMO").is_ok_and(|w| w.split(',').any(|p| p.trim() == "offscreen"));
+    let bounds = if parked {
+        Bounds::new(gpui::point(px(-32000.), px(-32000.)), size(px(960.), px(620.)))
+    } else {
+        Bounds::centered(None, size(px(960.), px(620.)), cx)
+    };
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(960.), px(620.)), cx))),
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some("Pover".into()),
             appears_transparent: true,

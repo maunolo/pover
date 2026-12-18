@@ -1103,7 +1103,7 @@ pub fn list_label(list: &str) -> String {
     list.split("->").map(word_label).collect::<Vec<_>>().join(" › ")
 }
 
-/// A tier's name to show: "t1" → "T1", "exhide" → "Hidden".
+/// A tier's name to show: "t1" → "T1", "exhide" → "Hidden tier".
 pub fn tier_label(tier: &Tier) -> String {
     tier.names.iter().map(|n| word_label(n)).collect::<Vec<_>>().join(" + ")
 }
@@ -1126,7 +1126,7 @@ fn known_word(word: &str) -> Option<&'static str> {
         "charms" => crate::tr!("Charms"),
         "flasks" => crate::tr!("Flasks"),
         "hidelayer" => crate::tr!("Hidden"),
-        "exhide" => crate::tr!("Hidden"),
+        "exhide" => crate::tr!("Hidden tier"),
         "restex" => crate::tr!("The rest"),
         "lowstrictnessshowlayer" => crate::tr!("Shown at low strictness"),
         "conditionalhide" => crate::tr!("Hidden by condition"),

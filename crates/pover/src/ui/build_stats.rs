@@ -189,21 +189,20 @@ fn line(
                     .text_color(rgb(color))
                     .child(show(now)),
             )
-            .when(n.trying(), |d| {
-                let (text, c) = moved.unwrap_or_default();
-                // Wide enough for "+20.0 pts": a change never runs into its value.
-                d.child(
-                    div()
-                        .w(px(60.))
-                        .flex_none()
-                        .whitespace_nowrap()
-                        .flex()
-                        .justify_end()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(c))
-                        .child(text),
-                )
+            // The change column is always there, empty while nothing is tried: values never shift between states.
+            // Wide enough for "+20.0 pts": a change never runs into its value.
+            .child({
+                let (text, c) = moved.filter(|_| n.trying()).unwrap_or_default();
+                div()
+                    .w(px(60.))
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .flex()
+                    .justify_end()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(c))
+                    .child(text)
             }),
     )
 }

@@ -2613,7 +2613,7 @@ impl CraftItem {
         self.check(action, omens).ok()?;
         let on: BTreeSet<Omen> = omens_used(action, omens, self).into_iter().collect();
         let plan = self.plan(action, &on).ok()?;
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         if plan.draws.len() > 2 {
             // Too many ways for four draws: count over samples.
             odds.exact = false;
@@ -2636,6 +2636,9 @@ impl CraftItem {
             if plan.remove.is_empty() { vec![Vec::new()] } else { plan.remove.iter().map(|&i| vec![i]).collect() };
         let share = 1.0 / removals.len() as f64;
         for gone in removals {
+            if gone.iter().any(|&i| self.mods[i].def.is_some_and(|d| targets.contains(&d))) {
+                odds.lost += share;
+            }
             let it = self.without(&plan, &gone);
             it.draw_odds(&plan.draws, share, false, targets, &mut odds);
         }
@@ -2647,7 +2650,7 @@ impl CraftItem {
     fn reforge_odds(&self, targets: &HashSet<usize>) -> Odds {
         let marks: Vec<usize> =
             (0..self.mods.len()).filter(|&i| self.mods[i].mark.is_some() && !self.mods[i].fractured).collect();
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         if let [at] = marks[..] {
             let pool = self.reforge_pool(at);
             let total: f64 = pool.iter().map(|&(_, w)| f64::from(w)).sum();
@@ -2696,7 +2699,7 @@ impl CraftItem {
         let lord = omens.iter().find_map(|o| o.lord());
         let min_level = if bone == Bone::Ancient { 40 } else { 0 };
         let share = 1.0 / branches.len().max(1) as f64;
-        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None };
+        let mut odds = Odds { per_mod: HashMap::new(), any: 0.0, exact: true, rerolled: None, lost: 0.0 };
         let mut rerolled = 0.0;
         for (it, affix) in &branches {
             let (offered, hit) = it.choice_odds(*affix, min_level, lord, targets);
@@ -3289,6 +3292,8 @@ pub struct Odds {
     pub exact: bool,
     /// Abyssal bones: the chance of a target with the choices rolled again once (Omen of Abyssal Echoes).
     pub rerolled: Option<f64>,
+    /// The chance the step removes a target modifier already on the item (a Chaos Orb's removal).
+    pub lost: f64,
 }
 
 // ------------------------------------------------------------------ a session

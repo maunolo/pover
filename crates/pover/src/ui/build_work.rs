@@ -727,7 +727,8 @@ impl MainWindow {
             // A rank only for a real upgrade; one worse overall says so.
             badge: match up.score(focus) {
                 Some(s) if s > 0.0 => Some((format!("#{}", i + 1), theme::accent())),
-                Some(_) => Some((tr!("worse").to_uppercase(), theme::faint())),
+                // "Worse overall": its gains and losses together, as the weighing picked counts them.
+                Some(_) => Some((tr!("worse overall").to_uppercase(), theme::faint())),
                 None => None,
             },
             middle,
@@ -812,7 +813,7 @@ fn upgrade_status(u: &Upgrades) -> Option<Div> {
         UpgradePhase::Searching => chip(tr!("Searching…"), theme::warn()),
         UpgradePhase::Comparing => {
             let done = u.listings.len() - u.pending();
-            chip(tr!("Comparing {} of {}…", done, u.listings.len()), theme::warn())
+            chip(tr!("Comparing with what you wear: {} of {} done", done, u.listings.len()), theme::warn())
         }
         UpgradePhase::Done if u.listings.is_empty() => chip(tr!("Nothing found"), theme::muted()),
         _ => return None,

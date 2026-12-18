@@ -278,21 +278,14 @@ impl MainWindow {
             let h = if v > 0.0 { (v / max * 110.0).max(2.0) } else { 0.0 };
             div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
         };
-        // Before the first timed act: no empty axis, only what the chart will show and how the timer counts.
-        let chart_empty = bars.is_empty().then(|| {
-            panel()
-                .child(section_title(tr!("Time per act")))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(theme::muted()))
-                        .child(tr!("Your time per act charts here, beside your record.")),
-                )
-                .when(!has_runs, |d| {
-                    d.child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "Press Start: finished runs are kept, and the fastest becomes your record."
-                    )))
-                })
+        // Runs but no timed act yet: what the chart will show. Before any run, Past runs says it all (one card).
+        let chart_empty = (bars.is_empty() && has_runs).then(|| {
+            panel().child(section_title(tr!("Time per act"))).child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("Your time per act charts here, beside your record.")),
+            )
         });
         let chart = (!bars.is_empty()).then(|| {
             panel()
@@ -385,14 +378,18 @@ impl MainWindow {
         });
         let past_panel = panel()
             .gap(px(2.))
-            .child(section_title(tr!("Past runs ({})", history.len())))
+            .child(section_title(if has_runs {
+                tr!("Past runs ({})", history.len())
+            } else {
+                tr!("Runs and time per act").to_string()
+            }))
             .when(history.is_empty(), |d| {
                 d.child(
                     div()
                         .text_size(px(12.))
                         .text_color(rgb(theme::muted()))
                         .child(tr!(
-                            "No runs yet. Finished runs show up here with their act times: the fastest becomes your record, and you can export them to a spreadsheet or delete them."
+                            "No runs yet. Press Start: each finished run shows up here with its time per act, charted beside your record (the fastest run). You can export runs to a spreadsheet or delete them."
                         )),
                 )
             })

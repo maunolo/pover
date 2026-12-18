@@ -177,6 +177,7 @@ local function groups()
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		local skills = arr()
 		local ids = arr()
+		local buffs = arr()
 		for _, activeSkill in ipairs(group.displaySkillList or { }) do
 			local ok, name = pcall(build.calcsTab.calcs.getActiveSkillDisplayName, activeSkill)
 			name = ok and clean(name) or ""
@@ -192,6 +193,16 @@ local function groups()
 			skills[#skills + 1] = name ~= "" and name or "?"
 			-- Its id: two skills of a group with one name ("Living Lightning", attack- and spell-triggered) differ in it.
 			ids[#ids + 1] = effect and effect.grantedEffect and effect.grantedEffect.id or ""
+			-- A buff, aura, banner or a skill that reserves spirit (a herald: its damage is the skill it triggers): shown
+			-- faint in the main skill's list. Else a buff dealing no damage itself.
+			local okb, b = pcall(function()
+				local t = activeSkill.skillTypes or { }
+				if t[SkillType.Persistent] or t[SkillType.HasReservation] or t[SkillType.Aura] or t[SkillType.Banner] then
+					return true
+				end
+				return (t[SkillType.Buff] and not (t[SkillType.Attack] or t[SkillType.Damage] or t[SkillType.Spell])) and true or false
+			end)
+			buffs[#buffs + 1] = okb and b or false
 		end
 		if #skills > 0 then
 			local supports, unknown = 0, 0
@@ -204,12 +215,11 @@ local function groups()
 					unknown = unknown + 1
 				end
 			end
-			-- A buff or aura that deals no damage itself: shown faint in the main skill's list.
-			local ok, buff = pcall(function()
-				local types = group.displaySkillList[1].skillTypes or { }
-				return (types[SkillType.Buff] or types[SkillType.Aura] or types[SkillType.Persistent])
-					and not (types[SkillType.Attack] or types[SkillType.Damage] or types[SkillType.Spell]) and true or false
-			end)
+			-- The group faint when all its skills are.
+			local buff = true
+			for _, b in ipairs(buffs) do
+				buff = buff and b
+			end
 			list[#list + 1] = obj({
 				index = index,
 				label = clean(group.displayLabel or group.label) or ("#" .. index),
@@ -218,7 +228,8 @@ local function groups()
 				active = group.mainActiveSkill or 1,
 				supports = supports,
 				unknown = unknown,
-				buff = ok and buff or false,
+				buff = buff,
+				buffs = buffs,
 				ids = ids,
 			})
 		end

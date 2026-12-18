@@ -650,6 +650,9 @@ impl MainWindow {
                     ))
                 },
             ))
+            // The search first, as on the Vendor builder; what it finds and is made of under it.
+            .child(card)
+            .child(small_label(hint))
             .when(
                 !sel.bases.is_empty()
                     || !sel.rarity.is_empty()
@@ -658,8 +661,6 @@ impl MainWindow {
                     || sel.min_item_level > 0,
                 |d| d.child(chips),
             )
-            .child(small_label(hint))
-            .child(card)
             .when_some(editing.as_ref(), |d, old| {
                 d.child(
                     div()

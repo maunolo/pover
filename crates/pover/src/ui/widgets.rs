@@ -421,10 +421,14 @@ pub fn disabled_button(id: impl Into<ElementId>, label: impl Into<SharedString>,
         .items_center()
         .justify_center()
         .rounded(px(4.))
+        // Dashed and faded: plainly not clickable next to a real button.
         .border_1()
-        .border_color(rgb(theme::border()))
+        .border_dashed()
+        .border_color(rgb(theme::border_hi()))
+        .opacity(0.6)
         .text_color(rgb(theme::faint()))
         .text_size(px(12.))
+        .cursor_default()
         .child(label.into())
         .tooltip(tip(vec![why]))
 }

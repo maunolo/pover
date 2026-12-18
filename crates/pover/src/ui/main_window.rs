@@ -1542,14 +1542,9 @@ impl MainWindow {
             .when(verdict.is_some() && info.diff.is_none(), |d| {
                 d.children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
             })
-            // Which area the level is of, with its number.
+            // Which area the level is of (its number is in the line above).
             .when_some(s.game.area_id.as_deref().filter(|a| s.data.area(a).is_some()), |d, a| {
-                let name = s.data.area_name(a).to_string();
-                let text = match info.area_level {
-                    Some(l) => tr!("{} · area level {}", name, l),
-                    None => name,
-                };
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(s.data.area_name(a).to_string()))
             })
             .when(info.diff.is_some(), |d| {
                 d.child(scale).child(
@@ -1562,14 +1557,18 @@ impl MainWindow {
                         .child(tr!("Area above you")),
                 )
             })
-            .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
+            // Only when it says something new: not the area's own level again.
+            .when_some(
+                s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)).filter(|r| info.area_level.map(|l| l.to_string()).as_ref() != Some(r)),
+                |d, rec| {
                 d.child(
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
                         .child(tr!("Suggested character level: {}", rec)),
                 )
-            })
+            },
+            )
     }
 
     fn overlay_card(&self, cx: &mut Context<Self>) -> Div {

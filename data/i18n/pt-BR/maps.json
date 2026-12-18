@@ -202,5 +202,12 @@
   "☠ 2+ skulls": "☠ 2+ caveiras",
   "☠ 3 skulls": "☠ 3 caveiras",
   "Modifiers Pover doesn't know can't be searched for: rate their risk only.": "Modificadores que o Pover não conhece não podem ser buscados: avalie só o risco deles.",
-  "No map run recorded yet. Run a map to start: Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. Rode um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui."
+  "No map run recorded yet. Run a map to start: Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. Rode um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui.",
+  "Switch profile": "Trocar de perfil",
+  "{} profiles": "{} perfis",
+  "The only one so far: New adds another to switch to.": "O único até agora: Novo cria outro para trocar.",
+  "The last profile can't be deleted. New adds another.": "O último perfil não pode ser apagado. Novo cria outro.",
+  "In game: {}": "No jogo: {}",
+  "No map run recorded yet": "Nenhum mapa registrado ainda",
+  "Run a map to start: Pover notes each map's time and deaths on its own when you enter it. Your slowest and deadliest maps then show here.": "Faça um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele. Seus mapas mais lentos e mais mortais aparecem aqui depois."
 }

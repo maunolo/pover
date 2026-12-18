@@ -284,7 +284,15 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(kind_label(r), color)))
+            // Unlocks and pickups get colours of their own: grey would read as disabled.
+            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(
+                kind_label(r),
+                match (r.kind, kind_label(r) == tr!("Unlock")) {
+                    (BonusKind::Other, true) => theme::info(),
+                    (BonusKind::Other, false) => theme::tag_quest(),
+                    _ => color,
+                },
+            )))
             // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
@@ -309,7 +317,7 @@ impl MainWindow {
                             // A Book of Specialisation gives as many weapon set points too (the log has both lines).
                             .when(r.kind == BonusKind::Passive && b.value.is_some(), |d| {
                                 d.child(div().text_size(px(11.)).text_color(rgb(theme::gold())).child(tr!(
-                                    "+ {} weapon set points",
+                                    "+{} weapon set points",
                                     b.value.unwrap_or(0)
                                 )))
                             })

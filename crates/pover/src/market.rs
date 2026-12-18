@@ -307,16 +307,42 @@ impl PriceCheck {
         if self.phase != Phase::Done && !private {
             return None;
         }
-        let (url, listed, lines) = match (&self.bulk, &self.query) {
+        // The search's settings as they were, in words, so the History page can say what this check asked.
+        let listings = tr!("Listings: {}", self.status.label());
+        let (url, listed, lines, searched) = match (&self.bulk, &self.query) {
             (Some(bulk), _) => {
                 let body = trade::exchange_body(&bulk.id, &[self.pay.as_str()], self.status);
                 let listed = self.offers.as_ref().map_or(0, |o| o.total);
-                (trade::exchange_link(&self.league, &body), listed, vec![tr!("Paid in {}", self.pay)])
+                (trade::exchange_link(&self.league, &body), listed, vec![tr!("Paid in {}", self.pay)], vec![listings])
             }
             (None, Some(q)) => {
                 let url = trade::search_link(&self.league, &q.search_body(self.listing_filter()));
-                let lines = q.filters.iter().filter(|f| f.enabled).map(filter_line).collect();
-                (url, self.result.as_ref().map_or(0, |r| r.total), lines)
+                let lines: Vec<String> = q.filters.iter().filter(|f| f.enabled).map(filter_line).collect();
+                let mut searched = Vec::new();
+                if q.name.is_none() {
+                    if q.by_base || q.category.is_none() {
+                        searched.push(tr!("Base: {}", q.base));
+                    } else {
+                        searched.push(tr!("Any base of {}", self.item.item_class));
+                    }
+                }
+                match q.rarity {
+                    Some("nonunique") => searched.push(tr!("Rarity: any but unique").to_string()),
+                    Some("magic") => searched.push(tr!("Rarity: magic").to_string()),
+                    Some("normal") => searched.push(tr!("Rarity: normal").to_string()),
+                    _ => {}
+                }
+                searched.push(listings);
+                searched.push(tr!("Listed: {}", self.listed.label()));
+                searched.push(tr!("Priced in: {}", self.priced.label()));
+                if q.filters.iter().any(|f| f.enabled && f.min.is_some()) {
+                    searched.push(if self.spread == 0 {
+                        tr!("Filters at the item's exact rolls").to_string()
+                    } else {
+                        tr!("Filters start {}% under the item's rolls", self.spread)
+                    });
+                }
+                (url, self.result.as_ref().map_or(0, |r| r.total), lines, searched)
             }
             (None, None) => return None,
         };
@@ -339,9 +365,20 @@ impl PriceCheck {
             private,
             url,
             lines,
+            searched,
+            stack: stack_size(item),
             ..Default::default()
         })
     }
+}
+
+/// How many items the copied stack holds, when more than one.
+fn stack_size(item: &pover_core::item::ParsedItem) -> Option<u32> {
+    item.property("Stack Size")
+        .or_else(|| item.property("Tamanho da Pilha"))
+        .and_then(|v| v.split('/').next())
+        .and_then(|n| n.trim().replace([',', '.'], "").parse::<u32>().ok())
+        .filter(|n| *n > 1)
 }
 
 /// A searched line for the History page: "+45 to maximum Life (40+)".

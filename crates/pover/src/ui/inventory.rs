@@ -99,6 +99,17 @@ pub(crate) fn item_lines<'a>(
     size: f32,
     first: bool,
 ) -> Vec<Div> {
+    item_lines_tiered(lines, size, first, |_| None)
+}
+
+/// [`item_lines`], each line with its modifier's tier first in what it is beside it ("T2 · fractured") when `tier`
+/// knows it.
+fn item_lines_tiered<'a>(
+    lines: impl IntoIterator<Item = (&'a str, &'a str, bool)>,
+    size: f32,
+    first: bool,
+    tier: impl Fn(&str) -> Option<String>,
+) -> Vec<Div> {
     let mut out = Vec::new();
     let mut last = None;
     for (text, kind, unsupported) in lines {
@@ -130,7 +141,18 @@ pub(crate) fn item_lines<'a>(
                         (t, false) => t,
                     }
                     .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
-                ),
+                )
+                .children(tier(text).map(|t| {
+                    div()
+                        .flex_none()
+                        .px(px(3.))
+                        .rounded(px(2.))
+                        .bg(rgb(theme::panel_hi()))
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(9.5))
+                        .text_color(rgb(theme::muted()))
+                        .child(t)
+                })),
         );
     }
     out
@@ -147,16 +169,62 @@ const CARD_W: f32 = 340.;
 const CARD_MARGIN: f32 = 34.;
 
 pub fn item_card(item: &WornItem) -> Div {
+    card_of(item, false)
+}
+
+/// An item's key numbers, as the hand editor reads it: item level, quality, its defences with all that adds to
+/// them; and each modifier line's tier ("T2"), by its text.
+fn key_numbers(item: &WornItem) -> (Vec<String>, HashMap<String, String>) {
+    let mut facts = Vec::new();
+    if let Some(l) = item.item_level.filter(|l| *l > 0) {
+        facts.push(tr!("Item level {}", l).to_string());
+    }
+    if let Some(q) = item.quality.filter(|q| *q > 0) {
+        facts.push(format!("{} +{q}%", i18n::game_word("quality")));
+    }
+    let mut tiers = HashMap::new();
+    if let Some(b) = pover_core::build_item::BuildItem::read(item) {
+        for d in b.craft.defences() {
+            let v = d.value.round() as i64;
+            let unit = if d.defence == pover_core::craft::Defence::Block { "%" } else { "" };
+            facts.push(format!("{} {v}{unit}", i18n::game_word(d.defence.word())));
+        }
+        if !b.unique {
+            for m in &b.craft.mods {
+                let Some((t, _)) = m.def.and_then(|id| b.craft.kind().tier(id)) else { continue };
+                for line in b.craft.lines_of(m) {
+                    tiers.insert(line, format!("T{t}"));
+                }
+            }
+        }
+    }
+    (facts, tiers)
+}
+
+/// The card of an item: its name, base and lines; `full`, also its key numbers and its modifiers' tiers.
+fn card_of(item: &WornItem, full: bool) -> Div {
     let color = rarity(item);
     let name = item.name.clone().unwrap_or_default();
     let base = item.base.clone().filter(|b| *b != name);
+    let (facts, tiers) = if full { key_numbers(item) } else { Default::default() };
     let mut out = div()
         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(name))
-        .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)));
-    out = out.children(item_lines(
+        .children(base.map(|b| div().pt(px(2.)).text_size(px(12.)).text_color(rgb(color)).child(b)))
+        .when(!facts.is_empty(), |d| {
+            d.child(
+                div()
+                    .pt(px(3.))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(facts.join(" · ")),
+            )
+        });
+    out = out.children(item_lines_tiered(
         item.lines.iter().map(|l| (l.text.as_str(), l.kind.as_str(), l.unsupported)),
         12.,
         true,
+        |text| tiers.get(text).cloned(),
     ));
     if !item.active {
         out = out.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Not in use")));
@@ -302,7 +370,7 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(6.))
-                    .child(div().flex_1().min_w(px(0.)).child(item_card(item)))
+                    .child(div().flex_1().min_w(px(0.)).child(card_of(item, true)))
                     .child(icon_button(
                         "pob-item-close",
                         "✕",
@@ -427,7 +495,10 @@ impl MainWindow {
                 );
             }
             if picked.as_deref() == Some(slot.as_str()) {
-                anchor = Some(((p.x + p.w) * cell + 8., p.y * cell));
+                // A slot in the lower half opens its card upward from its bottom edge: the card stays over the
+                // Equipment panel, never past its bottom and over the jewel row.
+                let low = p.y + p.h / 2. > HEIGHT / 2.;
+                anchor = Some(((p.x + p.w) * cell + 8., if low { (p.y + p.h) * cell } else { p.y * cell }, low));
             }
         }
 
@@ -452,9 +523,11 @@ impl MainWindow {
         let open = picked.as_deref().and_then(|slot| worn.get(slot).copied()).cloned();
         let card = open.map(|w| self.pob_item_card(summary, &w, cx));
         match (card, anchor) {
-            (Some(card), Some((x, y))) => {
+            (Some(card), Some((x, y, low))) => {
+                let corner = if low { gpui::Corner::BottomLeft } else { gpui::Corner::TopLeft };
                 doll = doll.child(div().absolute().left(px(x)).top(px(y)).child(
-                    deferred(anchored().snap_to_window_with_margin(px(CARD_MARGIN)).child(card)).with_priority(1),
+                    deferred(anchored().anchor(corner).snap_to_window_with_margin(px(CARD_MARGIN)).child(card))
+                        .with_priority(1),
                 ));
             }
             (Some(card), None) => {

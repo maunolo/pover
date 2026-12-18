@@ -43,7 +43,7 @@ pub(crate) struct BuilderState {
 }
 
 /// Chips shown before "+N more".
-const CHIPS_SHOWN: usize = 12;
+const CHIPS_SHOWN: usize = 6;
 
 /// Picks as chips that wrap onto whole rows (never cut mid-row): the first ones, then "+N more" to see the rest (and
 /// "Show fewer" back), so a long list can't push the search out of view.
@@ -549,17 +549,26 @@ impl MainWindow {
         let picked: Vec<String> = b.picked(&t.id).to_vec();
         let all = b.all;
         // Any or all of the picks: in the modifiers' header, as on the other builders.
-        let mode = div().flex().gap(px(4.)).children([(false, tr!("Any")), (true, tr!("All"))].map(|(on, label)| {
-            choice(
-                if on { "bld-all" } else { "bld-any" },
-                label,
-                all == on,
-                cx.listener(move |this, _, _, cx| {
-                    this.pages.builder.all = on;
-                    cx.notify();
-                }),
-            )
-        }));
+        let mode = div()
+            .id("bld-mode")
+            .flex()
+            .gap(px(4.))
+            .children([(false, tr!("Any")), (true, tr!("All"))].map(|(on, label)| {
+                choice(
+                    if on { "bld-all" } else { "bld-any" },
+                    label,
+                    all == on,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.builder.all = on;
+                        cx.notify();
+                    }),
+                )
+            }))
+            // Why there is no "one prefix and one suffix" here, when the other builders have it.
+            .tooltip(tip(vec![
+                tr!("Any: items with at least one pick. All: items with every pick.").into(),
+                tr!("No prefix-and-suffix choice here: the modifiers of these item types aren't split into prefixes and suffixes in Pover's list.").into(),
+            ]));
         let sources = t.mods.iter().any(|m| m.source != ModSource::Normal);
 
         let mut list = div().flex().flex_col().gap(px(1.));
@@ -660,13 +669,13 @@ impl MainWindow {
         }
         row = row.child(min);
         // An action, framed like one: it adds the modifier to the other types picked.
-        let mut everywhere = div().w(px(104.)).flex_none();
+        let mut everywhere = div().w(px(112.)).flex_none();
         if multi {
             let text = m.text.clone();
             everywhere = everywhere.child(
                 button(
                     ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    tr!("Also on the others"),
+                    tr!("Add to all types"),
                     cx.listener(move |this, _, _, cx| {
                         let n = this.pages.builder.add_everywhere(&text);
                         let msg = match n {
@@ -678,11 +687,11 @@ impl MainWindow {
                         cx.notify();
                     }),
                 )
-                .text_size(px(10.))
-                .px(px(5.))
+                .text_size(px(11.))
+                .px(px(6.))
                 .py(px(1.))
                 .tooltip(tip(vec![
-                    tr!("Also on the others").into(),
+                    tr!("Add to all types").into(),
                     tr!("Picks this modifier on every other picked type that can roll it (without its minimum).")
                         .into(),
                 ])),
@@ -963,7 +972,7 @@ impl MainWindow {
                     }),
                 ))
         });
-        // As on the other builders: what the search finds, the searches, then the name and Save under them.
+        // As on the other builders: the searches at the top, what they find and are made of, then the name and Save.
         panel()
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Searches")))).child(link(
                 "bld-clear",
@@ -986,10 +995,11 @@ impl MainWindow {
                         .child(join),
                 )
             })
-            .child(picked_chips)
-            .child(levels)
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
+            // The search first (what the page makes, and what is wrong with it), then what it is made of.
             .children(cards)
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
+            .child(levels)
+            .child(picked_chips)
             .when(multi && !joined, |d| {
                 d.child(
                     div()

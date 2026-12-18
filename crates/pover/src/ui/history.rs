@@ -61,7 +61,7 @@ fn weekday_name(w: u32) -> &'static str {
     }
 }
 
-fn month_name(m: u32) -> &'static str {
+pub(crate) fn month_name(m: u32) -> &'static str {
     match m {
         1 => tr!("January"),
         2 => tr!("February"),
@@ -267,9 +267,12 @@ impl MainWindow {
         // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
         let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
-        // A bulk check prices one of the currency: "each" says so, first.
+        // A bulk check prices one of the currency: "each" says so, first; then the stack copied, and its worth.
         if r.bulk && r.value.is_some() {
             facts.push(small(tr!("each"), theme::muted()));
+            if let (Some(n), Some(total)) = (r.stack, r.stack_total()) {
+                facts.push(small(tr!("×{} = {} total", n, total), theme::text()));
+            }
         }
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
@@ -295,7 +298,7 @@ impl MainWindow {
             };
             facts.push(small(text, theme::faint()));
         }
-        let mut facts_row = div().flex().items_center().justify_end().gap(px(6.));
+        let mut facts_row = div().flex().flex_wrap().items_center().gap(px(6.));
         for (n, f) in facts.into_iter().enumerate() {
             if n > 0 {
                 facts_row = facts_row.child(small("·", theme::faint()));
@@ -305,6 +308,9 @@ impl MainWindow {
         let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
         let url = r.url.clone();
         let del = st.clone();
+        // The ✕ asks once more: a check deleted can't come back.
+        let del_key = format!("hist-del:{id}");
+        let del_armed = self.armed(&del_key);
         let summary = div()
             .id(ElementId::Name(format!("hist-{id}").into()))
             .flex()
@@ -324,9 +330,11 @@ impl MainWindow {
                     .text_color(rgb(theme::faint()))
                     .child(clock(r.at)),
             )
+            // The name, then its price right beside it (not across the row), then the actions at the end.
             .child(
                 div()
-                    .flex_1()
+                    .w(px(330.))
+                    .flex_none()
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
@@ -352,12 +360,13 @@ impl MainWindow {
             )
             .child(
                 div()
-                    .flex_none()
+                    .flex_1()
+                    .min_w(px(0.))
                     .flex()
                     .flex_col()
-                    .items_end()
+                    .items_start()
                     .gap(px(1.))
-                    // A price in large type, its right edge on the same line as every row's; no price ("nothing
+                    // A price in large type, its left edge on the same line as every row's; no price ("nothing
                     // listed", "private league") as a quiet tag.
                     .child(if r.value.is_some() {
                         div()
@@ -378,10 +387,27 @@ impl MainWindow {
                     .items_center()
                     .gap(px(2.))
                     .child(link(("hist-site", id as usize), tr!("Trade site ↗"), move |_, _, _| open_external(&url)))
-                    .child(icon_button(("hist-del", id as usize), "✕", move |_, _, cx| {
-                        cx.stop_propagation();
-                        del.update(cx, |s, cx| s.delete_price_record(id, cx));
-                    })),
+                    .child(if del_armed {
+                        div().text_color(rgb(theme::danger())).child(link(
+                            ("hist-del", id as usize),
+                            tr!("Delete? Click again"),
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if this.confirmed(&del_key, cx) {
+                                    del.update(cx, |s, cx| s.delete_price_record(id, cx));
+                                }
+                            }),
+                        ))
+                    } else {
+                        div().child(icon_button(
+                            ("hist-del", id as usize),
+                            "✕",
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.confirmed(&del_key, cx);
+                            }),
+                        ))
+                    }),
             )
             .child(
                 div()
@@ -412,16 +438,20 @@ impl MainWindow {
             } else {
                 r.lines.iter().map(|l| searched_line(l)).collect()
             };
-            // What the search was: its lines (the item's roll, then the bound asked for), where and when, the
-            // estimate's range, and the same search again.
+            // What the search was: its lines (the item's roll, then the bound asked for), the settings it ran with,
+            // and where and when. (The row has the estimate and the trade site link already.)
             let mut search = vec![tr!("Checked {}", crate::win32::shell::date_time(r.at))];
             if !r.league.is_empty() {
                 search.push(tr!("in {}", r.league));
             }
-            if let Some(range) = r.range_label() {
-                search.push(tr!("estimate {}", range));
-            }
-            let url = r.url.clone();
+            let settings = (!r.searched.is_empty()).then(|| {
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.))
+                    .children(r.searched.iter().map(|t| chip(t.clone(), theme::muted())))
+            });
             row = row.child(
                 div()
                     .flex()
@@ -437,19 +467,14 @@ impl MainWindow {
                     .children(lines)
                     .when(!r.bulk && r.lines.iter().any(|l| l.ends_with("+)")), |d| {
                         d.child(small(
-                            tr!("Each line is the item's own roll, then the minimum the search asked for (it starts a little under the roll, as set in Settings → Price check)."),
+                            tr!("Each line is the item's own roll, then the minimum this search asked for."),
                             theme::faint(),
                         ))
                     })
-                    .child(small(search.join(" · "), theme::muted()).pt(px(2.)))
-                    .child(div().flex().pt(px(2.)).child(button(
-                        ("hist-again", id as usize),
-                        tr!("Open this search again ↗"),
-                        move |_, _, cx| {
-                            cx.stop_propagation();
-                            open_external(&url);
-                        },
-                    ))),
+                    .when_some(settings, |d, settings| {
+                        d.child(small(tr!("Search settings"), theme::faint()).pt(px(4.))).child(settings)
+                    })
+                    .child(small(search.join(" · "), theme::muted()).pt(px(2.))),
             );
         }
         row

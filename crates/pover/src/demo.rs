@@ -74,6 +74,8 @@ Item Level: 79
 --------
 { Prefix Modifier \"Cursed\" (Tier: 1) }
 Players are periodically Cursed with Temporal Chains
+{ Suffix Modifier \"of Gold\" }
+20% increased Gold found in this Area
 { Suffix Modifier \"of Mystery\" }
 Totally new thing nobody knows
 --------
@@ -161,6 +163,15 @@ fn sample_checks(s: &mut Pover) {
                 "+42% to Critical Damage Bonus (38+)".into(),
                 "Item Level: 81 (81+)".into(),
             ],
+            // The settings this check ran with, as a check records them.
+            searched: vec![
+                pover_core::tr!("Any base of {}", class),
+                pover_core::tr!("Rarity: any but unique").into(),
+                pover_core::tr!("Listings: {}", pover_core::tr!("Instant buyout")),
+                pover_core::tr!("Listed: {}", pover_core::tr!("Any time")),
+                pover_core::tr!("Priced in: {}", pover_core::tr!("Any currency")),
+                pover_core::tr!("Filters start {}% under the item's rolls", 10),
+            ],
             ..Default::default()
         };
     let mut list = vec![
@@ -177,6 +188,8 @@ fn sample_checks(s: &mut Pover) {
     ];
     list[2].bulk = true;
     list[2].lines = vec!["Paid in exalted".into()];
+    list[2].searched = vec![pover_core::tr!("Listings: {}", pover_core::tr!("Instant buyout"))];
+    list[2].stack = Some(12);
     list[4].confidence = Some(Confidence::Medium);
     list[4].listed = 6;
     let mut private = check("Gloom Veil", "Deerstalker Hood", "Rare", "Helmets", hour / 6, None);
