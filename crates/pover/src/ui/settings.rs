@@ -101,6 +101,7 @@ fn nudge(
 pub(crate) mod section {
     pub const HOTKEYS: usize = 3;
     pub const HUD: usize = 4;
+    #[cfg_attr(not(debug_assertions), allow(dead_code))] // only the benchmark opens it
     pub const PRICE: usize = 7;
     pub const UPDATES: usize = 8;
 }

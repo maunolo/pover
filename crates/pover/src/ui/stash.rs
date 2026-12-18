@@ -115,6 +115,7 @@ impl Render for StashLayer {
         let exalted = s.market.rates.as_ref().map(|r| r.exalted);
         let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
         // A screenshot of the bench has no game under it: faint slot outlines show where each tag sits.
+        #[cfg(debug_assertions)]
         if crate::bench::capturing() {
             for slot in &slots {
                 let size = (slot.size as f32 * k).round();
