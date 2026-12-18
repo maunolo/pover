@@ -624,10 +624,12 @@ impl MainWindow {
             && let Some(at) =
                 v.lists.iter().filter(|(_, _, m)| *m).position(|(l, _, _)| Some(l.as_str()) == shown.as_deref())
         {
-            // At the top of the column: the column can be taller than the part of it the page shows.
-            self.pages.loot_scroll.scroll_to_top_of_item(at);
-            self.pages.loot_scrolled = shown.clone();
-            // The scroll needs the rows' places of a frame drawn before: one more frame, in case none comes.
+            // At the top of the column: the column can be taller than the part of it the page shows. GPUI scrolls with
+            // the column's place from the frame before, so the scroll waits for a frame that has placed the rows.
+            if self.pages.loot_scroll.bounds_for_item(at).is_some() {
+                self.pages.loot_scroll.scroll_to_top_of_item(at);
+                self.pages.loot_scrolled = shown.clone();
+            }
             cx.notify();
         }
         let mut lists = div()

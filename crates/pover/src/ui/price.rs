@@ -750,7 +750,8 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     let mut covered = None;
     if let Some(by) = f.covered_by {
         let t = tag(covered_label(by), theme::faint());
-        if bounds { tags.push(t.into_any_element()) } else { covered = Some(t) }
+        // On, the min and max boxes show, so the tag goes after the text.
+        if bounds && on { tags.push(t.into_any_element()) } else { covered = Some(t) }
     }
     if !searchable && !prop {
         tags.push(tag(tr!("not on the trade site"), theme::faint()).into_any_element());
@@ -837,7 +838,26 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
         .when_some(score, |d, s| d.child(score_cell(s)))
         .map(|d| {
             if bounds {
-                d.child(bound_box(i, false, f, lc)).child(bound_box(i, true, f, lc))
+                // Off, the boxes only show under the pointer: the tag sits over them until then.
+                d.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .flex()
+                        .gap(px(6.))
+                        .child(bound_box(i, false, f, lc))
+                        .child(bound_box(i, true, f, lc))
+                        .children(covered.map(|t| {
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(t)
+                                .group_hover("pc-line", |d| d.opacity(0.))
+                        })),
+                )
             } else {
                 d.child(div().w(px(BOX * 2. + 6.)).flex_none().flex().justify_center().children(covered))
             }

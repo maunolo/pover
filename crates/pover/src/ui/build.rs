@@ -1131,10 +1131,12 @@ impl MainWindow {
         if self.pages.pob_skill_scroll_due
             && let Some(at) = main_row
         {
-            self.pages.pob_skill_scroll.scroll_to_item(at);
-            self.pages.pob_skill_scroll_due = false;
-            // GPUI scrolls with the rows' places from the frame before: the first frame of the menu has none, so
-            // one more frame does the scroll.
+            // GPUI scrolls with the list's place from the frame before: on the menu's first frame it has none and
+            // the scroll is lost. So the scroll is asked for once a frame has placed the rows.
+            if self.pages.pob_skill_scroll.bounds_for_item(at).is_some() {
+                self.pages.pob_skill_scroll.scroll_to_item(at);
+                self.pages.pob_skill_scroll_due = false;
+            }
             cx.notify();
         }
         self.pob_menu_box(320., cx).when(many, |d| d.child(filter_input)).child(list)
