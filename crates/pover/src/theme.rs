@@ -308,6 +308,16 @@ pub fn outlines() -> bool {
     current().outlines
 }
 
+/// The game's unique-item orange, which a game name in the text must not pass for.
+const UNIQUE_ORANGE: u32 = 0xaf6025;
+
+/// Game names picked out in a text (a boss, an area to reach): the bright accent, unless its hue is the uniques'
+/// orange (Ember, a custom copper), where a boss name would read as a unique item: then a pale tint of it.
+#[allow(dead_code)] // For the campaign page's game names (main_window.rs).
+pub fn highlight() -> u32 {
+    if close_hues(accent(), UNIQUE_ORANGE, 25.) { mix(accent_hi(), text(), 0.6) } else { accent_hi() }
+}
+
 /// Selection behind text in inputs (RGBA): the accent, a quarter opaque.
 pub fn selection() -> u32 {
     with_alpha(accent(), 0.25)

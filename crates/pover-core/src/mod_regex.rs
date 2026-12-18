@@ -754,6 +754,23 @@ pub fn file_ids() -> impl Iterator<Item = &'static str> {
     FILES.iter().map(|(id, _)| *id)
 }
 
+/// Highest roll of a modifier line on a Vendor builder item type, from the base data of its class (`None` when that
+/// data does not know it: Time-Lost jewels, or no tier value).
+pub fn highest_roll(type_id: &str, line: &str) -> Option<f64> {
+    let id = match type_id {
+        "quarterstaves" => "qstaves",
+        "mace1" => "maces1",
+        "mace2" => "maces2",
+        "sword1" => "swords1",
+        "sword2" => "swords2",
+        "lifeflasks" => "lflasks",
+        "manaflasks" => "mflasks",
+        "timelost" => return None,
+        other => other,
+    };
+    file(id)?.lines.iter().find(|l| l.en == line).map(|l| l.max).filter(|m| *m > 0.)
+}
+
 // ---------------------------------------------------------------- what the player picks
 
 /// Which builder.
@@ -841,7 +858,14 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
     // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
     // class.
-    c("shields", "Off-hand", "Tower & Crest Shields, Targes", "Escudos (torre e brasão) e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
+    c(
+        "shields",
+        "Off-hand",
+        "Tower & Crest Shields, Targes",
+        "Escudos (torre e brasão) e Tarjas",
+        "s: (sh|tow|cre|targ)",
+        "m: (esc|tarj)",
+    ),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),
@@ -1128,7 +1152,8 @@ impl ModSelection {
             let what = if self.kind == ModKind::Base { b.name(lang).to_string() } else { type_name(b, lang) };
             (tokens.base(&b.en), what)
         });
-        let mods = self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
+        let mods =
+            self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
         bases.chain(mods).filter(|(t, _)| !t.is_empty()).collect()
     }
 
@@ -1230,6 +1255,21 @@ mod tests {
     use super::*;
 
     const LANGS: [Lang; 2] = [Lang::En, Lang::Pt];
+
+    #[test]
+    fn vendor_types_find_their_highest_roll() {
+        // Every Vendor type but Time-Lost jewels has base data, so most of its modifiers get an "up to".
+        let catalog = crate::item_search::catalog();
+        for t in &catalog.types {
+            let known = t.mods.iter().filter(|m| highest_roll(&t.id, &m.text).is_some()).count();
+            if t.id == "timelost" {
+                assert_eq!(known, 0);
+            } else {
+                assert!(known > 0, "{}: no highest roll", t.id);
+            }
+        }
+        assert!(highest_roll("boots", "#% increased Movement Speed").is_some_and(|m| m >= 25.));
+    }
 
     /// Does the term, read like the game does (any case), find the text?
     fn matches(term: &str, text: &str) -> bool {

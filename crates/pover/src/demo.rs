@@ -192,7 +192,30 @@ fn sample_checks(s: &mut Pover) {
     list[2].stack = Some(12);
     list[4].confidence = Some(Confidence::Medium);
     list[4].listed = 6;
+    // Each check with its own lines, as its item has them: a unique is searched by its name (no lines, no base or
+    // rarity filter); the rares by the lines their base can roll.
+    list[0].lines = Vec::new();
+    list[0].searched = vec![
+        pover_core::tr!("Listings: {}", pover_core::tr!("Instant buyout")),
+        pover_core::tr!("Listed: {}", pover_core::tr!("Any time")),
+        pover_core::tr!("Priced in: {}", pover_core::tr!("Any currency")),
+    ];
+    list[3].lines = vec![
+        "62% increased Physical Damage (55+)".into(),
+        "+23 to Dexterity (20+)".into(),
+        "Item Level: 81 (81+)".into(),
+    ];
+    list[4].lines = vec![
+        "91% increased Physical Damage (81+)".into(),
+        "+2.1% to Critical Hit Chance (1.8+)".into(),
+        "Item Level: 81 (81+)".into(),
+    ];
     let mut private = check("Gloom Veil", "Deerstalker Hood", "Rare", "Helmets", hour / 6, None);
+    private.lines = vec![
+        "+87 to maximum Life (78+)".into(),
+        "+38% to Cold Resistance (34+)".into(),
+        "+31% to Lightning Resistance (27+)".into(),
+    ];
     private.private = true;
     private.league = "Demo League (PL12345)".into();
     list.push(private);

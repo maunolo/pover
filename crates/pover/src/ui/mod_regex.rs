@@ -304,12 +304,32 @@ impl MainWindow {
                         cx.listener(move |this, _, _, cx| this.mr_set_class(id, cx)),
                     )
                 });
+                // Time-Lost jewels have their own modifiers, with no Portuguese wording or tiers in the base
+                // data: the Vendor builder searches them, so the row says where.
+                let time_lost = (*g == "Jewels & flasks").then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .h(px(26.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Time-Lost Jewels:"))
+                        .child(link(
+                            "mr-timelost",
+                            tr!("in Vendor"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.regex_view = RegexView::Vendor;
+                                cx.notify();
+                            }),
+                        ))
+                });
                 div()
                     .flex()
                     .items_start()
                     .gap(px(8.))
                     .child(small_label(group_name(g)).w(px(100.)).flex_none().pt(px(4.)))
-                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
+                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips).children(time_lost))
             })
             .collect();
         panel().child(section_title(tr!("Item class"))).children(rows)
@@ -679,16 +699,11 @@ impl MainWindow {
                         .child(regex_text(&search.text)),
                 )
                 .when(over, |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::danger()))
-                            .child(tr!(
-                                "{} characters over the game's {}: take out a modifier or a base.",
-                                search.len().saturating_sub(SEARCH_LIMIT),
-                                SEARCH_LIMIT
-                            )),
-                    )
+                    d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!(
+                        "{} characters over the game's {}: take out a modifier or a base.",
+                        search.len().saturating_sub(SEARCH_LIMIT),
+                        SEARCH_LIMIT
+                    )))
                 })
         };
         let can_save = !search.is_empty() && !search.over;
@@ -762,52 +777,51 @@ impl MainWindow {
             // on its own line, Update and Save as new under it. Left empty, the name proposed is said in full (it
             // can be longer than the box).
             .child(if can_save && editing.is_none() {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().flex_1().min_w(px(0.)).child(name_input))
-                    .child(primary_button(
+                div().flex().items_center().gap(px(6.)).child(div().flex_1().min_w(px(0.)).child(name_input)).child(
+                    primary_button(
                         "mr-save",
                         tr!("Save"),
                         cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
-                    ))
+                    ),
+                )
             } else {
                 div().child(name_input)
             })
             .when(can_save && !typed_name, |d| {
                 d.child(small_label(tr!("Saved as \"{}\" unless you type a name.", suggested)))
             })
-            .when(editing.is_some(), |d| d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(6.))
-                    .when(can_save && editing.is_some(), |d| {
-                        d.child(primary_button(
-                            "mr-update",
-                            tr!("Update"),
-                            cx.listener(move |this, _, _, cx| this.mr_save(kind, true, cx)),
-                        ))
-                        .child(button(
-                            "mr-save",
-                            tr!("Save as new"),
-                            cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
-                        ))
-                    })
-                    // As in the library's editor: Cancel leaves the search as it was saved.
-                    .when(editing.is_some(), |d| {
-                        d.child(button(
-                            "mr-cancel",
-                            tr!("Cancel"),
-                            cx.listener(|this, _, _, cx| {
-                                this.pages.mod_regex.editing = None;
-                                cx.notify();
-                            }),
-                        ))
-                    })
-            ));
+            .when(editing.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(6.))
+                        .when(can_save && editing.is_some(), |d| {
+                            d.child(primary_button(
+                                "mr-update",
+                                tr!("Update"),
+                                cx.listener(move |this, _, _, cx| this.mr_save(kind, true, cx)),
+                            ))
+                            .child(button(
+                                "mr-save",
+                                tr!("Save as new"),
+                                cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
+                            ))
+                        })
+                        // As in the library's editor: Cancel leaves the search as it was saved.
+                        .when(editing.is_some(), |d| {
+                            d.child(button(
+                                "mr-cancel",
+                                tr!("Cancel"),
+                                cx.listener(|this, _, _, cx| {
+                                    this.pages.mod_regex.editing = None;
+                                    cx.notify();
+                                }),
+                            ))
+                        }),
+                )
+            });
         panel()
             // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(

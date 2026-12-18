@@ -34,7 +34,8 @@ pub enum ListingStatus {
 }
 
 impl ListingStatus {
-    pub const ALL: [ListingStatus; 4] = [Self::Available, Self::Securable, Self::Online, Self::Any];
+    /// Strict to loose, the default first.
+    pub const ALL: [ListingStatus; 4] = [Self::Securable, Self::Available, Self::Online, Self::Any];
 
     fn option(self) -> &'static str {
         match self {

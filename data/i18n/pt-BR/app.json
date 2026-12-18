@@ -62,6 +62,7 @@
   "Pause in the hideout": "Pausar no {g:hideout:l}",
   "Pause when away": "Pausar quando ausente (AFK)",
   "Away after": "Ausente após",
+  "Away: no key or mouse input in that time.": "Ausente: nenhuma tecla ou movimento do mouse nesse tempo.",
   "Items & waystones": "Itens e {g:waystone:pl:l}",
   "Item popup when you copy an item in game (Ctrl+C or the omnikey)": "Janela do item ao copiar um item no jogo (Ctrl+C ou a omnikey)",
   "Omnikey sends one Ctrl+Alt+C": "A omnikey envia um Ctrl+Alt+C",
@@ -192,7 +193,6 @@
   "Press Start and the timer times each act.": "Clique em Iniciar e o cronômetro mede cada ato.",
   "Amber": "Âmbar",
   "1–9 send · ↑↓ Enter · Esc close": "1–9 envia · ↑↓ Enter · Esc fecha",
-  "1–9 send · ↑↓ Enter · Esc close": "1–9 envia · ↑↓ Enter · Esc fecha",
   "Macros": "Macros",
   "Campaign HUD & timer": "HUD da campanha e cronômetro",
   "Items & window": "Itens e janela",
@@ -291,7 +291,6 @@
   "Chat commands on a key.": "Comandos de chat numa tecla.",
   "poe.ninja prices of currency and league items.": "Preços do poe.ninja de currency e itens da liga.",
   "Every price check you made, with its estimate.": "Toda checagem de preço que você fez, com a estimativa.",
-  "Hide prices under": "Esconder preços abaixo de",
   "all": "todos",
   "The Campaign HUD is off": "O HUD da campanha está desligado",
   "Turn it on": "Ligar",
@@ -342,7 +341,6 @@
   "Brings Pover's window over the game. A short ESC still reaches the game.": "Traz a janela do Pover por cima do jogo. Um ESC rápido continua indo para o jogo.",
   "Folder:": "Pasta:",
   "Moves it, zooms in or out.": "Move, aproxima ou afasta.",
-  "Your tree, your ascendancy, the whole tree.": "Sua árvore, sua ascensão, a árvore inteira.",
   "Moves the price check, or the campaign HUD.": "Move a checagem de preço, ou o HUD da campanha.",
   "On the Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand.": "Na página Campanha, no HUD dela e no cartão do guia de build no jogo: a etapa anterior ou a próxima, à mão.",
   "Over an item: copies it. Then Compare copied item on the Build page compares it with your gear, and the Loot filter page shows what your filter does with it.": "Sobre um item: copia o item. Depois, Comparar item copiado na página Build o compara com seu equipamento, e a página Filtro de loot mostra o que o seu filtro faz com ele.",
@@ -358,5 +356,8 @@
   "Adds a macro on this key": "Adiciona uma macro nesta tecla",
   "Go to hideout, without the menu": "Ir para o {g:hideout:l}, sem o menu",
   "Menu key: none": "Tecla do menu: nenhuma",
-  "Menu key: {}": "Tecla do menu: {}"
+  "Menu key: {}": "Tecla do menu: {}",
+  "Your tree · Ascendancy · Whole tree": "Sua árvore · Ascensão · Árvore inteira",
+  "The ◎ ✦ ⤢ buttons in the tree's corner: what the view frames.": "Os botões ◎ ✦ ⤢ no canto da árvore: o que a vista enquadra.",
+  "Jump to": "Ir para"
 }

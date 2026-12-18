@@ -71,7 +71,10 @@ fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
 fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
     let mut out = Vec::new();
     if let Some((id, volume)) = style.sound.as_ref().filter(|_| style.plays()) {
-        let why = if id.chars().all(|c| c.is_ascii_digit()) {
+        // Each chip names its kind: "Alert sound 2", "Map icon: …", "Beam: …".
+        let alert = id.chars().all(|c| c.is_ascii_digit());
+        let label = if alert { tr!("♪ Alert sound {}", id) } else { tr!("♪ Sound: {}", id) };
+        let why = if alert {
             tr!(
                 "The game's alert sound {} (of its 16) at volume {} of 300: it plays when such an item drops.",
                 id,
@@ -81,7 +84,7 @@ fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
             tr!("A sound of the game's: {}, at volume {} of 300.", id, volume)
         };
         out.push(
-            chip(tr!("♪ Sound {}", id), theme::info())
+            chip(label, theme::info())
                 .id(ElementId::Name(format!("loot-sound-{key}").into()))
                 .tooltip(tip(vec![why.into()]))
                 .into_any_element(),
@@ -97,7 +100,10 @@ fn extras(style: &Style, key: &str) -> Vec<gpui::AnyElement> {
             .child(text)
     };
     if let Some((_, c, shape)) = style.shown_icon() {
-        out.push(swatch(shape_glyph(&shape.to_string()), &c.to_string(), format!("{c} {shape}")).into_any_element());
+        out.push(
+            swatch(shape_glyph(&shape.to_string()), &c.to_string(), tr!("Map icon: {} {}", c, shape))
+                .into_any_element(),
+        );
     }
     if let Some((c, _)) = style.shown_effect() {
         out.push(swatch("┃", &c.to_string(), tr!("Beam: {}", c)).into_any_element());
@@ -674,7 +680,10 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(note(describe(c, &lists, &v.lists), if skipped { theme::faint() } else { theme::text() }).flex_1())
+                        .child(
+                            note(describe(c, &lists, &v.lists), if skipped { theme::faint() } else { theme::text() })
+                                .flex_1(),
+                        )
                         .when(skipped, |d| d.child(chip(tr!("skipped"), theme::warn())))
                         .child(icon_button(
                             ("loot-undo", i),
@@ -728,10 +737,6 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(small(tr!("Looked in {}", folder.display()), theme::faint()))
-            .child(link(if first { "loot-files-open-first" } else { "loot-files-open" }, tr!("Open the folder"), {
-                let folder = folder.clone();
-                move |_, _, _| open_external(&folder.to_string_lossy())
-            }))
             .child({
                 let again = cx.listener(|this, _: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut Context<Self>| {
                     this.state.update(cx, |s, cx| s.loot_open(cx));
@@ -743,12 +748,25 @@ impl MainWindow {
                     link("loot-files-again", tr!("↻ Look again"), again).into_any_element()
                 }
             });
-        let missing = note(
-            tr!(
-                "Not listed? FilterBlade's \"Save & Sync\" puts the filter in your account: start the game once so it downloads it. Its \"Download\" saves a .filter file: put it in this folder. Then press Look again."
-            ),
-            theme::faint(),
-        );
+        // Not listed: the two ways a FilterBlade filter arrives, each with what to do (the folder link by the one
+        // that needs it).
+        let option = |text: &'static str| {
+            div().flex().items_center().gap(px(6.)).child(note("•", theme::faint())).child(note(text, theme::muted()))
+        };
+        let missing = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(note(tr!("Not listed?"), theme::faint()))
+            .child(option(tr!("Synced on FilterBlade (\"Save & Sync\"): start the game once, then Look again.")))
+            .child(option(tr!("Downloaded a .filter file: put it in the folder, then Look again.")).child(link(
+                if first { "loot-files-open-first" } else { "loot-files-open" },
+                tr!("Open the folder"),
+                {
+                    let folder = folder.clone();
+                    move |_, _, _| open_external(&folder.to_string_lossy())
+                },
+            )));
         // Before the first import, what the page does next, in three steps.
         let steps = first.then(|| {
             let step = |n: &'static str, title: &'static str, text: &'static str| {
@@ -1383,21 +1401,15 @@ impl MainWindow {
                     .into_any_element()
             }
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(like)
-            .when(any_hidden, |d| d.child(hidden_row))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(note(tr!("Sound, icon, beam:"), theme::muted()))
-                    .children(off),
-            )
+        div().flex().flex_col().gap(px(6.)).child(like).when(any_hidden, |d| d.child(hidden_row)).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.))
+                .child(note(tr!("Sound, icon, beam:"), theme::muted()))
+                .children(off),
+        )
     }
 
     /// Debug demo: "loot" opens the page; the others import the first filter in the game's folder

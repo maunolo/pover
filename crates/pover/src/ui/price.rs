@@ -442,7 +442,8 @@ fn top_bar(p: &PriceCheck, st: &Entity<Pover>) -> Div {
                         .text_color(rgb(theme::faint()))
                         .child(tr!("PRICE CHECK")),
                 )
-                .child(chip(p.league.clone(), theme::info()).text_size(px(10.))),
+                // Neutral: a fixed blue read as an accent that ignored the theme (Ember, Twilight).
+                .child(chip(p.league.clone(), theme::muted()).text_size(px(10.))),
         )
         .child(
             div()
@@ -693,8 +694,8 @@ fn is_property(f: &Filter) -> bool {
 /// Text color of a modifier line: (selected, not selected).
 fn mod_colors(f: &Filter) -> (u32, u32) {
     match f.group {
-        // Totals follow the theme's accent, dimmed when not picked.
-        FilterGroup::Pseudo => (theme::accent_hi(), theme::mix(theme::accent(), theme::muted(), 0.45)),
+        // Totals and open affixes: information, not actions, so plain text (the accent means "clickable").
+        FilterGroup::Pseudo => (theme::text(), theme::muted()),
         FilterGroup::Crafted => (0xc3ccff, 0x8f99c9),
         FilterGroup::Rune | FilterGroup::Enchant => (0x9fd3e6, 0x78a4b3),
         FilterGroup::Fractured => (0xdcc48e, 0xa39370),
@@ -752,7 +753,8 @@ fn bound_box(i: usize, max: bool, f: &Filter, lc: &mut LineCtx) -> AnyElement {
     let wheel = lc.st.clone();
     let click = lc.st.clone();
     let type_bound = lc.type_bound.clone();
-    let text = value.map(format_number).unwrap_or_else(|| if max { tr!("max").into() } else { tr!("min").into() });
+    // No bound: a dim dash (the column header says min or max), so an empty box never reads as a value.
+    let text = value.map(format_number).unwrap_or_else(|| "–".to_string());
     let cell = div()
         .id(ElementId::Name(format!("pc-{}-{i}", if max { "max" } else { "min" }).into()))
         .w(px(BOX))
@@ -768,8 +770,9 @@ fn bound_box(i: usize, max: bool, f: &Filter, lc: &mut LineCtx) -> AnyElement {
         .cursor_pointer()
         .child(text);
     let cell = if on {
-        cell.border_color(rgb(theme::border_hi()))
-            .bg(rgb(theme::panel()))
+        // An empty box: only its dash until the mouse is on it, so it never reads as a filled one.
+        cell.border_color(if value.is_some() { rgba(theme::with_alpha(theme::border_hi(), 1.0)) } else { rgba(0) })
+            .when(value.is_some(), |d| d.bg(rgb(theme::panel())))
             .text_color(rgb(if value.is_some() { theme::text() } else { theme::faint() }))
             .hover(|d| d.border_color(rgb(theme::accent_dim())))
     } else {
@@ -911,6 +914,10 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
     if lc.at_quality20 && f.quality_swap.is_some() {
         tags.push(tag(tr!("at 20% quality"), theme::info()).into_any_element());
     }
+    // The item's own quality, while the search prices it at 20%: said, so "+12%" doesn't contradict the numbers.
+    if lc.at_quality20 && matches!(&f.target, Target::Prop { field, .. } if *field == "quality") {
+        tags.push(tag(tr!("priced at 20%"), theme::info()).into_any_element());
+    }
 
     // A Portuguese client: each line as it writes it.
     let shown = match &lc.game {
@@ -948,7 +955,9 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .justify_center()
+                // Properties centred, as the game's tooltip has them; modifiers left, right after their tier mark,
+                // so each line starts where the eye expects it.
+                .when(prop, |d| d.justify_center())
                 .gap(px(5.))
                 .child(
                     div()
@@ -1143,6 +1152,13 @@ fn quiet_cell(i: usize, f: &Filter, lc: &LineCtx) -> Stateful<Div> {
         .line_height(px(16.))
         .text_color(rgb(text_color))
         .child(line_text(&shown, value_from, value_color))
+        // The item's own quality while the search counts it at 20%: said beside it, so the +12% and the damage
+        // above it (at 20%) don't contradict each other.
+        .when(lc.at_quality20 && matches!(&f.target, Target::Prop { field, .. } if *field == "quality"), |d| {
+            d.gap(px(4.)).child(
+                div().text_size(px(11.)).text_color(rgb(theme::info())).child(format!("→ {}", tr!("priced at 20%"))),
+            )
+        })
         .when(searchable, |d| {
             d.cursor_pointer()
                 .hover(|d| d.bg(rgba(theme::with_alpha(0xffffff, 0.035))).text_color(rgb(theme::text())))
@@ -2159,7 +2175,21 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let now = (now_ms() / 1000) as i64;
     // Instant buyout only: every row is, so no row says it.
     let all_instant = p.status == ListingStatus::Securable;
-    let rows = p.listings.iter().enumerate().map(|(i, l)| {
+    // Cheapest first, by the exalted value of each price: the trade site's order puts "1 regal" (≈ 0.9 ex) and
+    // "1 alch" (≈ 1.2 ex) before "1 ex" rows, so its top row isn't the floor. Ties (and prices with no rate) keep
+    // the site's order; rows with no price go last.
+    let value = |i: usize| {
+        p.listings[i]
+            .price
+            .as_ref()
+            .and_then(|pr| {
+                if pr.currency == "exalted" { Some(pr.amount) } else { in_exalted(market, pr.amount, &pr.currency) }
+            })
+            .unwrap_or(f64::INFINITY)
+    };
+    let mut order: Vec<usize> = (0..p.listings.len()).collect();
+    order.sort_by(|&a, &b| value(a).total_cmp(&value(b)));
+    let rows = order.into_iter().map(|i| (i, &p.listings[i])).map(|(i, l)| {
         let open = p.expanded.as_deref() == Some(l.id.as_str());
         let id = l.id.clone();
         let price = l
@@ -2316,7 +2346,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .when(!all_instant, |d| {
             d.child(key(SellerStatus::Online, tr!("online"))).child(key(SellerStatus::Afk, tr!("away")))
         })
-        .child(small(tr!("in the trade site's order"), theme::faint()).text_size(px(10.)))
+        .child(small(tr!("cheapest first, in exalted"), theme::faint()).text_size(px(10.)))
         .when(all_instant && !p.listings.is_empty(), |d| {
             d.child(small(tr!("instant buyout: buy it on the trade site"), theme::faint()).text_size(px(10.)))
         });

@@ -124,12 +124,42 @@ impl Render for StashLayer {
             .collect();
         let values: Vec<(String, f64)> = priced.iter().map(|(slot, v)| (slot.ninja_id.clone(), *v)).collect();
         let best = stash_tabs::best_ids(&values, BEST);
-        for (slot, v) in priced {
-            let (text, unit) = stash_tabs::price_tag(v, exalted);
+        // Small enough to leave the item's picture readable, large enough to read while holding the key; and
+        // inside its own slot: the font that fits the widest tag ("1.1k div"), down to 8 px, for every tag of the
+        // tab, so no tag is drawn smaller than its neighbours.
+        let wide = |text: &str, unit: &str, font: f32| {
+            // Bahnschrift's widths, in ems: digits a little over half, points, commas and the "i" narrow.
+            let em = |c: char| match c {
+                '.' | ',' | 'i' | 'l' => 0.27,
+                '0'..='9' | '<' => 0.56,
+                _ => 0.52,
+            };
+            text.chars().chain(unit.chars()).map(em).sum::<f32>() * font + 8.
+        };
+        let tags: Vec<_> = priced
+            .into_iter()
+            .map(|(slot, v)| {
+                let (text, unit) = stash_tabs::price_tag(v, exalted);
+                (slot, v, text, unit)
+            })
             // The unit's own orb needs no "1 ex" on it.
-            if text == "1" && matches!((slot.ninja_id.as_str(), unit), ("exalted", "ex") | ("divine", "div")) {
-                continue;
-            }
+            .filter(|(slot, _, text, unit)| {
+                !(text == "1"
+                    && matches!((slot.ninja_id.as_str(), *unit), ("exalted", "ex") | ("divine", "div")))
+            })
+            .collect();
+        let font = tags
+            .iter()
+            .map(|(slot, _, text, unit)| {
+                let size = slot.size as f32 * k;
+                let mut font = (size * 0.3).clamp(9., 13.);
+                while font > 8. && wide(text, unit, font) > size {
+                    font -= 0.5;
+                }
+                font
+            })
+            .fold(13f32, f32::min);
+        for (slot, v, text, unit) in tags {
             let size = slot.size as f32 * k;
             // A screenshot of the bench has no game under it: a faint outline shows the slot each tag belongs to
             // (only slots with a tag: an outline without one would read as a price missing).
@@ -147,18 +177,6 @@ impl Render for StashLayer {
                 );
             }
             let rank = best.iter().position(|id| *id == slot.ninja_id).map(|i| i + 1);
-            // Small enough to leave the item's picture readable, large enough to read while holding the key; and
-            // inside its own slot: a wide tag ("1.1k div") gets a smaller font, down to 8 px.
-            let wide = |font: f32| {
-                // Points and commas are narrow.
-                text.chars().chain(unit.chars()).map(|c| if matches!(c, '.' | ',') { 0.3 } else { 0.6 }).sum::<f32>()
-                    * font
-                    + 8.
-            };
-            let mut font = (size * 0.3).clamp(9., 13.);
-            while font > 8. && wide(font) > size {
-                font -= 0.5;
-            }
             root = root.child(
                 div()
                     .absolute()

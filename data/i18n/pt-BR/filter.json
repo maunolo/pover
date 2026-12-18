@@ -134,7 +134,9 @@
   "now": "agora",
   "its maker's version {}": "versão do autor {}",
   "Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade, then Update.": "Feito antes do Path of Exile 2 1.0: pode não ter os itens novos (Targes, Bucklers, as moedas novas). Pegue uma cópia nova no FilterBlade e depois atualize.",
-  "Not listed? FilterBlade's \"Save & Sync\" puts the filter in your account: start the game once so it downloads it. Its \"Download\" saves a .filter file: put it in this folder. Then press Look again.": "Não está na lista? O \"Save & Sync\" do FilterBlade põe o filtro na sua conta: abra o jogo uma vez para ele baixar. O \"Download\" salva um arquivo .filter: coloque-o nesta pasta. Depois clique em Procurar de novo.",
+  "Not listed?": "Não está na lista?",
+  "Synced on FilterBlade (\"Save & Sync\"): start the game once, then Look again.": "Sincronizado no FilterBlade (\"Save & Sync\"): abra o jogo uma vez e clique em Procurar de novo.",
+  "Downloaded a .filter file: put it in the folder, then Look again.": "Baixou um arquivo .filter: coloque-o na pasta e clique em Procurar de novo.",
   "catch-all: the items no other tier names": "para o resto: os itens que nenhum outro tier cita",
   "made {}": "feito em {}",
   "downloaded {}": "baixado em {}",
@@ -189,7 +191,9 @@
   "Hide edits ▴": "Esconder edições ▴",
   "See edits ▾": "Ver edições ▾",
   "The edits, each with its undo": "As edições, cada uma com seu desfazer",
-  "♪ Sound {}": "♪ Som {}",
+  "♪ Alert sound {}": "♪ Som de alerta {}",
+  "♪ Sound: {}": "♪ Som: {}",
+  "Map icon: {} {}": "Ícone no mapa: {} {}",
   "Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. A fresh copy from FilterBlade (Save & Sync) has them.": "Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Uma cópia nova do FilterBlade (Save & Sync) tem tudo isso.",
   "⚠ Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look again: your edits stay.": "⚠ Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Pegue uma cópia nova no FilterBlade e depois Procurar de novo: suas edições ficam."
 }

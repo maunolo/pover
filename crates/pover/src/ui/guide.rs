@@ -311,7 +311,7 @@ fn hint_box(target: &Target) -> Option<Div> {
 }
 
 /// The levels of a step on a bar, the character on it: a mark at their level (at the edge when outside the
-/// step's levels), and under the bar what that means ("you: 17 · 16 levels to go"). `None` when the step has no end.
+/// step's levels), and under the bar what that means ("you: 17 · 16 levels below this step"). `None` when the step has no end.
 fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
     let end = end.filter(|&e| e >= start)?;
     const BAR_W: f32 = 150.;
@@ -324,8 +324,8 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
                 theme::warn(),
                 Some(format!(
                     "{} · {}",
-                    tr!("you: {} (below this step)", l),
-                    count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n))
+                    tr!("you: {}", l),
+                    count(n as usize, tr!("1 level below this step"), tr!("{} levels below this step", n))
                 )),
             )
         }
@@ -1212,7 +1212,7 @@ impl MainWindow {
         // The guide's own step, named by its author ("Act 3" is a level band, not the game's act).
         let title = step_name(g, i);
         let mut sub = if step.start().is_some() {
-            tr!("The guide's levels {} · step {} of {}", level_range(&g.steps, i), i + 1, n)
+            tr!("Levels {} · step {} of {}", level_range(&g.steps, i), i + 1, n)
         } else {
             tr!("Step {} of {}", i + 1, n)
         };
@@ -1298,12 +1298,12 @@ impl MainWindow {
                             .items_center()
                             .gap(px(6.))
                             .child(small(sub, theme::muted()))
-                            .child(small(tr!("· starts at"), theme::muted()))
+                            .child(small(tr!("· Starts at level"), theme::muted()))
                             .child(
                                 div()
                                     .id("guide-lv-box")
                                     .w(px(48.))
-                                    .tooltip(tip(vec![tr!("The level this step starts at: the guide's, or type yours.").into()]))
+                                    .tooltip(tip(vec![tr!("Moves the level this step starts at: the guide's, or type yours.").into()]))
                                     .child(input),
                             )
                             .children(from)
@@ -1317,14 +1317,15 @@ impl MainWindow {
             })
             // Browsing another step: the way back to the player's.
             .when_some(now.filter(|&k| k != i), |d, k| {
-                d.child(crate::ui::widgets::link(
+                // Set apart from the bar's yellow line: side by side they read as one sentence.
+                d.child(div().ml(px(14.)).pl(px(14.)).border_l_1().border_color(rgb(theme::border())).child(crate::ui::widgets::link(
                     "guide-back",
                     tr!("Back to my step: {}", step_name(g, k)),
                     cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(k);
                         cx.notify();
                     }),
-                ))
+                )))
             })
             .child(div().flex().gap(px(4.)).child(prev).child(next));
         let body = self.guide_step_body(g, i, width, tree_h, cx);

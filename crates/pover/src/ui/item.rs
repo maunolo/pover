@@ -17,7 +17,7 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::build::delta;
 use crate::ui::main_window::Tab;
-use crate::ui::widgets::chip;
+use crate::ui::widgets::{chip, tip};
 use crate::win32::window::open_external;
 
 pub struct ItemPopup {
@@ -443,6 +443,12 @@ fn profile_pill(
         } else {
             "↗"
         }))
+        // What a click does, on hover: no help line under the pills on every waystone.
+        .tooltip(tip(vec![if others {
+            tr!("Next profile").into()
+        } else {
+            tr!("Make more profiles on the Maps page").into()
+        }]))
         .on_click(on_click)
 }
 
@@ -466,6 +472,10 @@ fn waystone(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
+        // A Portuguese client: its own base line ("Pedra-guia (Nível 15)"), beside its own tiles and modifiers.
+        Some(t) if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt => {
+            format!("{} (Nível {t})", pover_core::i18n::game_word("waystone"))
+        }
         Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
@@ -949,14 +959,6 @@ impl Render for ItemPopup {
                                 }
                             },
                         ));
-                    // What a click on them does, in one short line under them.
-                    let row = div().flex().flex_col().gap(px(2.)).child(row).child(
-                        div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("Click a profile to try your next one")
-                        } else {
-                            tr!("Profiles are made on the Maps page")
-                        }),
-                    );
                     d.child(waystone(s, info, &card.item.rarity, v, expanded, row, toggle))
                 }
                 None => d.child(header),

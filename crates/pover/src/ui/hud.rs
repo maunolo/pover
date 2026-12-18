@@ -98,7 +98,7 @@ impl Render for Hud {
                 )
                 .child(
                     // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
-                    div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
+                    div().font_family(theme::FONT_MONO).text_size(sz(10.5)).text_color(rgb(theme::muted())).child({
                         let act_now = view.current.map(|st| st.act);
                         let in_act: Vec<usize> = view
                             .steps
@@ -149,14 +149,41 @@ impl Render for Hud {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
                 };
                 // The character well past the step's area (a guide left behind, a new character on an old run):
-                // say so, and how to catch up.
-                let area_top =
-                    s.data.area(&step.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32);
-                if let (Some(c), Some(top)) = (level.char_level, area_top)
+                // say so, and one click to the first step whose area fits the character.
+                let top_of = |st: &pover_core::data::Step| {
+                    s.data.area(&st.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32)
+                };
+                if let (Some(c), Some(top)) = (level.char_level, top_of(step))
                     && c >= top + 6
                 {
-                    body = body
-                        .child(line(tr!("You're level {}, this step is for level {}: press › to skip ahead.", c, top), theme::warn()));
+                    let fits = view.steps.iter().skip(view.index + 1).find(|st| {
+                        top_of(st).is_some_and(|t| pover_core::level::LevelInfo::new(Some(c), Some(t)).diff.is_some_and(|d| d < 3 + c as i32 / 16))
+                    });
+                    body = body.child(line(tr!("You're level {}, this step is for level {}.", c, top), theme::warn()));
+                    if let Some(to) = fits {
+                        let (id, state) = (to.id.clone(), self.state.clone());
+                        // Its own size, not the HUD's width: a button, not a banner.
+                        body = body.child(div().flex().child(
+                            div()
+                                .id("hud-jump")
+                                .flex()
+                                .items_center()
+                                .gap(sz(6.))
+                                .px(sz(8.))
+                                .py(sz(3.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(rgba(theme::with_alpha(theme::accent(), 0.6)))
+                                .bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
+                                .text_size(sz(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::accent()))
+                                .cursor_pointer()
+                                .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.2))))
+                                .child(tr!("Jump to my level (Act {})", to.act))
+                                .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx))),
+                        ));
+                    }
                 }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
                 let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
@@ -282,7 +309,7 @@ impl Render for Hud {
                         div()
                             .flex()
                             .gap(sz(4.))
-                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::faint())).child(tr!("Act")))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::muted())).child(tr!("Act")))
                             .child(
                                 div()
                                     .text_color(rgb(theme::muted()))
@@ -313,7 +340,7 @@ impl Render for Hud {
                     (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::warn())),
                     (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::warn())),
                     (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
-                    (TimerStatus::Idle, _) => Some((format!("⏱ {}", tr!("Not started")), theme::faint())),
+                    (TimerStatus::Idle, _) => Some((format!("⏱ {}", tr!("Not started")), theme::muted())),
                 };
                 // A status in words, not a button: it can't be clicked.
                 d.children(

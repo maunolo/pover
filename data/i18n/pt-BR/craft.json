@@ -233,7 +233,7 @@
   "{} marks": "{} marcas",
   "A base marked \"starts over\" clears the item: its modifiers don't fit it.": "Uma base marcada \"recomeça\" limpa o item: os modificadores dele não cabem nela.",
   "starts over": "recomeça",
-  "Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again.": "Clique em um modificador para mudá-lo; ✕ o remove. Ctrl+Z desfaz um passo, Ctrl+Y refaz.",
+  "Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y redoes it.": "Clique em um modificador para mudá-lo; ✕ o remove. Ctrl+Z desfaz um passo, Ctrl+Y refaz.",
   "Click a modifier to put the mark on it.": "Clique em um modificador para pôr a marca nele.",
   "Find an augment…": "Procurar um aprimoramento…",
   "No augment matches.": "Nenhum aprimoramento corresponde.",
@@ -317,5 +317,13 @@
   "Click a currency on the left: the pool shows each modifier's chance.": "Clique em uma moeda à esquerda: Modificadores possíveis mostra a chance de cada um.",
   "Double-click it, or drag it onto the item, to use it. Undo takes the step back.": "Clique duas vezes nela, ou arraste-a até o item, para usá-la. Desfazer volta o passo.",
   "How it works": "Como funciona",
-  "without quality: {}": "sem a qualidade: {}"
+  "without quality: {}": "sem a qualidade: {}",
+  "{}: {} to remove a target": "{}: {} de chance de remover um alvo",
+  "{}: {} to lose every target with the item": "{}: {} de chance de perder todos os alvos com o item",
+  "Struck out: can't be used on the item now (hover one for why).": "Riscadas: não servem no item agora (passe o mouse para ver o porquê).",
+  "Nothing used yet: the steps so far were changes by hand, which cost nothing.": "Nada gasto ainda: os passos até agora foram mudanças à mão, que não custam nada.",
+  "Raise this item's defences": "Aumentam as defesas deste item",
+  "Ancient runes": "Runas antigas",
+  "Warding runes": "Runas de proteção",
+  "Named runes": "Runas com nome"
 }

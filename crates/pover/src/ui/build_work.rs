@@ -833,12 +833,13 @@ impl MainWindow {
             name: l.item.name.clone(),
             name_color: color,
             base: Some(l.item.base.clone()).filter(|b| *b != l.item.name),
-            // A rank only for a real upgrade; one worse overall says so. Both with the overall score the ranking uses
-            // (the rule is said above the cards): a card losing effective HP can still rank first, and says by how much.
+            // Better or worse overall, said the same way, with the overall score the ranking uses (the rule is in the
+            // "?" above the cards): a card losing effective HP can still be better, and says by how much. The cards
+            // come best first, so the order is the rank.
             badge: match up.score(focus) {
-                // One that uncaps a resistance keeps its rank but not the accent, unless only damage was looked for.
+                // One that uncaps a resistance keeps its place but not the accent, unless only damage was looked for.
                 Some(s) if s > 0.0 => Some((
-                    format!("#{} · {}", i + 1, overall(s)),
+                    format!("{} · {}", tr!("better overall").to_uppercase(), overall(s)),
                     if under.is_empty() || focus == UpgradeFocus::Damage { theme::accent() } else { theme::warn() },
                 )),
                 // "Worse overall": its gains and losses together, as the weighing picked counts them.
@@ -943,8 +944,79 @@ impl MainWindow {
                 .child(crate::ui::widgets::section_title(tr!("The copied item's modifiers")))
                 .children(item_lines(lines.iter().map(|(t, k)| (t.as_str(), *k, false)), 12., false))
         });
-        body.child(head).child(grid).children(mods)
+        // The slot tried, its changes open beside the modifiers, grouped; the other slots keep their link.
+        let listed = shown.as_deref().and_then(|p| c.slots.iter().find(|s| s.slot == p)).and_then(changes_panel);
+        let under = match (mods, listed) {
+            (Some(m), Some(l)) if width >= 700. => {
+                Some(div().flex().items_start().gap(px(10.)).child(m.flex_1().min_w(px(0.))).child(l.flex_1().min_w(px(0.))))
+            }
+            (m, l) => Some(div().flex().flex_col().gap(px(10.)).children(m).children(l)),
+        };
+        body.child(head).child(grid).children(under)
     }
+}
+
+/// Where a change PoB lists belongs: 0 offence, 1 defence, 2 resistances.
+fn change_group(label: &str) -> usize {
+    let l = label.to_lowercase();
+    if l.contains("resist") {
+        2
+    } else if [
+        "life", "energy shield", "mana", "armour", "evasion", "ehp", "block", "spirit", "max hit", "ward", "regen",
+        "recovery", "leech", "suppress", "damage taken", "hit pool", "stun", "ailment", "deflect",
+    ]
+    .iter()
+    .any(|w| l.contains(w))
+    {
+        1
+    } else {
+        0
+    }
+}
+
+/// A change PoB lists: the difference coloured, the stat, the change in percent.
+fn change_row(ch: StatChange) -> Div {
+    let color = if ch.better { theme::good() } else { theme::danger() };
+    div()
+        .flex()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .child(div().w(px(90.)).flex_none().font_family(theme::FONT_MONO).text_color(rgb(color)).child(ch.diff))
+        .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::text())).child(ch.label))
+        .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::faint())))
+}
+
+/// Every change in the slot tried, grouped as the stats column is: offence, defence, resistances.
+fn changes_panel(slot: &SlotCompare) -> Option<Div> {
+    if slot.boss_changes.is_empty() {
+        return None;
+    }
+    let mut groups: [Vec<StatChange>; 3] = Default::default();
+    for ch in &slot.boss_changes {
+        groups[change_group(&ch.label)].push(ch.clone());
+    }
+    let names = [tr!("Offence"), tr!("Defence"), tr!("Resistances")];
+    Some(
+        div()
+            .px(px(12.))
+            .py(px(10.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(crate::ui::widgets::section_title(tr!("What changes in {}", slot.label)))
+            .children(groups.into_iter().zip(names).filter(|(g, _)| !g.is_empty()).map(|(g, name)| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .child(small(name.to_string(), theme::muted()).font_weight(FontWeight::SEMIBOLD).pb(px(2.)))
+                    .children(g.into_iter().map(change_row))
+            })),
+    )
 }
 
 /// Where the upgrade search is at.
@@ -1053,7 +1125,7 @@ fn slot_card(
                 .child(figure(tr!("Map DPS").to_string(), m.after.dps(), m.before.dps()))
                 .child(figure(tr!("Effective HP").to_string(), b.after.get("TotalEHP"), b.before.get("TotalEHP"))),
         )
-        .when(count > 0, |d| {
+        .when(count > 0 && !lit, |d| {
             d.child(link(
                 ("pob-changes", index),
                 if all { tr!("Hide the changes").to_string() } else { tr!("All {} changes", count) },
@@ -1065,25 +1137,7 @@ fn slot_card(
                 }),
             ))
         })
-        .when(all, |d| {
-            d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(|ch| {
-                let color = if ch.better { theme::good() } else { theme::danger() };
-                div()
-                    .flex()
-                    .gap(px(6.))
-                    .text_size(px(12.))
-                    .child(
-                        div()
-                            .w(px(90.))
-                            .flex_none()
-                            .font_family(theme::FONT_MONO)
-                            .text_color(rgb(color))
-                            .child(ch.diff),
-                    )
-                    .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::text())).child(ch.label))
-                    .children(ch.percent.map(|p| small(format!("({p:+.1}%)"), theme::faint())))
-            })))
-        })
+        .when(all && !lit, |d| d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(change_row))))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.pages.pob_preview = Some(pick.clone());
             cx.notify();

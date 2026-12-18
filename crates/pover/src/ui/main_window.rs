@@ -146,6 +146,8 @@ impl RegexView {
 pub enum LibFilter {
     All,
     Favorites,
+    /// Copies of the ready-made searches.
+    Ready,
     /// Those made in a builder (`Library`: typed by hand, imported or ready-made).
     Of(RegexView),
 }
@@ -1175,10 +1177,24 @@ impl MainWindow {
                 .tooltip(tip(vec![why]))
                 .on_click(move |_, _, cx| on(cx))
         };
+        // The act's steps as a short strip beside the counter: done, current, still to do.
+        let ticks = div().w(px(150.)).flex_none().flex().gap(px(1.)).children(in_act.iter().map(|(i, _)| {
+            let color = if *i == view.index && !view.finished {
+                theme::accent()
+            } else if *i < view.index || view.finished {
+                theme::with_alpha(theme::good(), 0.6)
+            } else {
+                theme::with_alpha(theme::border_hi(), 1.0)
+            };
+            let color = if *i == view.index && !view.finished { theme::with_alpha(color, 1.0) } else { color };
+            div().flex_1().h(px(4.)).rounded(px(1.)).bg(rgba(color))
+        }));
+
         let counter = div()
             .flex()
             .items_center()
             .gap(px(6.))
+            .child(ticks)
             .child(
                 div()
                     .font_family(theme::FONT_MONO)
@@ -1202,18 +1218,6 @@ impl MainWindow {
                 Box::new(move |cx| on_state.update(cx, |s, cx| s.guide_next(cx))),
             ));
 
-        let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
-            let color = if *i == view.index && !view.finished {
-                theme::accent()
-            } else if *i < view.index || view.finished {
-                theme::with_alpha(theme::good(), 0.6)
-            } else {
-                theme::with_alpha(theme::border_hi(), 1.0)
-            };
-            let color = if *i == view.index && !view.finished { theme::with_alpha(color, 1.0) } else { color };
-            div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgba(color))
-        }));
-
         let rows = in_act.iter().map(|(i, st)| {
             let i = *i;
             let current = i == view.index && !view.finished;
@@ -1230,6 +1234,17 @@ impl MainWindow {
                 if skip < r.len() { r.start + skip..r.end } else { r }
             });
             let area = s.data.area_name(&st.area).to_string();
+            // No area beside a title that already names it ("Cross the Grim Tangle", not "· The Grim Tangle").
+            let area = {
+                let bare = area.trim_start_matches("The ").trim_start_matches("O ").trim_start_matches("A ");
+                if !bare.is_empty() && st.title.to_lowercase().contains(&bare.to_lowercase()) {
+                    String::new()
+                } else {
+                    area
+                }
+            };
+            // The accent marks bosses only: a place in a travel step's title stays in the title's own colour.
+            let boss = st.kind == StepKind::Boss;
             let show_optionals = s.config.guide.show_optionals;
             let mut row = div()
                 .id(("step", i))
@@ -1287,8 +1302,22 @@ impl MainWindow {
                             .text_color(rgb(if done { theme::muted() } else { theme::text() }))
                             .child({
                                 let title = running_text(&st.title);
-                                // The boss or place to find, on every step still to do (done ones stay plain).
-                                if done { highlighted(&title, None) } else { highlighted(&title, range) }
+                                // The boss to fight, on every step still to do (done ones stay plain).
+                                // In the theme's highlight (a pale tint where the accent is close to unique orange,
+                                // so a boss never reads as a unique item).
+                                match range {
+                                    Some(r) if !done && boss && r.end <= title.len() && r.start < r.end => {
+                                        gpui::StyledText::new(SharedString::from(title.clone())).with_highlights([(
+                                            r,
+                                            gpui::HighlightStyle {
+                                                color: Some(rgb(theme::highlight()).into()),
+                                                font_weight: Some(FontWeight::SEMIBOLD),
+                                                ..Default::default()
+                                            },
+                                        )])
+                                    }
+                                    _ => highlighted(&title, None),
+                                }
                             }),
                     )
                     .child(
@@ -1309,7 +1338,7 @@ impl MainWindow {
                 text = text.child(one_line(
                     div()
                         .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
+                        .text_color(rgb(theme::muted()))
                         .child(with_menu_key(&running_text(n), &s.config.hotkeys.regex_menu)),
                 ));
             }
@@ -1317,28 +1346,86 @@ impl MainWindow {
                 let bonuses = bonuses_of(s.data, st);
                 // Optional content on the way (a side boss, a chest): what "Show optional steps" adds.
                 let optionals = if show_optionals { st.optionals.len() } else { 0 };
+                // A chip with a box to tick: empty ring until done, a check once ticked, as on the current step.
+                let tick_chip = |id: (&'static str, usize), key: String, label: String, color: u32| {
+                    let checked = s.is_checked(&key);
+                    let state = self.state.clone();
+                    let color = if checked { theme::faint() } else { color };
+                    div()
+                        .id(id)
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .px(px(6.))
+                        .py(px(1.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(color, 0.35)))
+                        .bg(rgba(theme::with_alpha(color, 0.12)))
+                        .text_size(px(11.))
+                        .text_color(rgb(color))
+                        .cursor_pointer()
+                        .hover(|d| d.border_color(rgb(color)).bg(rgba(theme::with_alpha(color, 0.22))))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(9.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(rgb(color))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(7.))
+                                .line_height(px(9.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::bg()))
+                                .when(checked, |d| d.bg(rgb(color)).child("✓")),
+                        )
+                        .child(label)
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            state.update(cx, |s, cx| s.toggle_check(&key, cx))
+                        })
+                };
                 if !bonuses.is_empty() || optionals > 0 {
                     text = text.child(
                         div()
                             .flex()
                             .flex_wrap()
                             .gap_1()
-                            .children(bonuses.into_iter().map(|b| {
-                                let color =
-                                    if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
-                                chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
+                            .children(bonuses.into_iter().enumerate().map(|(n, b)| {
+                                tick_chip(
+                                    ("step-bonus", i * 16 + n),
+                                    bonus_key(b),
+                                    format!("★ {}", pover_core::i18n::game_text(&b.title)),
+                                    bonus_color(&b.cat),
+                                )
+                                .tooltip(tip(vec![
+                                    tr!("A permanent bonus").into(),
+                                    tr!("Click to tick it once you have it.").into(),
+                                ]))
                             }))
                             // Each optional by name (three at most, then "+N more"), what it gives on hover.
                             .when(optionals > 0, |d| {
                                 let shown = st.optionals.iter().take(3).enumerate().map(|(n, o)| {
                                     let gives = o.items.clone().or_else(|| o.reward.as_ref().map(|r| r.items.clone()));
-                                    div()
-                                        .id(("step-opt", i * 16 + n))
-                                        .child(chip(tr!("Optional: {}", o.text), theme::muted()))
-                                        .tooltip(tip(match gives {
-                                            Some(g) => vec![tr!("Optional · gives {}", g).into()],
-                                            None => vec![tr!("Optional: not needed to go on").into()],
-                                        }))
+                                    tick_chip(
+                                        ("step-opt", i * 16 + n),
+                                        optional_key(&st.id, n),
+                                        tr!("Optional: {}", o.text),
+                                        theme::muted(),
+                                    )
+                                    .tooltip(tip(match gives {
+                                        Some(g) => vec![
+                                            tr!("Optional · gives {}", g).into(),
+                                            tr!("Click to tick it once done.").into(),
+                                        ],
+                                        None => vec![
+                                            tr!("Optional: not needed to go on").into(),
+                                            tr!("Click to tick it once done.").into(),
+                                        ],
+                                    }))
                                 });
                                 let rest: Vec<SharedString> =
                                     st.optionals.iter().skip(3).map(|o| o.text.clone().into()).collect();
@@ -1481,7 +1568,6 @@ impl MainWindow {
                     .child(div().flex_1())
                     .when(!in_act.is_empty(), |d| d.child(counter)),
             )
-            .child(ticks)
             .when(in_act.is_empty(), |d| {
                 d.child(
                     div()
@@ -1505,11 +1591,11 @@ impl MainWindow {
                             .flex()
                             .flex_col()
                             .gap(px(1.))
-                            .pb(px(24.))
+                            .pb(px(36.))
                             .track_scroll(&self.pages.steps_scroll)
                             .children(rows),
                     )
-                    .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(44.)).bg(gpui::linear_gradient(
                         180.,
                         gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
                         gpui::linear_color_stop(rgb(theme::bg()), 1.),
@@ -1546,7 +1632,19 @@ impl MainWindow {
             .flex()
             .gap(px(10.))
             .child(list)
-            .child(div().id("side").overflow_y_scroll().child(side))
+            // The side cards scroll under the same fade as the steps.
+            .child(
+                div()
+                    .w(px(230.))
+                    .flex_none()
+                    .relative()
+                    .child(div().id("side").size_full().overflow_y_scroll().pb(px(24.)).child(side))
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                        gpui::linear_color_stop(rgb(theme::bg()), 1.),
+                    ))),
+            )
     }
 
     fn timer_card(&self, cx: &mut Context<Self>) -> Div {
@@ -1685,13 +1783,17 @@ impl MainWindow {
                 let on = above == Some(a)
                     || (a == -4 && above.is_some_and(|x| x < -4))
                     || (a == 6 && above.is_some_and(|x| x > 6));
+                let char_level = info.char_level.unwrap_or(1);
+                // Below level 1 there is no area: a blank box, not a verdict.
+                let none = (char_level as i32 + a) < 1;
                 let there = pover_core::level::LevelInfo::new(
-                    Some(info.char_level.unwrap_or(1)),
-                    Some((info.char_level.unwrap_or(1) as i32 + a).max(1) as u32),
+                    Some(char_level),
+                    Some((char_level as i32 + a).max(1) as u32),
                 );
-                let shade = level_color(&there.state);
+                let shade = if none { theme::faint() } else { level_color(&there.state) };
                 // What this gap means, in words: the colour alone doesn't say it.
                 let gap: SharedString = match a {
+                    _ if none => tr!("No area is {} levels below level {}", -a, char_level),
                     0 => tr!("Same level as you: {}", there.state_label()),
                     a if a > 0 => tr!("Area {} levels above you: {}", a, there.state_label()),
                     a => tr!("Area {} levels below you: {}", -a, there.state_label()),
@@ -1706,14 +1808,14 @@ impl MainWindow {
                     .items_center()
                     .justify_center()
                     .rounded(px(2.))
-                    .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else { 0.30 })))
+                    .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else if none { 0.12 } else { 0.30 })))
                     .when(on, |d| d.border_1().border_color(rgb(theme::text())))
                     // High contrast: every cell outlined in its own colour, so the dim fills still read.
                     .when(!on && theme::outlines(), |d| d.border_1().border_color(rgb(shade)))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
-                    .text_color(rgb(if on { theme::bg() } else { theme::text() }))
+                    .text_color(rgb(if on { theme::bg() } else if none { theme::faint() } else { theme::text() }))
                     .child(if a > 0 { format!("+{a}") } else { a.to_string() })
             }));
         panel()
@@ -2015,6 +2117,10 @@ impl MainWindow {
                 None
             };
             let last = n + 1 == macros.len();
+            // A hint (the hideout key's note) is an ⓘ in the row, its words on hover, so every row keeps one height;
+            // a warning stays written under its row.
+            let hint = warning.as_ref().filter(|(_, bad)| !bad).map(|(w, _)| w.clone());
+            let warning = warning.filter(|(_, bad)| *bad);
             rows.push(
                 div()
                     .flex()
@@ -2037,6 +2143,20 @@ impl MainWindow {
                             )
                             .child(div().w(px(190.)).flex_none().child(label))
                             .child(div().flex_1().min_w(px(0.)).font_family(theme::FONT_MONO).child(command))
+                            .child(match hint {
+                                Some(h) => div()
+                                    .id(("mc-hint", n))
+                                    .w(px(16.))
+                                    .flex_none()
+                                    .flex()
+                                    .justify_center()
+                                    .text_size(px(13.))
+                                    .text_color(rgb(theme::muted()))
+                                    .hover(|d| d.text_color(rgb(theme::accent())))
+                                    .child("ⓘ")
+                                    .tooltip(tip(vec![h.into()])),
+                                None => div().id(("mc-hint", n)).w(px(16.)).flex_none(),
+                            })
                             .child(div().opacity(if n == 0 { 0.3 } else { 1.0 }).child(icon_button(
                                 ("mc-up", n),
                                 "↑",
@@ -2054,13 +2174,8 @@ impl MainWindow {
                                 })
                             })),
                     )
-                    .children(warning.map(|(w, bad)| {
-                        div()
-                            .pl(px(28.))
-                            .text_size(px(12.))
-                            // A warning in its colour; a hint (the F5 note) as the page's quiet hints are.
-                            .text_color(rgb(if bad { theme::warn() } else { theme::muted() }))
-                            .child(if bad { w } else { format!("ⓘ {w}") })
+                    .children(warning.map(|(w, _)| {
+                        div().pl(px(28.)).text_size(px(12.)).text_color(rgb(theme::warn())).child(w)
                     })),
             );
         }
@@ -2070,7 +2185,7 @@ impl MainWindow {
             .gap(px(6.))
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
-            .child(div().w(px(22.)).flex_none().child(tr!("Key")))
+            .child(div().w(px(22.)).flex_none().whitespace_nowrap().child(tr!("Key")))
             .child(div().w(px(190.)).flex_none().child(tr!("Name in the menu")))
             .child(div().flex_1().child(tr!("Sent to chat")));
         // The defaults that are missing, one click each.
@@ -2137,8 +2252,8 @@ impl MainWindow {
                         .hover(|d| d.border_color(rgb(theme::accent_dim())))
                         .child(tr!("+ Add a macro")),
                 )
-                // The room of the ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
-                .child(div().w(px(79.)).flex_none())
+                // The room of the ⓘ and ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
+                .child(div().w(px(101.)).flex_none())
                 .on_click(move |_, _, cx| {
                     st.update(cx, |s, cx| {
                         if s.config.macros.len() < 9 {

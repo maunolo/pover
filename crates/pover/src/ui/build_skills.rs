@@ -256,11 +256,12 @@ impl MainWindow {
             // to look at; then the one adding the least.
             let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
             let least = supports.first();
+            // A recommendation, in the order to swap: the ones Path of Building can't measure, then the weakest one.
             let first = match (dashed.is_empty(), least) {
                 (false, Some(g)) => Some(
                     // No parentheses: a wrapped line never starts with a lone ")".
                     tr!(
-                        "Start with {}: no damage Path of Building can measure. Then {}, adding {}.",
+                        "Replace first: {}, whose damage Path of Building can't measure. Then {}, your weakest measured support: {}.",
                         dashed.join(", "),
                         g.name,
                         percent(g.adds_dps).0
@@ -268,10 +269,10 @@ impl MainWindow {
                     .to_string(),
                 ),
                 (false, None) => Some(
-                    tr!("Start with {}: no damage Path of Building can measure.", dashed.join(", ")).to_string(),
+                    tr!("Replace first: {}, whose damage Path of Building can't measure.", dashed.join(", ")).to_string(),
                 ),
                 (true, Some(g)) => Some(
-                    tr!("Start with {}, the support adding the least boss DPS: {}.", g.name, percent(g.adds_dps).0)
+                    tr!("Replace first: {}, your weakest support: {} boss DPS.", g.name, percent(g.adds_dps).0)
                         .to_string(),
                 ),
                 (true, None) => None,

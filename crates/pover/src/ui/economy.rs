@@ -61,6 +61,22 @@ fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String
     }
 }
 
+/// A category name in sentence case, as the app's other labels ("Soul cores", "Forgemarks & bloodmarks").
+fn sentence_case(label: &str) -> String {
+    label
+        .split(' ')
+        .enumerate()
+        .map(|(i, w)| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) if i > 0 => f.to_lowercase().chain(c).collect(),
+                _ => w.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Category chip for the player's starred items.
 pub(crate) const FAVORITES: &str = "favorites";
 
@@ -83,9 +99,7 @@ fn shown_items<'a>(m: &'a Market, query: &str, cat: &str, favorites: &[String], 
     // By value or change, the items too thinly traded to trust go under the others (still in their order): one
     // trade at 95 div is no reason to top the list. Sorted by what's traded, they fall last anyway.
     match sort {
-        EcoSort::Value => {
-            items.sort_by(|a, b| few_trades(a).cmp(&few_trades(b)).then(b.divine.total_cmp(&a.divine)))
-        }
+        EcoSort::Value => items.sort_by(|a, b| few_trades(a).cmp(&few_trades(b)).then(b.divine.total_cmp(&a.divine))),
         EcoSort::Change => items.sort_by(|a, b| {
             few_trades(a).cmp(&few_trades(b)).then(b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0)))
         }),
@@ -394,7 +408,7 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(title)
-            .child(chip(league.clone(), theme::info()))
+            .child(chip(league.clone(), theme::muted()))
             .child(
                 div()
                     .flex_1()
@@ -462,7 +476,8 @@ impl MainWindow {
         let mut grouped: [Vec<gpui::AnyElement>; 4] = Default::default();
         for (kind, label) in m.ninja_categories() {
             let loading = m.tables_loading.contains(&kind);
-            let text = if loading { format!("{label} …") } else { label.clone() };
+            let label = sentence_case(&label);
+            let text = if loading { format!("{label} …") } else { label };
             let g = group_of(&kind);
             grouped[g].push(
                 choice(ElementId::Name(format!("eco-c-{kind}").into()), text, cat == kind, {
@@ -498,12 +513,14 @@ impl MainWindow {
 
         // ---- converter: an amount of one currency (or of the picked item) in the others
         let unit = self.pages.eco_unit.clone();
+        // The currencies at the rates as shown beside it ("246 ex"), so 10 div reads 2,460 ex, not 2,459.
+        let shown = |v: f64| format_amount(v).replace(',', "").parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or(v);
         let per_divine = |id: &str| -> Option<f64> {
             let r = rates.filter(|r| r.exalted > 0.0)?;
             match id {
                 "divine" => Some(1.0),
-                "exalted" => Some(1.0 / r.exalted),
-                "chaos" => (r.chaos > 0.0).then(|| 1.0 / r.chaos),
+                "exalted" => Some(1.0 / shown(r.exalted)),
+                "chaos" => (r.chaos > 0.0).then(|| 1.0 / shown(r.chaos)),
                 other => m.ninja_item(other).map(|i| i.divine).filter(|v| *v > 0.0),
             }
         };
@@ -518,8 +535,11 @@ impl MainWindow {
             }
         }
         let typed = typed_amount.trim().replace(',', ".");
-        let amount =
-            if typed.is_empty() { Some(10.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
+        let amount = if typed.is_empty() {
+            Some(10.0)
+        } else {
+            typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0)
+        };
         // 1 Divine Orb is already said on the left: the answer waits for an amount, another unit or an item.
         let asked = !typed.is_empty() && typed != "1" || unit != "divine" || picked.is_some();
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
@@ -603,16 +623,11 @@ impl MainWindow {
                     ),
             )
             .when(picked.is_none(), |d| {
-                d.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(if asked {
-                            tr!("or click an item in the table")
-                        } else {
-                            tr!("Type an amount, pick a currency, or click an item in the table")
-                        }),
-                )
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(if asked {
+                    tr!("or click an item in the table")
+                } else {
+                    tr!("Type an amount, pick a currency, or click an item in the table")
+                }))
             });
         let strip = panel().child(
             div()
@@ -732,17 +747,31 @@ impl MainWindow {
                     )
                     // Too few trades to draw a trend: a dashed baseline, not a flat block of bars.
                     .child(if few {
-                        div().w(px(60.)).h(px(16.)).flex().items_end().child(
-                            div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
-                        ).into_any_element()
+                        div()
+                            .w(px(60.))
+                            .h(px(16.))
+                            .flex()
+                            .items_end()
+                            .child(
+                                div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
+                            )
+                            .into_any_element()
                     } else {
                         // Faded: under 100 traded, said on hover and in the line under the table.
-                        div().id(("eco-spark", i)).child(spark_bars(&item.spark, 60., 16., trend)).when(low, |d| {
-                            d.opacity(0.45).tooltip(tip(vec![
-                                tr!("Low volume").into(),
-                                tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
-                            ]))
-                        }).into_any_element()
+                        div()
+                            .id(("eco-spark", i))
+                            .child(spark_bars(&item.spark, 60., 16., trend))
+                            .when(low, |d| {
+                                d.opacity(0.45).tooltip(tip(vec![
+                                    tr!("Low volume").into(),
+                                    tr!(
+                                        "Only {} traded: a big change can be a few trades, not the market.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
+                                ]))
+                            })
+                            .into_any_element()
                     })
                     .child(
                         div()
@@ -758,7 +787,11 @@ impl MainWindow {
                             .when(low, |d| {
                                 d.tooltip(tip(vec![
                                     tr!("Low volume").into(),
-                                    tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
+                                    tr!(
+                                        "Only {} traded: a big change can be a few trades, not the market.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
                                 ]))
                             }),
                     )
@@ -774,7 +807,11 @@ impl MainWindow {
                             .when(low, |d| {
                                 d.tooltip(tip(vec![
                                     tr!("Low volume").into(),
-                                    tr!("Only {} traded: the price may be off, a few trades can move it.", format_amount(count.unwrap_or_default().round())).into(),
+                                    tr!(
+                                        "Only {} traded: the price may be off, a few trades can move it.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
                                 ]))
                             })
                             // Under 100 traded: the count itself in the warning colour, with a mark.
@@ -859,67 +896,73 @@ impl MainWindow {
         } else if cat == FAVORITES {
             tr!("Favorites").to_string()
         } else {
-            m.category_label(&cat).to_string()
+            sentence_case(&m.category_label(&cat))
         };
         let unit_toggle = div().flex().gap(px(4.)).children(
             [(1u8, tr!("ex")), (2, tr!("div")), (0, tr!("Mixed"))].into_iter().map(|(u, label)| {
-                choice(("eco-vu", u as usize), label, value_unit == u, cx.listener(move |_, _, _, cx| {
-                    VALUE_UNIT.with(|v| v.set(u));
-                    cx.notify();
-                }))
+                choice(
+                    ("eco-vu", u as usize),
+                    label,
+                    value_unit == u,
+                    cx.listener(move |_, _, _, cx| {
+                        VALUE_UNIT.with(|v| v.set(u));
+                        cx.notify();
+                    }),
+                )
                 .when(u == 0, |d| {
-                    d.tooltip(tip(vec![tr!("Each row in its clearest unit: divine orbs from 1 up, exalted orbs below.").into()]))
+                    d.tooltip(tip(vec![
+                        tr!("Each row in its clearest unit: divine orbs from 1 up, exalted orbs below.").into(),
+                    ]))
                 })
             }),
         );
         let shown_count = if rows.len() == 1 { tr!("1 item").to_string() } else { tr!("{} items", rows.len()) };
-        let table =
-            panel()
-                .flex_1()
-                .min_w(px(0.))
-                .h_full()
-                .gap(px(0.))
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(6.))
-                        .px(px(6.))
-                        .pb(px(4.))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count))
-                        .child(div().flex_1())
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
-                        .child(unit_toggle),
-                )
-                .child(head)
-                .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
-                .child(
-                    // The rows scroll under a thin shadow at the bottom edge ("more below"): not a fade, which is how a
-                    // row with few trades looks.
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_h(px(0.))
-                        .child(
-                            div()
-                                .id("eco-rows")
-                                .size_full()
-                                .overflow_y_scroll()
-                                .flex()
-                                .flex_col()
-                                .pb(px(18.))
-                                .children(rows)
-                                .children(empty.map(|(text, color)| {
-                                    div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
-                                })),
-                        )
-                        .child(div().absolute().left_0().right_0().bottom_0().h(px(8.)).bg(gpui::linear_gradient(
-                            180.,
-                            gpui::linear_color_stop(rgba(0x0000_0000), 0.),
-                            gpui::linear_color_stop(rgba(0x0000_0066), 1.),
-                        ))),
-                );
+        let table = panel()
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
+            .gap(px(0.))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .px(px(6.))
+                    .pb(px(4.))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count))
+                    .child(div().flex_1())
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
+                    .child(unit_toggle),
+            )
+            .child(head)
+            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
+            .child(
+                // The rows scroll under a thin shadow at the bottom edge ("more below"): not a fade, which is how a
+                // row with few trades looks.
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .child(
+                        div()
+                            .id("eco-rows")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .pb(px(18.))
+                            .children(rows)
+                            .children(empty.map(|(text, color)| {
+                                div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
+                            })),
+                    )
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(8.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(0x0000_0000), 0.),
+                        gpui::linear_color_stop(rgba(0x0000_0066), 1.),
+                    ))),
+            );
 
         page.child(header)
             .child(strip)

@@ -14,7 +14,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, panel, section_title};
 use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
 
@@ -99,12 +99,11 @@ fn searched_line(line: &str, width: f32) -> Div {
     });
     match split {
         // The text in a column of its own, so every bound starts at the same x.
-        Some((text, bound)) => div()
-            .flex()
-            .items_baseline()
-            .gap(px(8.))
-            .child(small(text, theme::text()).w(px(width)).flex_none())
-            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound)),
+        Some((text, bound)) => {
+            div().flex().items_baseline().gap(px(8.)).child(small(text, theme::text()).w(px(width)).flex_none()).child(
+                div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound),
+            )
+        }
         None => small(line.to_string(), theme::text()),
     }
 }
@@ -290,13 +289,12 @@ impl MainWindow {
         // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
         let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
-        // A bulk check prices one of the currency ("each", beside the price); first under it, the stack copied and
-        // its worth.
-        if r.bulk && r.value.is_some()
-            && let (Some(n), Some(total)) = (r.stack, r.stack_total())
-        {
-            facts.push(small(tr!("×{} = {} total", n, total), theme::text()));
-        }
+        // A bulk check prices one of the currency ("each", beside the price); under it, on a line of its own, the
+        // stack copied and its worth, so the facts after it keep to one line.
+        let stack_line = (r.bulk && r.value.is_some())
+            .then(|| r.stack.zip(r.stack_total()))
+            .flatten()
+            .map(|(n, total)| small(tr!("×{} = {} total", n, total), theme::text()));
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
         }
@@ -331,8 +329,12 @@ impl MainWindow {
             });
         }
         let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
-        // The first two lines searched, their text only ("+42% to Critical Damage Bonus"), then how many more.
+        // The first two lines searched, their text only ("+42% to Critical Damage Bonus"), then how many more. A
+        // unique is found by its name: that comes first.
         let mut searched: Vec<String> = Vec::new();
+        if r.rarity == "Unique" && !r.name.is_empty() && r.name != r.base {
+            searched.push(tr!("By name: {}", r.name));
+        }
         if !r.bulk {
             let texts: Vec<&str> = r.lines.iter().map(|l| l.rfind(" (").map_or(l.as_str(), |at| &l[..at])).collect();
             searched.extend(texts.iter().take(2).map(|t| t.to_string()));
@@ -424,6 +426,7 @@ impl MainWindow {
                     } else {
                         chip(r.value_label(), theme::muted())
                     })
+                    .children(stack_line)
                     .child(facts_row),
             )
             // What was searched, in short (its first lines, without their bounds): two checks of the same base read
@@ -443,7 +446,17 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(2.))
-                    .child(link(("hist-site", id as usize), tr!("Trade site ↗"), move |_, _, _| open_external(&url)))
+                    // Quiet: the prices are what this page is read for; the link lights up under the mouse.
+                    .child(
+                        div()
+                            .id(("hist-site", id as usize))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .cursor_pointer()
+                            .hover(|d| d.text_color(rgb(theme::accent())).underline())
+                            .child(tr!("Trade site ↗"))
+                            .on_click(move |_, _, _| open_external(&url)),
+                    ),
             )
             .child(
                 div()
@@ -540,7 +553,11 @@ impl MainWindow {
                                     .text_color(rgb(theme::danger()))
                                     .cursor_pointer()
                                     .hover(|d| d.underline())
-                                    .child(if del_armed { tr!("Delete? Click again") } else { tr!("Delete this check") })
+                                    .child(if del_armed {
+                                        tr!("Delete? Click again")
+                                    } else {
+                                        tr!("Delete this check")
+                                    })
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         if this.confirmed(&del_key, cx) {

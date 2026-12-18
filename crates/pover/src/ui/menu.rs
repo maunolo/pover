@@ -152,13 +152,13 @@ impl Render for QuickMenu {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .when(e.detail.len() > 200, |d| {
+                        .when(e.detail.chars().count() > 200, |d| {
                             d.child(
                                 div()
                                     .font_family(theme::FONT_MONO)
                                     .text_size(px(10.))
-                                    .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::warn() }))
-                                    .child(format!("{}/250", e.detail.len())),
+                                    .text_color(rgb(if e.detail.chars().count() > 250 { theme::danger() } else { theme::warn() }))
+                                    .child(format!("{}/250", e.detail.chars().count())),
                             )
                         })
                         .child(

@@ -17,7 +17,7 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
 use crate::ui::text_input::TextInput;
-use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle, toggle_idle};
 use crate::update::UpdateStatus;
 use crate::win32::input;
 use crate::win32::window::open_external;
@@ -593,32 +593,35 @@ impl MainWindow {
                     "The HUD is off: the options below are kept and apply once it is on."
                 )))
             })
-            // The rest only matters with the HUD on: dimmed (still editable) while it is off.
+            // The rest only matters with the HUD on: neutral switches (no accent) and the other controls faded, in
+            // place and still editable, while it is off.
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .when(!c.hud.enabled, |d| d.opacity(0.5))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-game",
                         tr!("Only while the game is in front"),
                         c.hud.only_with_game,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.only_with_game),
                     ))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-camp",
                         tr!("Hide outside the campaign"),
                         c.hud.hide_outside_campaign,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.hide_outside_campaign),
                     ))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-timer",
                         tr!("Show the timer"),
                         c.hud.show_timers,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.show_timers),
                     ))
-                    .child(stepper(
+                    .child(div().flex().flex_col().gap(px(8.)).when(!c.hud.enabled, |d| d.opacity(0.5)).child(stepper(
                         "h-op",
                         tr!("Opacity"),
                         format!("{:.0}%", c.hud.opacity * 100.0),
@@ -650,15 +653,23 @@ impl MainWindow {
                                     s.config_changed(cx);
                                 })
                             })),
-                    ),
+                    )),
             );
 
         // ---- timer
+        // How long without a key or mouse input counts as away: usual amounts, from a short break to a long one.
+        const AFK: [u32; 9] = [10, 20, 30, 60, 120, 300, 600, 900, 1800];
+        let afk_label = match c.timer.afk_seconds {
+            s if s < 60 => format!("{s} s"),
+            s if s % 60 == 0 => format!("{} min", s / 60),
+            s => format!("{} min {} s", s / 60, s % 60),
+        };
         let afk_minus = {
             let st = st.clone();
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 st.update(cx, |s, cx| {
-                    s.config.timer.afk_seconds = s.config.timer.afk_seconds.saturating_sub(30).max(30);
+                    let now = s.config.timer.afk_seconds;
+                    s.config.timer.afk_seconds = AFK.iter().rev().copied().find(|v| *v < now).unwrap_or(AFK[0]);
                     s.config_changed(cx);
                 })
             }
@@ -667,7 +678,8 @@ impl MainWindow {
             let st = st.clone();
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 st.update(cx, |s, cx| {
-                    s.config.timer.afk_seconds = (s.config.timer.afk_seconds + 30).min(1800);
+                    let now = s.config.timer.afk_seconds;
+                    s.config.timer.afk_seconds = AFK.iter().copied().find(|v| *v > now).unwrap_or(AFK[AFK.len() - 1]);
                     s.config_changed(cx);
                 })
             }
@@ -695,7 +707,12 @@ impl MainWindow {
             ))
             .child(toggle("t-afk", tr!("Pause when away"), c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
             .when(c.timer.pause_afk, |d| {
-                d.child(stepper("t-afks", tr!("Away after"), format!("{} s", c.timer.afk_seconds), afk_minus, afk_plus))
+                d.child(stepper("t-afks", tr!("Away after"), afk_label, afk_minus, afk_plus)).child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Away: no key or mouse input in that time.")),
+                )
             });
 
         // ---- items
@@ -887,7 +904,7 @@ impl MainWindow {
                     "Needs the price check on (poe.ninja prices)."
                 )))
             })
-            .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
+            .child(stepper("st-min", tr!("Hide prices under (ex)"), min_label, min_minus, min_plus))
             .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
             .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
             .child(toggle(

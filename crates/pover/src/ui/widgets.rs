@@ -91,6 +91,23 @@ pub fn toggle(
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    toggle_idle(id, label, on, false, on_click)
+}
+
+/// A switch whose setting is kept but doesn't apply now (the feature it belongs to is off): drawn neutral, no
+/// accent, its state still readable by the knob's side. Still clickable.
+pub fn toggle_idle(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    idle: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let (track_bg, knob) = match (on, idle) {
+        (true, false) => (theme::accent(), 0xffffff),
+        (true, true) => (theme::border_hi(), theme::muted()),
+        (false, _) => (theme::raised(), if idle { theme::faint() } else { theme::muted() }),
+    };
     let track = div()
         .w(px(28.))
         .h(px(16.))
@@ -99,8 +116,9 @@ pub fn toggle(
         .p(px(2.))
         .flex()
         .when(on, |d| d.justify_end())
-        .bg(rgb(if on { theme::accent() } else { theme::raised() }))
-        .child(div().size(px(12.)).rounded_full().bg(rgb(if on { 0xffffff } else { theme::muted() })));
+        .bg(rgb(track_bg))
+        .when(idle, |d| d.border_1().border_color(rgb(theme::border())).p(px(1.)))
+        .child(div().size(px(12.)).rounded_full().bg(rgb(knob)));
     div()
         .id(id.into())
         .flex()
@@ -109,7 +127,7 @@ pub fn toggle(
         .py_1()
         .cursor_pointer()
         .text_size(px(13.))
-        .text_color(rgb(theme::text()))
+        .text_color(rgb(if idle { theme::muted() } else { theme::text() }))
         .child(track)
         .child(label.into())
         .on_click(on_click)
@@ -198,7 +216,7 @@ fn choice_frame(
         .border_color(rgb(if on { theme::accent() } else { theme::border() }))
         .bg(if on {
             // A fill strong enough to tell on blue (Frost) and violet (Twilight) surfaces too, not only the border.
-            rgba(theme::with_alpha(theme::accent(), 0.24))
+            rgba(theme::with_alpha(theme::accent(), 0.32))
         } else {
             rgba(theme::with_alpha(theme::panel(), 1.0))
         })

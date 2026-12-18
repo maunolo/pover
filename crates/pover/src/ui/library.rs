@@ -4,8 +4,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Div, ElementId, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, px, rgb, rgba,
+    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use pover_core::config::SavedSearch;
 use pover_core::i18n::Lang;
@@ -18,7 +18,8 @@ use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{LibFilter, MainWindow, RegexView, flip};
 use crate::ui::widgets::{
-    button, choice, icon_button, link, one_line, panel, primary_button, section_title, tip, toggle, type_icon,
+    button, choice, disabled_button, icon_button, link, one_line, panel, primary_button, section_title, tip, toggle,
+    type_icon,
 };
 
 thread_local! {
@@ -95,10 +96,15 @@ impl MainWindow {
         // All, the starred ones, then each kind that has searches.
         let mut filters =
             vec![(LibFilter::All, tr!("All").to_string()), (LibFilter::Favorites, tr!("★ In quick menu").into())];
+        // The chips name what the rows' tags say: a copy of a ready-made search is "Ready-made", not "Typed by hand".
+        let ready_made = |s: &SavedSearch| search_view(s) == RegexView::Library && entry_of(s).is_some();
         for v in RegexView::ALL.into_iter().skip(1).chain([RegexView::Library]) {
-            if saved.iter().any(|s| search_view(s) == v) {
+            if saved.iter().any(|s| search_view(s) == v && !ready_made(s)) {
                 filters.push((LibFilter::Of(v), kind_label(v).to_string()));
             }
+        }
+        if saved.iter().any(ready_made) {
+            filters.push((LibFilter::Ready, tr!("Ready-made").to_string()));
         }
         let filter =
             Some(self.pages.lib_filter).filter(|f| filters.iter().any(|(x, _)| x == f)).unwrap_or(LibFilter::All);
@@ -119,7 +125,8 @@ impl MainWindow {
             .filter(|s| match filter {
                 LibFilter::All => true,
                 LibFilter::Favorites => s.fav,
-                LibFilter::Of(v) => search_view(s) == v,
+                LibFilter::Ready => ready_made(s),
+                LibFilter::Of(v) => search_view(s) == v && !ready_made(s),
             })
             .filter(|s| query.is_empty() || s.name.to_lowercase().contains(&query))
             .collect();
@@ -131,12 +138,18 @@ impl MainWindow {
                 div()
                     .flex()
                     .gap(px(6.))
-                    // Dimmed until something is pasted.
-                    .child(div().when(!pasted, |d| d.opacity(0.45)).child(primary_button(
-                        "rx-imp-ok",
-                        tr!("Import"),
-                        cx.listener(|this, _, _, cx| this.import_searches(cx)),
-                    )))
+                    // Grey and inert until something is pasted.
+                    .child(if pasted {
+                        primary_button(
+                            "rx-imp-ok",
+                            tr!("Import"),
+                            cx.listener(|this, _, _, cx| this.import_searches(cx)),
+                        )
+                        .into_any_element()
+                    } else {
+                        disabled_button("rx-imp-ok", tr!("Import"), tr!("Paste searches first").into())
+                            .into_any_element()
+                    })
                     .child(button(
                         "rx-imp-cancel",
                         tr!("Cancel"),
@@ -244,12 +257,14 @@ impl MainWindow {
             .text_color(rgb(if s.fav { theme::gold() } else { theme::faint() }))
             .hover(|d| d.text_color(rgb(theme::gold())))
             .child(if s.fav { "★" } else { "☆" })
-            .tooltip(tip(vec![if s.fav {
-                tr!("In the quick menu: click to take it out")
-            } else {
-                tr!("Click to add it to the quick menu")
-            }
-            .into()]))
+            .tooltip(tip(vec![
+                if s.fav {
+                    tr!("In the quick menu: click to take it out")
+                } else {
+                    tr!("Click to add it to the quick menu")
+                }
+                .into(),
+            ]))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.state.update(cx, |s, cx| {
                     if let Some(x) = s.config.regex.saved.iter_mut().find(|x| x.id == fav_id) {
@@ -623,23 +638,27 @@ impl MainWindow {
                             .text_size(px(11.))
                             .text_color(rgb(theme::muted()))
                             .child(tr!("In library"))
-                            .tooltip(tip(vec![tr!("Already in your searches above: mark it ★ or delete it there.").into()]))
+                            .tooltip(tip(vec![
+                                tr!("Already in your searches above: mark it ★ or delete it there.").into(),
+                            ]))
                     } else {
-                        div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(icon_button(
-                            ElementId::Name(format!("lib-star:{}", e.id).into()),
-                            "+",
-                            cx.listener(move |this, _, _, cx| {
-                                let added = this.state.update(cx, |s, cx| {
-                                    let added = toggle_favorite(&mut s.config.regex.saved, &star_entry);
-                                    s.config_changed(cx);
-                                    added
-                                });
-                                if added {
-                                    this.toast(tr!("Added to the library and the quick menu."), theme::good(), cx);
-                                }
-                            }),
-                        ))
-                        .tooltip(tip(vec![tr!("Add it to your searches above, in the quick menu (★).").into()]))
+                        div()
+                            .id(ElementId::Name(format!("lib-add-tip:{}", e.id).into()))
+                            .child(icon_button(
+                                ElementId::Name(format!("lib-star:{}", e.id).into()),
+                                "+",
+                                cx.listener(move |this, _, _, cx| {
+                                    let added = this.state.update(cx, |s, cx| {
+                                        let added = toggle_favorite(&mut s.config.regex.saved, &star_entry);
+                                        s.config_changed(cx);
+                                        added
+                                    });
+                                    if added {
+                                        this.toast(tr!("Added to the library and the quick menu."), theme::good(), cx);
+                                    }
+                                }),
+                            ))
+                            .tooltip(tip(vec![tr!("Add it to your searches above, in the quick menu (★).").into()]))
                     })
             });
             p = p

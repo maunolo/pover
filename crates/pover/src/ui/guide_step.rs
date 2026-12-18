@@ -36,7 +36,7 @@ pub(crate) type Pics = HashMap<Picture, PathBuf>;
 
 /// The gems' column and the gear's; the tree takes what is left, at least `TREE_MIN`.
 pub(crate) const GEMS_W: f32 = 250.;
-pub(crate) const GEAR_W: f32 = 300.;
+pub(crate) const GEAR_W: f32 = 352.;
 pub(crate) const TREE_MIN: f32 = 240.;
 /// An ascendancy's passives (their chips).
 pub(crate) const ASCENDANCY: u32 = 0xb79cff;
@@ -558,11 +558,14 @@ impl MainWindow {
                         .py(px(2.))
                         .rounded(px(4.))
                         .border_1()
-                        .border_color(rgb(theme::border()))
+                        .border_dashed()
+                        .border_color(rgba(theme::with_alpha(theme::danger(), 0.45)))
+                        .bg(rgba(theme::with_alpha(theme::danger(), 0.05)))
                         .child(gem_icon(name, 14., pics).opacity(0.5))
-                        // Grey with a minus, as "−3 gems" in the list: nothing to click, nothing dangerous.
-                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child("−"))
-                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(name.clone())),
+                        // A muted red dashed outline and the name struck out, as in the game's notices.
+                        .child(
+                            div().text_size(px(12.)).text_color(rgb(theme::muted())).line_through().child(name.clone()),
+                        ),
                 );
             }
             list = list.child(
@@ -807,8 +810,9 @@ impl MainWindow {
                 .map(|it| it.slot.clone()),
         };
         let cell = match below {
-            None => (GEAR_W - 24.) / WIDTH,
-            Some(w) => ((w * 0.5 - 24.) / WIDTH).clamp(22., 34.),
+            // Less the column's padding and the picked slot's ring.
+            None => (GEAR_W - 28.) / WIDTH,
+            Some(w) => ((w * 0.5 - 28.) / WIDTH).clamp(22., 40.),
         };
         let by_slot: HashMap<&str, &WornItem> = items.iter().map(|w| (w.slot.as_str(), w)).collect();
         // The other weapon set's small slots only when the step fills them: empty, they read as cut-off boxes.
@@ -858,10 +862,19 @@ impl MainWindow {
             let found = by_slot.get(slot).copied();
             let on = picked.as_deref() == Some(slot);
             let fresh = changed.contains(slot);
-            let b = slot_box((id, k), slot, w, h, found, &pics, on)
+            // The slot picked keeps its new/kept look; a light ring around it says it's the one in the card.
+            let b = slot_box((id, k), slot, w, h, found, &pics, false)
                 .relative()
                 // A new piece: a thick green frame, seen at a glance even on the small slots.
-                .when(fresh && !on, |d| d.border_2().border_color(rgb(theme::good())))
+                .when(fresh, |d| d.border_2().border_color(rgb(theme::good())))
+                .when(on, |d| {
+                    d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).shadow(vec![gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 1., 0.85),
+                        offset: gpui::point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(2.),
+                    }])
+                })
                 // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
                 .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.5))
                 // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
@@ -913,11 +926,22 @@ impl MainWindow {
         let legend = (!changed.is_empty()).then(|| {
             div()
                 .flex()
-                .gap(px(12.))
+                .flex_wrap()
+                .justify_center()
+                .gap_x(px(12.))
+                .gap_y(px(3.))
                 .text_size(px(11.))
                 .text_color(rgb(theme::faint()))
                 .child(dot_label(theme::good(), tr!("new at this step").into()))
                 .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(div().size(px(9.)).rounded_full().border_2().border_color(rgb(theme::text())))
+                        .child(tr!("selected")),
+                )
         });
         let inventory = div()
             .flex()
@@ -1270,7 +1294,7 @@ impl MainWindow {
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
-                Some(count((s - l) as usize, tr!("1 level to go"), tr!("{} levels to go", s - l)))
+                Some(count((s - l) as usize, tr!("1 level away"), tr!("{} levels away", s - l)))
             }
             _ => None,
         };

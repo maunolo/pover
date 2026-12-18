@@ -15,10 +15,13 @@ use crate::ui::hud::bonus_color;
 use crate::ui::main_window::{MainWindow, running_text};
 use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_bar, stat_card, tip};
 
-/// The row's tag. A bench is something the campaign unlocks, not an item to pick up.
+/// The row's tag. A bench is something the campaign unlocks, an orb a guaranteed find, the rest quest items.
 fn kind_label(r: &BonusRow) -> &'static str {
     if r.kind == BonusKind::Other && r.bonus.title.ends_with(" Bench") {
         return tr!("Unlock");
+    }
+    if r.kind == BonusKind::Other && r.bonus.title.ends_with(" Orb") {
+        return tr!("Item");
     }
     match r.kind {
         BonusKind::Passive => tr!("Passive"),
@@ -27,7 +30,7 @@ fn kind_label(r: &BonusRow) -> &'static str {
         BonusKind::Life => tr!("Life"),
         BonusKind::Mana => tr!("Mana"),
         BonusKind::Choice => tr!("Choice"),
-        BonusKind::Other => tr!("Pickup"),
+        BonusKind::Other => tr!("Quest item"),
     }
 }
 
@@ -36,6 +39,9 @@ fn kind_hint(r: &BonusRow) -> &'static str {
     if r.kind == BonusKind::Other && r.bonus.title.ends_with(" Bench") {
         return tr!("Unlock: something the campaign opens for good, like a crafting bench.");
     }
+    if r.kind == BonusKind::Other && r.bonus.title.ends_with(" Orb") {
+        return tr!("Item: a sure find on the way, not a bonus by itself.");
+    }
     match r.kind {
         BonusKind::Passive => tr!("Passive: passive skill points, and as many weapon set points."),
         BonusKind::Spirit => tr!("Spirit: raises your maximum Spirit for good."),
@@ -43,7 +49,7 @@ fn kind_hint(r: &BonusRow) -> &'static str {
         BonusKind::Life => tr!("Life: a permanent maximum life bonus."),
         BonusKind::Mana => tr!("Mana: a permanent maximum mana bonus."),
         BonusKind::Choice => tr!("Choice: you pick one of a few permanent bonuses."),
-        BonusKind::Other => tr!("Pickup: an item to pick up on the way, not a bonus by itself."),
+        BonusKind::Other => tr!("Quest item: an item the quest needs, picked up on the way; not a bonus by itself."),
     }
 }
 
@@ -141,7 +147,7 @@ impl MainWindow {
                         choices.0,
                         choices.1
                     ),
-                    theme::text(),
+                    theme::info(),
                 ),
                 cx,
             ))
@@ -231,6 +237,31 @@ impl MainWindow {
             .filter(|(_, r)| search_bonus(data, r, &query).1)
             .collect();
 
+        // "You are here": a line before the first reward still ahead of your guide step.
+        let here_label = view.current.map(|cur| {
+            let k = view.steps.iter().filter(|st| st.act == cur.act).position(|st| st.id == cur.id).unwrap_or(0);
+            tr!("You are here · Act {}, step {}", cur.act, k + 1)
+        });
+        let mut here_done = here_label.is_none() || searching || act != 0 || !matches!(p.rw_status, 0 | 4);
+        let here_line = |label: String| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .py(px(3.))
+                .px(px(6.))
+                .child(div().size(px(7.)).rounded_full().bg(rgb(theme::accent())))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::accent()))
+                        .child(label),
+                )
+                .child(div().flex_1().h(px(1.)).bg(rgba(theme::with_alpha(theme::accent(), 0.5))))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("still ahead below")))
+        };
         let mut groups: Vec<Div> = Vec::new();
         for a in &acts {
             let in_act: Vec<&(usize, &BonusRow)> = visible.iter().filter(|(_, r)| r.bonus.act == *a).collect();
@@ -265,8 +296,14 @@ impl MainWindow {
                     cx.notify();
                 }));
             let mut group = div().flex().flex_col().gap(px(2.)).child(header);
-            if !closed {
-                for (i, r) in in_act {
+            for (i, r) in in_act {
+                if !here_done && !r.behind {
+                    here_done = true;
+                    if !closed && let Some(label) = here_label.clone() {
+                        group = group.child(here_line(label));
+                    }
+                }
+                if !closed {
                     group = group.child(self.reward_row(*i, r, got[*i], cx));
                 }
             }
@@ -362,16 +399,15 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            // Unlocks and pickups get colours of their own: grey would read as disabled. The Campaign page's tag
-            // style (capitals, semibold), so a kind reads the same on both pages.
-            .child(div().id(("rw-tag", i)).w(px(78.)).flex_none().flex().justify_center().tooltip(tip(vec![kind_hint(r).into()])).child(
+            // Three tag families, the label telling them apart: permanent stats in gold, a pick of yours in its
+            // own colour, unlocks and items in a neutral tone. The Campaign page's tag style (capitals, semibold).
+            .child(div().id(("rw-tag", i)).w(px(84.)).flex_none().flex().justify_center().tooltip(tip(vec![kind_hint(r).into()])).child(
                 chip(
                     kind_label(r).to_uppercase(),
-                    match (r.kind, kind_label(r) == tr!("Unlock")) {
-                        // Hues no other kind uses: blue is Resist's, yellow Passive's.
-                        (BonusKind::Other, true) => theme::text(),
-                        (BonusKind::Other, false) => 0xfdba74,
-                        _ => color,
+                    match r.kind {
+                        BonusKind::Other => theme::text(),
+                        BonusKind::Choice => color,
+                        _ => theme::gold(),
                     },
                 )
                 .font_weight(FontWeight::SEMIBOLD)

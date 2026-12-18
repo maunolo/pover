@@ -25,7 +25,7 @@ use crate::ui::guide_step::{
 };
 use crate::ui::inventory::art;
 use crate::ui::main_window::{MainWindow, flip};
-use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, segmented, toggle};
+use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, segmented, toggle, toggle_idle};
 
 const CARD_W: f32 = 440.;
 /// The compact card's width: narrower, its skills a line each.
@@ -203,17 +203,26 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
         .border_1()
         .border_color(rgba(if fresh {
             theme::with_alpha(theme::good(), 0.5)
+        } else if gone {
+            theme::with_alpha(theme::danger(), 0.45)
         } else {
             theme::with_alpha(theme::border_hi(), 1.)
         }))
-        .bg(rgba(if fresh { theme::with_alpha(theme::good(), 0.06) } else { theme::with_alpha(theme::panel_hi(), 1.) }))
+        .when(gone, |d| d.border_dashed())
+        .bg(rgba(if fresh {
+            theme::with_alpha(theme::good(), 0.06)
+        } else if gone {
+            theme::with_alpha(theme::danger(), 0.05)
+        } else {
+            theme::with_alpha(theme::panel_hi(), 1.)
+        }))
         .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.6)))
-        // A gem leaving: a grey minus before its name, as on the Guide page (nothing dangerous, nothing to click).
-        .when(gone, |d| d.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child("−")))
+        // A gem leaving: a muted red dashed outline and its name struck out, unlike a gem kept (nothing to click).
         .child(
             div()
                 .text_size(px(12.))
                 .text_color(rgb(if gone { theme::muted() } else { theme::text() }))
+                .when(gone, |d| d.line_through())
                 .child(name.to_string()),
         )
         .when(fresh, |d| d.child(new_tag()))
@@ -647,7 +656,7 @@ fn step_card(
         let nch = bg::changes(Some(step), next);
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
-                Some(count((s - l) as usize, tr!("1 level to go"), tr!("{} levels to go", s - l)))
+                Some(count((s - l) as usize, tr!("1 level away"), tr!("{} levels away", s - l)))
             }
             _ => None,
         };
@@ -1042,7 +1051,8 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     let g = s.guide_followed()?;
     let i = s.guide_step_now()?;
     let step = g.steps.get(i)?;
-    // What comes next and when ("next at 33 · Chain I, Fangs of Frost +2"); the step's own name only at the last.
+    // What comes next and when ("next step at level 33 (2 levels) · Chain I, Fangs of Frost +2"); the step's own
+    // name only at the last.
     let next = bg::next_step(&g.steps, i).map(|n| {
         let gems = bg::changes(Some(step), &g.steps[n]).new_gems;
         let mut what = gems.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
@@ -1053,8 +1063,12 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     });
     let sz = |v: f32| px(v * k);
     let state = state.clone();
+    // When, in the step's level and in levels from the character's ("next step at level 33 (2 levels)").
     let lead = match &next {
-        Some((Some(l), _)) => tr!("next at {}", l),
+        Some((Some(l), _)) => match s.game.char_level.filter(|c| c < l) {
+            Some(c) => tr!("next step at level {} ({})", l, count((l - c) as usize, tr!("1 level"), tr!("{} levels", l - c))),
+            None => tr!("next step at level {}", l),
+        },
         Some((None, _)) => tr!("next: {}", bg::short_title(&g.steps[bg::next_step(&g.steps, i)?].title)),
         None => bg::short_title(&step.title),
     };
@@ -1291,12 +1305,13 @@ impl MainWindow {
                     .flex_wrap()
                     .items_center()
                     .gap(px(10.))
-                    .child(div().when(!hud_on, |d| d.opacity(0.5)).child(toggle(
+                    .child(toggle_idle(
                         "bg-hud",
                         tr!("Show the build's step on the HUD"),
                         c.hud_line,
+                        !hud_on,
                         flip(&st, |c| &mut c.build_guide.hud_line),
-                    )))
+                    ))
                     .when(!hud_on, |d| {
                         let on = st.clone();
                         d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(crate::ui::widgets::link(

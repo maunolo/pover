@@ -13,6 +13,7 @@ use pover_core::item_search::{
     ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, level_terms, saved_search,
 };
 use pover_core::map_search::SEARCH_LIMIT;
+use pover_core::mod_regex::highest_roll;
 use pover_core::tr;
 
 use crate::theme;
@@ -43,7 +44,7 @@ pub(crate) struct BuilderState {
 }
 
 /// Chips shown before "+N more".
-const CHIPS_SHOWN: usize = 6;
+const CHIPS_SHOWN: usize = 8;
 
 thread_local! {
     /// "What each piece finds" is open under the searches.
@@ -59,7 +60,8 @@ pub(crate) fn pick_chips(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let n = chips.len();
-    let more = n.saturating_sub(CHIPS_SHOWN);
+    // Never "+1 more": hiding one chip saves nothing, so that one is shown too.
+    let more = Some(n.saturating_sub(CHIPS_SHOWN)).filter(|m| *m > 1).unwrap_or(0);
     let shown = if all { n } else { n.min(CHIPS_SHOWN) };
     let mut row = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().take(shown));
     if more > 0 {
@@ -665,9 +667,7 @@ impl MainWindow {
                 theme::tag_town(),
                 tr!("Only from desecrating with an abyssal bone (Abyss)."),
             )),
-            ModSource::Essence => {
-                row.child(tag("e", tr!("essence"), theme::info(), tr!("Only from an essence.")))
-            }
+            ModSource::Essence => row.child(tag("e", tr!("essence"), theme::info(), tr!("Only from an essence."))),
             ModSource::Normal => row,
         };
         if !on {
@@ -677,12 +677,18 @@ impl MainWindow {
         // pick makes is listed under the searches ("What each piece finds"), not on every row.
         // A minimum: "≥" before the box, empty for any (as every level and minimum box on the page says).
         let mut min = div().w(px(78.)).flex_none().flex().items_center().gap(px(4.));
+        // "up to" the highest roll, as the Item bases, Tablets and Relics builders say (blank when not known).
+        let mut up_to = div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint()));
         if t.min_token(i, 1).is_some() {
             min = min
                 .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child("≥"))
                 .child(div().flex_1().child(self.search_input(&min_key(&t.id, &m.text), tr!("any"), cx)));
+            if let Some(max) = highest_roll(&t.id, &m.text) {
+                let max = if max.fract() == 0. { format!("{max:.0}") } else { format!("{max}") };
+                up_to = up_to.child(tr!("up to {}", max));
+            }
         }
-        row = row.child(min);
+        row = row.child(min).child(up_to);
         // A small action, framed like one: it adds the modifier to the other picked types that can roll it, named
         // ("+ Rings") or counted; once it is on all of them, a quiet "✓ on 2 types".
         let mut everywhere = div().w(px(92.)).flex_none().flex().justify_end();
@@ -699,7 +705,8 @@ impl MainWindow {
                     .map(|x| SharedString::from(type_label(x)))
                     .collect();
                 let mut lines = vec![SharedString::from(tr!("Picked on:"))];
-                let label = if on.len() <= 1 { tr!("✓ only here").to_string() } else { tr!("✓ on {} types", on.len()) };
+                let label =
+                    if on.len() <= 1 { tr!("✓ only here").to_string() } else { tr!("✓ on {} types", on.len()) };
                 lines.extend(on);
                 lines.push(tr!("Every picked type that can roll it.").into());
                 everywhere = everywhere.child(
@@ -957,11 +964,8 @@ impl MainWindow {
                     .into_iter()
                     .map(|(t, s)| {
                         let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
-                        let card = if multi && active.as_deref() == Some(t.id.as_str()) {
-                            Card::Active
-                        } else {
-                            Card::Plain
-                        };
+                        let card =
+                            if multi && active.as_deref() == Some(t.id.as_str()) { Card::Active } else { Card::Plain };
                         self.search_card(format!("bcopy:{}", t.id), type_label(t), s, none, card, cx)
                     })
                     .collect()
@@ -1144,16 +1148,13 @@ impl MainWindow {
             // A new search: the name and Save on one line.
             .when(!blocked && editing.is_none(), |d| {
                 d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(div().flex_1().min_w_0().child(name_input))
-                        .child(primary_button(
+                    div().flex().items_center().gap(px(6.)).child(div().flex_1().min_w_0().child(name_input)).child(
+                        primary_button(
                             "bld-save",
                             tr!("Save"),
                             cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                        )),
+                        ),
+                    ),
                 )
                 .children(suggested.map(|name| {
                     div()

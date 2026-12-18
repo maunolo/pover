@@ -138,8 +138,12 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
             Input::Mouse(tr!("Drag · wheel")),
             tr!("Moves it, zooms in or out."),
         ),
-        // The tree's three view buttons, drawn as they are on the tree.
-        (tree, Input::Mouse("◎   ✦   ⤢"), tr!("Your tree, your ascendancy, the whole tree.")),
+        // The tree's three view buttons, by name (their glyphs are small; the text says which they are).
+        (
+            tree,
+            Input::Mouse(tr!("Your tree · Ascendancy · Whole tree")),
+            tr!("The ◎ ✦ ⤢ buttons in the tree's corner: what the view frames."),
+        ),
         (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
     ]
 }
@@ -201,9 +205,22 @@ fn key_sequence(keys: &str) -> Div {
     row
 }
 
-/// A key as a small key cap; a key not set is an empty dashed cap that says how to set it (a click opens Settings).
+/// A key as a small key cap; a key not set is a quiet "No key set · Set one", as the Campaign page writes it (a
+/// click opens Settings).
 fn keycap(key: &str) -> Div {
-    let off = key.trim().is_empty();
+    if key.trim().is_empty() {
+        // Wraps in its column when the words are longer (Portuguese).
+        return div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(4.))
+            .py(px(1.))
+            .text_size(px(11.))
+            .child(div().text_color(rgb(theme::faint())).child(tr!("No key set")))
+            .child(div().text_color(rgb(theme::faint())).child("·"))
+            .child(div().text_color(rgb(theme::accent())).child(tr!("Set one")));
+    }
     // A long click ("Right-click an attribute passive") wraps inside its cap instead of running out of it.
     div()
         .max_w(px(132.))
@@ -211,15 +228,12 @@ fn keycap(key: &str) -> Div {
         .py(px(1.))
         .rounded(px(3.))
         .border_1()
-        .when(off, |d| d.border_dashed())
         .border_color(rgb(theme::border_hi()))
-        .bg(rgb(if off { theme::panel() } else { theme::panel_hi() }))
+        .bg(rgb(theme::panel_hi()))
         .font_family(theme::FONT_MONO)
         .text_size(px(11.))
-        .text_color(rgb(if off { theme::accent() } else { theme::text() }))
-        // Unset says what a click does: it opens Settings at the hotkeys, to set one.
-        .when(off, |d| d.font_family(theme::FONT_UI).border_color(rgb(theme::accent_dim())))
-        .child(if off { tr!("+ Set a key").to_string() } else { key.to_string() })
+        .text_color(rgb(theme::text()))
+        .child(key.to_string())
 }
 
 /// A group's small heading: muted capitals over a line (only links are coloured).
@@ -394,17 +408,48 @@ impl MainWindow {
                     ),
             );
 
-        div()
+        // A jump row under the title that stays put while the page scrolls: the body's children in order are the
+        // pages (0), the two key columns (1) and the links (2).
+        let jumps = [(tr!("Pages"), 0usize), (tr!("Hotkeys"), 1), (tr!("Other keys and clicks"), 1), (tr!("Links"), 2)];
+        let jump_row = div().flex().items_center().gap(px(12.)).children(jumps.into_iter().enumerate().map(|(n, (label, item))| {
+            link(
+                ("help-jump", n),
+                label,
+                cx.listener(move |this, _, _, cx| {
+                    if item == 2 {
+                        this.pages.help_scroll.scroll_to_bottom();
+                    } else {
+                        this.pages.help_scroll.scroll_to_top_of_item(item);
+                    }
+                    cx.notify();
+                }),
+            )
+            .text_size(px(12.))
+        }));
+        let header = div()
+            .flex()
+            .items_baseline()
+            .gap(px(16.))
+            .px(px(10.))
+            .pt(px(10.))
+            .pb(px(6.))
+            .border_b_1()
+            .border_color(rgb(theme::border()))
+            // The version is in the title bar already.
+            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Jump to")))
+            .child(jump_row);
+
+        let body = div()
             .id("help-page")
-            .size_full()
+            .flex_1()
+            .min_h(px(0.))
             .overflow_y_scroll()
             .track_scroll(&self.pages.help_scroll)
             .p(px(10.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            // The version is in the title bar already.
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
             .child(page_list)
             .child(
                 div()
@@ -416,6 +461,7 @@ impl MainWindow {
                     .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other)),
             )
             // The links across the whole width: the two columns above end at about the same height.
-            .child(links)
+            .child(links);
+        div().size_full().flex().flex_col().child(header).child(body)
     }
 }
