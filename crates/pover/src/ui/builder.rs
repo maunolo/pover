@@ -38,6 +38,44 @@ pub(crate) struct BuilderState {
     pub joined: bool,
     /// Id of the saved search opened here: Update replaces it.
     pub editing: Option<String>,
+    /// Every pick is shown as a chip, not only the first ones.
+    pub chips_all: bool,
+}
+
+/// Chips shown before "+N more".
+const CHIPS_SHOWN: usize = 12;
+
+/// Picks as chips that wrap onto whole rows (never cut mid-row): the first ones, then "+N more" to see the rest (and
+/// "Show fewer" back), so a long list can't push the search out of view.
+pub(crate) fn pick_chips(
+    id: &str,
+    chips: Vec<Stateful<Div>>,
+    all: bool,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let n = chips.len();
+    let more = n.saturating_sub(CHIPS_SHOWN);
+    let shown = if all { n } else { n.min(CHIPS_SHOWN) };
+    let mut row = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().take(shown));
+    if more > 0 {
+        let label = if all { tr!("Show fewer").to_string() } else { tr!("+{} more", more) };
+        row = row.child(
+            div()
+                .id(ElementId::Name(format!("{id}:more").into()))
+                .px(px(6.))
+                .py(px(1.))
+                .rounded(px(3.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .text_size(px(11.))
+                .text_color(rgb(theme::accent_hi()))
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
+                .on_click(toggle)
+                .child(label),
+        );
+    }
+    row
 }
 
 impl BuilderState {
@@ -94,6 +132,14 @@ impl BuilderState {
 /// own).
 fn type_label(t: &ItemType) -> String {
     if t.class == "Shields" { tr!("Tower & Crest Shields, Targes").to_string() } else { t.name.clone() }
+}
+
+/// A search card: one type's, the one of the type being edited (outlined), or the joined one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Card {
+    Plain,
+    Active,
+    Joined,
 }
 
 /// Keys of the level inputs.
@@ -492,7 +538,7 @@ impl MainWindow {
                 let id = x.id.clone();
                 choice(
                     ElementId::Name(format!("btab:{}", x.id).into()),
-                    x.name.clone(),
+                    type_label(x),
                     x.id == t.id,
                     cx.listener(move |this, _, _, cx| {
                         this.pages.builder.active = Some(id.clone());
@@ -614,13 +660,13 @@ impl MainWindow {
         }
         row = row.child(min);
         // An action, framed like one: it adds the modifier to the other types picked.
-        let mut everywhere = div().w(px(92.)).flex_none();
+        let mut everywhere = div().w(px(104.)).flex_none();
         if multi {
             let text = m.text.clone();
             everywhere = everywhere.child(
                 button(
                     ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    tr!("+ other types"),
+                    tr!("Also on the others"),
                     cx.listener(move |this, _, _, cx| {
                         let n = this.pages.builder.add_everywhere(&text);
                         let msg = match n {
@@ -636,27 +682,47 @@ impl MainWindow {
                 .px(px(5.))
                 .py(px(1.))
                 .tooltip(tip(vec![
-                    tr!("+ other types").into(),
+                    tr!("Also on the others").into(),
                     tr!("Picks this modifier on every other picked type that can roll it (without its minimum).")
                         .into(),
                 ])),
             );
         }
+        // The text the search uses for it, readable: in a box like the search's.
         row.child(everywhere).child(
             div()
                 .flex_none()
-                .w(px(150.))
+                .w(px(170.))
+                .px(px(4.))
+                .rounded(px(3.))
+                .bg(rgb(theme::bg()))
                 .font_family(theme::FONT_MONO)
-                .text_size(px(10.))
-                .text_color(rgb(theme::faint()))
+                .text_size(px(11.))
+                .text_color(rgb(theme::accent_hi()))
                 .child(term),
         )
     }
 
     /// One search, ready to copy: title, length, the text and what is wrong with it.
-    fn search_card(&mut self, id: String, title: String, s: &TypeSearch, none: String, cx: &mut Context<Self>) -> Div {
+    fn search_card(
+        &mut self,
+        id: String,
+        title: String,
+        s: &TypeSearch,
+        none: String,
+        card: Card,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let text = s.text.clone();
         let len = s.len();
+        let over = len.saturating_sub(SEARCH_LIMIT);
+        let border = if s.too_long() {
+            theme::danger()
+        } else if card == Card::Active {
+            theme::accent()
+        } else {
+            theme::border()
+        };
         div()
             .flex()
             .flex_col()
@@ -664,7 +730,7 @@ impl MainWindow {
             .p(px(8.))
             .rounded(px(4.))
             .border_1()
-            .border_color(rgb(if s.too_long() { theme::danger() } else { theme::border() }))
+            .border_color(rgb(border))
             .bg(rgb(theme::panel_hi()))
             .child(
                 div()
@@ -706,12 +772,38 @@ impl MainWindow {
                     .child(regex_text(&s.text)),
             )
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
+            // How far over, what to drop, and (joined) the way out: a search per type.
             .when(s.too_long(), |d| {
                 d.child(
                     div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::danger()))
-                        .child(tr!("Too long for the game's search box: pick fewer modifiers or types.")),
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w_0().text_size(px(11.)).text_color(rgb(theme::danger())).child(
+                            if card == Card::Joined {
+                                tr!(
+                                    "{} characters over the game's {}: the game would cut the end off. Take out a pick or a type, or split it into a search per type.",
+                                    over,
+                                    SEARCH_LIMIT
+                                )
+                            } else {
+                                tr!(
+                                    "{} characters over the game's {}: the game would cut the end off. Take out a pick, or set the levels to any.",
+                                    over,
+                                    SEARCH_LIMIT
+                                )
+                            },
+                        ))
+                        .when(card == Card::Joined, |d| {
+                            d.child(button(
+                                "bld-split",
+                                tr!("Split into separate"),
+                                cx.listener(|this, _, _, cx| {
+                                    this.pages.builder.joined = false;
+                                    cx.notify();
+                                }),
+                            ))
+                        }),
                 )
             })
     }
@@ -779,20 +871,31 @@ impl MainWindow {
         if joined {
             hint = format!("{hint} {}", tr!("One search for every type, each with its own modifiers."));
         }
+        let active = b.active.clone();
         let cards: Vec<Div> = match self.builder_joined(cx) {
             Some(s) => {
                 let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
                 let title = joined_title(&names);
                 let none = tr!("No modifiers picked: this finds every item of these types.").to_string();
-                vec![self.search_card("bcopy:joined".into(), title, &s, none, cx)]
+                vec![self.search_card("bcopy:joined".into(), title, &s, none, Card::Joined, cx)]
             }
-            None => searches
-                .iter()
-                .map(|(t, s)| {
-                    let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
-                    self.search_card(format!("bcopy:{}", t.id), t.name.clone(), s, none, cx)
-                })
-                .collect(),
+            None => {
+                // The type whose modifiers are listed comes first, outlined: the search just changed is in view.
+                let mut order: Vec<&(&'static ItemType, TypeSearch)> = searches.iter().collect();
+                order.sort_by_key(|(t, _)| active.as_deref() != Some(t.id.as_str()));
+                order
+                    .into_iter()
+                    .map(|(t, s)| {
+                        let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
+                        let card = if multi && active.as_deref() == Some(t.id.as_str()) {
+                            Card::Active
+                        } else {
+                            Card::Plain
+                        };
+                        self.search_card(format!("bcopy:{}", t.id), type_label(t), s, none, card, cx)
+                    })
+                    .collect()
+            }
         };
         // What is picked, as on the other builders: each type and each modifier (with its minimum), a click takes
         // it out.
@@ -807,25 +910,34 @@ impl MainWindow {
                 picked.push((format!("m:{}:{}", t.id, p.text), text, theme::muted()));
             }
         }
-        let picked_chips =
-            div().id("bld-chips").max_h(px(150.)).overflow_y_scroll().flex().flex_wrap().gap(px(4.)).children(
-                picked.into_iter().map(|(id, text, color)| {
-                    let key = id.clone();
-                    chip(format!("{text}  ✕"), color)
-                        .max_w_full()
-                        .id(ElementId::Name(format!("bldx:{id}").into()))
-                        .cursor_pointer()
-                        .hover(|d| d.text_color(rgb(theme::text())))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(t) = key.strip_prefix("t:") {
-                                this.pages.builder.toggle_type(t);
-                            } else if let Some((t, m)) = key.strip_prefix("m:").and_then(|k| k.split_once(':')) {
-                                this.pages.builder.toggle_mod(t, m);
-                            }
-                            cx.notify();
-                        }))
-                }),
-            );
+        let chips = picked
+            .into_iter()
+            .map(|(id, text, color)| {
+                let key = id.clone();
+                chip(format!("{text}  ✕"), color)
+                    .max_w_full()
+                    .id(ElementId::Name(format!("bldx:{id}").into()))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::text())))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(t) = key.strip_prefix("t:") {
+                            this.pages.builder.toggle_type(t);
+                        } else if let Some((t, m)) = key.strip_prefix("m:").and_then(|k| k.split_once(':')) {
+                            this.pages.builder.toggle_mod(t, m);
+                        }
+                        cx.notify();
+                    }))
+            })
+            .collect();
+        let picked_chips = pick_chips(
+            "bld-chips",
+            chips,
+            self.pages.builder.chips_all,
+            cx.listener(|this, _, _, cx| {
+                this.pages.builder.chips_all = !this.pages.builder.chips_all;
+                cx.notify();
+            }),
+        );
         let editing_line = editing.as_ref().map(|old| {
             div()
                 .flex()

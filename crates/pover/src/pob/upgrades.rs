@@ -150,6 +150,8 @@ impl Pover {
     /// Searches the trade site for upgrades of the slot picked.
     pub fn pob_upgrade_search(&mut self, cx: &mut Context<Self>) {
         let Some(client) = self.pob.client.clone() else { return };
+        // poe.ninja's currency prices: every card's price also in the currency picked for the top price.
+        self.ensure_ninja("Currency", cx);
         if self.pob.summary.is_none() || self.pob.busy {
             self.pob.upgrades.waiting = true;
             cx.notify();

@@ -92,12 +92,12 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // A deep ember orange: apart from the gold of prices and the yellow of rare items, and brighter than the
-    // brown-orange of unique items.
-    accent: 0xe8743b,
-    accent_hi: 0xf59e6b,
-    accent_ink: 0x2a0f02,
-    accent_dim: 0xa4481c,
+    // A light apricot: apart from the brown-orange of unique items and the red of danger, and softer than the
+    // gold of prices and the yellow of rare items.
+    accent: 0xf29e4c,
+    accent_hi: 0xf8c08a,
+    accent_ink: 0x2a1604,
+    accent_dim: 0xa8661f,
     ..SLATE
 };
 
@@ -114,24 +114,26 @@ const TWILIGHT: Palette = Palette {
     text: 0xeeedf5,
     muted: 0xa39fb5,
     faint: 0x88829c,
-    accent: 0xa78bfa,
-    accent_hi: 0xc4b5fd,
-    accent_ink: 0x1a1033,
-    accent_dim: 0x6d5bd0,
+    // Periwinkle: bluer than the game's chaos purple and the ascendancy chips.
+    accent: 0x8f9cff,
+    accent_hi: 0xb8c0ff,
+    accent_ink: 0x0e1236,
+    accent_dim: 0x5260cc,
     tag_town: 0xf0abfc,
     ..SLATE
 };
 
 /// Blue-grey surfaces with a sky-blue accent.
 const FROST: Palette = Palette {
-    bg: 0x0d1520,
-    side: 0x080f18,
-    panel: 0x14202e,
-    panel_hi: 0x1c2b3d,
-    raised: 0x283b52,
-    border: 0x2a3b50,
-    border_hi: 0x3e5470,
-    card: 0x101b27,
+    // Clearly blue surfaces: its own theme, not Slate with a blue accent.
+    bg: 0x0a1729,
+    side: 0x06101f,
+    panel: 0x10223a,
+    panel_hi: 0x172d4b,
+    raised: 0x223f66,
+    border: 0x1f3a5e,
+    border_hi: 0x31598a,
+    card: 0x0d1c32,
     text: 0xe8f2fc,
     muted: 0xa2b6cc,
     faint: 0x8196ad,
@@ -308,7 +310,7 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xe8743b);
+        assert_eq!(palette("ember", None).accent, 0xf29e4c);
     }
 
     #[test]

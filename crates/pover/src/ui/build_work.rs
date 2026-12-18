@@ -533,6 +533,8 @@ impl MainWindow {
                 .or_else(|| inventory::slot_class(&w.slot))
                 .and_then(icons::icon);
             let name = w.name.clone().unwrap_or_default();
+            // "not counted", said once under the lines that have it.
+            let uncounted = w.lines.iter().any(|l| l.unsupported);
             let card = Card {
                 picture: picture(file, icon, rarity(w), 36.),
                 base: w.base.clone().filter(|b| *b != name),
@@ -542,9 +544,16 @@ impl MainWindow {
                 middle: None,
                 lines: w.lines.iter().map(|l| (l.text.clone(), l.kind.clone(), l.unsupported)).collect(),
                 dps: w.dps.map(|d| (d.total, d.physical, d.elemental)),
-                foot: None,
+                foot: uncounted.then(|| {
+                    div().child(small(
+                        tr!("Not counted: Path of Building doesn't calculate these lines yet, so the stats and the upgrades compared leave them out."),
+                        theme::faint(),
+                    ))
+                }),
             };
-            grid = grid.child(card.build("pob-up-mine", false, true));
+            // Alone before a search: two columns wide, so its lines fit on one line each.
+            let alone = ranked.is_empty() && cols >= 2;
+            grid = grid.child(card.build("pob-up-mine", false, true).when(alone, |d| d.col_span(2)));
         }
         for (i, up) in ranked.iter().enumerate() {
             grid = grid.child(self.upgrade_card(
@@ -665,6 +674,22 @@ impl MainWindow {
             .map(|p| (trade::format_number(p.amount), trade::currency_short(&p.currency).to_string()))
             .unwrap_or_else(|| (tr!("no price").to_string(), String::new()));
         let whisper = l.whisper.clone().filter(|_| !l.instant && l.status != SellerStatus::Offline);
+        // The price in the currency picked for the top price too ("2 chaos ≈ 0.2 ex"): the cards compare at a glance.
+        let s = self.state.read(cx);
+        let target = if s.config.pob.upgrade_divine { "divine" } else { "exalted" };
+        let converted = l.price.as_ref().filter(|p| p.currency != target).and_then(|p| {
+            let v = p.amount * s.market.divine_value(&p.currency)? / s.market.divine_value(target)?;
+            let v = if v >= 10. {
+                v.round()
+            } else if v >= 1. {
+                (v * 10.).round() / 10.
+            } else {
+                (v * 100.).round() / 100.
+            };
+            Some(format!("≈ {} {}", trade::format_number(v), trade::currency_short(target)))
+        });
+        // An instant buyout is bought on the trade site: its search a click away, where a whisper would be.
+        let site = l.instant.then(|| s.pob_upgrade_page()).flatten();
         let foot = div()
             .flex()
             .items_center()
@@ -678,8 +703,16 @@ impl MainWindow {
                     .child(price.0),
             )
             .child(small(price.1, theme::faint()))
+            .children(converted.map(|c| small(c, theme::muted())))
             .child(div().flex_1())
-            .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::muted())))
+            .when(l.instant && site.is_none(), |d| d.child(small(tr!("Instant buyout"), theme::muted())))
+            .children(site.map(|url| {
+                button(("pob-up-buy", i), tr!("Buy on trade"), move |_, _, cx| {
+                    open_external(&url);
+                    cx.stop_propagation();
+                })
+            }))
+            .when(!l.instant && l.status == SellerStatus::Offline, |d| d.child(small(tr!("Seller offline"), theme::faint())))
             .children(whisper.map(|w| {
                 button(("pob-up-whisper", i), tr!("Copy whisper"), move |_, _, cx| {
                     crate::win32::clipboard::write_text(&w);

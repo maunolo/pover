@@ -133,7 +133,7 @@ pub(crate) fn focus_label(f: UpgradeFocus, speed_kind: Option<&str>) -> &'static
 }
 
 /// "1 support", "5 supports".
-fn supports(n: u32) -> String {
+pub(crate) fn supports(n: u32) -> String {
     if n == 1 { tr!("1 support").to_string() } else { tr!("{} supports", n) }
 }
 
@@ -290,7 +290,10 @@ impl MainWindow {
             cx.notify();
         });
         let stats = stats_column(&summary, preview.as_ref(), clear);
-        page.children(changes)
+        // A guide's step opened here: which one, and the way back.
+        let strip = self.guide_build_strip(cx);
+        page.children(strip)
+            .children(changes)
             .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace))
             .into_any_element()
     }
@@ -563,7 +566,17 @@ impl MainWindow {
 
     /// A menu's box, closed by a click outside it.
     pub(crate) fn pob_menu_box(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        menu_panel().w(px(width)).occlude().on_mouse_down_out(cx.listener(|this, _, _, cx| this.pob_close_menu(cx)))
+        // A deep shadow: the menu reads as over the page, not cut into the stats behind it.
+        menu_panel()
+            .w(px(width))
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::hsla(0., 0., 0., 0.55),
+                offset: gpui::point(px(0.), px(10.)),
+                blur_radius: px(28.),
+                spread_radius: px(2.),
+            }])
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.pob_close_menu(cx)))
     }
 
     /// No PoB found: where to get it, or which folder it's in.
@@ -1175,12 +1188,39 @@ impl MainWindow {
             // GPUI scrolls with the list's place from the frame before: on the menu's first frame it has none and
             // the scroll is lost. So the scroll is asked for once a frame has placed the rows.
             if self.pages.pob_skill_scroll.bounds_for_item(at).is_some() {
-                self.pages.pob_skill_scroll.scroll_to_item(at);
+                // The main skill's group at the top (its header first, never a cut-off group's skills above it),
+                // unless the list ends before: then as far down as it goes.
+                let max = self.pages.pob_skill_scroll.max_offset().height;
+                let top = px(at as f32 * 27.);
+                let top = if top > max { max } else { top };
+                self.pages.pob_skill_scroll.set_offset(gpui::point(px(0.), -top));
                 self.pages.pob_skill_scroll_due = false;
             }
             cx.notify();
         }
-        self.pob_menu_box(320., cx).when(many, |d| d.child(filter_input)).child(list)
+        // A scroll bar on the right while the list is longer than its box: the rows above or below are there to find.
+        // Its place is from the frame before: the wheel redraws the menu.
+        let handle = &self.pages.pob_skill_scroll;
+        let (view, max, at) = (handle.bounds().size.height, handle.max_offset().height, -handle.offset().y);
+        if view <= px(0.) && rows > 16 {
+            cx.notify();
+        }
+        let thumb = (view > px(0.) && max > px(0.)).then(|| {
+            let (view, max, at) = (f32::from(view), f32::from(max), f32::from(at).clamp(0., f32::from(max)));
+            let size = (view * view / (view + max)).max(24.);
+            div()
+                .absolute()
+                .right(px(-4.))
+                .top(px(at / max * (view - size)))
+                .w(px(3.))
+                .h(px(size))
+                .rounded_full()
+                .bg(rgb(theme::border_hi()))
+        });
+        let list = list.on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()));
+        self.pob_menu_box(320., cx)
+            .when(many, |d| d.child(filter_input))
+            .child(div().relative().child(list).children(thumb))
     }
 }
 

@@ -19,7 +19,7 @@ use crate::pob::skills::Edit;
 use crate::theme;
 use crate::ui::build::{BuildMenu, dropdown, small, text};
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, select_box, tip};
+use crate::ui::widgets::{OnClick, chip, link, menu_row, primary_button, section_title, select_box, tip};
 
 /// The most supports a skill gem takes.
 const MAX_SUPPORTS: usize = 5;
@@ -83,6 +83,12 @@ fn percent(v: Option<f64>) -> (String, u32) {
         Some(_) => ("0%".into(), theme::faint()),
         None => ("—".into(), theme::faint()),
     }
+}
+
+/// A support PoB calculated and counts no DPS from, on the boss or on maps: it helps in a way PoB doesn't measure.
+fn flat(g: &Gem) -> bool {
+    let zero = |v: Option<f64>| v.is_some_and(|v| v.abs() < 0.05);
+    zero(g.adds_dps) && zero(g.adds_map)
 }
 
 /// "1 change", "3 changes" (gems and passives).
@@ -189,10 +195,7 @@ impl MainWindow {
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let left = self.pob_gem_list(&gems, socket, &pics, cx);
         let right = match socket {
-            None => div().p(px(4.)).child(text(
-                tr!("Click a support to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
-                theme::faint(),
-            )),
+            None => self.pob_skills_start(summary, &gems, shown, &pics, cx),
             Some((group, gem)) => {
                 let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
                 let skill = gems.skills().next().map(|g| g.name.clone()).unwrap_or_default();
@@ -223,6 +226,112 @@ impl MainWindow {
             div().flex().flex_col().gap(px(12.)).child(left).child(right)
         };
         (controls, body)
+    }
+
+    /// Beside the gems before a support is clicked: where to look first (the supports that add the least, a click
+    /// from what could replace each), and the build's other skills, a click from their gems.
+    fn pob_skills_start(
+        &mut self,
+        summary: &Summary,
+        gems: &SkillGems,
+        shown: Option<u32>,
+        pics: &Pictures,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let group = gems.group;
+        let row = |id: (&'static str, usize)| {
+            div()
+                .id(id)
+                .h(px(30.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel_hi()))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::muted())))
+        };
+        let mut out = div().flex().flex_col().gap(px(14.)).child(text(
+            tr!("Click a support to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
+            theme::faint(),
+        ));
+        // The supports, the least boss DPS first (those PoB can't measure first of all).
+        let mut supports: Vec<&Gem> = gems.supports().filter(|g| g.enabled).collect();
+        supports.sort_by(|a, b| {
+            let key = |g: &Gem| if flat(g) { f64::MIN } else { g.adds_dps.unwrap_or(f64::MAX) };
+            key(a).total_cmp(&key(b))
+        });
+        if gems.editable && !supports.is_empty() {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(section_title(tr!("Where to look first")))
+                .child(small(tr!("Your supports, the one adding the least first: click one for what could replace it."), theme::faint()));
+            for g in supports.iter().take(MAX_SUPPORTS) {
+                let index = g.index;
+                let (gain, color) = if flat(g) { (tr!("no DPS counted").to_string(), theme::faint()) } else { percent(g.adds_dps) };
+                list = list.child(
+                    row(("pob-start-support", index as usize))
+                        .child(gem_icon(&g.name, g.color.as_deref(), 20., pics))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::text()))
+                                .child(g.name.clone()),
+                        )
+                        .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(color)).child(gain))
+                        .child(small(tr!("Replacements →"), theme::accent_hi()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.pages.pob_skill_all = false;
+                            this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
+                        })),
+                );
+            }
+            out = out.child(list);
+        }
+        // The build's other skills: their gems a click away (the menu above does the same).
+        let main = summary.main_group;
+        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).take(8).collect();
+        if !others.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));
+            for g in others {
+                let index = g.index;
+                let note = if Some(index) == main {
+                    tr!("main skill").to_string()
+                } else if g.supports > 0 {
+                    crate::ui::build::supports(g.supports)
+                } else {
+                    String::new()
+                };
+                list = list.child(
+                    row(("pob-start-group", index as usize))
+                        .when(g.buff, |d| d.opacity(0.7))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .truncate()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::text()))
+                                .child(g.label.clone()),
+                        )
+                        .child(small(note, theme::faint()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let pick = (Some(index) != main).then_some(index);
+                            this.state.update(cx, |s, cx| s.pob_skill_group(pick, cx));
+                        })),
+                );
+            }
+            out = out.child(list);
+        }
+        out
     }
 
     /// The group's skill gems (level and quality), then its supports with what each adds, and room for one more.
@@ -331,12 +440,16 @@ impl MainWindow {
             let on = socket == Some((group, g.index));
             out = out.child(self.pob_support_row(group, g, on, gems.editable, pics, cx));
         }
-        // Every support calculated and none moves the boss DPS or the map DPS (a movement or utility skill): said
-        // once.
-        let flat = |v: Option<f64>| v.is_some_and(|v| v.abs() < 0.05);
-        if count > 0 && gems.supports().all(|g| flat(g.adds_dps) && flat(g.adds_map)) {
+        // Supports PoB counts no DPS from (a dash in both columns): said once, under them, when they are most of them.
+        let flat_count = gems.supports().filter(|g| flat(g)).count();
+        if count > 0 && flat_count == count {
             out = out.child(small(
-                tr!("None of these supports changes this skill's boss or map DPS: they help in other ways (area, projectiles, speed of use)."),
+                tr!("None of these supports changes this skill's boss or map DPS in Path of Building: they help in other ways (area, chaining, projectiles, speed of use)."),
+                theme::faint(),
+            ));
+        } else if flat_count * 2 > count {
+            out = out.child(small(
+                tr!("A dash: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
                 theme::faint(),
             ));
         }
@@ -389,8 +502,21 @@ impl MainWindow {
     ) -> AnyElement {
         let index = g.index;
         let name = g.name.clone();
-        let (adds, color) = percent(g.adds_dps);
-        let (adds_map, map_color) = percent(g.adds_map);
+        let none = flat(g);
+        let (adds, color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_dps) };
+        let (adds_map, map_color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_map) };
+        let why = if none {
+            vec![
+                SharedString::from(tr!("Path of Building counts no boss or map DPS from {}.", g.name)),
+                tr!("It can still help in a way the DPS doesn't show: area, chaining, more projectiles, speed of use, or a condition Path of Building can't tell.").into(),
+            ]
+        } else {
+            vec![SharedString::from(tr!(
+                "Without it: boss DPS {}, map DPS {}",
+                invert(g.adds_dps),
+                invert(g.adds_map)
+            ))]
+        };
         let remove = cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
             let label = tr!("{} taken out", name);
@@ -418,11 +544,7 @@ impl MainWindow {
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
                     }))
             })
-            .tooltip(tip(vec![SharedString::from(tr!(
-                "Without it: boss DPS {}, map DPS {}",
-                invert(g.adds_dps),
-                invert(g.adds_map)
-            ))]))
+            .tooltip(tip(why))
             .child(gem_icon(&g.name, g.color.as_deref(), 22., pics))
             .child(
                 div()

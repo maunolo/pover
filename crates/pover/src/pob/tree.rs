@@ -283,6 +283,8 @@ pub struct Tree {
     pub weapon_set: bool,
     /// What attribute passives planned give.
     pub attribute: Attribute,
+    /// The attribute was picked by hand: it stays. Until then it follows the build's own attribute passives.
+    pub attribute_picked: bool,
     /// The passive under the mouse, and PoB's numbers for it.
     pub hover: Option<u32>,
     pub tried: Option<(u32, Result<PassiveTry, String>)>,
@@ -296,6 +298,36 @@ impl Tree {
     pub fn mode(&self, weapon_set: Option<u8>) -> u8 {
         if self.weapon_set { weapon_set.unwrap_or(1) } else { 0 }
     }
+
+    /// The tree as PoB has it now; the attribute planned passives give follows the build's, unless picked by hand.
+    fn set_now(&mut self, now: Now) {
+        if !self.attribute_picked
+            && let Some(a) = main_attribute(&now)
+        {
+            self.attribute = a;
+        }
+        self.now = Some(Arc::new(now));
+    }
+}
+
+/// The attribute the build's own attribute passives give most (none when it has none).
+fn main_attribute(now: &Now) -> Option<Attribute> {
+    let mut count = [0usize; 3];
+    for (name, _) in now.attributes.values() {
+        let n = name.to_lowercase();
+        let i = if n.contains("str") {
+            0
+        } else if n.contains("dex") {
+            1
+        } else if n.contains("int") {
+            2
+        } else {
+            continue;
+        };
+        count[i] += 1;
+    }
+    let (i, most) = count.iter().enumerate().max_by_key(|(i, c)| (**c, std::cmp::Reverse(*i)))?;
+    (*most > 0).then_some([Attribute::Str, Attribute::Dex, Attribute::Int][i])
 }
 
 /// An attribute's name, as the game words it.
@@ -359,7 +391,7 @@ impl Pover {
                         if let Some(Ok(d)) = drawing {
                             t.drawing = Some(d);
                         }
-                        t.now = Some(Arc::new(Now::new(state)));
+                        t.set_now(Now::new(state));
                         t.error = None;
                         s.pob_tree_art(cx);
                     }
@@ -564,7 +596,7 @@ impl Pover {
                 if let Ok(tree) = tree
                     && !t.waiting
                 {
-                    t.now = Some(Arc::new(Now::new(tree)));
+                    t.set_now(Now::new(tree));
                 }
                 s.pob_fix_changes();
                 cx.notify();
@@ -608,7 +640,9 @@ impl Pover {
             open: t.open,
             drawing: t.drawing,
             weapon_set: t.weapon_set,
+            // A pick by hand stays; else the next build's tree sets it again.
             attribute: t.attribute,
+            attribute_picked: t.attribute_picked,
             #[cfg(debug_assertions)]
             demo: t.demo,
             ..Default::default()
@@ -628,6 +662,7 @@ impl Pover {
 
     pub fn pob_tree_attribute(&mut self, attribute: Attribute, cx: &mut Context<Self>) {
         self.pob.tree.attribute = attribute;
+        self.pob.tree.attribute_picked = true;
         self.pob.tree.tried = None;
         if let Some(id) = self.pob.tree.hover.take() {
             self.pob_tree_hover(Some(id), cx);
@@ -831,5 +866,26 @@ mod tests {
         assert_eq!((added, removed), (vec![5], vec![3]));
         assert_eq!(now.own_mode(5), None);
         assert_eq!(now.own_mode(3), Some(0));
+    }
+
+    #[test]
+    fn planned_attribute_follows_the_build() {
+        let attr = |id: u32, name: &str| (id, name.to_string(), vec![]);
+        let state = TreeState {
+            attributes: vec![attr(1, "Dexterity"), attr(2, "Intelligence"), attr(3, "Dexterity")],
+            ..Default::default()
+        };
+        let mut tree = Tree::default();
+        tree.set_now(Now::new(state.clone()));
+        assert_eq!(tree.attribute, Attribute::Dex);
+        // Picked by hand: it stays.
+        tree.attribute = Attribute::Int;
+        tree.attribute_picked = true;
+        tree.set_now(Now::new(state));
+        assert_eq!(tree.attribute, Attribute::Int);
+        // No attribute passive: unchanged.
+        let mut tree = Tree::default();
+        tree.set_now(Now::new(TreeState::default()));
+        assert_eq!(tree.attribute, Attribute::Str);
     }
 }

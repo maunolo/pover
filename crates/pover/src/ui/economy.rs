@@ -41,9 +41,15 @@ fn shown_items<'a>(m: &'a Market, query: &str, cat: &str, favorites: &[String], 
     } else {
         m.tables.get(cat).map(|(_, list)| list.iter().collect()).unwrap_or_default()
     };
+    // By value or change, the items too thinly traded to trust go under the others (still in their order): one
+    // trade at 95 div is no reason to top the list. Sorted by what's traded, they fall last anyway.
     match sort {
-        EcoSort::Value => items.sort_by(|a, b| b.divine.total_cmp(&a.divine)),
-        EcoSort::Change => items.sort_by(|a, b| b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0))),
+        EcoSort::Value => {
+            items.sort_by(|a, b| few_trades(a).cmp(&few_trades(b)).then(b.divine.total_cmp(&a.divine)))
+        }
+        EcoSort::Change => items.sort_by(|a, b| {
+            few_trades(a).cmp(&few_trades(b)).then(b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0)))
+        }),
         EcoSort::Volume => items.sort_by(|a, b| b.volume.total_cmp(&a.volume)),
     }
     items.truncate(200);
@@ -391,12 +397,10 @@ impl MainWindow {
             "UncutGems" | "LineageSupportGems" => 2,
             _ => 3,
         };
-        let group_names = [tr!("Currency"), tr!("Socketables"), tr!("Gems"), tr!("League")];
+        // The last group is the league mechanics' items (Delirium, Breach, Expedition…): "Mechanics", not "League"
+        // (which would read as a league picker under the league's chip). Favorites sit beside the search box.
+        let group_names = [tr!("Currency"), tr!("Socketables"), tr!("Gems"), tr!("Mechanics")];
         let mut grouped: [Vec<gpui::AnyElement>; 4] = Default::default();
-        let mut fav_chip = Some(fav_chip);
-        if !favorites.is_empty() || cat == FAVORITES {
-            grouped[0].push(fav_chip.take().unwrap_or_else(|| div().into_any_element()));
-        }
         for (kind, label) in m.ninja_categories() {
             let loading = m.tables_loading.contains(&kind);
             let text = if loading { format!("{label} …") } else { label.clone() };
@@ -413,9 +417,6 @@ impl MainWindow {
                 })
                 .into_any_element(),
             );
-        }
-        if let Some(f) = fav_chip {
-            grouped[3].push(f);
         }
         let cats = grouped.into_iter().zip(group_names).filter(|(c, _)| !c.is_empty()).map(|(chips, name)| {
             div()
@@ -473,7 +474,14 @@ impl MainWindow {
                         })
                     })
                     .collect();
-                (format!("= {}", parts.join(" · ")), theme::gold())
+                // Said whole, with what is converted: "1 Divine Orb = 246 ex · 22.3 chaos".
+                let what = match unit.as_str() {
+                    "divine" => "Divine Orb".to_string(),
+                    "exalted" => "Exalted Orb".to_string(),
+                    "chaos" => "Chaos Orb".to_string(),
+                    other => m.ninja_item(other).map(|i| i.name.clone()).unwrap_or_default(),
+                };
+                (format!("{} {what} = {}", amount_label(a), parts.join(" · ")), theme::gold())
             }
         };
         let unit_chips: Vec<_> = units
@@ -550,7 +558,8 @@ impl MainWindow {
                 .cursor_pointer()
                 .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                 .hover(|d| d.text_color(rgb(theme::text())))
-                .child(if on { format!("{label} ↓") } else { label.to_string() })
+                // The sort in use points down; the others show they can sort too.
+                .child(if on { format!("{label} ↓") } else { format!("{label} ↕") })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.pages.eco_sort = sort;
                     cx.notify();
@@ -579,7 +588,7 @@ impl MainWindow {
             )
             .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx))
             .child(
-                div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("Other unit")),
+                div().w(px(84.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("In ex / div")),
             )
             .child(div().w(px(10.)).flex_none());
         let rows: Vec<_> = items
@@ -625,7 +634,14 @@ impl MainWindow {
                                 )
                             }),
                     )
-                    .child(spark_bars(&item.spark, 60., 16., trend))
+                    // Too few trades to draw a trend: a dashed baseline, not a flat block of bars.
+                    .child(if few {
+                        div().w(px(60.)).h(px(16.)).flex().items_end().child(
+                            div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
+                        )
+                    } else {
+                        spark_bars(&item.spark, 60., 16., trend)
+                    })
                     .child(
                         div()
                             .w(px(64.))
@@ -690,6 +706,8 @@ impl MainWindow {
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.eco_pick = Some(id.clone());
+                        // The converter starts on it: "1 Hinekora's Lock = …".
+                        this.pages.eco_unit = id.clone();
                         st.update(cx, |s, cx| s.ensure_history(&category, &details, cx));
                         cx.notify();
                     }))
@@ -738,22 +756,34 @@ impl MainWindow {
                 .child(head)
                 .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
                 .child(
+                    // The rows scroll under a fade at the bottom edge: a row cut there reads as "more below".
                     div()
-                        .id("eco-rows")
+                        .relative()
                         .flex_1()
                         .min_h(px(0.))
-                        .overflow_y_scroll()
-                        .flex()
-                        .flex_col()
-                        .children(rows)
-                        .children(empty.map(|(text, color)| {
-                            div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
-                        })),
+                        .child(
+                            div()
+                                .id("eco-rows")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .flex()
+                                .flex_col()
+                                .pb(px(18.))
+                                .children(rows)
+                                .children(empty.map(|(text, color)| {
+                                    div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
+                                })),
+                        )
+                        .child(div().absolute().left_0().right_0().bottom_0().h(px(26.)).bg(gpui::linear_gradient(
+                            180.,
+                            gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.0)), 0.),
+                            gpui::linear_color_stop(rgb(theme::panel()), 1.),
+                        ))),
                 );
 
         page.child(header)
             .child(strip)
-            .child(div().w(px(560.)).child(search))
+            .child(div().flex().items_center().gap(px(8.)).child(div().w(px(560.)).child(search)).child(fav_chip))
             .child(div().flex().flex_wrap().gap_x(px(14.)).gap_y(px(4.)).children(cats))
             .child(div().flex_1().min_h(px(0.)).flex().items_start().gap(px(8.)).child(table).children(
                 picked.map(|p| div().id("eco-detail").h_full().overflow_y_scroll().child(detail(p, m, rates, &slug))),

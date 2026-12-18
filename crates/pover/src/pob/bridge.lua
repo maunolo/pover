@@ -827,6 +827,21 @@ local function applySelection(p)
 	if level and level >= 1 and level <= 100 and level == math.floor(level) and build.characterLevel ~= level then
 		build.characterLevel = level
 		build.characterLevelAutoMode = false
+		-- The resistance penalty of that level (poe2db's table), not PoB's endgame default: a levelling step's
+		-- resistances as the game shows them then.
+		local penalty = 0
+		for _, step in ipairs({ { 16, -10 }, { 33, -20 }, { 45, -30 }, { 54, -40 }, { 60, -50 }, { 65, -60 } }) do
+			if level >= step[1] then
+				penalty = step[2]
+			end
+		end
+		local config = build.configTab
+		config.input.resistancePenalty = penalty
+		local control = config.varControls and config.varControls.resistancePenalty
+		if control then
+			control:SelByValue(penalty, "val")
+		end
+		config:BuildModList()
 		build.buildFlag = true
 	end
 	local wanted = tonumber(p.weapon_set)

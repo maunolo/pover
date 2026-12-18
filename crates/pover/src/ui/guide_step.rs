@@ -26,7 +26,7 @@ use crate::pob::tree::{Drawing, Now};
 use crate::theme;
 use crate::ui::build::{BuildView, small, text};
 use crate::ui::build_tree::{self, OWN, dot_label, planned};
-use crate::ui::guide::{count, new_tag};
+use crate::ui::guide::{TreeRoom, count, new_tag};
 use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
 use crate::ui::main_window::{MainWindow, Tab};
 use crate::ui::widgets::{button, chip, icon_button, section_title};
@@ -66,8 +66,40 @@ pub(crate) fn gem_icon(name: &str, size: f32, pics: &Pics) -> Div {
     }
 }
 
-fn level_chip(level: u32) -> Div {
-    small(tr!("lv {}", level), theme::faint()).flex_none().font_family(theme::FONT_MONO)
+/// The gap between the tree and its notables' chips, and a row of chips.
+const CHIPS_GAP: f32 = 8.;
+const CHIPS_ROW: f32 = 26.;
+
+/// An empty element the size of its parent that keeps that height in the room's field, and draws the window again
+/// when it changed.
+fn measure(
+    room: &std::rc::Rc<std::cell::RefCell<TreeRoom>>,
+    field: fn(&mut TreeRoom) -> &mut f32,
+) -> gpui::Canvas<()> {
+    let room = room.clone();
+    gpui::canvas(
+        move |bounds, window, _| {
+            let v = f32::from(bounds.size.height);
+            let mut r = room.borrow_mut();
+            let at = field(&mut r);
+            if (*at - v).abs() > 1. {
+                *at = v;
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+}
+
+/// A gem's level at the right of its row, in a column of its own width (empty for a support), so the NEW tags
+/// before it line up.
+fn level_slot(level: Option<u32>) -> Div {
+    div()
+        .w(px(34.))
+        .flex_none()
+        .flex()
+        .justify_end()
+        .children(level.map(|l| small(tr!("lv {}", l), theme::faint()).font_family(theme::FONT_MONO)))
 }
 
 /// A column of the step: its title (and a note on the right), its body, and a bar of actions under it.
@@ -92,7 +124,7 @@ fn column(title: String, right: Option<String>, body: impl IntoElement, footer: 
                 .child(section_title(title))
                 .children(right.map(|r| small(r, theme::muted()).font_family(theme::FONT_MONO))),
         )
-        .child(div().flex_1().px(px(12.)).pb(px(10.)).child(body))
+        .child(div().flex_1().flex().flex_col().px(px(12.)).pb(px(10.)).child(body))
         .children(footer.map(|f| {
             div()
                 .min_h(px(42.))
@@ -350,6 +382,15 @@ impl MainWindow {
         let wanted = gem_pictures(steps, i);
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let gems = has_gems.then(|| self.guide_gems(steps, i, &pics, cx));
+        // The tree takes the room its column has (measured as it is drawn: see `guide_tree`), measured again for
+        // another step, window size or item picked.
+        let key = format!("{}:{i}:{width}:{tree_h}:{:?}", g.id, self.pages.guide.item);
+        {
+            let mut room = self.pages.guide.room.borrow_mut();
+            if room.key != key {
+                *room = TreeRoom { key, ..TreeRoom::default() };
+            }
+        }
         let tree = has_tree.then(|| self.guide_tree(g, i, tree_w.max(TREE_MIN), tree_h, cx));
         let mut gear = has_gear.then(|| self.guide_gear(g, i, if wide { None } else { Some(width) }, cx));
         let below = if wide { None } else { gear.take() };
@@ -357,7 +398,7 @@ impl MainWindow {
         let level = self.state.read(cx).game.char_level;
         let next = self.guide_next(g, i, level, &pics, cx);
         let sep = || div().w(px(1.)).flex_none().bg(rgb(theme::border()));
-        let mut row = div().flex().w_full();
+        let mut row = div().flex().flex_1().w_full();
         let mut first = true;
         for col in [gems, tree, gear].into_iter().flatten() {
             if !first {
@@ -415,19 +456,14 @@ impl MainWindow {
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(13.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(gem.name.clone()),
-                                )
-                                .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                                .truncate()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(gem.name.clone()),
                         )
-                        .when(gem.level > 0, |d| d.child(level_chip(gem.level))),
+                        // NEW, then the level, in the same places on every row (a support has no level).
+                        .when(new.contains(gem.name.as_str()), |d| d.child(new_tag()))
+                        .child(level_slot((gem.level > 0).then_some(gem.level))),
                 );
             }
             let supports: Vec<&&StepGem> = gems.iter().filter(|x| x.support).collect();
@@ -446,7 +482,7 @@ impl MainWindow {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(7.))
+                            .gap(px(8.))
                             .child(gem_icon(&gem.name, 16., pics))
                             .child(
                                 div()
@@ -457,7 +493,8 @@ impl MainWindow {
                                     .text_color(rgb(theme::muted()))
                                     .child(gem.name.clone()),
                             )
-                            .when(new.contains(gem.name.as_str()), |d| d.child(new_tag())),
+                            .when(new.contains(gem.name.as_str()), |d| d.child(new_tag()))
+                            .child(level_slot(None)),
                     );
                 }
                 card = card.child(list);
@@ -498,26 +535,30 @@ impl MainWindow {
             step.gem_names().into_iter().filter(|n| seen.insert(*n)).map(String::from).collect()
         };
         let (search, n) = bg::gem_search(&names);
-        let footer = (n > 0).then(|| {
+        // Right under the gems it finds (not at the column's foot, with room between).
+        if n > 0 {
             let label = if before.is_some() {
                 count(n, tr!("for the new gem"), tr!("for the {} new gems", n))
             } else {
                 count(n, tr!("for the step's gem"), tr!("for the step's {} gems", n))
             };
             // The button, and what it copies on a line under it (never a word left alone on a wrapped line).
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(px(3.))
-                .child(button(
-                    "guide-gem-search",
-                    tr!("Copy a stash search"),
-                    cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
-                ))
-                .child(small(label, theme::muted()))
-        });
-        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(3.))
+                    .pt(px(4.))
+                    .child(button(
+                        "guide-gem-search",
+                        tr!("Copy a stash search"),
+                        cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
+                    ))
+                    .child(small(label, theme::muted())),
+            );
+        }
+        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, None, GEMS_W)
     }
 
     /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
@@ -546,6 +587,14 @@ impl MainWindow {
         let inner = w - 24.;
         let mut right = None;
         let mut refunded = false;
+        // The tree's height: the room measured in its column less the chips under it, at least `h`.
+        let room = self.pages.guide.room.clone();
+        let base = h;
+        let (h, chips_h) = {
+            let r = room.borrow();
+            let h = if r.body > 0. { (r.body - CHIPS_GAP - r.chips).floor().max(base) } else { base };
+            (h, if r.chips > 0. { r.chips } else { CHIPS_ROW })
+        };
         let body = match entry {
             Err(None) => div()
                 .h(px(h))
@@ -581,7 +630,8 @@ impl MainWindow {
                 refunded = passives.refunded;
                 right = Some(points_text(&passives));
                 let picks = passives.picks;
-                let key = format!("{}:{i}:{}", g.id, drawing.data.version);
+                // Framed again when the tree grows into its column.
+                let key = format!("{}:{i}:{}:{}", g.id, drawing.data.version, h.round());
                 let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
                 let mut chips = div().flex().flex_wrap().gap(px(5.));
                 for (id, name, asc) in picks {
@@ -607,9 +657,21 @@ impl MainWindow {
                             })),
                     );
                 }
-                div().flex().flex_col().gap(px(8.)).child(canvas).child(chips)
+                let chips = div()
+                    .relative()
+                    .child(chips)
+                    .child(measure(&room, |r| &mut r.chips).absolute().top(px(0.)).left(px(0.)).size_full());
+                div().flex().flex_col().gap(px(CHIPS_GAP)).child(canvas).child(chips)
             }
         };
+        // The column's body is as tall as the row (the tallest column, or the panel): the tree sits in it out of the
+        // layout's flow, so the room it has is measured without the tree changing it, and the tree takes it next frame.
+        let body = div()
+            .relative()
+            .flex_1()
+            .min_h(px(base + CHIPS_GAP + chips_h))
+            .child(measure(&room, |r| &mut r.body).absolute().top(px(0.)).left(px(0.)).size_full())
+            .child(div().absolute().top(px(0.)).left(px(0.)).right(px(0.)).child(body));
         let open = g.source.code.is_some() || g.source.file.as_ref().is_some_and(|f| std::path::Path::new(f).is_file());
         let id = g.id.clone();
         let footer = div()
@@ -628,7 +690,22 @@ impl MainWindow {
                     // The first step has no earlier steps to tell apart.
                     .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
                     .child(dot_label(planned(), tr!("this step").into()))
-                    .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into()))),
+                    .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into())))
+                    // The gold ring on the tree: where the class starts.
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .size(px(9.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgba(theme::with_alpha(OWN, 0.8))),
+                            )
+                            .child(tr!("class start")),
+                    ),
             )
             .when(open, |d| {
                 d.child(
@@ -691,6 +768,35 @@ impl MainWindow {
         }
         // The first step has nothing before it: none of its gear is "kept", so none is dimmed.
         let has_before = before.is_some();
+        // An empty weapon slot says so as the others do: the off hand "two-handed" when the weapon takes both hands.
+        let two_handed = by_slot
+            .get("Weapon 1")
+            .and_then(|w| inventory::base_class(w.base.as_deref()?))
+            .is_some_and(|c| {
+                c.starts_with("Two Hand") || matches!(c, "Crossbows" | "Quarterstaves" | "Staves" | "Warstaves")
+            });
+        let empty_weapon = |slot: &str, w: f32, h: f32| {
+            let off = slot.starts_with("Weapon 2");
+            let (icon, word) = if off && two_handed {
+                (None, tr!("two-handed"))
+            } else {
+                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), tr!("empty"))
+            };
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(3.))
+                .children(icon.filter(|_| w.min(h) >= 40.).map(|p| {
+                    gpui::svg()
+                        .path(p)
+                        .size(px(w.min(h) * 0.5))
+                        .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
+                }))
+                .when(w.min(h) >= 40., |d| {
+                    d.child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).text_center().child(word))
+                })
+        };
         let slot_view = |k: usize, id: &'static str, slot: &str, w: f32, h: f32, cx: &mut Context<Self>| {
             let found = by_slot.get(slot).copied();
             let on = picked.as_deref() == Some(slot);
@@ -736,6 +842,7 @@ impl MainWindow {
                         }),
                     )
                 }
+                None if slot.starts_with("Weapon") => b.child(empty_weapon(slot, w, h)),
                 None => b,
             }
         };

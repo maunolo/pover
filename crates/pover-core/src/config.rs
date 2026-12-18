@@ -413,7 +413,7 @@ impl Default for RegexConfig {
                 seed("seed-ms", "Boots with movement speed", &[r#""s: boo" "movement speed""#]),
                 seed("seed-res", "Elemental resistances", &[r#""(fire|cold|lightning) res|all elemental res""#]),
                 seed("seed-life", "Maximum life", &[r#""to maximum life""#]),
-                seed("seed-lvl", "+ level of skills", &[r#""^\+.*ills$""#]),
+                seed("seed-lvl", "+ Level of skills", &[r#""^\+.*ills$""#]),
             ],
             quick: QuickRegexConfig::default(),
         }

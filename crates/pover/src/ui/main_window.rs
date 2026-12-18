@@ -261,7 +261,8 @@ impl Default for Pages {
             rw_closed: HashSet::new(),
             maps_tab: MapsTab::Profiles,
             picker: None,
-            catalog_open: true,
+            // Closed: the profile cards come first, the full list on demand.
+            catalog_open: false,
             catalog_kind: None,
             catalog_legacy: false,
             profile_form: None,
@@ -664,7 +665,7 @@ impl MainWindow {
             b.toggle_mod("traps", "+# to Level of all Trap Skills");
             b.toggle_mod("traps", "+# to Trap Limit");
         }
-        self.pages.catalog_open = matches!(page, "maps" | "maps-catalog");
+        self.pages.catalog_open = page == "maps-catalog";
         self.pages.maps_tab = match page {
             "maps-search" => MapsTab::Search,
             "maps-runs" => MapsTab::Runs,
@@ -1087,11 +1088,50 @@ impl MainWindow {
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
         let done_in_act = in_act.iter().filter(|(i, _)| *i < view.index || view.finished).count();
+        // The count, then ‹ › to move the guide by hand (as the HUD's keys do).
+        let (back_state, on_state) = (self.state.clone(), self.state.clone());
+        let step_nav = |id: &'static str, glyph: &'static str, why: SharedString, on: Box<dyn Fn(&mut App)>| {
+            div()
+                .id(id)
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(3.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .bg(rgb(theme::panel()))
+                .text_color(rgb(theme::text()))
+                .text_size(px(13.))
+                .cursor_pointer()
+                .hover(|d| d.border_color(rgb(theme::border_hi())).bg(rgb(theme::raised())))
+                .child(glyph)
+                .tooltip(tip(vec![why]))
+                .on_click(move |_, _, cx| on(cx))
+        };
         let counter = div()
-            .font_family(theme::FONT_MONO)
-            .text_size(px(11.))
-            .text_color(rgb(theme::muted()))
-            .child(tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len()));
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len())),
+            )
+            .child(step_nav(
+                "step-back",
+                "‹",
+                tr!("Previous step (or click any step to make it the current one)").into(),
+                Box::new(move |cx| back_state.update(cx, |s, cx| s.guide_prev(cx))),
+            ))
+            .child(step_nav(
+                "step-on",
+                "›",
+                tr!("Mark this step done and go to the next").into(),
+                Box::new(move |cx| on_state.update(cx, |s, cx| s.guide_next(cx))),
+            ));
 
         let ticks = div().flex().gap(px(2.)).children(in_act.iter().map(|(i, _)| {
             let color = if *i == view.index && !view.finished {
@@ -1099,7 +1139,7 @@ impl MainWindow {
             } else if *i < view.index || view.finished {
                 theme::faint()
             } else {
-                theme::raised()
+                theme::border_hi()
             };
             div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgb(color))
         }));
@@ -1305,7 +1345,8 @@ impl MainWindow {
             .gap(px(8.))
             .child(self.timer_card(cx))
             .child(self.level_card(cx))
-            .child(self.overlay_card(cx));
+            .child(self.overlay_card(cx))
+            .child(self.hud_card(cx));
 
         div()
             .size_full()
@@ -1430,7 +1471,8 @@ impl MainWindow {
         // The levels, then what they mean on a line of its own (the card is narrow).
         let (line, verdict) = match (info.char_level, info.area_level) {
             // "You: level 12 · Area: level 14 (+2)", no "(0)" when they match.
-            (Some(c), Some(a)) if c == a => (tr!("You: level {} · Area: same level", c), Some(info.state_label())),
+            // Plain numbers: the verdict above says what they mean, once.
+            (Some(c), Some(a)) if c == a => (tr!("You: level {} · Area: level {}", c, a), Some(info.state_label())),
             (Some(c), Some(a)) => {
                 (tr!("You: level {} · Area: level {} ({})", c, a, info.diff_label()), Some(info.state_label()))
             }
@@ -1460,15 +1502,17 @@ impl MainWindow {
                 );
                 div()
                     .flex_1()
-                    .h(px(18.))
+                    .h(px(20.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .rounded(px(2.))
-                    .bg(rgba(theme::with_alpha(shade, if on { 0.9 } else { 0.18 })))
+                    .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else { 0.30 })))
+                    .when(on, |d| d.border_1().border_color(rgb(theme::text())))
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(10.))
-                    .text_color(rgb(if on { theme::bg() } else { theme::faint() }))
+                    .text_size(px(11.))
+                    .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(rgb(if on { theme::bg() } else { theme::text() }))
                     .child(if a > 0 { format!("+{a}") } else { a.to_string() })
             }))
             .tooltip(tip(vec![
@@ -1492,15 +1536,20 @@ impl MainWindow {
             .child(
                 div()
                     .text_size(px(13.))
-                    .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { color }))
+                    .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { theme::text() }))
                     .child(line),
             )
             .when(verdict.is_some() && info.diff.is_none(), |d| {
                 d.children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
             })
-            // Which area the level is of.
+            // Which area the level is of, with its number.
             .when_some(s.game.area_id.as_deref().filter(|a| s.data.area(a).is_some()), |d, a| {
-                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(s.data.area_name(a).to_string()))
+                let name = s.data.area_name(a).to_string();
+                let text = match info.area_level {
+                    Some(l) => tr!("{} · area level {}", name, l),
+                    None => name,
+                };
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
             })
             .when(info.diff.is_some(), |d| {
                 d.child(scale).child(
@@ -1528,8 +1577,6 @@ impl MainWindow {
         let c = &s.config;
         let st = &self.state;
         let reset = st.clone();
-        let hint =
-            |text: &'static str| div().pl(px(42.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(text);
         panel()
             .child(section_title(tr!("Guide options")))
             .child(toggle(
@@ -1554,9 +1601,22 @@ impl MainWindow {
                     }
                 }),
             ))
-            .child(div().pt(px(6.)).child(section_title(tr!("In game"))))
-            .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
-            .child(hint(tr!("The current step and the timer in a small window over the game.")))
+    }
+
+    /// The HUD over the game: its own card, not a guide option.
+    fn hud_card(&self, cx: &mut Context<Self>) -> Div {
+        let s = self.state.read(cx);
+        let st = &self.state;
+        panel()
+            .child(section_title(tr!("In game")))
+            .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+            .child(
+                div()
+                    .pl(px(42.))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(tr!("The current step and the timer in a small window over the game.")),
+            )
     }
 }
 

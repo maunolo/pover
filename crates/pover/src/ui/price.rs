@@ -49,6 +49,10 @@ pub struct PricePopup {
     typing_subs: Vec<Subscription>,
     /// The kind of augment the socket list shows ("Rune"), all when None.
     aug_kind: Option<String>,
+    /// The augment list's filter: the input while typing in it, and the text typed (kept until the list closes).
+    aug_input: Option<Entity<TextInput>>,
+    aug_subs: Vec<Subscription>,
+    aug_query: String,
     _observe: Subscription,
 }
 
@@ -59,15 +63,85 @@ impl PricePopup {
             if this.typing.is_some() && state.read(cx).price.as_ref().is_none_or(|p| p.query.is_none()) {
                 this.stop_typing(false, cx);
             }
+            // The augment list closed: its filter goes with it.
+            let list_open = state.read(cx).price.as_ref().and_then(|p| p.augments.as_ref()).is_some_and(|a| a.open.is_some());
+            if !list_open && (this.aug_input.is_some() || !this.aug_query.is_empty()) {
+                this.stop_aug_filter(cx);
+                this.aug_query.clear();
+            }
             cx.notify()
         });
-        Self { slot, state, typing: None, typing_subs: Vec::new(), aug_kind: None, _observe: observe }
+        Self {
+            slot,
+            state,
+            typing: None,
+            typing_subs: Vec::new(),
+            aug_kind: None,
+            aug_input: None,
+            aug_subs: Vec::new(),
+            aug_query: String::new(),
+            _observe: observe,
+        }
+    }
+
+    /// A click on the augment list's filter: the window takes the keyboard while the player types. Enter, ESC or
+    /// clicking elsewhere gives it back to the game (ESC also clears the text).
+    fn start_aug_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_typing(true, cx);
+        if self.aug_input.is_some() {
+            return;
+        }
+        let hwnd = self.slot.hwnd();
+        native::set_activatable(hwnd, true);
+        if !focus::set_foreground(hwnd) {
+            log::warn!("price check: could not take the keyboard to filter the augments");
+            native::set_activatable(hwnd, false);
+            return;
+        }
+        self.state.update(cx, |s, _| s.game.typing_in = hwnd);
+        let text = self.aug_query.clone();
+        let input = cx.new(|cx| TextInput::new(cx, tr!("Type to filter: name or effect"), text).small());
+        window.focus(&input.focus_handle(cx));
+        self.aug_subs = vec![
+            cx.subscribe(&input, |this, input, ev: &InputEvent, cx| match ev {
+                InputEvent::Changed => {
+                    this.aug_query = input.read(cx).text().to_string();
+                    cx.notify();
+                }
+                InputEvent::Submit => this.stop_aug_filter(cx),
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.stop_aug_filter(cx);
+                }
+            }),
+        ];
+        self.aug_input = Some(input);
+        cx.notify();
+    }
+
+    fn stop_aug_filter(&mut self, cx: &mut Context<Self>) {
+        if self.aug_input.take().is_none() {
+            return;
+        }
+        self.aug_subs.clear();
+        let hwnd = self.slot.hwnd();
+        native::set_activatable(hwnd, false);
+        let game = self.state.update(cx, |s, _| {
+            s.game.typing_in = 0;
+            s.game.hwnd
+        });
+        if focus::foreground_hwnd() == hwnd {
+            focus::set_foreground(game);
+        }
+        cx.notify();
     }
 
     /// A double click on a min or max box: the window takes the keyboard for a moment, to type the number.
     /// Enter (or clicking elsewhere) keeps it, ESC leaves the box as it was; the game gets the keyboard back.
     fn start_typing(&mut self, i: usize, max: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_typing(true, cx);
+        self.stop_aug_filter(cx);
         let Some(f) = self.state.read(cx).price.as_ref().and_then(|p| p.query.as_ref()).and_then(|q| q.filters.get(i))
         else {
             return;
@@ -149,6 +223,10 @@ struct LineCtx {
     /// The kind of augment the socket list shows, and how to pick another.
     aug_kind: Option<String>,
     set_aug_kind: Rc<dyn Fn(Option<String>, &mut App)>,
+    /// The augment list's filter: its input while typing, the text typed, and how to start typing.
+    aug_filter: Option<AnyElement>,
+    aug_query: String,
+    start_aug_filter: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
 /// Click handler that changes the open check (the Search button runs it again).
@@ -359,8 +437,18 @@ fn top_bar(p: &PriceCheck, st: &Entity<Pover>) -> Div {
         ))
 }
 
-/// The item's name and base, centered like the game's tooltip, with its states.
+/// How many items the copied stack holds, when more than one.
+fn stack_size(item: &ParsedItem) -> Option<u32> {
+    item.property("Stack Size")
+        .or_else(|| item.property("Tamanho da Pilha"))
+        .and_then(|v| v.split('/').next())
+        .and_then(|n| n.trim().replace([',', '.'], "").parse::<u32>().ok())
+        .filter(|n| *n > 1)
+}
+
+/// The item's name and base, centered like the game's tooltip, with its states; a stack says how many it holds.
 fn head(item: &ParsedItem, game: Option<&PtDicts>) -> Div {
+    let stack = stack_size(item).map(|n| format!(" × {n}")).unwrap_or_default();
     let color = rarity_color(&item.rarity);
     // A Portuguese client: the names it shows (a rare's own name was never translated).
     let named = |en: &str| game.and_then(|d| d.pt_name(en)).unwrap_or(en).to_string();
@@ -394,7 +482,7 @@ fn head(item: &ParsedItem, game: Option<&PtDicts>) -> Div {
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(color))
-                .child(SharedString::from(named(&item.name))),
+                .child(SharedString::from(format!("{}{stack}", named(&item.name)))),
         )
         .when(!item.base.is_empty() && item.base != item.name, |d| {
             d.child(
@@ -842,38 +930,32 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
                 .child(gutter),
         )
         .child(text)
-        .when_some(score, |d, s| {
+        .child({
+            // The score and the min and max boxes. A line already counted in a DPS, speed or defence line says so
+            // across all three ("in pDPS"): its score would only be a dash, and off its boxes show under the pointer.
             let modifier = matches!(
                 f.section,
                 Section::Prefix | Section::Suffix | Section::Modifier | Section::Implicit | Section::Enchant
             );
-            d.child(score_cell(s, modifier))
-        })
-        .map(|d| {
-            if bounds {
-                // Off, the boxes only show under the pointer: the tag sits over them until then.
-                d.child(
-                    div()
-                        .relative()
-                        .flex_none()
-                        .flex()
-                        .gap(px(6.))
-                        .child(bound_box(i, false, f, lc))
-                        .child(bound_box(i, true, f, lc))
-                        .children(covered.map(|t| {
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(t)
-                                .group_hover("pc-line", |d| d.opacity(0.))
-                        })),
-                )
-            } else {
-                d.child(div().w(px(BOX * 2. + 6.)).flex_none().flex().justify_center().children(covered))
+            let mut right = div().relative().flex_none().flex().items_center().gap(px(6.));
+            if let Some(s) = score {
+                right = right.child(if covered.is_some() { score_cell(None, false) } else { score_cell(s, modifier) });
             }
+            right = if bounds {
+                right.child(bound_box(i, false, f, lc)).child(bound_box(i, true, f, lc))
+            } else {
+                right.child(div().w(px(BOX * 2. + 6.)).flex_none())
+            };
+            right.children(covered.map(|t| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(t)
+                    .when(bounds, |d| d.group_hover("pc-line", |d| d.opacity(0.)))
+            }))
         })
 }
 
@@ -910,9 +992,27 @@ fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -
         if !section.label().is_empty() {
             sec = sec.child(section_label(section.label()));
         }
+        // Properties not searched for sit two to a row under the searched ones: a click picks one (and gives it its
+        // own row, with its min and max).
+        let mut quiet: Vec<usize> = Vec::new();
         while i < filters.len() && filters[i].section == section {
-            sec = sec.child(item_line(i, &filters[i], lc, scored.then(|| scores.get(i).copied().flatten())));
+            let f = &filters[i];
+            let typed = lc.typing.as_ref().is_some_and(|(t, _, _)| *t == i);
+            if is_property(f) && !f.enabled && !typed {
+                quiet.push(i);
+            } else {
+                sec = sec.child(item_line(i, f, lc, scored.then(|| scores.get(i).copied().flatten())));
+            }
             i += 1;
+        }
+        for pair in quiet.chunks(2) {
+            sec = sec.child(
+                div()
+                    .flex()
+                    .px(px(GUTTER / 2.))
+                    .children(pair.iter().map(|&n| quiet_cell(n, &filters[n], lc)))
+                    .when(pair.len() == 1, |d| d.child(div().flex_1())),
+            );
         }
         sections.push(sec);
     }
@@ -929,24 +1029,51 @@ fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -
         .children(sections)
         .child(
             div()
-                .py(px(5.))
+                .py(px(4.))
                 .border_t_1()
                 .border_color(rgb(theme::border()))
                 .flex()
                 .justify_center()
-                .flex_col()
-                .items_center()
                 .child(small(
-                    tr!("Click a line to search for it · scroll over min or max, or double-click it to type"),
+                    if scored {
+                        tr!("Click a line to search for it · wheel or double-click min/max · score: worth to the price")
+                    } else {
+                        tr!("Click a line to search for it · wheel or double-click min or max to change it")
+                    },
                     theme::faint(),
-                ))
-                .when(scored, |d| {
-                    d.child(small(
-                        tr!("Score 0–10: how much a modifier tends to add to the price (—: in DPS or speed)"),
-                        theme::faint(),
-                    ))
-                }),
+                )),
         )
+}
+
+/// A property line not searched for, in half a row: a click searches for it.
+fn quiet_cell(i: usize, f: &Filter, lc: &LineCtx) -> Stateful<Div> {
+    let searchable = f.searchable();
+    let shown = match &lc.game {
+        Some(_) => item_lang::pt_property(&f.text),
+        None => f.text.clone(),
+    };
+    let value_from = shown.find(": ").map(|i| i + 2);
+    let (text_color, value_color) =
+        if searchable { (theme::muted(), theme::text()) } else { (theme::faint(), theme::muted()) };
+    div()
+        .id(("pc-quiet", i))
+        .flex_1()
+        .min_w(px(0.))
+        .min_h(px(20.))
+        .px(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(3.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(rgb(text_color))
+        .child(line_text(&shown, value_from, value_color))
+        .when(searchable, |d| {
+            d.cursor_pointer()
+                .hover(|d| d.bg(rgba(theme::with_alpha(0xffffff, 0.035))).text_color(rgb(theme::text())))
+                .on_click(edit_line(&lc.st, i, |f| f.enabled = true))
+        })
 }
 
 // ---------------------------------------------------------------- a listed item
@@ -976,15 +1103,25 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         div().w_full().flex().justify_center().text_size(px(12.)).text_color(rgb(color)).child(text)
     };
 
-    // Name and base.
-    let mut title = vec![];
+    // Name and base, under a label: this is a listed item, not the copied one.
+    let mut title = vec![
+        div()
+            .w_full()
+            .flex()
+            .justify_center()
+            .pb(px(2.))
+            .text_size(px(9.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(if pinned { theme::accent() } else { theme::faint() }))
+            .child(tr!("LISTING PREVIEW")),
+    ];
     if !it.name.is_empty() {
         title.push(center(named(&it.name), color).font_weight(FontWeight::SEMIBOLD).text_size(px(13.5)));
     }
     if !it.base.is_empty() {
         title.push(center(named(&it.base), color).font_weight(FontWeight::SEMIBOLD));
     }
-    if title.is_empty() {
+    if title.len() == 1 {
         title.push(center(l.name.clone(), color));
     }
     sections.push(section(title));
@@ -1000,7 +1137,9 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         })
         .collect();
     if let Some((total, phys, ele)) = it.dps {
-        let mut parts = vec![format!("DPS {}", format_number(total.round()))];
+        // The total only when it isn't one of its parts already.
+        let one_part = (total - phys).abs() < 0.5 || (total - ele).abs() < 0.5;
+        let mut parts = if one_part { vec![] } else { vec![format!("DPS {}", format_number(total.round()))] };
         if phys > 0.0 {
             parts.push(format!("pDPS {}", format_number(phys.round())));
         }
@@ -1033,6 +1172,7 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         while let Some(line) =
             lines.next_if(|l| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit) == first)
         {
+            // Centered between the tier gutter and as much room on the right, like the item's own lines.
             let mut row = div().flex().items_center().gap(px(5.)).child(
                 div()
                     .w(px(GUTTER))
@@ -1050,21 +1190,24 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
+                    .items_center()
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(rgb(listed_color(line)))
-                    .children(
-                        line.text
-                            .split('\n')
-                            .map(|t| div().child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))),
-                    ),
+                    .children(line.text.split('\n').enumerate().map(|(n, t)| {
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .justify_center()
+                            .items_center()
+                            .gap(px(5.))
+                            .child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))
+                            .when(n == 0, |d| d.children(line.origin.map(|o| tag(o, listed_color(line)))))
+                    })),
             );
-            if let Some(origin) = line.origin {
-                row = row.child(tag(origin, listed_color(line)));
-            }
-            rows.push(row);
+            rows.push(row.child(div().w(px(GUTTER)).flex_none()));
         }
-        sections.push(div().flex().flex_col().py(px(4.)).pr(px(8.)).children(rows));
+        sections.push(div().flex().flex_col().py(px(4.)).children(rows));
     }
     if it.sockets > 0 {
         let s =
@@ -1153,7 +1296,7 @@ pub(crate) fn augment_color(kind: &str) -> u32 {
 
 /// The item's sockets: click one to put another augment in it (or none), and the price check searches the item as
 /// it would be with it.
-fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &LineCtx) -> Div {
+fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &mut LineCtx) -> Div {
     let sockets = a.picks.iter().enumerate().map(|(n, pick)| {
         let aug = pick.and_then(|i| augment::all().get(i));
         let (name, color) = match aug {
@@ -1202,9 +1345,9 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
             .children(note),
     );
     if let Some(socket) = a.open {
-        let entry = |key: usize, name: String, color: u32, effect: String, level: String, pick: Option<usize>| {
+        let entry = |key: usize, name: String, color: u32, effect: String, pick: Option<usize>| {
             let current = a.picks.get(socket).copied().flatten() == pick;
-            // Name and level on a line, the whole effect under it (no word cut off).
+            // The name, and the whole effect under it (no word cut off).
             div()
                 .id(("pc-aug", key))
                 .flex()
@@ -1215,14 +1358,7 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
                 .cursor_pointer()
                 .when(current, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
                 .hover(|d| d.bg(rgb(theme::panel_hi())))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(color)).child(name))
-                        .child(small(level, theme::faint()).flex_none()),
-                )
+                .child(div().text_size(px(11.5)).text_color(rgb(color)).child(name))
                 .when(!effect.is_empty(), |d| d.child(small(effect, theme::muted())))
                 .on_click(act(st, move |s, cx| s.price_set_augment(Some(socket), pick, cx)))
         };
@@ -1237,18 +1373,28 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
             }
         }
         let shown_kind = lc.aug_kind.clone().filter(|k| kinds.contains(k));
-        let mut list = vec![
-            entry(0, tr!("Empty socket").into(), theme::faint(), String::new(), String::new(), None).into_any_element(),
-        ];
-        let mut last_kind: Option<&str> = None;
+        let query = lc.aug_query.trim().to_lowercase();
+        let mut list = Vec::new();
+        if query.is_empty() {
+            list.push(entry(0, tr!("Empty socket").into(), theme::faint(), String::new(), None).into_any_element());
+        }
+        // A heading per kind, and under it one per level (the level an item needs to take them), so the rows don't
+        // all repeat it.
+        let mut last: Option<(&str, Option<u32>)> = None;
         let mut count = 0;
         for &i in &choices {
             let x = &augment::all()[i];
             if shown_kind.as_ref().is_some_and(|k| *k != x.kind) {
                 continue;
             }
-            if last_kind != Some(x.kind.as_str()) {
-                last_kind = Some(x.kind.as_str());
+            let effect = augment::lines_on(x, item_class).join(" · ");
+            if !query.is_empty()
+                && !x.name.to_lowercase().contains(&query)
+                && !effect.to_lowercase().contains(&query)
+            {
+                continue;
+            }
+            if last.map(|(k, _)| k) != Some(x.kind.as_str()) {
                 list.push(
                     div()
                         .px(px(6.))
@@ -1261,11 +1407,55 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
                         .into_any_element(),
                 );
             }
+            if last != Some((x.kind.as_str(), x.level))
+                && let Some(lv) = x.level
+            {
+                list.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(6.))
+                        .pt(px(3.))
+                        .child(small(tr!("Level {}", lv), theme::faint()).text_size(px(10.)))
+                        .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
+                        .into_any_element(),
+                );
+            }
+            last = Some((x.kind.as_str(), x.level));
             count += 1;
-            let effect = augment::lines_on(x, item_class).join(" · ");
-            let level = x.level.map(|l| tr!("lv {}", l)).unwrap_or_default();
-            list.push(entry(i + 1, x.name.clone(), augment_color(&x.kind), effect, level, Some(i)).into_any_element());
+            list.push(entry(i + 1, x.name.clone(), augment_color(&x.kind), effect, Some(i)).into_any_element());
         }
+        if count == 0 {
+            list.push(small(tr!("No augment matches"), theme::faint()).px(px(6.)).py(px(4.)).into_any_element());
+        }
+        // Typing narrows the list (a click on the box takes the keyboard for it).
+        let filter_box = match lc.aug_filter.take() {
+            Some(input) => div().flex_1().min_w(px(0.)).child(input).into_any_element(),
+            None => {
+                let start = lc.start_aug_filter.clone();
+                let empty = lc.aug_query.is_empty();
+                div()
+                    .id("pc-aug-filter")
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h(px(22.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(rgb(theme::border_hi()))
+                    .bg(rgb(theme::panel()))
+                    .text_size(px(11.5))
+                    .text_color(rgb(if empty { theme::faint() } else { theme::text() }))
+                    .cursor_text()
+                    .hover(|d| d.border_color(rgb(theme::accent_dim())))
+                    .child(if empty { tr!("Type to filter: name or effect").to_string() } else { lc.aug_query.clone() })
+                    .on_click(move |_, window, cx| start(window, cx))
+                    .into_any_element()
+            }
+        };
         let chip_for = |key: usize, label: String, kind: Option<String>| {
             let on = shown_kind == kind;
             let set = lc.set_aug_kind.clone();
@@ -1292,6 +1482,7 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
                     .border_color(rgb(theme::border_hi()))
                     .bg(rgb(theme::card()))
                     .shadow_lg()
+                    .child(div().flex().px(px(3.)).pb(px(4.)).child(filter_box))
                     .child(div().flex().flex_wrap().gap(px(4.)).px(px(3.)).pb(px(4.)).children(kind_chips))
                     .child(div().id("pc-aug-list").max_h(px(260.)).overflow_y_scroll().flex().flex_col().children(list))
                     .child(
@@ -1300,7 +1491,14 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &Line
                             .pt(px(3.))
                             .border_t_1()
                             .border_color(rgb(theme::border()))
-                            .child(small(tr!("{} augments · scroll for more", count), theme::faint())),
+                            .child(small(
+                                if count > 8 {
+                                    tr!("{} augments · scroll for more", count)
+                                } else {
+                                    tr!("{} augments", count)
+                                },
+                                theme::faint(),
+                            )),
                     ),
             )
             .with_priority(1),
@@ -1538,7 +1736,10 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             ],
         ));
     }
-    let cycles = |label: String| format!("{label} ▾");
+    // Outlined, with a check: a filter the search applies (whether it was changed or is the default). The chips a
+    // click moves to the next value say so with ▾.
+    let cycles = |label: String, on: bool| if on { format!("✓ {label} ▾") } else { format!("{label} ▾") };
+    let applied = |label: &str, on: bool| if on { format!("✓ {label}") } else { label.to_string() };
     if q.name.is_none() && q.rarity.is_some_and(|r| r != "unique") {
         let rarity = match q.rarity {
             Some("rare") => tr!("Rare only"),
@@ -1548,7 +1749,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         };
         opts = opts.child(choice(
             "pc-rarity",
-            cycles(rarity.to_string()),
+            cycles(rarity.to_string(), q.rarity != Some("nonunique")),
             q.rarity != Some("nonunique"),
             edit(st, |p| {
                 if let Some(q) = &mut p.query {
@@ -1570,7 +1771,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     opts = opts
         .child(choice(
             "pc-corr",
-            cycles(corrupted.to_string()),
+            cycles(corrupted.to_string(), q.corrupted.is_some()),
             q.corrupted.is_some(),
             edit(st, |p| {
                 if let Some(q) = &mut p.query {
@@ -1584,26 +1785,26 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ))
         .child(choice(
             "pc-status",
-            cycles(p.status.label().to_string()),
+            cycles(p.status.label().to_string(), true),
             true,
             edit(st, |p| p.status = next(&ListingStatus::ALL, p.status)),
         ))
         .child(choice(
             "pc-listed",
-            cycles(tr!("Listed: {}", p.listed.label().to_lowercase())),
+            cycles(tr!("Listed: {}", p.listed.label().to_lowercase()), p.listed != ListedWithin::AnyTime),
             p.listed != ListedWithin::AnyTime,
             edit(st, |p| p.listed = next(&ListedWithin::ALL, p.listed)),
         ))
         .child(choice(
             "pc-priced",
-            cycles(tr!("Priced in {}", p.priced.label().to_lowercase())),
+            cycles(tr!("Priced in {}", p.priced.label().to_lowercase()), p.priced != PricedIn::Any),
             p.priced != PricedIn::Any,
             edit(st, |p| p.priced = next(&PricedIn::ALL, p.priced)),
         ));
     if q.has_quality20() {
         opts = opts.child(choice(
             "pc-q20",
-            tr!("At 20% quality"),
+            applied(tr!("At 20% quality"), q.at_quality20),
             q.at_quality20,
             edit(st, |p| {
                 let spread = p.spread as f64 / 100.0;
@@ -1616,7 +1817,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     for (t_i, t) in q.toggles.iter().enumerate() {
         opts = opts.child(choice(
             ("pc-toggle", t_i),
-            toggle_label(t.label),
+            applied(toggle_label(t.label), t.enabled),
             t.enabled,
             edit(st, move |p| {
                 if let Some(t) = p.query.as_mut().and_then(|q| q.toggles.get_mut(t_i)) {
@@ -1780,7 +1981,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .flex_none()
                     .flex()
                     .justify_end()
-                    .children(l.ilvl.map(|lv| small(format!("i{lv}"), theme::faint()))),
+                    .children(l.ilvl.map(|lv| small(lv.to_string(), theme::muted()))),
             )
             .when(l.corrupted, |d| d.child(small("corr.", theme::danger())))
             .child(
@@ -1838,11 +2039,30 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     }
     // The filters changed since: these are the last search's, dimmed until it's made again.
     let stale = p.dirty;
+    // Column names over the rows, at the rows' widths.
+    let head = |label: &'static str, w: Option<f32>, end: bool| {
+        let d = small(label, theme::faint()).text_size(px(10.));
+        match w {
+            Some(w) => d.w(px(w)).flex_none().flex().when(end, |d| d.justify_end()),
+            None => d.flex_1().min_w(px(0.)),
+        }
+    };
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(4.))
+        .child(head(if stale { tr!("From the last search") } else { tr!("Price") }, Some(78. + 8. + 58.), false))
+        .child(div().w(px(6.)).flex_none())
+        .child(head(tr!("Seller"), None, false))
+        .child(head(tr!("ilvl"), Some(30.), true))
+        .child(head(tr!("Listed"), Some(34.), true))
+        .child(div().w(px(64.)).flex_none());
     div()
         .flex()
         .flex_col()
         .gap(px(2.))
-        .when(stale, |d| d.child(small(tr!("From the last search"), theme::faint())))
+        .child(header)
         .child(div().when(stale, |d| d.opacity(0.5)).child(list))
 }
 
@@ -1911,14 +2131,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             sub.push(tr!("cheapest {}: {} – {} {}", cheapest.len(), format_number(lo), format_number(hi), unit));
         }
         // The stack copied, at the cheapest rate: what it's worth without the sum to do.
-        let stack = p
-            .item
-            .property("Stack Size")
-            .or_else(|| p.item.property("Tamanho da Pilha"))
-            .and_then(|v| v.split('/').next())
-            .and_then(|n| n.trim().replace([',', '.'], "").parse::<u32>().ok())
-            .filter(|n| *n > 1);
-        if let Some(n) = stack {
+        if let Some(n) = stack_size(&p.item) {
             left = left.child(small(
                 tr!(
                     "Your stack: {} × {} {} = {} {}",
@@ -1998,7 +2211,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     } else {
                         tr!("{} for {} · stock {}", format_number(o.pay), format_number(o.get), o.stock)
                     },
-                    theme::muted(),
+                    theme::text(),
                 ))
                 .child(dot(status_color(o.status)))
                 .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
@@ -2087,7 +2300,25 @@ impl Render for PricePopup {
             (*i, *max, box_el)
         });
         let me2 = me.clone();
+        let me3 = me.clone();
+        let aug_filter = self.aug_input.as_ref().map(|input| {
+            div()
+                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                    if ev.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        this.aug_query.clear();
+                        this.stop_aug_filter(cx);
+                    }
+                }))
+                .child(input.clone())
+                .into_any_element()
+        });
         let mut lc = LineCtx {
+            aug_filter,
+            aug_query: self.aug_query.clone(),
+            start_aug_filter: Rc::new(move |window, cx| {
+                let _ = me3.update(cx, |this, cx| this.start_aug_filter(window, cx));
+            }),
             st: st.clone(),
             type_bound: Rc::new(move |i, max, window, cx| {
                 let _ = me.update(cx, |this, cx| this.start_typing(i, max, window, cx));

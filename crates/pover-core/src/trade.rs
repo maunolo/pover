@@ -456,6 +456,11 @@ fn dps_number(v: f64) -> String {
     t.strip_suffix(".0").map(str::to_string).unwrap_or(t)
 }
 
+/// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
+fn damage_text(label: &str, hits: &str, field: &str, dps: f64) -> String {
+    format!("{label}: {hits} · {} {}", dps_number(dps), if field == "pdps" { "pDPS" } else { "eDPS" })
+}
+
 /// The physical damage ranges of a weapon ("40-80"), each end times `factor`.
 fn physical_hits(item: &ParsedItem, factor: f64) -> String {
     let num = |t: &str| {
@@ -986,7 +991,12 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         if total > 0.0 {
             // Each damage type that makes a real share of the DPS (both on a mixed weapon).
             let (p_on, e_on) = (rare && p >= total * 0.15, rare && e >= total * 0.15);
-            props.push(prop("equipment_filters", "dps", "DPS", total, rare && !p_on && !e_on));
+            // The total only when it adds up more than one part: on a purely physical (or elemental) weapon it
+            // would repeat the line under it.
+            let parts = [p, e, c].iter().filter(|v| **v > 0.0).count();
+            if parts > 1 || c > 0.0 {
+                props.push(prop("equipment_filters", "dps", "DPS", total, rare && !p_on && !e_on));
+            }
             let ranges = |elemental: bool| {
                 let mut out = Vec::new();
                 for (label, value) in &item.properties {
@@ -1007,9 +1017,10 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 let mut f = prop("equipment_filters", field, label, value, on);
                 let parts = ranges(elemental);
                 if !parts.is_empty() {
+                    // The game's own line ("Physical Damage: 43-80"), with the DPS the filter searches after it.
                     let values: Vec<&str> = parts.iter().map(|(_, v)| v.as_str()).collect();
-                    // "hit": a parenthesis means a roll range everywhere else in the window.
-                    f.text = format!("{label}: {} · {}", dps_number(value), crate::tr!("hit {}", values.join(", ")));
+                    let damage = if parts.len() == 1 { parts[0].0.as_str() } else { "Elemental Damage" };
+                    f.text = damage_text(damage, &values.join(", "), field, value);
                     used.extend(parts.into_iter().map(|(l, _)| l));
                 }
                 props.push(f);
@@ -1281,15 +1292,14 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 let label = f.text.split_once(": ").map_or(f.label.as_str(), |(l, _)| l);
                 // DPS with its tenth, as without the quality (the min under it reads as the value's floor); the physical
                 // hit raised as the DPS is.
-                let mut shown =
-                    if matches!(*field, "pdps" | "dps") { dps_number(raised) } else { format_number(raised) };
-                if *field == "pdps" {
-                    let hits = physical_hits(item, raised / v);
-                    if !hits.is_empty() {
-                        shown = format!("{shown} · {}", crate::tr!("hit {}", hits));
-                    }
-                }
-                let text = crate::tr!("{}: {} (at 20% quality)", label, shown);
+                let shown = if matches!(*field, "pdps" | "dps") { dps_number(raised) } else { format_number(raised) };
+                let hits = if *field == "pdps" { physical_hits(item, raised / v) } else { String::new() };
+                let line = if hits.is_empty() {
+                    format!("{label}: {shown}")
+                } else {
+                    damage_text(label, &hits, "pdps", raised)
+                };
+                let text = crate::tr!("{} (at 20% quality)", line);
                 f.quality_swap = Some((raised, text));
             }
         }
@@ -2075,8 +2085,8 @@ Corrupted";
         let by_text = |t: &str| q.filters.iter().find(|f| f.text.starts_with(t)).unwrap();
         assert_eq!(by_text("Adds 10(8-12) to 20(18-22) Physical").covered_by, Some("pDPS"));
         assert_eq!(by_text("12(11-13)% increased Attack Speed").covered_by, Some("speed"));
-        assert_eq!(prop("pdps").text, "Physical DPS: 72 · hit 40-80");
-        assert_eq!(prop("edps").text, "Elemental DPS: 18 · hit 10-20");
+        assert_eq!(prop("pdps").text, "Physical Damage: 40-80 · 72 pDPS");
+        assert_eq!(prop("edps").text, "Cold Damage: 10-20 · 18 eDPS");
         assert_eq!(q.corrupted, Some(true));
         let body = q.search_body(ListingStatus::Online);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 64.0);
@@ -2123,7 +2133,7 @@ Corrupted";
         assert!(q.has_quality20());
         assert_eq!(
             prop(&q, "pdps").quality_swap,
-            Some((76.5, "Physical DPS: 76.5 · hit 43-85 (at 20% quality)".into()))
+            Some((76.5, "Physical Damage: 43-85 · 76.5 pDPS (at 20% quality)".into()))
         );
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
@@ -2132,7 +2142,7 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical DPS: 76.5 · hit 43-85 (at 20% quality)")
+            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76.5 pDPS (at 20% quality)")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
@@ -2140,7 +2150,7 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(72.0), Some(64.0), "Physical DPS: 72 · hit 40-80")
+            (Some(72.0), Some(64.0), "Physical Damage: 40-80 · 72 pDPS")
         );
 
         // Corrupted: no more quality.

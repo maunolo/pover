@@ -4,7 +4,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, px, relative, rgb, rgba,
 };
 use pover_core::atlas::{LEVEL_FILTERS, boss_label, format_mss};
 use pover_core::config::{BuilderPicks, MapInfoConfig, SavedSearch, WaystonePicks};
@@ -120,6 +120,27 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
     }))
 }
 
+/// Three marks that can't be given (skulls of a waystone property, stars of a line Pover doesn't know): faded, at the
+/// same place and size as the buttons, with why on hover.
+fn muted_marks(id: String, mark: &'static str, w: f32, size: f32, why: &'static str) -> Stateful<Div> {
+    div()
+        .id(ElementId::Name(id.into()))
+        .flex()
+        .gap(px(1.))
+        .opacity(0.3)
+        .children((0..3).map(|_| {
+            div()
+                .w(px(w))
+                .flex()
+                .justify_center()
+                .text_size(px(size))
+                .font_family(theme::FONT_SYMBOL)
+                .text_color(rgb(theme::faint()))
+                .child(mark)
+        }))
+        .tooltip(tip(vec![why.into()]))
+}
+
 impl MainWindow {
     /// Changes the waystone settings and saves them.
     pub(crate) fn edit_maps(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut MapInfoConfig)) {
@@ -198,7 +219,8 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .pb(px(30.))
-            .child(div().flex().items_start().gap(px(8.)).child(avoid).child(find))
+            // The two cards as tall as each other (stretched), the caption under both.
+            .child(div().flex().gap(px(8.)).child(avoid).child(find))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                 "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
             )))
@@ -713,22 +735,31 @@ impl MainWindow {
                                     div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(e)
                                 })),
                         )
-                        // A waystone property only helps: no skulls to give, said in words.
+                        // A waystone property only helps: the skulls are there, faded, and say why on hover.
                         .child(div().w(px(58.)).flex_none().child(if prop {
-                            div()
-                                .id(ElementId::Name(format!("norisk:{id}").into()))
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::faint()))
-                                .child(tr!("no risk"))
-                                .tooltip(tip(vec![tr!("Waystone properties only help: rate them under Find.").into()]))
-                                .into_any_element()
+                            muted_marks(
+                                format!("norisk:{id}"),
+                                "☠",
+                                18.,
+                                16.,
+                                tr!("Waystone properties only help: rate them under Find."),
+                            )
+                            .into_any_element()
                         } else {
                             skull_buttons(&id, sk, cx).into_any_element()
                         }))
+                        // Lines Pover doesn't know can't be searched for: their stars faded, the same way.
                         .child(div().w(px(52.)).flex_none().child(if id == "000" {
-                            div().text_color(rgb(theme::faint())).child("—")
+                            muted_marks(
+                                format!("nofind:{id}"),
+                                "☆",
+                                16.,
+                                13.,
+                                tr!("Modifiers Pover doesn't know can't be searched for: rate their risk only."),
+                            )
+                            .into_any_element()
                         } else {
-                            star_buttons(&id, st, cx)
+                            star_buttons(&id, st, cx).into_any_element()
                         }))
                         .child(
                             div()
@@ -742,8 +773,9 @@ impl MainWindow {
                                     d.child(
                                         div()
                                             .id(ElementId::Name(format!("eye:{id}").into()))
+                                            .px(px(6.))
                                             .text_color(rgb(theme::faint()))
-                                            .child(tr!("always"))
+                                            .child(tr!("◉ Always"))
                                             .tooltip(tip(vec![tr!("Waystone properties always show.").into()])),
                                     )
                                 })
@@ -859,7 +891,15 @@ impl MainWindow {
             } else {
                 (profiles::names::<Farm>(&cfg), cfg.farm_profile.clone())
             };
-            div().flex().flex_wrap().gap(px(4.)).children(names.into_iter().enumerate().map(|(n, name)| {
+            // Said what they are: the profile the search is built from, switched here as in Profiles.
+            let what = if risk { tr!("Risk profile") } else { tr!("Farm profile") };
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(12.)).mr(px(4.)).child(what))
+                .children(names.into_iter().enumerate().map(|(n, name)| {
                 let on = name == active;
                 choice(
                     ElementId::Name(format!("sp:{risk}:{n}").into()),
@@ -882,15 +922,18 @@ impl MainWindow {
         let skull_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
                 ("sk", n as usize),
-                // A count, readable at a glance: "☠ 2+" (3 is the most a modifier has).
-                if n < 3 { format!("☠ {n}+") } else { format!("☠ {n}") },
+                // A count, said in words: "☠ 2+ skulls" (3 is the most a modifier has).
+                match n {
+                    1 => tr!("☠ 1+ skull").to_string(),
+                    2 => tr!("☠ 2+ skulls").to_string(),
+                    _ => tr!("☠ 3 skulls").to_string(),
+                },
                 o.avoid_skulls == n,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.avoid_skulls = n);
                 }),
             )
             .font_family(theme::FONT_SYMBOL)
-            .text_size(px(14.))
         }));
         let star_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
@@ -1027,9 +1070,17 @@ impl MainWindow {
         }));
         let text = result.text.clone();
         let empty = text.is_empty();
-        // Like the other builders' searches: its length and Copy at the top right, always in view.
+        // Like the other builders' searches: its length and Copy at the top right, always in view. As there, Save is
+        // the accent button and Copy the plain one (only alone, without the save row, is Copy the accent one).
         let copy = if empty {
             button("s-copy", tr!("Copy"), |_, _, _| {}).opacity(0.5).into_any_element()
+        } else if extra.is_some() {
+            button(
+                "s-copy",
+                if len > SEARCH_LIMIT { tr!("Copy anyway") } else { tr!("Copy") },
+                cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
+            )
+            .into_any_element()
         } else {
             primary_button(
                 "s-copy",
@@ -1106,7 +1157,7 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .pb(px(30.))
-            .child(div().flex().items_start().gap(px(8.)).child(avoid_box).child(find_box))
+            .child(div().flex().gap(px(8.)).child(avoid_box).child(find_box))
             .child(result_box)
     }
 
@@ -1189,7 +1240,7 @@ impl MainWindow {
                         ))
                     })
                     .when(editing.is_none(), |d| {
-                        d.child(button(
+                        d.child(primary_button(
                             "ws-save",
                             tr!("Save"),
                             cx.listener(|this, _, _, cx| this.waystone_save(false, cx)),
@@ -1489,9 +1540,47 @@ impl MainWindow {
                     )
                     .child(numbers(&stats))
                     .child(if stats.runs == 0 {
-                        div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                            "No map run recorded yet. Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here."
-                        ))
+                        // What will be here, faded: the two lists with blank rows, under what fills them.
+                        let blank = |title: &'static str, value: &'static str| {
+                            div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(5.)).child(section_title(title)).children(
+                                [0.62f32, 0.48, 0.55, 0.4, 0.5].into_iter().map(move |w| {
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(div().flex_1().child(
+                                            div().h(px(9.)).w(relative(w)).rounded(px(3.)).bg(rgb(theme::border_hi())),
+                                        ))
+                                        .child(
+                                            div()
+                                                .font_family(theme::FONT_MONO)
+                                                .text_size(px(11.))
+                                                .text_color(rgb(theme::faint()))
+                                                .child(value),
+                                        )
+                                }),
+                            )
+                        };
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                                "No map run recorded yet. Run a map to start: Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here."
+                            )))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(16.))
+                                    .p(px(10.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_dashed()
+                                    .border_color(rgb(theme::border_hi()))
+                                    .opacity(0.6)
+                                    .child(blank(tr!("Slowest maps"), "m:ss"))
+                                    .child(blank(tr!("Deadliest maps"), "%")),
+                            )
                     } else {
                         div()
                             .flex()

@@ -17,7 +17,7 @@ use pover_core::mod_regex::{
 use pover_core::tr;
 
 use crate::theme;
-use crate::ui::builder::{group_name, pick_line};
+use crate::ui::builder::{group_name, pick_chips, pick_line};
 use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
 use crate::ui::widgets::{button, chip, choice, icon_choice, link, panel, primary_button, regex_text, section_title};
@@ -34,6 +34,8 @@ pub(crate) struct ModRegexState {
     pub sels: HashMap<ModKind, ModSelection>,
     /// Saved search opened here, with its builder: Update replaces it.
     pub editing: Option<(ModKind, String)>,
+    /// Every pick is shown as a chip, not only the first ones.
+    pub chips_all: bool,
 }
 
 impl ModRegexState {
@@ -452,7 +454,7 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         ElementId::Name(format!("mrg:{generation}").into()),
-                        if all_on { tr!("None") } else { tr!("All") },
+                        if all_on { tr!("Select none") } else { tr!("Select all") },
                         cx.listener(move |this, _, _, cx| {
                             this.pages.mod_regex.sel_mut(kind).toggle_group(&group);
                             cx.notify();
@@ -515,20 +517,22 @@ impl MainWindow {
         for r in kind.rarities().iter().filter(|r| sel.rarity.iter().any(|x| x == r.id)) {
             chips.push((format!("r:{}", r.id), r.name(lang()).into(), crate::ui::item::rarity_color(r.en)));
         }
+        // Conditions in plain text colour: blue is the Magic rarity's.
         if sel.min_uses > 0 {
-            chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::info()));
+            chips.push(("uses".into(), tr!("Uses left ≥ {}", sel.min_uses), theme::text()));
         }
         if sel.min_item_level > 0 {
-            chips.push(("ilvl".into(), tr!("Item level ≥ {}", sel.min_item_level), theme::info()));
+            chips.push(("ilvl".into(), tr!("Item level ≥ {}", sel.min_item_level), theme::text()));
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
             let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
             chips.push((format!("m:{}", l.key), text, theme::muted()));
         }
-        // Many picks scroll in their own box: the search, Copy and Save stay in view under them.
-        let chips = div().id("mr-chips").max_h(px(150.)).overflow_y_scroll().flex().flex_wrap().gap(px(4.)).children(
-            chips.into_iter().map(|(id, text, color)| {
+        // Many picks: the first ones and "+N more", so the search, Copy and Save stay in view under them.
+        let chips = chips
+            .into_iter()
+            .map(|(id, text, color)| {
                 // A long modifier wraps inside the panel.
                 chip(format!("{text}  ✕"), color)
                     .max_w_full()
@@ -536,6 +540,15 @@ impl MainWindow {
                     .cursor_pointer()
                     .hover(|d| d.text_color(rgb(theme::text())))
                     .on_click(cx.listener(move |this, _, _, cx| this.mr_remove(kind, &id, cx)))
+            })
+            .collect();
+        let chips = pick_chips(
+            "mr-chips",
+            chips,
+            self.pages.mod_regex.chips_all,
+            cx.listener(|this, _, _, cx| {
+                this.pages.mod_regex.chips_all = !this.pages.mod_regex.chips_all;
+                cx.notify();
             }),
         );
 
@@ -616,7 +629,11 @@ impl MainWindow {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(theme::danger()))
-                            .child(tr!("Too long for the game's search box: pick fewer modifiers or bases.")),
+                            .child(tr!(
+                                "{} characters over the game's {}: take out a modifier or a base.",
+                                search.len().saturating_sub(SEARCH_LIMIT),
+                                SEARCH_LIMIT
+                            )),
                     )
                 })
         };

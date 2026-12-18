@@ -211,6 +211,13 @@ impl Pover {
         self.config_changed(cx);
     }
 
+    /// The strip's quick switch: tags under one exalted orb hidden, or every tag shown.
+    pub fn stash_toggle_min(&mut self, cx: &mut Context<Self>) {
+        let min = &mut self.config.stash.min;
+        *min = if *min > 0.0 { 0.0 } else { 1.0 };
+        self.config_changed(cx);
+    }
+
     /// The poe.ninja tables the tab shown is priced from.
     fn stash_load_prices(&mut self, cx: &mut Context<Self>) {
         let tabs = StashTabs::get();

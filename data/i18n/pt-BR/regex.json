@@ -256,5 +256,14 @@
   "Saved as \"{}\" unless you type a name.": "Salva como \"{}\" se você não digitar um nome.",
   "Tower & Crest Shields, Targes": "Escudos (torre e brasão) e Tarjas",
   "+ other types": "+ outros tipos",
-  "Editing \"{}\": Save keeps the changes, Cancel puts it back as it was": "Editando \"{}\": Salvar mantém as mudanças, Cancelar volta como estava"
+  "Editing \"{}\": Save keeps the changes, Cancel puts it back as it was": "Editando \"{}\": Salvar mantém as mudanças, Cancelar volta como estava",
+  "Show fewer": "Mostrar menos",
+  "{} characters over the game's {}: the game would cut the end off. Take out a pick or a type, or split it into a search per type.": "{} caracteres acima dos {} do jogo: o jogo cortaria o final. Tire uma escolha ou um tipo, ou divida em uma busca por tipo.",
+  "{} characters over the game's {}: the game would cut the end off. Take out a pick, or set the levels to any.": "{} caracteres acima dos {} do jogo: o jogo cortaria o final. Tire uma escolha, ou deixe os níveis em qualquer.",
+  "Split into separate": "Dividir em separadas",
+  "Also on the others": "Também nos outros",
+  "{} characters over the game's {}: take out a modifier or a base.": "{} caracteres acima dos {} do jogo: tire um modificador ou uma base.",
+  "Select none": "Desmarcar todos",
+  "Select all": "Marcar todos",
+  "+ Level of skills": "+ Nível de habilidades"
 }

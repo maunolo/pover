@@ -27,12 +27,13 @@ pub const MAP_PROPS: [(&str, &str); 6] = [
 ];
 
 /// Properties shown in the summary.
-const SUMMARY_PROPS: [&str; 8] = [
+const SUMMARY_PROPS: [&str; 9] = [
     "Item Quantity",
     "Item Rarity",
     "Monster Pack Size",
     "Pack Size",
     "Monster Rarity",
+    "Rare Monsters",
     "Monster Effectiveness",
     "Waystone Drop Chance",
     "Revives Available",
@@ -271,7 +272,12 @@ impl<'a> MapMatcher<'a> {
                 .properties
                 .iter()
                 .filter(|(l, _)| SUMMARY_PROPS.contains(&l.as_str()))
-                .map(|(l, v)| SummaryStat { prop: l.clone(), value: v.clone(), ok: None })
+                // Two wordings of one property: kept under one name, so a star on it counts either way.
+                .map(|(l, v)| SummaryStat {
+                    prop: if l == "Rare Monsters" { "Monster Rarity".into() } else { l.clone() },
+                    value: v.clone(),
+                    ok: None,
+                })
                 .collect(),
             mods: Vec::new(),
             unknown: Vec::new(),

@@ -143,6 +143,7 @@ impl MainWindow {
             records.sort_by(|a, b| worth(b).unwrap_or(-1.0).total_cmp(&worth(a).unwrap_or(-1.0)));
         }
         let hotkey = s.config.hotkeys.price_check.clone();
+        let league = s.league();
         let page = div().id("history-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
 
         let clear_armed = self.armed("history-clear");
@@ -152,7 +153,10 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Price checks")))
-            .when(total > 0, |d| d.child(chip(total.to_string(), theme::muted())))
+            // How many are kept, and the most there can be: the oldest go past it.
+            .when(total > 0, |d| {
+                d.child(chip(tr!("{} of {} kept", total, pover_core::price_log::KEEP), theme::muted()))
+            })
             .child(div().flex_1())
             .when(total > 0, |d| {
                 d.child(
@@ -236,7 +240,7 @@ impl MainWindow {
                 last_day = day;
             }
             let open = self.pages.history_open.contains(&r.id);
-            list = list.child(self.history_row(&r, open, &st, cx));
+            list = list.child(self.history_row(&r, open, &league, &st, cx));
         }
         page.child(list)
     }
@@ -245,6 +249,7 @@ impl MainWindow {
         &self,
         r: &PriceRecord,
         open: bool,
+        league: &str,
         st: &gpui::Entity<crate::state::Pover>,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -259,8 +264,13 @@ impl MainWindow {
         if let Some(l) = r.item_level {
             about.push(format!("iLvl {l}"));
         }
-        about.push(r.league.clone());
+        // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
+        let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
+        // A bulk check prices one of the currency: "each" says so, first.
+        if r.bulk && r.value.is_some() {
+            facts.push(small(tr!("each"), theme::muted()));
+        }
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
         }
@@ -304,21 +314,7 @@ impl MainWindow {
             .py(px(6.))
             .cursor_pointer()
             .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.7))))
-            // The whole row opens its details; the arrow first, in a button's box where the eye starts, says so.
-            .child(
-                div()
-                    .size(px(22.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(rgb(if open { theme::accent() } else { theme::border_hi() }))
-                    .text_size(px(13.))
-                    .text_color(rgb(if open { theme::accent() } else { theme::text() }))
-                    .child(if open { "▾" } else { "▸" }),
-            )
+            // The whole row opens its details (a chevron at its end says so).
             .child(
                 div()
                     .w(px(38.))
@@ -349,7 +345,8 @@ impl MainWindow {
                                     .text_color(rgb(rarity_color(&r.rarity)))
                                     .child(r.name.clone()),
                             )
-                            .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::accent()).text_size(px(9.5)))),
+                            .when(r.bulk, |d| d.child(chip(tr!("bulk"), theme::accent()).text_size(px(9.5))))
+                            .children(other_league.map(|l| chip(l, theme::warn()).text_size(px(9.5)))),
                     )
                     .child(small(about.join(" · "), theme::faint()).truncate()),
             )
@@ -360,22 +357,15 @@ impl MainWindow {
                     .flex_col()
                     .items_end()
                     .gap(px(1.))
-                    // A price in large type; no price ("nothing listed", "private league") as a quiet tag.
+                    // A price in large type, its right edge on the same line as every row's; no price ("nothing
+                    // listed", "private league") as a quiet tag.
                     .child(if r.value.is_some() {
-                        // A bulk check prices one of the currency: "each" says so.
                         div()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(value_color))
-                                    .child(r.value_label()),
-                            )
-                            .when(r.bulk, |d| d.child(small(tr!("each"), theme::muted())))
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(value_color))
+                            .child(r.value_label())
                     } else {
                         chip(r.value_label(), theme::muted())
                     })
@@ -392,6 +382,16 @@ impl MainWindow {
                         cx.stop_propagation();
                         del.update(cx, |s, cx| s.delete_price_record(id, cx));
                     })),
+            )
+            .child(
+                div()
+                    .w(px(14.))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .text_size(px(14.))
+                    .text_color(rgb(if open { theme::accent() } else { theme::faint() }))
+                    .child(if open { "▾" } else { "›" }),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.history_open.remove(&id) {
@@ -412,21 +412,44 @@ impl MainWindow {
             } else {
                 r.lines.iter().map(|l| searched_line(l)).collect()
             };
-            // The date only when the day heading doesn't already say it.
-            let old = now_ms().saturating_sub(r.at) > 2 * 86_400_000 || self.pages.history_by_value;
+            // What the search was: its lines (the item's roll, then the bound asked for), where and when, the
+            // estimate's range, and the same search again.
+            let mut search = vec![tr!("Checked {}", crate::win32::shell::date_time(r.at))];
+            if !r.league.is_empty() {
+                search.push(tr!("in {}", r.league));
+            }
+            if let Some(range) = r.range_label() {
+                search.push(tr!("estimate {}", range));
+            }
+            let url = r.url.clone();
             row = row.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(3.))
-                    .pl(px(84.))
+                    .pl(px(56.))
                     .pr(px(10.))
                     .pb(px(8.))
-                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()))
+                    .pt(px(2.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()).pt(px(4.)))
                     .children(lines)
-                    .when(old, |d| {
-                        d.child(small(tr!("Checked {}", crate::win32::shell::date_time(r.at)), theme::faint()))
-                    }),
+                    .when(!r.bulk && r.lines.iter().any(|l| l.ends_with("+)")), |d| {
+                        d.child(small(
+                            tr!("Each line is the item's own roll, then the minimum the search asked for (it starts a little under the roll, as set in Settings → Price check)."),
+                            theme::faint(),
+                        ))
+                    })
+                    .child(small(search.join(" · "), theme::muted()).pt(px(2.)))
+                    .child(div().flex().pt(px(2.)).child(button(
+                        ("hist-again", id as usize),
+                        tr!("Open this search again ↗"),
+                        move |_, _, cx| {
+                            cx.stop_propagation();
+                            open_external(&url);
+                        },
+                    ))),
             );
         }
         row

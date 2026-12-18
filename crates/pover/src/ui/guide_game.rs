@@ -91,11 +91,24 @@ fn slot_name(slot: &str) -> String {
     }
 }
 
+/// A slot in a word, before an item's name on a chip ("Body: Dread Shroud").
+fn slot_word(slot: &str) -> String {
+    match slot {
+        "Weapon 1" | "Weapon 1 Swap" | "Weapon 1 Set 3" => tr!("Weapon").to_string(),
+        "Weapon 2" | "Weapon 2 Swap" | "Weapon 2 Set 3" => tr!("Off hand").to_string(),
+        "Body Armour" => tr!("Body").to_string(),
+        s if s.starts_with("Flask") => tr!("Flask").to_string(),
+        s if s.starts_with("Charm") => tr!("Charm").to_string(),
+        s => slot_name(s),
+    }
+}
+
 fn item_chip(item: &StepItem, pics: &Pics) -> Div {
     let w = worn(item);
     let file = art(&w).and_then(|a| pics.get(&Picture::Art(a.to_string()))).cloned();
     // A unique or rare by its name (in its rarity's colour), anything else by its slot in the game's words.
     let unique = matches!(item.rarity, Rarity::Unique | Rarity::Rare) && !item.name.is_empty();
+    let named = unique || !item.base.is_empty();
     div()
         .flex()
         .items_center()
@@ -110,6 +123,8 @@ fn item_chip(item: &StepItem, pics: &Pics) -> Div {
         .child(
             div().size(px(18.)).flex_none().children(file.map(|f| img(f).size_full().object_fit(ObjectFit::Contain))),
         )
+        // Its slot first, muted, so a rare's name says where it goes.
+        .when(named, |d| d.child(small(format!("{}:", slot_word(&item.slot)), theme::muted())))
         .child(
             div()
                 .text_size(px(12.))
@@ -214,6 +229,16 @@ pub(crate) fn passives(s: &Pover, g: &Guide, i: usize) -> Option<StepPassives> {
     }
 }
 
+/// A step's title, the same on the card and the notice: "Act 3 · level 33–35".
+fn step_title(g: &Guide, i: usize) -> String {
+    format!("{} · {}", bg::short_title(&g.steps[i].title), tr!("level {}", level_range(&g.steps, i)))
+}
+
+/// The line under it: "Step 3 of 6 · Lightning Spear Amazon" (the guide's step, never read as the game's act).
+fn step_sub(g: &Guide, i: usize) -> Div {
+    small(format!("{} · {}", tr!("Step {} of {}", i + 1, g.steps.len()), g.name), theme::faint())
+}
+
 /// The items a step changes (all of them for the first step).
 fn new_items(g: &Guide, i: usize) -> Vec<&StepItem> {
     let step = &g.steps[i];
@@ -271,31 +296,17 @@ fn step_card(
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(8.))
-                        .child(
-                            div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(bg::short_title(&step.title)),
-                        )
-                        .child(
-                            small(tr!("level {}", level_range(steps, i)), theme::muted()).font_family(theme::FONT_MONO),
-                        ),
-                )
-                .child(
-                    small(format!("{} · {}", g.name, tr!("Step {} of {}", i + 1, steps.len())), theme::faint())
-                        .truncate(),
-                ),
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).truncate().child(step_title(g, i)))
+                .child(step_sub(g, i).truncate()),
         )
-        .when_some(level.filter(|_| inside), |d, l| d.child(you_badge(l)))
         .child(icon_button("card-close", "✕", move |_, _, cx| {
             close.update(cx, |s, cx| {
                 s.guide_card_close();
                 cx.notify();
             })
         }));
-    // The character's level within the step's levels, said beside the bar.
+    // The character within the step's levels (said once in the title): the bar, and YOU at its end (or the level,
+    // outside them).
     let bar = div()
         .flex()
         .items_center()
@@ -311,7 +322,11 @@ fn step_card(
                 .child(div().h_full().rounded(px(2.)).w(gpui::relative(fill)).bg(rgb(theme::accent()))),
         )
         .children(level.map(|l| {
-            small(tr!("level {} of {}", l, level_range(steps, i)), theme::muted()).font_family(theme::FONT_MONO)
+            if inside {
+                you_badge(l)
+            } else {
+                small(tr!("you: {}", l), theme::muted()).font_family(theme::FONT_MONO)
+            }
         }));
 
     // The skills: each a line, its supports under it.
@@ -352,7 +367,13 @@ fn step_card(
         }
         let supports: Vec<_> = gems.iter().filter(|x| x.support).collect();
         let only_supports = supports.len() == gems.len();
-        if !supports.is_empty() && (!compact || only_supports) {
+        // Compact keeps the supports new at this step (what the card is glanced at for).
+        let supports: Vec<_> = if compact && !only_supports {
+            supports.into_iter().filter(|x| is_new(&x.name)).collect()
+        } else {
+            supports
+        };
+        if !supports.is_empty() {
             let mut row = chips().pl(px(if only_supports { 0. } else { 30. }));
             for gem in supports {
                 row = row.child(gem_chip(&gem.name, is_new(&gem.name), false, pics));
@@ -468,7 +489,8 @@ fn step_card(
                         .child(div().flex_1().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .children(to_go.map(|t| small(t, theme::faint()))),
                 )
-                .when(!compact && !nch.new_gems.is_empty(), |d| d.child(what))
+                // Compact keeps what the next step brings, without its counts.
+                .when(!nch.new_gems.is_empty(), |d| d.child(what))
                 .when(!compact, |d| d.children(counts)),
         );
     }
@@ -488,13 +510,14 @@ fn step_card(
                 .cursor_pointer()
                 .on_click(move |_, _, cx| prev.update(cx, |s, cx| s.guide_card_move(-1, cx))),
         )
+        .child(small("/", theme::faint()))
         .child(
             key_cap("E")
                 .id("card-next")
                 .cursor_pointer()
                 .on_click(move |_, _, cx| next.update(cx, |s, cx| s.guide_card_move(1, cx))),
         )
-        .child(small(tr!("previous / next step (pointer on the card)"), theme::muted()).flex_1())
+        .child(small(tr!("previous / next step (mouse over the card)"), theme::muted()).flex_1())
         .child(key_cap("Esc"))
         .child(small(tr!("closes"), theme::muted()));
     card.child(footer)
@@ -553,26 +576,29 @@ pub(crate) fn notice_view(
         NoticeKind::Area { .. } => theme::gold(),
     };
     let icon = ch.new_gems.first().map(String::as_str).or_else(|| main_skill(step));
-    // One title for both notices ("Step 4: Act 4 · level 36–47": "Step 4", so the guide's step isn't read as the
-    // game's act); the area notice says why it shows on the line under it.
-    let title = format!(
-        "{} · {}",
-        tr!("Step {}: {}", i + 1, bg::short_title(&step.title)),
-        tr!("level {}", level_range(steps, i))
-    );
+    // The card's title and the line under it ("Act 4 · level 36–47", "Step 4 of 6 · the build"); the area notice
+    // says why it shows on that line.
+    let title = step_title(g, i);
     let (kicker, sub) = match kind {
         NoticeKind::Level => (
             match start {
                 Some(l) => tr!("New build step · level {}", l),
                 None => tr!("New build step").to_string(),
             },
-            g.name.clone(),
+            step_sub(g, i),
         ),
         NoticeKind::Area { area_level } => (
             tr!("This area reaches your next build step · area level {}", area_level),
             match (start, level) {
-                (Some(s), Some(l)) => format!("{} · {}", tr!("It starts at level {}: you're {}", s, l), g.name),
-                _ => g.name.clone(),
+                (Some(s), Some(l)) => small(
+                    format!(
+                        "{} · {}",
+                        tr!("Step {} of {}", i + 1, steps.len()),
+                        tr!("It starts at level {}: you're {}", s, l)
+                    ),
+                    theme::faint(),
+                ),
+                _ => step_sub(g, i),
             },
         ),
     };
@@ -600,7 +626,7 @@ pub(crate) fn notice_view(
                         .child(SharedString::from(kicker.to_uppercase())),
                 )
                 .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).truncate().child(title))
-                .child(small(sub, theme::muted()).truncate()),
+                .child(sub.truncate()),
         );
     let mut rows = div().flex().flex_col().gap(px(6.));
     let gems: Vec<String> = if before.is_some() {
@@ -809,9 +835,23 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     let g = s.guide_followed()?;
     let i = s.guide_step_now()?;
     let step = g.steps.get(i)?;
-    let next = bg::next_step(&g.steps, i).and_then(|n| g.steps[n].start());
+    // What comes next and when ("next at 33 · Chain I, Fangs of Frost +2"); the step's own name only at the last.
+    let next = bg::next_step(&g.steps, i).map(|n| {
+        let gems = bg::changes(Some(step), &g.steps[n]).new_gems;
+        let mut what = gems.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
+        if gems.len() > 2 {
+            what = format!("{what} +{}", gems.len() - 2);
+        }
+        (g.steps[n].start(), what)
+    });
     let sz = |v: f32| px(v * k);
     let state = state.clone();
+    let lead = match &next {
+        Some((Some(l), _)) => tr!("next at {}", l),
+        Some((None, _)) => tr!("next: {}", bg::short_title(&g.steps[bg::next_step(&g.steps, i)?].title)),
+        None => bg::short_title(&step.title),
+    };
+    let what = next.map(|(_, w)| w).filter(|w| !w.is_empty());
     Some(
         div()
             .id("hud-build")
@@ -825,14 +865,13 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
             .text_size(sz(12.))
             .cursor_pointer()
             .children(main_skill(step).map(|n| gem_icon(n, 16. * k, pics)))
-            .child(div().text_color(rgb(theme::muted())).child(tr!("Build:")))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::accent()))
-                    .child(bg::short_title(&step.title)),
-            )
-            .children(next.map(|l| div().text_color(rgb(theme::faint())).child(format!("· {}", tr!("next at {}", l)))))
+            .child(div().flex_none().text_color(rgb(theme::muted())).child(tr!("Build:")))
+            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::accent())).child(lead))
+            .children(what.map(|w| {
+                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
+                    .text_color(rgb(theme::muted()))
+                    .child(format!("· {w}"))
+            }))
             .hover(|d| d.bg(rgb(theme::panel_hi())))
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_card_toggle(cx)))
             .into_any_element(),
@@ -914,6 +953,8 @@ impl MainWindow {
         });
         let s = self.state.read(cx);
         let c = s.config.build_guide.clone();
+        // The HUD's line and "under the HUD" need the Campaign HUD: dimmed, with a way to turn it on, while it's off.
+        let hud_on = s.config.hud.enabled;
         let key = s.config.hotkeys.build_step.trim().to_string();
         let followed = s.guide_followed().map(|g| g.id.clone()).unwrap_or_default();
         let mut builds = div().flex().flex_wrap().gap(px(4.));
@@ -1026,7 +1067,7 @@ impl MainWindow {
             ))
             .child(setting(
                 tr!("The step card shows"),
-                Some(tr!("Compact leaves out the supports, the note and the next step")),
+                Some(tr!("Compact shows only the new supports, without the note")),
                 segmented(
                     "bg-card",
                     vec![
@@ -1038,12 +1079,28 @@ impl MainWindow {
             .child(setting(
                 tr!("Campaign HUD"),
                 None,
-                toggle(
-                    "bg-hud",
-                    tr!("Show the build's step on the HUD"),
-                    c.hud_line,
-                    flip(&st, |c| &mut c.build_guide.hud_line),
-                ),
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(div().when(!hud_on, |d| d.opacity(0.5)).child(toggle(
+                        "bg-hud",
+                        tr!("Show the build's step on the HUD"),
+                        c.hud_line,
+                        flip(&st, |c| &mut c.build_guide.hud_line),
+                    )))
+                    .when(!hud_on, |d| {
+                        let on = st.clone();
+                        d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(
+                            crate::ui::widgets::link("bg-hud-on", tr!("Turn it on"), move |_, _, cx| {
+                                on.update(cx, |s, cx| {
+                                    s.config.hud.enabled = true;
+                                    s.config_changed(cx);
+                                })
+                            }),
+                        )
+                    }),
             ))
             .child(setting(
                 tr!("Try it"),

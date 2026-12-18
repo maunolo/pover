@@ -52,7 +52,7 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ),
         ("lib-aspd", tr!("Attack speed"), tr!("Gear with attack speed."), r#""ck sp""#),
         ("lib-cspd", tr!("Cast speed"), tr!("Gear with cast speed."), r#""st sp""#),
-        ("lib-gems", tr!("+ level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
+        ("lib-gems", tr!("+ Level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
         (
             "lib-spellskills",
             tr!("+ level of spell skills"),
@@ -155,9 +155,10 @@ pub fn entries() -> Vec<LibraryEntry> {
         ),
         (
             "shield",
-            // 1.0's Shields class: Tower and Crest Shields, and Targes.
-            "Shield or Targe",
-            r#""s: sh" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
+            // 1.0 split Shields into Tower Shields, Crest Shields and Targes: none has "s: sh" (the old class) any
+            // more, so the search names the three (and the old class, for items from before).
+            "Tower & Crest Shields, Targes",
+            r#""s: (sh|tow|cre|targ)" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
             "Shields",
             tr!("Maximum life and elemental resistances."),
         ),

@@ -86,21 +86,19 @@ impl Render for QuickMenu {
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(theme::text()))
-                                .child(e.label.clone()),
+                                .child(capitalized(&e.label)),
                         )
                         // A search's start under its name, as the macros show their command: which one it is
                         // at a glance, without opening the Regex page.
-                        // The one picked shows all of it, to check before pasting.
+                        // All of it, wrapped where a search may break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
-                            let line = div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(11.))
-                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }));
-                            d.child(if selected {
-                                line.child(crate::ui::widgets::regex_text(&e.detail))
-                            } else {
-                                crate::ui::widgets::one_line(line).child(e.detail.clone())
-                            })
+                            d.child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(if selected { theme::text() } else { theme::muted() }))
+                                    .child(crate::ui::widgets::regex_text(&e.detail)),
+                            )
                         }),
                 )
                 .child(match kind {
@@ -112,7 +110,7 @@ impl Render for QuickMenu {
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::muted()))
+                                .text_color(rgb(theme::text()))
                                 .child(e.detail.clone()),
                         )
                         .child(
@@ -147,6 +145,13 @@ impl Render for QuickMenu {
         let hint = match kind {
             MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
             MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
+        };
+        // The hideout has a key of its own: no need to open this menu for it.
+        let hideout = s.config.hotkeys.hideout.trim();
+        let goes_to = match kind {
+            MenuKind::Macros if !hideout.is_empty() => format!("{} · {hideout}: /hideout", tr!("sends to chat")),
+            MenuKind::Macros => tr!("sends to chat").to_string(),
+            MenuKind::Regex => tr!("pastes in the search box").to_string(),
         };
         // The page where they are made, in the main window.
         let edit = {
@@ -205,10 +210,7 @@ impl Render for QuickMenu {
                             .child(title),
                     )
                     // Where a pick goes, in place of a bare count.
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(match kind {
-                        MenuKind::Macros => tr!("sends to chat"),
-                        MenuKind::Regex => tr!("pastes in the search box"),
-                    })),
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(goes_to)),
             )
             .children(rows)
             .child(
@@ -225,12 +227,20 @@ impl Render for QuickMenu {
                         div()
                             .flex_1()
                             .font_family(theme::FONT_MONO)
-                            .text_size(px(10.))
-                            .text_color(rgb(theme::muted()))
+                            .text_size(px(10.5))
+                            .text_color(rgb(theme::text()))
                             .child(hint),
                     )
                     .child(edit),
             );
         overlay::fit(&self.slot, content)
+    }
+}
+
+/// A name with its first letter in capitals ("+ level of skills" → "+ Level of skills"), as the others are.
+fn capitalized(name: &str) -> String {
+    match name.char_indices().find(|(_, c)| c.is_alphabetic()) {
+        Some((i, c)) if c.is_lowercase() => format!("{}{}{}", &name[..i], c.to_uppercase(), &name[i + c.len_utf8()..]),
+        _ => name.to_string(),
     }
 }

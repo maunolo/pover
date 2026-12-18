@@ -278,7 +278,14 @@ impl Render for Hud {
                     Some(a) => tr!("Lv. {} · area {} ({})", level.char_level.unwrap_or(0), a, level.diff_label()),
                     None => tr!("Lv. {}", level.char_level.unwrap_or(0)),
                 };
-                d.child(div().text_color(rgb(level_color(&level.state))).child(text))
+                // Above the area but inside the game's safe range (3 + level/16): no experience lost, so no warning
+                // colour (the Campaign page's scale still marks it, as "ahead of the route").
+                let harmless = match (level.diff, level.char_level) {
+                    (Some(d), Some(c)) => d > 0 && d <= 3 + (c / 16) as i32,
+                    _ => false,
+                };
+                let color = if harmless { theme::text() } else { level_color(&level.state) };
+                d.child(div().text_color(rgb(color)).child(text))
             })
             .child(div().flex_1())
             .when(show_timer, |d| {

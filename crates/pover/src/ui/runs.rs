@@ -11,7 +11,9 @@ use pover_core::tr;
 
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, panel, primary_button, progress_bar, section_title, stat_card};
+use crate::ui::widgets::{
+    button, chip, disabled_button, panel, primary_button, progress_bar, section_title, stat_card,
+};
 use crate::win32::{shell, window::open_external};
 
 /// Green when faster than the record, red when slower.
@@ -89,7 +91,7 @@ impl MainWindow {
             .child(if run.is_some() {
                 stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
             } else {
-                stat_card(tr!("Act {}", 1), tr!("Next act: the timer starts when you enter it"), theme::muted())
+                stat_card(tr!("Not started"), tr!("Starts when you enter Act 1, or press Start"), theme::muted())
             })
             .child(match &best {
                 Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
@@ -101,7 +103,8 @@ impl MainWindow {
             });
 
         let status_text = match (status, reason) {
-            (TimerStatus::Idle, _) if run.is_none() => tr!("Not started").to_string(),
+            // The card above says it already.
+            (TimerStatus::Idle, _) if run.is_none() => String::new(),
             (TimerStatus::Idle, _) => tr!("Stopped").to_string(),
             (TimerStatus::Running, _) => tr!("Running").into(),
             (TimerStatus::Finished, _) => tr!("Finished").into(),
@@ -147,7 +150,14 @@ impl MainWindow {
                     }),
                 ))
             })
-            // Only once there is a run to export (Past runs says so before).
+            // Before any run: there, but greyed, saying why.
+            .when(!has_runs, |d| {
+                d.child(disabled_button(
+                    "runs-csv-off",
+                    tr!("Export to a spreadsheet (CSV)"),
+                    tr!("No runs yet: start the timer first.").into(),
+                ))
+            })
             .when(has_runs, |d| {
                 d.child(button(
                     "runs-csv",
@@ -212,7 +222,6 @@ impl MainWindow {
                     div()
                         .w(px(50.))
                         .flex_none()
-                        .font_family(theme::FONT_MONO)
                         .text_size(px(12.))
                         .text_color(rgb(if on { theme::accent() } else { theme::text() }))
                         .child(tr!("Act {}", r.act)),
@@ -269,42 +278,21 @@ impl MainWindow {
             let h = if v > 0.0 { (v / max * 110.0).max(2.0) } else { 0.0 };
             div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
         };
-        // Before the first timed act: the chart's empty axis, each act in its place, and what it will show.
+        // Before the first timed act: no empty axis, only what the chart will show and how the timer counts.
         let chart_empty = bars.is_empty().then(|| {
-            panel().child(section_title(tr!("Time per act"))).child(
-                div()
-                    .relative()
-                    .h(px(130.))
-                    .flex()
-                    .items_end()
-                    .justify_around()
-                    .border_b_1()
-                    .border_color(rgb(theme::border_hi()))
-                    .children((1..=last_act).map(|a| {
-                        div().pb(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a))
-                    }))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .right_0()
-                            .bottom(px(28.))
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(4.))
-                            .text_size(px(12.))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("Your time per act charts here, beside your record."))
-                            .when(!has_runs, |d| {
-                                d.child(div().text_color(rgb(theme::faint())).child(tr!(
-                                    "Press Start: finished runs are kept, and the fastest becomes your record."
-                                )))
-                            }),
-                    ),
-            )
+            panel()
+                .child(section_title(tr!("Time per act")))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::muted()))
+                        .child(tr!("Your time per act charts here, beside your record.")),
+                )
+                .when(!has_runs, |d| {
+                    d.child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                        "Press Start: finished runs are kept, and the fastest becomes your record."
+                    )))
+                })
         });
         let chart = (!bars.is_empty()).then(|| {
             panel()

@@ -47,6 +47,14 @@ fn stepper(
         .child(step_button(ElementId::Name(format!("{id}+").into()), "+", plus))
 }
 
+/// A trade league's name as players read it: the trade site's "HC " prefix spelled out.
+fn league_label(id: &str) -> String {
+    match id.strip_prefix("HC ") {
+        Some(rest) => format!("Hardcore {rest}"),
+        None => id.to_string(),
+    }
+}
+
 /// A stepper's − or +: a boxed button, as the other buttons of the page are.
 fn step_button(
     id: ElementId,
@@ -55,7 +63,7 @@ fn step_button(
 ) -> gpui::Stateful<Div> {
     div()
         .id(id)
-        .size(px(24.))
+        .size(px(28.))
         .flex()
         .items_center()
         .justify_center()
@@ -470,7 +478,8 @@ impl MainWindow {
                     (format!("{}+…", parts.join("+")), theme::accent())
                 }
                 Some(_) => (tr!("Press a key… (Esc cancels)").to_string(), theme::accent()),
-                None if value.is_empty() => (tr!("Not set").to_string(), theme::faint()),
+                // As the Help page shows an unset key: a dashed box asking for one.
+                None if value.is_empty() => (tr!("Set a key…").to_string(), theme::accent()),
                 None => (value.clone(), theme::text()),
             };
             let key_box = div()
@@ -485,6 +494,9 @@ impl MainWindow {
                 .border_color(rgb(if held.is_some() { theme::accent() } else { theme::border() }))
                 .bg(rgb(theme::bg()))
                 .font_family(theme::FONT_MONO)
+                .when(value.is_empty() && held.is_none(), |d| {
+                    d.border_dashed().border_color(rgb(theme::accent_dim())).font_family(theme::FONT_UI)
+                })
                 .text_size(px(13.))
                 .text_color(rgb(shown.1))
                 .cursor_pointer()
@@ -680,7 +692,7 @@ impl MainWindow {
 
         // ---- trade
         let mut league_picks = vec![
-            choice("tr-auto", tr!("Auto ({})", auto_league), c.trade.league.is_empty(), {
+            choice("tr-auto", tr!("Auto ({})", league_label(&auto_league)), c.trade.league.is_empty(), {
                 let st = st.clone();
                 move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
             })
@@ -689,7 +701,8 @@ impl MainWindow {
         for (i, id) in leagues.iter().enumerate() {
             let pick = id.clone();
             league_picks.push(
-                choice(("tr-lg", i), id.clone(), c.trade.league == *id, {
+                // "HC Name" spelled out, as the game and the plain "Hardcore" beside it write it.
+                choice(("tr-lg", i), league_label(id), c.trade.league == *id, {
                     let st = st.clone();
                     move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(pick.clone(), cx))
                 })
@@ -738,17 +751,18 @@ impl MainWindow {
             })
             .collect();
         let refresh = st.clone();
-        // Stash prices: the minimum shown and the fine adjustment of the tags.
-        let stash_min = self.field(
-            "st:min",
-            tr!("0 = every price"),
-            &if c.stash.min > 0.0 { trade::format_number(c.stash.min) } else { String::new() },
-            Box::new(|s, t| {
-                s.config.stash.min =
-                    t.trim().replace(',', ".").parse::<f64>().map(|v| v.clamp(0.0, 100_000.0)).unwrap_or(0.0)
-            }),
-            cx,
-        );
+        // Stash prices: the minimum shown (a stepper over usual amounts, as the other numbers of the card) and the
+        // fine adjustment of the tags.
+        const MINS: [f64; 10] = [0.0, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+        let min_now = c.stash.min;
+        let min_minus = set_trade(&st, move |c| {
+            c.stash.min = MINS.iter().rev().copied().find(|v| *v < min_now - 1e-9).unwrap_or(0.0)
+        });
+        let min_plus = set_trade(&st, move |c| {
+            c.stash.min = MINS.iter().copied().find(|v| *v > min_now + 1e-9).unwrap_or(MINS[MINS.len() - 1])
+        });
+        let min_label =
+            if min_now > 0.0 { format!("{} ex", trade::format_number(min_now)) } else { tr!("all").to_string() };
         let stash_key = c.hotkeys.stash_prices.clone();
         let (ox, oy) = (c.stash.offset_x, c.stash.offset_y);
         let x_minus = set_trade(&st, |c| c.stash.offset_x = (c.stash.offset_x - 1).max(-STASH_OFFSET));
@@ -823,7 +837,7 @@ impl MainWindow {
                             stash_key
                         )
                     }))
-                    .child(row(tr!("Hide prices under (ex)"), stash_min))
+                    .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
                     .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
                     .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
                     .child(toggle(
@@ -876,34 +890,36 @@ impl MainWindow {
             .child(row(tr!("Streaming window title"), title))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Playing through a streaming app? Type its window's title: the hotkeys then work while that window is in front."
-            )))
+            )));
+        // The folder: a full-width row of its own (a path is long), with the updates.
+        let folder = div()
+            .pt(px(6.))
+            .border_t_1()
+            .border_color(rgb(theme::border()))
+            .flex()
+            .items_center()
+            .gap(px(8.))
             .child(
                 div()
+                    .flex_1()
+                    .min_w(px(0.))
                     .flex()
-                    .items_center()
-                    .gap(px(8.))
+                    .flex_col()
                     .child(
                         div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(theme::muted()))
-                                    .child(tr!("Settings, data and logs folder (for bug reports)")),
-                            )
-                            .child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(rgb(theme::muted()))
-                                    .child(dir),
-                            ),
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("Settings, data and logs folder (for bug reports)")),
                     )
-                    .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir))),
-            );
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(dir),
+                    ),
+            )
+            .child(button("w-dir", tr!("Open folder"), move |_, _, _| open_external(&open_dir)));
 
         let updates = panel()
             .child(section_title(tr!("Updates")))
@@ -938,7 +954,8 @@ impl MainWindow {
                 tr!("Look for a new version on GitHub at start and every 6 hours"),
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
-            ));
+            ))
+            .child(folder);
 
         // ---- appearance
         let preset = c.appearance.theme.clone();
@@ -1049,6 +1066,7 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(swatch("accent-own".into(), own, own_on, tr!("The theme's own").into(), None, true))
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("theme's own")))
             .child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(rgb(theme::border_hi())));
         for (name, colour) in theme::ACCENTS.iter() {
             swatches = swatches.child(swatch(
@@ -1069,7 +1087,7 @@ impl MainWindow {
         });
         let hex_field = self.field(
             "theme:accent",
-            tr!("#rrggbb"),
+            tr!("Any: #hex"),
             &c.appearance.accent.clone().unwrap_or_default(),
             Box::new(|s, t| {
                 let t = t.trim();
@@ -1107,14 +1125,7 @@ impl MainWindow {
                             .text_color(rgb(theme::muted()))
                             .child(div().size(px(10.)).rounded(px(2.)).bg(rgb(theme::accent())))
                             .child(tr!("now {}", theme::to_hex(theme::accent()))),
-                    )
-                    .when(accent.is_some(), |d| {
-                        let st = st.clone();
-                        let preset = preset.clone();
-                        d.child(link("accent-reset", tr!("Use the theme's own"), move |_, _, cx| {
-                            st.update(cx, |s, cx| s.set_theme(&preset, None, cx))
-                        }))
-                    }),
+                    ),
             )))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours."
@@ -1230,10 +1241,15 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(
+                // A solid band with a rule under it: the scrolled cards pass under it cleanly.
                 div()
                     .flex_none()
                     .px(px(10.))
                     .pt(px(10.))
+                    .pb(px(8.))
+                    .bg(rgb(theme::bg()))
+                    .border_b_1()
+                    .border_color(rgb(theme::border()))
                     .flex()
                     .flex_col()
                     .gap(px(6.))

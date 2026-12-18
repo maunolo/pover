@@ -6,7 +6,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
 use pover_core::i18n::{self, Lang};
-use pover_core::item::{ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
+use pover_core::item::{ModKind, ParsedItem, craft_of_exile_url, modifiers_page, poe2db_url, wiki_url};
 use pover_core::item_lang::PtDicts;
 use pover_core::map::{MAP_PROPS, MapInfo, MapModHit, RiskLevel, UNKNOWN_MOD, Verdict, skulls};
 use pover_core::tr;
@@ -350,7 +350,8 @@ fn prop_label(prop: &str) -> &str {
         "Item Rarity" => tr!("Item Rarity"),
         "Item Quantity" => tr!("Item Quantity"),
         "Monster Pack Size" | "Pack Size" => tr!("Monster Pack Size"),
-        "Monster Rarity" => tr!("Monster Rarity"),
+        // The waystone's tooltip line: "Rare Monsters: +30%" (more rare monsters, not their rarity).
+        "Monster Rarity" | "Rare Monsters" => tr!("Rare Monsters"),
         "Waystone Drop Chance" => tr!("Waystone Drop Chance"),
         "Monster Effectiveness" => tr!("Monster Effectiveness"),
         other => other,
@@ -369,19 +370,29 @@ fn mod_line(s: &Pover, hit: &MapModHit, color: u32) -> Div {
     let n = skulls(hit.rank);
     let label = hit_text(s, hit);
     let text = if hit.value.is_empty() { label } else { format!("{} ({})", label, hit.value) };
-    // One skull and a count ("☠ 3") in a column of its own: countable, and every line's text starts in one place.
+    // Its danger as the Maps page rates it, three skulls with as many lit, in a column of its own: every line's
+    // text starts in one place.
     div()
         .flex()
         .gap(px(6.))
         .text_size(px(12.))
         .line_height(px(16.))
-        .child(div().w(px(30.)).flex_none().flex().items_center().gap(px(2.)).text_color(rgb(theme::danger())).when(
-            n > 0,
-            |d| {
-                d.child(div().font_family(theme::FONT_SYMBOL).text_size(px(13.)).child("☠"))
-                    .child(div().font_family(theme::FONT_MONO).font_weight(FontWeight::BOLD).child(n.to_string()))
-            },
-        ))
+        .child(
+            div()
+                .w(px(36.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .font_family(theme::FONT_SYMBOL)
+                .text_size(px(11.))
+                .when(n > 0, |d| {
+                    d.children((0..3u8).map(|k| {
+                        div()
+                            .text_color(if k < n { rgb(theme::danger()) } else { rgba(theme::with_alpha(theme::faint(), 0.5)) })
+                            .child("☠")
+                    }))
+                }),
+        )
         .child(div().flex_1().min_w(px(0.)).text_color(rgb(color)).child(text))
 }
 
@@ -410,12 +421,12 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
         .child(div().flex_none().text_color(rgb(theme::muted())).child(format!("{kind}:")))
         .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
-        // A button (raised): ▾ switches to the next profile; with only one, ↗ opens the Maps page to make more.
+        // A button (raised): ⇄ switches to the next profile; with only one, ↗ opens the Maps page to make more.
         .cursor_pointer()
         .bg(rgb(theme::panel_hi()))
         .border_color(rgb(theme::border_hi()))
         .hover(|s| s.border_color(rgb(theme::accent_dim())))
-        .child(div().text_color(rgb(theme::muted())).child(if others { "▾" } else { "↗" }))
+        .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(if others { "⇄" } else { "↗" }))
         .on_click(on_click)
 }
 
@@ -431,8 +442,12 @@ fn waystone(
         Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
-    // Tier 1 is area level 65, one more per tier (Tier 16: 80).
-    let area = info.tier.filter(|t| (1..=16).contains(t)).map(|t| tr!("Area level {}", 64 + t));
+    // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has.
+    let count = tr!("modifiers: {}", info.mods.len() + info.unknown.len());
+    let area = Some(match info.tier.filter(|t| (1..=16).contains(t)) {
+        Some(t) => format!("{} · {count}", tr!("Area level {}", 64 + t)),
+        None => count,
+    });
     let mut card = div().flex().flex_col().gap(px(6.)).child(
         div()
             .flex()
@@ -460,21 +475,9 @@ fn waystone(
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
                     .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
             )
+            // The item's state, as the game writes it (red text): not a chip like the verdict's.
             .when(info.corrupted, |d| {
-                d.child(
-                    div()
-                        .px(px(5.))
-                        .h(px(17.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(rgba(theme::with_alpha(theme::danger(), 0.6)))
-                        .text_color(rgb(theme::danger()))
-                        .text_size(px(10.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr!("Corrupted")),
-                )
+                d.child(div().text_color(rgb(theme::danger())).text_size(px(11.)).child(tr!("Corrupted")))
             }),
     );
     card = card.child(profiles);
@@ -634,6 +637,41 @@ impl Render for ItemPopup {
         if let Some(q) = item.quality {
             sub.push(format!("Q {q}%"));
         }
+        // What the item rolled, so it needn't be opened to remember: a weapon's DPS and its first modifiers.
+        let mut rolled: Vec<Div> = Vec::new();
+        if let Some((p, e, c)) = pover_core::trade::weapon_dps(item).filter(|(p, e, c)| p + e + c > 0.0) {
+            let mut parts = Vec::new();
+            for (v, label) in [(p, "pDPS"), (e, "eDPS"), (c, "cDPS")] {
+                if v > 0.0 {
+                    parts.push(format!("{} {label}", pover_core::trade::format_number(v.round())));
+                }
+            }
+            if parts.len() > 1 {
+                parts.insert(0, format!("{} DPS", pover_core::trade::format_number((p + e + c).round())));
+            }
+            rolled.push(div().text_size(px(11.5)).text_color(rgb(theme::gold())).child(parts.join(" · ")));
+        }
+        if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
+            let lines: Vec<&String> = item
+                .mods
+                .iter()
+                .filter(|m| matches!(m.kind, ModKind::Prefix | ModKind::Suffix | ModKind::Explicit | ModKind::Desecrated))
+                .flat_map(|m| m.lines.iter())
+                .collect();
+            let shown = 3;
+            for line in lines.iter().take(shown) {
+                let text = game.map_or_else(|| line.to_string(), |d| d.pt_stat(line, None));
+                rolled.push(div().text_size(px(11.5)).text_color(rgb(0x8ea8ff)).child(text));
+            }
+            if lines.len() > shown {
+                rolled.push(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("+{} more: Price check shows them all", lines.len() - shown)),
+                );
+            }
+        }
         let header = div()
             .flex()
             .flex_col()
@@ -668,7 +706,20 @@ impl Render for ItemPopup {
                     .when(item.unidentified, |d| d.child(chip(tr!("Unidentified"), theme::warn())))
                     .when(item.corrupted && !item.is_waystone(), |d| d.child(chip(tr!("Corrupted"), theme::danger())))
                     .when(item.mirrored, |d| d.child(chip(tr!("Mirrored"), theme::info()))),
-            );
+            )
+            .when(!rolled.is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(6.))
+                        .pt(px(5.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
+                        .flex()
+                        .flex_col()
+                        .gap(px(1.))
+                        .children(rolled),
+                )
+            });
 
         let content = div()
             .w(px(320.))
@@ -733,9 +784,15 @@ impl Render for ItemPopup {
                                     }
                                 },
                             ))
-                            .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(
-                                if risks > 1 || farms > 1 { tr!("click to switch") } else { tr!("click to edit") },
-                            ));
+;
+                    // What a click on them does, under them (a column beside them would be too narrow to read).
+                    let row = div().flex().flex_col().gap(px(2.)).child(row).child(
+                        div().text_size(px(10.)).text_color(rgb(theme::faint())).child(if risks > 1 || farms > 1 {
+                            tr!("click to switch profile")
+                        } else {
+                            tr!("one profile each: click to add more on Maps")
+                        }),
+                    );
                     d.child(waystone(s, info, v, expanded, row, toggle))
                 }
                 None => d.child(header),

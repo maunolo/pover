@@ -1139,7 +1139,7 @@ fn known_word(word: &str) -> Option<&'static str> {
         "maplike" => crate::tr!("Map-like"),
         "miscmapitemsextra" => crate::tr!("Map items"),
         "anyremaining" => crate::tr!("Everything else"),
-        "leveling" => crate::tr!("Leveling"),
+        "leveling" => crate::tr!("Levelling"),
         "normalmagic" => crate::tr!("Normal & magic"),
         "normalmagicremarkable" => crate::tr!("Normal & magic"),
         "progressivehide" => crate::tr!("Hidden as you level"),

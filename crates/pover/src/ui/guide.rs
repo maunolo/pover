@@ -48,6 +48,17 @@ pub(crate) struct GuidePage {
     pub notes_scroll: gpui::ScrollHandle,
     /// The step the drawer was scrolled to (its part of the notes); another step scrolls it again.
     pub notes_for: Option<usize>,
+    /// The room the tree's column has under it, measured as it is drawn: the tree grows into it.
+    pub room: std::rc::Rc<std::cell::RefCell<TreeRoom>>,
+}
+
+/// The room the tree has in its column, for the step, window and item picked it was measured for: the height of the
+/// column's body and of the notables' chips under the tree (0 until measured).
+#[derive(Default)]
+pub(crate) struct TreeRoom {
+    pub key: String,
+    pub body: f32,
+    pub chips: f32,
 }
 
 fn site_color(site: Site) -> u32 {
@@ -140,19 +151,19 @@ pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
     if n == 1 { one.to_string() } else { many }
 }
 
-/// What a step has, or changes from the one before: "3 skills · 2 supports", "+3 gems · −2 · 2 items".
+/// What a step adds, in the same words on every row: "+3 gems · −2 gems · +6 points · 2 items" (the first step
+/// adds all it has).
 fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
     let step = &steps[i];
     let mut parts = Vec::new();
     if i == 0 {
-        let groups = step.skills.iter().filter(|g| g.enabled);
-        let skills = groups.clone().flat_map(|g| g.skills()).filter(|g| g.enabled).count();
-        let supports = groups.flat_map(|g| g.supports()).filter(|g| g.enabled).count();
-        if skills > 0 {
-            parts.push(count(skills, tr!("1 skill"), tr!("{} skills", skills)));
+        let mut seen = std::collections::HashSet::new();
+        let gems = step.gem_names().into_iter().filter(|n| seen.insert(*n)).count();
+        if gems > 0 {
+            parts.push(count(gems, tr!("+1 gem"), tr!("+{} gems", gems)));
         }
-        if supports > 0 {
-            parts.push(count(supports, tr!("1 support"), tr!("{} supports", supports)));
+        if let Some(text) = passives {
+            parts.push(text);
         }
         if !step.items.is_empty() {
             parts.push(count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len())));
@@ -293,32 +304,121 @@ fn hint_box(target: &Target) -> Option<Div> {
     )
 }
 
-/// The levels of a step on a bar, the character's level on it.
-fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Div {
-    let Some(end) = end.filter(|&e| e >= start) else {
-        return div();
+/// The levels of a step on a bar, the character on it: a mark at their level (at the edge when outside the
+/// step's levels), and under the bar what that means ("you: 17 · 16 levels to go"). `None` when the step has no end.
+fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
+    let end = end.filter(|&e| e >= start)?;
+    const BAR_W: f32 = 150.;
+    let span = (end - start + 1) as f32;
+    let pos = level.map(|l| ((l as f32 - start as f32 + 0.5) / span).clamp(0., 1.));
+    let (color, said) = match level {
+        Some(l) if l < start => {
+            let n = start - l;
+            (theme::warn(), Some(format!("{} · {}", tr!("you: {}", l), count(n as usize, tr!("1 level to go"), tr!("{} levels to go", n)))))
+        }
+        Some(l) if l > end => (theme::muted(), Some(format!("{} · {}", tr!("you: {}", l), tr!("past this step")))),
+        Some(l) => (theme::accent(), Some(tr!("you: {}", l))),
+        None => (theme::faint(), None),
     };
-    let pct = level.map(|l| {
-        let span = (end - start + 1) as f32;
-        ((l as f32 - start as f32 + 0.5) / span).clamp(0., 1.)
-    });
     let inside = level.is_some_and(|l| (start..=end).contains(&l));
-    div()
+    let track = div()
+        .relative()
+        .w(px(BAR_W))
+        .h(px(10.))
         .flex()
         .items_center()
+        .child(
+            div().w_full().h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(
+                pos.filter(|_| inside)
+                    .map(|p| div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgba(theme::with_alpha(color, 0.6)))),
+            ),
+        )
+        .children(pos.map(|p| {
+            div()
+                .absolute()
+                .top(px(0.))
+                .left(px((p * BAR_W - 5.).clamp(0., BAR_W - 10.)))
+                .size(px(10.))
+                .rounded_full()
+                .border_2()
+                .border_color(rgb(theme::panel()))
+                .bg(rgb(color))
+        }));
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(3.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::faint()))
+                    .child(start.to_string())
+                    .child(track)
+                    .child(end.to_string()),
+            )
+            .children(said.map(|t| small(t, color).font_family(theme::FONT_MONO))),
+    )
+}
+
+/// The first time, under the import: what following a guide gives, page and game, in three cards.
+fn what_you_get() -> Div {
+    let card = |glyph: &'static str, color: u32, title: &'static str, body: &'static str| {
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .p(px(12.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(theme::border()))
+            .bg(rgb(theme::panel()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().text_size(px(15.)).text_color(rgb(color)).child(glyph))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title)),
+            )
+            .child(small(body, theme::muted()))
+    };
+    div()
+        .flex()
+        .flex_col()
         .gap(px(8.))
-        .font_family(theme::FONT_MONO)
-        .text_size(px(11.))
-        .text_color(rgb(theme::faint()))
-        .child(start.to_string())
-        .child(div().w(px(150.)).h(px(4.)).rounded(px(2.)).bg(rgb(theme::raised())).children(pct.map(|p| {
-            div().h_full().rounded(px(2.)).w(gpui::relative(p)).bg(rgb(if inside {
-                theme::accent()
-            } else {
-                theme::faint()
-            }))
-        })))
-        .child(end.to_string())
+        .pt(px(14.))
+        .child(section_title(tr!("What you get")))
+        .child(
+            div()
+                .flex()
+                .gap(px(10.))
+                .child(card(
+                    "◆",
+                    theme::good(),
+                    tr!("Each step's gems"),
+                    tr!("The gems a step adds marked NEW, the ones it drops, and a stash search that finds the new ones."),
+                ))
+                .child(card(
+                    "✦",
+                    theme::gold(),
+                    tr!("Its tree and gear"),
+                    tr!("The passives it takes on Path of Building's tree, its items in the inventory, the author's notes."),
+                ))
+                .child(card(
+                    "▣",
+                    theme::accent(),
+                    tr!("In game"),
+                    tr!("A notice when your level reaches a new step, and the step's card on a key (Alt+B by default)."),
+                )),
+        )
 }
 
 pub(crate) fn you_badge(level: u32) -> Div {
@@ -344,7 +444,53 @@ impl MainWindow {
         let tree_h = (f32::from(size.height) - 36. - 24. - 20. - 120. - 160. - 216.).clamp(300., 620.);
         let steps = self.guide_steps(cx);
         let step = self.guide_step_view(width, tree_h, cx);
-        page.child(div().flex().items_start().gap(px(10.)).child(steps).child(step)).into_any_element()
+        // The steps and the step as tall as the page (at least): the step's panel keeps its height from step to step.
+        page.child(div().flex().min_h(gpui::relative(1.)).gap(px(10.)).child(steps).child(step)).into_any_element()
+    }
+
+    /// On the Build page, over its stats, while it shows a guide's step (Open in Build): which step, and the way back
+    /// to it on the Guide page. `None` otherwise.
+    pub(crate) fn guide_build_strip(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+        let (name, title, i, n, end) = self.state.update(cx, |s, _| {
+            let (g, i) = s.guide_opened_step()?;
+            let end = bg::title_end(&g.steps[i]).or_else(|| bg::step_end(&g.steps, i)).or(g.steps[i].start());
+            Some((g.name.clone(), bg::short_title(&g.steps[i].title), i, g.steps.len(), end))
+        })?;
+        let mut what = tr!("Guide: {} · step {} of {}", title, i + 1, n);
+        if let Some(l) = end {
+            what = format!("{what} · {}", tr!("at level {}", l));
+        }
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(rgba(theme::with_alpha(theme::accent(), 0.45)))
+                .bg(rgba(theme::with_alpha(theme::accent(), 0.08)))
+                .child(div().text_size(px(12.)).text_color(rgb(theme::accent())).child("⚑"))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(what))
+                        .child(small(tr!("{}: these stats, tree and gear are this step's, not your character's.", name), theme::muted())),
+                )
+                .child(crate::ui::widgets::link(
+                    "guide-strip-back",
+                    tr!("Back to the guide"),
+                    cx.listener(move |this, _, _, cx| {
+                        this.tab = crate::ui::main_window::Tab::Guide;
+                        this.pages.guide.step = Some(i);
+                        cx.notify();
+                    }),
+                )),
+        )
     }
 
     /// Once an import from the box is kept, the box empties and the menu closes.
@@ -465,8 +611,17 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Works with")))
-                // A plain list (they aren't buttons), left-aligned under their label like the rest of the form.
-                .child(div().text_size(px(13.)).text_color(rgb(theme::text())).child(sites.join(" · ")))
+                // Flat tags, not buttons (no border, no pointer): the sources a link or code can come from.
+                .child(div().flex().flex_wrap().gap(px(6.)).children(sites.iter().map(|s| {
+                    div()
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded(px(4.))
+                        .bg(rgb(theme::panel_hi()))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::muted()))
+                        .child(s.to_string())
+                })))
                 .child(small(
                     tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),
@@ -485,7 +640,8 @@ impl MainWindow {
                     tr!("Pick one of your Path of Building builds…"),
                     cx.listener(|this, _, _, cx| this.guide_toggle_files(cx)),
                 )))
-                .children(files),
+                .children(files)
+                .when(!self.pages.guide.files, |d| d.child(what_you_get())),
         )
     }
 
@@ -1085,6 +1241,7 @@ impl MainWindow {
                 .when(to.is_none(), |d| d.opacity(0.4))
                 .child(b)
         };
+        let bar = start.and_then(|st| level_bar(st, end, level));
         let prev = nav("guide-prev", "‹", i.checked_sub(1), cx);
         let next = nav("guide-next", "›", (i + 1 < n).then_some(i + 1), cx);
         let header = div()
@@ -1101,26 +1258,21 @@ impl MainWindow {
                     .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::BOLD).child(title))
                     .child(small(sub, theme::muted())),
             )
-            .children(start.map(|st| level_bar(st, end, level)))
-            .when_some(level.filter(|_| you), |d, l| d.child(you_badge(l)))
-            // Browsing another step: where the player is, and the way back.
+            // The character on the step's bar; a step with no end has no bar, the badge then.
+            .map(|d| match bar {
+                Some(b) => d.child(b),
+                None => d.when_some(level.filter(|_| you), |d, l| d.child(you_badge(l))),
+            })
+            // Browsing another step: the way back to the player's.
             .when_some(now.filter(|&k| k != i), |d, k| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_end()
-                        .gap(px(2.))
-                        .children(level.map(|l| small(tr!("you: level {}, step {}", l, k + 1), theme::muted())))
-                        .child(crate::ui::widgets::link(
-                            "guide-back",
-                            tr!("Back to my step"),
-                            cx.listener(move |this, _, _, cx| {
-                                this.pages.guide.step = Some(k);
-                                cx.notify();
-                            }),
-                        )),
-                )
+                d.child(crate::ui::widgets::link(
+                    "guide-back",
+                    tr!("Back to my step ({})", k + 1),
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.guide.step = Some(k);
+                        cx.notify();
+                    }),
+                ))
             })
             .child(div().flex().gap(px(4.)).child(prev).child(next));
         let level_line = div()
@@ -1156,7 +1308,7 @@ impl MainWindow {
                     .child(header)
                     .child(level_line),
             )
-            .child(body)
+            .child(body.flex_1())
             .children(drawer)
     }
 

@@ -15,8 +15,12 @@ use crate::ui::hud::bonus_color;
 use crate::ui::main_window::MainWindow;
 use crate::ui::widgets::{check_line, chip, choice, icon_button, link, progress_bar, stat_card, tip};
 
-fn kind_label(kind: BonusKind) -> &'static str {
-    match kind {
+/// The row's tag. A bench is something the campaign unlocks, not an item to pick up.
+fn kind_label(r: &BonusRow) -> &'static str {
+    if r.kind == BonusKind::Other && r.bonus.title.ends_with(" Bench") {
+        return tr!("Unlock");
+    }
+    match r.kind {
         BonusKind::Passive => tr!("Passive"),
         BonusKind::Spirit => tr!("Spirit"),
         BonusKind::Resist => tr!("Resist"),
@@ -75,7 +79,7 @@ impl MainWindow {
             ))
             .child(stat_card(
                 format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
-                tr!("Resistances, life, mana and charms"),
+                tr!("Resist, life, mana, charms"),
                 theme::text(),
             ))
             // Opens the list of the missed ones.
@@ -89,7 +93,7 @@ impl MainWindow {
                     .child(stat_card(
                         format!("{missed}"),
                         if missed > 0 { tr!("Missed so far · click to see them") } else { tr!("Missed so far") },
-                        if missed > 0 { theme::warn() } else { theme::faint() },
+                        if missed > 0 { theme::danger() } else { theme::faint() },
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if missed > 0 {
@@ -171,7 +175,7 @@ impl MainWindow {
                 .child(div().flex_1().h(px(1.)).bg(rgb(theme::border())))
                 .child(
                     div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
-                        "{} of {} got",
+                        "{} of {} collected",
                         got_in_act,
                         all_in_act.len()
                     )),
@@ -280,7 +284,7 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(kind_label(r.kind), color)))
+            .child(div().w(px(60.)).flex_none().flex().justify_center().child(chip(kind_label(r), color)))
             // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
@@ -302,7 +306,24 @@ impl MainWindow {
                                     .text_color(rgb(if got { theme::muted() } else { theme::text() }))
                                     .child(pover_core::i18n::game_text(&b.title)),
                             )
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(b.place.clone())),
+                            // A Book of Specialisation gives as many weapon set points too (the log has both lines).
+                            .when(r.kind == BonusKind::Passive && b.value.is_some(), |d| {
+                                d.child(div().text_size(px(11.)).text_color(rgb(theme::gold())).child(tr!(
+                                    "+ {} weapon set points",
+                                    b.value.unwrap_or(0)
+                                )))
+                            })
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(b.place.clone()))
+                            // What the row opens, in words, beside the title.
+                            .when(more, |d| {
+                                let label = match (b.options.is_empty(), open) {
+                                    (false, false) => tr!("Choices ▸"),
+                                    (false, true) => tr!("Choices ▾"),
+                                    (true, false) => tr!("Details ▸"),
+                                    (true, true) => tr!("Details ▾"),
+                                };
+                                d.child(div().text_size(px(11.)).text_color(rgb(theme::accent())).child(label))
+                            }),
                     )
                     .when(!open, |d| {
                         d.child(
@@ -328,8 +349,9 @@ impl MainWindow {
                         .py(px(1.))
                         .rounded(px(3.))
                         .text_size(px(11.))
-                        .text_color(rgb(theme::accent()))
-                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                        // Quiet until pointed at: ten of these must not be the loudest thing on the page.
+                        .text_color(rgb(theme::faint()))
+                        .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                         .child(tr!("Step →"))
                         .tooltip(tip(vec![tr!("Go to this step in the guide").into()]))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -338,13 +360,6 @@ impl MainWindow {
                         })),
                 )
             })
-            .child(
-                div()
-                    .w(px(14.))
-                    .flex_none()
-                    .text_color(rgb(theme::muted()))
-                    .when(more, |d| d.child(if open { "▾" } else { "▸" })),
-            )
             .when(more, |d| {
                 d.on_click(cx.listener(move |this, _, _, cx| {
                     if !this.pages.rw_open.remove(&i) {

@@ -185,12 +185,12 @@ pub fn stash_width(client_h: i32) -> i32 {
     client_h * 37 / 60 + client_h / 16
 }
 
-/// A price as a tag writes it: from 0.8 divine up in divine orbs, below in exalted orbs (`exalted` per divine);
+/// A price as a tag writes it: from 1 divine up in divine orbs, below in exalted orbs (`exalted` per divine), so no tag reads "0.83 div" beside exalted ones;
 /// whole from 100, one decimal from 10, two below, "12k" from 10 000, and "<0.01" under that.
 pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
     let ex = exalted.filter(|r| *r > 0.0 && r.is_finite()).map(|r| divine * r);
     let (v, unit) = match ex {
-        Some(v) if divine < 0.8 => (v, "ex"),
+        Some(v) if divine < 1.0 => (v, "ex"),
         _ => (divine, "div"),
     };
     // The same look for every size: two significant digits under 1 ("0.18", "0.1"), "<0.1" below, one decimal under 100, none
@@ -304,7 +304,8 @@ mod tests {
         assert_eq!(price_tag(2.0, ex), ("2".into(), "div"));
         assert_eq!(price_tag(1088.2, ex), ("1,088".into(), "div"));
         assert_eq!(price_tag(0.1, ex), ("40".into(), "ex"));
-        assert_eq!(price_tag(0.8, ex), ("0.8".into(), "div"));
+        assert_eq!(price_tag(0.8, ex), ("320".into(), "ex"));
+        assert_eq!(price_tag(1.0, ex), ("1".into(), "div"));
         assert_eq!(price_tag(0.183, None), ("0.18".into(), "div"));
         assert_eq!(price_tag(0.5, ex), ("200".into(), "ex"));
         assert_eq!(price_tag(0.03, ex), ("12".into(), "ex"));

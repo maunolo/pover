@@ -197,5 +197,10 @@
   "Waystone properties only help: rate them under Find.": "Propriedades do waystone só ajudam: avalie-as em Procurar.",
   "always": "sempre",
   "IN THE POPUP": "NO POPUP",
-  "Click to show it in the waystone popup or leave it out.": "Clique para mostrar no popup do waystone ou deixar de fora."
+  "Click to show it in the waystone popup or leave it out.": "Clique para mostrar no popup do waystone ou deixar de fora.",
+  "☠ 1+ skull": "☠ 1+ caveira",
+  "☠ 2+ skulls": "☠ 2+ caveiras",
+  "☠ 3 skulls": "☠ 3 caveiras",
+  "Modifiers Pover doesn't know can't be searched for: rate their risk only.": "Modificadores que o Pover não conhece não podem ser buscados: avalie só o risco deles.",
+  "No map run recorded yet. Run a map to start: Pover notes each map's time and deaths on its own when you enter it; the slowest and deadliest maps show here.": "Nenhuma corrida de mapa registrada ainda. Rode um mapa para começar: o Pover anota sozinho o tempo e as mortes de cada mapa quando você entra nele; os mapas mais lentos e mais mortais aparecem aqui."
 }

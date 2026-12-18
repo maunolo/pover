@@ -54,6 +54,17 @@ pub struct Guides {
     pub card: Option<crate::guide_game::StepCard>,
     /// Debug demo: the card and the notice stay at the parking spot, where they are captured.
     pub park: bool,
+    /// The step last opened in Build (Open in Build), while the Build page shows that build.
+    pub opened: Option<OpenedStep>,
+}
+
+/// A guide's step opened on the Build page: the guide and step, and the build's name once Path of Building loaded it
+/// (another build loaded there after it ends the link).
+#[derive(Clone)]
+pub struct OpenedStep {
+    pub guide: String,
+    pub step: usize,
+    pub build_name: Option<String>,
 }
 
 /// A tree version's drawing, asked of Path of Building for the steps' trees.
@@ -537,12 +548,32 @@ impl Pover {
             level,
             ..Default::default()
         });
+        self.guides.opened = Some(OpenedStep { guide: id.to_string(), step, build_name: None });
         match (file.filter(|f| f.is_file()), code) {
             (Some(path), _) => self.pob_load_file(path, cx),
             (None, Some(code)) => self.pob_load_code_as(&code, name, cx),
             (None, None) => {}
         }
         true
+    }
+
+    /// The guide's step the Build page shows, if it still shows it: (guide, step). The first time the build is in,
+    /// its name is kept; another build loaded after it (another name) ends the link.
+    pub fn guide_opened_step(&mut self) -> Option<(&Guide, usize)> {
+        let o = self.guides.opened.as_mut()?;
+        if o.build_name.is_none() {
+            if self.pob.busy || self.pob.next_pick.is_some() {
+                return None;
+            }
+            o.build_name = Some(self.pob.build_name.clone()?);
+        }
+        if o.build_name != self.pob.build_name {
+            self.guides.opened = None;
+            return None;
+        }
+        let (id, step) = (o.guide.clone(), o.step);
+        let g = self.guides.list.iter().find(|g| g.id == id).filter(|g| step < g.steps.len())?;
+        Some((g, step))
     }
 
     /// Forgets the last message (the import box was edited).

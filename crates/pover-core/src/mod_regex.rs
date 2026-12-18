@@ -810,7 +810,7 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
     // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
     // class.
-    c("shields", "Off-hand", "Shields & Targes", "Escudos e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
+    c("shields", "Off-hand", "Tower & Crest Shields, Targes", "Escudos (torre e brasão) e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),

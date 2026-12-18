@@ -662,13 +662,25 @@ impl MainWindow {
         );
         let controls = vec![div().w(px(190.)).child(search).into_any_element()];
         // Over the tree, top right: whose points passives planned take, what attribute passives give.
+        // Each with what it sets, in words: "Planned passives use" and "Attribute passives give".
+        let labelled = |label: &str| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(6.))
+                .py(px(3.))
+                .rounded(px(6.))
+                .bg(rgba(theme::with_alpha(theme::panel(), 0.85)))
+                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(label.to_string()))
+        };
         let options = div()
             .id("pob-tree-options")
             .absolute()
             .top(px(8.))
             .right(px(10.))
             .flex()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(
                 div()
                     .id("pob-tree-points-tip")
@@ -676,7 +688,7 @@ impl MainWindow {
                         tr!("The points the passives you plan take: the tree's, or the weapon set's.").into(),
                         tr!("Weapon set passives count only with their weapon set, picked in the bar above.").into(),
                     ]))
-                    .child(points),
+                    .child(labelled(tr!("Planned passives use")).child(points)),
             )
             .child(
                 div()
@@ -684,8 +696,9 @@ impl MainWindow {
                     .tooltip(tip(vec![
                         tr!("What the attribute passives you plan give (right-click one you have to switch it).")
                             .into(),
+                        tr!("It starts on the attribute your build's own attribute passives give most.").into(),
                     ]))
-                    .child(attributes),
+                    .child(labelled(tr!("Attribute passives give")).child(attributes)),
             );
         let options = shield(options, cx);
         let (Some(drawing), Some(now)) = (drawing, now) else {

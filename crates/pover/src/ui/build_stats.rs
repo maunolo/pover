@@ -3,13 +3,16 @@
 //! them as a change: the old value struck through, the new one, and how much it moved.
 
 use gpui::prelude::FluentBuilder;
-use gpui::{App, ClickEvent, Div, FontWeight, ParentElement, SharedString, Styled, Window, div, px, rgb, rgba};
+use gpui::{
+    App, ClickEvent, Div, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px, rgb, rgba,
+};
 use pover_core::pob::{self, BeforeAfter, Stats, Summary};
 use pover_core::tr;
 
 use crate::theme;
 use crate::ui::build::{boss_label, delta, speed_label};
-use crate::ui::widgets::{button, section_title};
+use crate::ui::widgets::{button, section_title, tip};
 
 /// The width of the stats column.
 pub const WIDTH: f32 = 260.;
@@ -75,6 +78,12 @@ fn whole(v: f64) -> String {
 
 fn signed(d: f64) -> String {
     format!("{:+}", d.round() as i64)
+}
+
+/// A difference of a big number, signed and short like the number itself ("+1.2K", "−419").
+fn signed_short(d: f64) -> String {
+    let sign = if d < 0. { "-" } else { "+" };
+    format!("{sign}{}", pob::short_number(d.abs()))
 }
 
 /// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. At the
@@ -225,7 +234,8 @@ fn resists(n: Numbers, ci: bool) -> Div {
         let immune = ci && key == "ChaosResist";
         // Its cap (75 unless the build raises it): under it, the cap shows beside the value ("70/75").
         let cap = n.now.get(&format!("{key}Max")).unwrap_or(75.);
-        let under = !immune && now.is_some_and(|v| v.round() < cap.round());
+        // Every resistance with its cap ("75/75", "70/75"): the four read alike, capped or not.
+        let under = !immune && now.is_some();
         row = row.child(
             div()
                 .flex_1()
@@ -381,7 +391,24 @@ pub(crate) fn stats_column(
         .children(
             lucky
                 .then(|| {
-                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths))
+                    // Above the crit chance: crits are lucky (rolled twice, the better kept). Under it: hits that
+                    // miss can't crit. Said under the line, and whole on hover.
+                    let higher = effective.1.zip(crit.1).is_some_and(|(e, c)| e > c);
+                    let note = if higher { tr!("lucky crits, rolled twice · misses counted") } else { tr!("hits that miss counted") };
+                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths)).map(
+                        |l| {
+                            div()
+                                .id("pob-effective-crit")
+                                .flex()
+                                .flex_col()
+                                .tooltip(tip(vec![
+                                    tr!("The chance a hit crits, all counted: crits rolled twice when they are lucky, and hits that miss.").into(),
+                                    tr!("Path of Building uses it for the DPS. The crit chance above is the one on your character sheet.").into(),
+                                ]))
+                                .child(l)
+                                .child(small(note.to_string(), theme::faint()).mt(px(-3.)))
+                        },
+                    )
                 })
                 .flatten(),
         )
@@ -415,7 +442,7 @@ pub(crate) fn stats_column(
         });
 
     let plain =
-        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed));
+        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed_short));
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
     let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
@@ -424,7 +451,8 @@ pub(crate) fn stats_column(
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))
-        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::Ratio))
+        // In points like the other defences ("−2.1K"): every defence line tells its change the same way.
+        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::Plain(signed_short)))
         .children(
             plain(tr!("Armour"), "Armour", theme::text()).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
         )

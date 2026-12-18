@@ -396,12 +396,19 @@ impl MainWindow {
         if title != v.name && !v.name.is_empty() {
             about.push(tr!("\"{}\" in your account", v.name));
         }
-        // The maker's own version (NeverSink's "0.7.0"), not Pover's.
+        // One source line, each date said for what it is, as the import list says it: the filter's own version
+        // (NeverSink's "0.7.0", not Pover's), the day its maker made it, the file's date, the import.
         if !v.version.is_empty() {
-            about.push(tr!("its maker's version {}", v.version));
+            about.push(tr!("filter version {}", v.version));
         }
         if !v.updated.is_empty() {
-            about.push(tr!("updated by its maker {}", day(&v.updated)));
+            about.push(tr!("made {}", day(&v.updated)));
+        }
+        if let Some(f) = v.files.iter().find(|f| Some(&f.name) == v.file.as_ref()) {
+            if let Some(ms) = f.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()) {
+                let when = date_time(ms.as_millis() as u64);
+                about.push(if f.online { tr!("downloaded {}", when) } else { tr!("file from {}", when) });
+            }
         }
         about.push(tr!("imported {}", date_time(v.imported)));
         // Made before 1.0: the new item classes and currencies aren't in it.
@@ -483,7 +490,7 @@ impl MainWindow {
             .child(note(hint, hint_color))
             .when(old, |d| {
                 d.child(note(
-                    tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade, then Update."),
+                    tr!("Made before Path of Exile 2 1.0: it may miss the new items (Targes, Bucklers, the new currencies). Get a fresh copy on FilterBlade (Save & Sync, then start the game once): when it is in the game's folder, an Update button shows here and keeps your edits."),
                     theme::warn(),
                 ))
             });
@@ -580,24 +587,82 @@ impl MainWindow {
                 let folder = folder.clone();
                 move |_, _, _| open_external(&folder.to_string_lossy())
             }))
-            .child(link(
-                if first { "loot-files-again-first" } else { "loot-files-again" },
-                tr!("Look again"),
-                cx.listener(|this, _, _, cx| {
+            .child({
+                let again = cx.listener(|this, _: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut Context<Self>| {
                     this.state.update(cx, |s, cx| s.loot_open(cx));
-                }),
-            ));
+                });
+                // Before any import it's the way out when the filter isn't listed: a button.
+                if first {
+                    button("loot-files-again-first", tr!("Look again"), again).into_any_element()
+                } else {
+                    link("loot-files-again", tr!("Look again"), again).into_any_element()
+                }
+            });
         let missing = note(
             tr!(
                 "Not listed? FilterBlade's \"Save & Sync\" puts the filter in your account: start the game once so it downloads it. Its \"Download\" saves a .filter file: put it in this folder. Then press Look again."
             ),
             theme::faint(),
         );
+        // Before the first import, what the page does next, in three steps.
+        let steps = first.then(|| {
+            let step = |n: &'static str, title: &'static str, text: &'static str| {
+                div()
+                    .flex_1()
+                    .min_w(px(160.))
+                    .flex()
+                    .gap(px(8.))
+                    .p(px(8.))
+                    .rounded(px(4.))
+                    .bg(rgb(theme::panel_hi()))
+                    .child(
+                        div()
+                            .size(px(22.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(rgba(theme::with_alpha(theme::accent(), 0.18)))
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::accent_hi()))
+                            .child(n),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                            .child(small(text, theme::muted())),
+                    )
+            };
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(8.))
+                .pt(px(4.))
+                .child(step("1", tr!("Import"), tr!("A filter you already use, from the game's folder.")))
+                .child(step(
+                    "2",
+                    tr!("Change its tiers"),
+                    tr!("Move a base to another tier, hide a tier, or give it another tier's look, sound or beam."),
+                ))
+                .child(step(
+                    "3",
+                    tr!("Save for the game"),
+                    tr!("Pover writes a copy beside it; pick it in Options → Game → Item Filter."),
+                ))
+        });
         if files.is_empty() {
             return box_
                 .child(note(tr!("No filter in the game's folder yet."), theme::warn()))
                 .child(missing)
-                .child(where_);
+                .child(where_)
+                .children(steps);
         }
         let mut rows = div().flex().flex_col().gap(px(2.));
         for (i, f) in files.into_iter().enumerate() {
@@ -625,10 +690,12 @@ impl MainWindow {
                             .flex_col()
                             .child(div().truncate().text_size(px(13.)).child(f.name.clone()))
                             .child(small(
-                                format!(
-                                    "{} · {when}",
-                                    if f.online { tr!("downloaded from your account") } else { tr!("file") }
-                                ),
+                                // The same words as the imported filter's line.
+                                if f.online {
+                                    tr!("from your account · downloaded {}", when)
+                                } else {
+                                    tr!("file from {}", when)
+                                },
                                 theme::faint(),
                             )),
                     )
@@ -649,7 +716,7 @@ impl MainWindow {
                     }),
             );
         }
-        box_.child(rows).child(missing).child(where_)
+        box_.child(rows).child(missing).child(where_).children(steps)
     }
 
     /// What the filter does with the item copied last.
@@ -891,6 +958,8 @@ impl MainWindow {
         for (i, t) in list.tiers.iter().enumerate() {
             tiers = tiers.child(self.loot_tier(list, i, t, query, pics, cx));
         }
+        // The tiers scroll in their own box, as tall as the lists' column: the lists stay beside them, in view.
+        let tiers = div().id("loot-tier-cards").flex_1().min_w(px(0.)).max_h(px(560.)).overflow_y_scroll().child(tiers);
         box_.child(div().flex().items_start().gap(px(10.)).child(lists).child(tiers))
     }
 
@@ -923,6 +992,8 @@ impl MainWindow {
                     .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
                     .child(name),
             )
+            // The tier's look, on one of its bases: said as an example, so a move doesn't read as a rename.
+            .child(small(tr!("looks like"), theme::faint()))
             .child(label(sample, &t.style, hidden))
             .child(small(
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
@@ -1054,14 +1125,35 @@ impl MainWindow {
         let change = |style: Style| Change::Style { list: list.list.clone(), tier: t.name.clone(), style };
         let mut like =
             div().flex().flex_wrap().items_center().gap(px(4.)).child(note(tr!("Look like:"), theme::muted()));
-        for (j, other) in list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name) {
+        // The lettered tiers, then (after a divider) the special looks, each said what it is: the catch-all's loud
+        // look and the hidden tier's.
+        let special = |o: &Tier| {
+            if o.names.iter().any(|n| n == "restex") {
+                Some(tr!("catch-all"))
+            } else if o.visibility == Visibility::Hide {
+                Some(tr!("hidden tier's look"))
+            } else {
+                None
+            }
+        };
+        let others: Vec<(usize, &Tier)> = list.tiers.iter().enumerate().filter(|(_, o)| o.name != t.name).collect();
+        let (specials, plain): (Vec<_>, Vec<_>) = others.into_iter().partition(|(_, o)| special(o).is_some());
+        let n_plain = plain.len();
+        for (k, (j, other)) in plain.into_iter().chain(specials).enumerate() {
             let c = change(Style::whole(&other.style));
+            if k == n_plain && k > 0 {
+                like = like.child(div().w(px(1.)).h(px(18.)).mx(px(4.)).bg(rgb(theme::border_hi())));
+            }
             like = like.child(
                 div()
                     .id(ElementId::Name(format!("loot-like-{i}-{j}").into()))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
                     .cursor_pointer()
                     // A hidden tier's look shows framed, as in the Move row.
                     .child(label(filter::tier_label(other), &other.style, other.visibility == Visibility::Hide))
+                    .children(special(other).map(|what| small(what, theme::faint())))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
                     })),

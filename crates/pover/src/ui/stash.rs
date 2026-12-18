@@ -32,9 +32,22 @@ impl StashLayer {
     }
 }
 
+/// How a tag stands out: the most valuable in gold, cheap ones (under one exalted orb) dimmed, the rest plain.
+#[derive(Clone, Copy, PartialEq)]
+enum Weight {
+    Best,
+    Plain,
+    Cheap,
+}
+
 /// One price, at the bottom right of its stash box (where Exile-UI puts it).
-fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
-    let color = if best { theme::gold() } else { theme::text() };
+fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
+    let best = weight == Weight::Best;
+    let color = match weight {
+        Weight::Best => theme::gold(),
+        Weight::Plain => theme::text(),
+        Weight::Cheap => theme::muted(),
+    };
     div()
         .flex()
         .items_baseline()
@@ -44,7 +57,11 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .border_1()
         // Opaque: a see-through 1 px border blends into the game differently from tag to tag, so some read teal
         // and others grey, as if the grey ones meant something.
-        .border_color(rgb(if best { theme::gold() } else { theme::accent_dim() }))
+        .border_color(rgb(match weight {
+            Weight::Best => theme::gold(),
+            Weight::Plain => theme::accent_dim(),
+            Weight::Cheap => theme::border_hi(),
+        }))
         .bg(rgba(if best { 0x3c2c0cee } else { 0x0e0c0ae0 }))
         .text_size(px(font))
         .line_height(px(font * 1.25))
@@ -81,6 +98,23 @@ impl Render for StashLayer {
         let h = shown.client.h;
         let (slots, _) = tabs.layout(tab, h, opts);
         let exalted = s.market.rates.as_ref().map(|r| r.exalted);
+        let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
+        // A screenshot of the bench has no game under it: faint slot outlines show where each tag sits.
+        if crate::bench::capturing() {
+            for slot in &slots {
+                let size = (slot.size as f32 * k).round();
+                root = root.child(
+                    div()
+                        .absolute()
+                        .left(px((slot.x as f32 * k).round()))
+                        .top(px((slot.y as f32 * k).round()))
+                        .size(px(size))
+                        .rounded(px(2.))
+                        .border_1()
+                        .border_color(rgba(0xffffff1c)),
+                );
+            }
+        }
         let priced: Vec<_> = slots
             .into_iter()
             .filter_map(|slot| {
@@ -90,7 +124,6 @@ impl Render for StashLayer {
             .collect();
         let values: Vec<(String, f64)> = priced.iter().map(|(slot, v)| (slot.ninja_id.clone(), *v)).collect();
         let best = stash_tabs::best_ids(&values, BEST);
-        let mut root = div().relative().w(px(stash_tabs::stash_width(h) as f32 * k)).h(px(h as f32 * k));
         for (slot, v) in priced {
             let (text, unit) = stash_tabs::price_tag(v, exalted);
             // The unit's own orb needs no "1 ex" on it.
@@ -111,7 +144,7 @@ impl Render for StashLayer {
                     .flex()
                     .items_end()
                     .justify_end()
-                    .child(tag(text, unit, font, best.contains(&slot.ninja_id))),
+                    .child(tag(text, unit, font, weight(best.contains(&slot.ninja_id), v, exalted))),
             );
         }
         overlay::fit(&self.slot, root)
@@ -134,7 +167,7 @@ fn remnant_tags(lines: &[RewardLine], h: i32, k: f32, s: &Pover) -> Div {
         let tag = match total {
             Some(v) => {
                 let (text, unit) = stash_tabs::price_tag(v, exalted);
-                tag(text, unit, font, v > 0.0 && v >= best)
+                tag(text, unit, font, weight(v > 0.0 && v >= best, v, exalted))
             }
             None => div()
                 .px(px(3.))
@@ -150,19 +183,35 @@ fn remnant_tags(lines: &[RewardLine], h: i32, k: f32, s: &Pover) -> Div {
     root
 }
 
+/// A tag's weight: gold for the most valuable, dimmed under one exalted orb.
+fn weight(best: bool, divine: f64, exalted: Option<f64>) -> Weight {
+    if best {
+        Weight::Best
+    } else if exalted.is_some_and(|ex| divine * ex < 1.0) {
+        Weight::Cheap
+    } else {
+        Weight::Plain
+    }
+}
+
 /// The strip over the game: the tab shown, and whether it sits in a stash folder.
 pub struct StashStrip {
     slot: Slot,
     state: Entity<Pover>,
+    /// The rarer tabs (Ritual, Breach…) shown in the row, after More.
+    more: bool,
     _observe: Subscription,
 }
 
 impl StashStrip {
     pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        Self { slot, state, _observe: observe }
+        Self { slot, state, more: false, _observe: observe }
     }
 }
+
+/// Tabs most players use, always in the strip; the others wait behind More.
+const COMMON_TABS: usize = 8;
 
 fn strip_button(id: (&'static str, usize), label: impl Into<gpui::SharedString>, on: bool) -> gpui::Stateful<Div> {
     div()
@@ -195,24 +244,57 @@ impl Render for StashStrip {
         let status = prices_status(s, &kinds, tr!("No poe.ninja prices for this tab"));
         let league = s.market.tables_league.clone();
         let mut row = div().flex().flex_wrap().items_center().gap(px(2.)).child(strip_label(tr!("STASH PRICES")));
+        // The rarer tabs show after More when it's open, or when one of them is the tab shown.
+        let current_rare = TABS.iter().position(|(id, _)| *id == current).is_some_and(|i| i >= COMMON_TABS);
         for (i, (id, _)) in TABS.iter().enumerate() {
+            if i == COMMON_TABS {
+                let rare = TABS.len() - COMMON_TABS;
+                let label = if self.more { tr!("Fewer ‹").to_string() } else { tr!("More ({}) ›", rare) };
+                row = row.child(
+                    strip_button(("stash-more", 0), label, false)
+                        .text_color(rgb(theme::muted()))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.more = !this.more;
+                            cx.notify();
+                        })),
+                );
+            }
+            if i >= COMMON_TABS && !self.more && !(current_rare && *id == current) {
+                continue;
+            }
             let state = self.state.clone();
             row = row.child(
                 strip_button(("stash-tab", i), stash_tabs::tab_label(id), *id == current)
                     .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_pick_tab(id, cx))),
             );
         }
+        // A switch with its state in words: the game draws a tab in a folder lower.
         let state = self.state.clone();
-        let folder = strip_button(("stash-folder", 0), tr!("In a folder"), in_folder)
+        let folder_label = if in_folder { tr!("In a folder: on") } else { tr!("In a folder: off") };
+        let folder = strip_button(("stash-folder", 0), folder_label, in_folder)
             .border_1()
-            .border_color(rgb(theme::border_hi()))
+            .border_color(rgb(if in_folder { theme::accent_dim() } else { theme::border_hi() }))
             .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_folder(cx)));
+        // Cheap tags hidden, or not (Settings has the exact amount).
+        let min = s.config.stash.min;
+        let state = self.state.clone();
+        let cheap_label = if min > 0.0 {
+            tr!("Hiding under {} ex", pover_core::trade::format_number(min))
+        } else {
+            tr!("Hide under 1 ex").to_string()
+        };
+        let cheap = strip_button(("stash-min", 0), cheap_label, min > 0.0)
+            .border_1()
+            .border_color(rgb(if min > 0.0 { theme::accent_dim() } else { theme::border_hi() }))
+            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.stash_toggle_min(cx)));
+        let key = s.config.hotkeys.stash_prices.trim().to_string();
         let bottom = div()
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(6.))
             .child(folder)
+            .child(cheap)
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
             // What to do, what a tag is (one item's price: the stack isn't read) and what the gold ones mean.
             .child(div().flex_1())
@@ -220,7 +302,11 @@ impl Render for StashStrip {
                 div()
                     .text_size(px(11.))
                     .text_color(rgb(theme::muted()))
-                    .child(tr!("Pick the tab open in game · prices are for one item · gold: the 3 most valuable")),
+                    .child(if key.is_empty() {
+                        tr!("Pick the tab open in game · prices are for one item · gold: the 3 most valuable").to_string()
+                    } else {
+                        tr!("Hold {} · pick the tab open in game · one item's price · gold: the 3 most valuable", key)
+                    }),
             )
             .when(!league.is_empty(), |d| {
                 d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("League: {}", league)))
