@@ -193,22 +193,24 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
         Some(v) if divine < 0.8 => (v, "ex"),
         _ => (divine, "div"),
     };
-    let round = |n: f64| {
-        if n >= 100.0 {
-            n.round()
-        } else if n >= 10.0 {
-            (n * 10.0).round() / 10.0
-        } else {
-            (n * 100.0).round() / 100.0
-        }
-    };
+    // The same look for every size: two decimals under 1 ("0.10"), one under 10, none from 100, a thousands
+    // separator from 1,000 and "k" from 10,000.
     let text = if v >= 10_000.0 {
-        format!("{}k", crate::trade::format_number(round(v / 1000.0)))
-    } else if v > 0.0 && v < 0.01 {
+        format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
+    } else if v >= 1000.0 {
+        let n = v.round() as u64;
+        format!("{},{:03}", n / 1000, n % 1000)
+    } else if v >= 100.0 {
+        format!("{:.0}", v.round())
+    } else if v >= 1.0 {
+        format!("{v:.1}").trim_end_matches(".0").to_string()
+    } else if v >= 0.01 {
+        format!("{v:.2}")
+    } else if v > 0.0 {
         // A cheap item never reads "0".
         "<0.01".to_string()
     } else {
-        crate::trade::format_number(round(v))
+        "0".to_string()
     };
     (text, unit)
 }
@@ -298,12 +300,15 @@ mod tests {
     #[test]
     fn writes_prices() {
         let ex = Some(400.0);
-        assert_eq!(price_tag(2.345, ex), ("2.35".into(), "div"));
-        assert_eq!(price_tag(0.8, ex), ("0.8".into(), "div"));
+        assert_eq!(price_tag(2.345, ex), ("2.3".into(), "div"));
+        assert_eq!(price_tag(2.0, ex), ("2".into(), "div"));
+        assert_eq!(price_tag(1088.2, ex), ("1,088".into(), "div"));
+        assert_eq!(price_tag(0.1, ex), ("40".into(), "ex"));
+        assert_eq!(price_tag(0.8, ex), ("0.80".into(), "div"));
         assert_eq!(price_tag(0.5, ex), ("200".into(), "ex"));
         assert_eq!(price_tag(0.03, ex), ("12".into(), "ex"));
         assert_eq!(price_tag(0.00001, ex), ("<0.01".into(), "ex"));
-        assert_eq!(price_tag(0.5, None), ("0.5".into(), "div"));
+        assert_eq!(price_tag(0.5, None), ("0.50".into(), "div"));
         assert_eq!(price_tag(12345.0, ex), ("12.3k".into(), "div"));
         assert!(passes_min(0.01, ex, 4.0));
         assert!(!passes_min(0.001, ex, 4.0));

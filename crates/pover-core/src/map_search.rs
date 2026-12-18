@@ -163,11 +163,15 @@ pub fn at_least_num(n: u32) -> String {
     if parts.len() == 1 { parts.remove(0) } else { format!("({})", parts.join("|")) }
 }
 
-/// Search snippet of a property with its minimum (any value above zero without one).
+/// Search snippet of a property with its minimum. Without one, any value above zero: its first digit isn't 0,
+/// which is all a search needs (and far shorter than a number pattern).
 pub fn prop_token(cfg: &MapInfoConfig, id: &str) -> Option<String> {
     let (_, prefix) = PROP_PREFIX.iter().find(|(p, _)| *p == id)?;
     let min = cfg.mins.get(id.trim_start_matches("p-")).copied().unwrap_or(0);
-    Some(format!("{prefix}{}%", at_least_num(min.max(1))))
+    if min <= 1 {
+        return Some(format!("{prefix}[1-9]"));
+    }
+    Some(format!("{prefix}{}%", at_least_num(min)))
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -383,11 +387,8 @@ mod tests {
         let d = GameData::load();
         let cfg = MapInfoConfig::default();
         let s = build(&cfg, &d.map_mods, d.map_tokens());
-        assert_eq!(
-            s.text,
-            r#""!emp" "tity: \+?([1-9]|[1-9]\d|\d{3})%|em rarity: \+?([1-9]|[1-9]\d|\d{3})%|er rarity: \+?([1-9]|[1-9]\d|\d{3})%""#
-        );
-        assert_eq!(s.text.len(), 114);
+        assert_eq!(s.text, r#""!emp" "tity: \+?[1-9]|em rarity: \+?[1-9]|er rarity: \+?[1-9]""#);
+        assert_eq!(s.text.len(), 63);
     }
 
     #[test]

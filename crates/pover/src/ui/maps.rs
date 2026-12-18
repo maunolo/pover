@@ -760,7 +760,7 @@ impl MainWindow {
                     .child(div().w(px(58.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
                     .child(div().w(px(56.)))
-                    .child(div().w(px(56.)).child("POPUP")),
+                    .child(div().w(px(56.)).child(tr!("IN POPUP"))),
             )
             .children(rows)
             .child(
@@ -833,7 +833,8 @@ impl MainWindow {
         let skull_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
                 ("sk", n as usize),
-                "☠".repeat(n as usize),
+                // A count, readable at a glance: "☠ 2+" (3 is the most a modifier has).
+                if n < 3 { format!("☠ {n}+") } else { format!("☠ {n}") },
                 o.avoid_skulls == n,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.avoid_skulls = n);
@@ -845,7 +846,7 @@ impl MainWindow {
         let star_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
             choice(
                 ("st", n as usize),
-                "★".repeat(n as usize),
+                if n < 3 { format!("★ {n}+") } else { format!("★ {n}") },
                 o.min_stars == n,
                 cx.listener(move |this, _, _, cx| {
                     this.edit_maps(cx, |c| c.search.min_stars = n);

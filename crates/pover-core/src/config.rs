@@ -218,7 +218,7 @@ impl Default for ChatMacro {
     }
 }
 
-fn default_macros() -> Vec<ChatMacro> {
+pub fn default_macros() -> Vec<ChatMacro> {
     [
         ("m-hideout", "Hideout", "/hideout"),
         ("m-exit", "Character select", "/exit"),

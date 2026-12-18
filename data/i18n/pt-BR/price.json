@@ -123,7 +123,7 @@
   "Rarity": "Raridade",
   "Quantity": "Quantidade",
   "Pack size": "Tam. dos grupos",
-  "Rare monsters": "Monstros raros",
+  "Monster rarity": "Raridade de monstros",
   "Waystones": "{g:waystone:pl}",
   "Effectiveness": "Efetividade",
   "Waystone Tier {}": "{g:waystone} Tier {}",
@@ -261,5 +261,11 @@
   "Start with the lines your build uses (Path of Building)": "Começar com as linhas que a sua build usa (Path of Building)",
   "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual.": "Equipamentos raros e mágicos: o seu Path of Building pesa cada linha para a build da página Build, e a consulta começa com as que importam, marcadas com ⚔. Sem uma build lá, ou quando nada no item ajuda, as consultas começam como sempre.",
   "poe.ninja value": "Valor no poe.ninja",
-  "DPS at 20% quality, as the trade site counts it": "DPS com 20% de qualidade, como o site de trocas conta"
+  "DPS at 20% quality, as the trade site counts it": "DPS com 20% de qualidade, como o site de trocas conta",
+  "Exchange rates": "Cotações",
+  "Waystone Tier {} · Area level {}": "{g:waystone} Tier {} · Nível da área {}",
+  "Show 1 more modifier ⌄": "Mostrar mais 1 modificador ⌄",
+  "Show {} more modifiers ⌄": "Mostrar mais {} modificadores ⌄",
+  "No listing has all {} lines at these numbers.": "Nenhum anúncio tem as {} linhas com esses números.",
+  "Lower the minimums by {}% and search again": "Baixar os mínimos em {}% e buscar de novo"
 }

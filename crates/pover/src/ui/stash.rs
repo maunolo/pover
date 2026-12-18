@@ -38,7 +38,7 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
     div()
         .flex()
         .items_baseline()
-        .gap(px(1.))
+        .gap(px(2.))
         .px(px(2.))
         .rounded(px(3.))
         .border_1()
@@ -49,11 +49,11 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(color))
         .child(text)
+        // The unit as large as the number, in its own colour: divines gold-tinted, exalts grey.
         .child(
             div()
-                .text_size(px(font * 0.85))
                 .font_weight(FontWeight::NORMAL)
-                .text_color(rgb(theme::muted()))
+                .text_color(rgb(if unit == "div" { 0xe8c77a } else { theme::muted() }))
                 .child(unit),
         )
 }

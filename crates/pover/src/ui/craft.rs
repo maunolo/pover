@@ -2970,8 +2970,11 @@ impl MainWindow {
                     ElementId::Name(format!("cr-odds:{o:?}").into()),
                     action_label(&o.action(grade), kind),
                     o == odds_for,
+                    // One choice for both: the currency on the left is picked too (ready to use).
                     cx.listener(move |this, _, _, cx| {
-                        this.pages.craft.odds_for = Some(o);
+                        let c = &mut this.pages.craft;
+                        c.odds_for = Some(o);
+                        c.selected = Some(o.action(c.grade));
                         cx.notify();
                     }),
                 )

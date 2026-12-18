@@ -136,7 +136,8 @@ impl MainWindow {
         if let Some(c) = r.confidence {
             facts.push(small(c.label(), confidence_color(c)));
         }
-        if !r.private {
+        // "0 listed" would repeat "nothing listed".
+        if !r.private && !(r.value.is_none() && r.listed == 0) {
             let text = match (r.bulk, r.listed) {
                 (true, 1) => tr!("1 offer").to_string(),
                 (true, n) => tr!("{} offers", n),
@@ -206,14 +207,17 @@ impl MainWindow {
                     .flex_col()
                     .items_end()
                     .gap(px(1.))
-                    .child(
+                    // A price in large type; no price ("nothing listed", "private league") as a quiet tag.
+                    .child(if r.value.is_some() {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(14.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(value_color))
-                            .child(r.value_label()),
-                    )
+                            .child(r.value_label())
+                    } else {
+                        chip(r.value_label(), theme::muted())
+                    })
                     .child(facts_row),
             )
             .child(
@@ -226,7 +230,8 @@ impl MainWindow {
                     .child(icon_button(("hist-del", id as usize), "✕", move |_, _, cx| {
                         cx.stop_propagation();
                         del.update(cx, |s, cx| s.delete_price_record(id, cx));
-                    })),
+                    }))
+                    .child(div().w(px(14.)).text_color(rgb(theme::muted())).child(if open { "▾" } else { "▸" })),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.history_open.remove(&id) {

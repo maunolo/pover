@@ -2,19 +2,24 @@
 //! currencies.
 
 use gpui::prelude::FluentBuilder;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use gpui::{
-    App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, px, rgb,
+    rgba,
 };
 use pover_core::ninja::{self, NinjaItem, Rates, value_label};
 use pover_core::tr;
 use pover_core::trade::format_number;
 
+use crate::images::Picture;
 use crate::market::Market;
 use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title, stat_card};
+use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
 use crate::win32::window::open_external;
 
 /// Category chip for the player's starred items.
@@ -25,6 +30,32 @@ pub(crate) enum EcoSort {
     Value,
     Change,
     Volume,
+}
+
+/// The items the table shows: the search's matches in every loaded category, the favorites, or the category's.
+fn shown_items<'a>(m: &'a Market, query: &str, cat: &str, favorites: &[String], sort: EcoSort) -> Vec<&'a NinjaItem> {
+    let mut items: Vec<&NinjaItem> = if !query.is_empty() {
+        m.tables.values().flat_map(|(_, list)| list).filter(|i| i.name.to_lowercase().contains(query)).collect()
+    } else if cat == FAVORITES {
+        favorites.iter().filter_map(|id| m.ninja_item(id)).collect()
+    } else {
+        m.tables.get(cat).map(|(_, list)| list.iter().collect()).unwrap_or_default()
+    };
+    match sort {
+        EcoSort::Value => items.sort_by(|a, b| b.divine.total_cmp(&a.divine)),
+        EcoSort::Change => items.sort_by(|a, b| b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0))),
+        EcoSort::Volume => items.sort_by(|a, b| b.volume.total_cmp(&a.volume)),
+    }
+    items.truncate(200);
+    items
+}
+
+/// An item's picture in a list, or an empty slot of the same size while it loads.
+fn item_icon(pics: &HashMap<Picture, PathBuf>, name: &str, size: f32) -> AnyElement {
+    match pics.get(&Picture::Currency(name.to_string())) {
+        Some(f) => img(f.clone()).size(px(size)).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
+        None => div().size(px(size)).flex_none().into_any_element(),
+    }
 }
 
 /// Small bar chart (sparkline, history).
@@ -188,6 +219,19 @@ impl MainWindow {
         let query = self.query("economy", cx).trim().to_lowercase();
         let amount_input = self.search_input("eco-amount", "1", cx);
         let typed_amount = self.query("eco-amount", cx);
+        // Pictures of the rows and the base currencies (poe.ninja's items are the exchange's, by name).
+        let wanted: Vec<Picture> = {
+            let s = self.state.read(cx);
+            let names =
+                shown_items(&s.market, &query, &self.pages.eco_cat, &s.config.economy.favorites, self.pages.eco_sort);
+            ["Divine Orb", "Exalted Orb", "Chaos Orb"]
+                .into_iter()
+                .map(str::to_string)
+                .chain(names.iter().map(|i| i.name.clone()))
+                .map(Picture::Currency)
+                .collect()
+        };
+        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let st = self.state.clone();
         let s = self.state.read(cx);
         let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
@@ -235,19 +279,41 @@ impl MainWindow {
                 refresh.update(cx, |s, cx| s.refresh_ninja(cx))
             }));
 
-        // ---- base rates
-        let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
-            div()
+        // ---- base rates: one line per base currency, in the others
+        let rate_line = |from: &str, parts: Vec<String>| {
+            let value = |t: String| {
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(theme::gold()))
+                    .child(t)
+            };
+            let mut line = div()
                 .flex()
-                .gap(px(8.))
-                .child(stat_card(format!("{} ex", format_number(r.exalted)), "1 Divine Orb", theme::gold()))
+                .items_center()
+                .gap(px(6.))
+                .child(item_icon(&pics, from, 22.))
+                .child(div().text_size(px(13.)).child(format!("1 {from}")))
+                .child(div().text_color(rgb(theme::faint())).child("="));
+            for (k, p) in parts.into_iter().enumerate() {
+                if k > 0 {
+                    line = line.child(div().text_color(rgb(theme::faint())).child("·"));
+                }
+                line = line.child(value(p));
+            }
+            line
+        };
+        let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
+            let mut divine = vec![format!("{} ex", format_number(r.exalted))];
+            if r.chaos > 0.0 {
+                divine.push(format!("{} chaos", format_number(r.chaos)));
+            }
+            panel()
+                .child(section_title(tr!("Exchange rates")))
+                .child(rate_line("Divine Orb", divine))
                 .when(r.chaos > 0.0, |d| {
-                    d.child(stat_card(format!("{} chaos", format_number(r.chaos)), "1 Divine Orb", theme::text()))
-                        .child(stat_card(
-                            format!("{} ex", format_number(r.exalted / r.chaos)),
-                            "1 Chaos Orb",
-                            theme::text(),
-                        ))
+                    d.child(rate_line("Chaos Orb", vec![format!("{} ex", format_number(r.exalted / r.chaos))]))
                 })
         });
 
@@ -279,18 +345,7 @@ impl MainWindow {
         }
 
         // ---- rows
-        let mut items: Vec<&NinjaItem> = if !query.is_empty() {
-            m.tables.values().flat_map(|(_, list)| list).filter(|i| i.name.to_lowercase().contains(&query)).collect()
-        } else if cat == FAVORITES {
-            favorites.iter().filter_map(|id| m.ninja_item(id)).collect()
-        } else {
-            m.tables.get(&cat).map(|(_, list)| list.iter().collect()).unwrap_or_default()
-        };
-        match self.pages.eco_sort {
-            EcoSort::Value => items.sort_by(|a, b| b.divine.total_cmp(&a.divine)),
-            EcoSort::Change => items.sort_by(|a, b| b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0))),
-            EcoSort::Volume => items.sort_by(|a, b| b.volume.total_cmp(&a.volume)),
-        }
+        let items = shown_items(m, &query, &cat, favorites, self.pages.eco_sort);
         let picked = self.pages.eco_pick.as_deref().and_then(|id| m.ninja_item(id));
 
         // ---- converter: an amount of one currency (or of the picked item) in the others
@@ -408,6 +463,7 @@ impl MainWindow {
             .pb(px(2.))
             .text_size(px(11.))
             .child(div().w(px(18.)))
+            .child(div().w(px(22.)))
             .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
             .child(div().w(px(60.)).flex_none())
             .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
@@ -415,7 +471,6 @@ impl MainWindow {
             .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx));
         let rows: Vec<_> = items
             .iter()
-            .take(200)
             .enumerate()
             .map(|(i, item)| {
                 let on = picked.is_some_and(|p| p.id == item.id);
@@ -437,6 +492,7 @@ impl MainWindow {
                     .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))))
                     .hover(|d| d.bg(rgb(theme::panel_hi())))
                     .child(star(ElementId::Name(format!("eco-star-{}", item.id).into()), fav, &st, item.id.clone()))
+                    .child(item_icon(&pics, &item.name, 22.))
                     .child(
                         div()
                             .flex_1()

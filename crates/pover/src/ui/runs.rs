@@ -262,6 +262,25 @@ impl MainWindow {
             let h = if v > 0.0 { (v / max * 110.0).max(2.0) } else { 0.0 };
             div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
         };
+        // Before the first timed act: where the chart will be, and what it will show.
+        let chart_empty = bars.is_empty().then(|| {
+            panel().child(section_title(tr!("Time per act"))).child(
+                div()
+                    .h(px(60.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(theme::border()))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
+                    .child(tr!(
+                        "Each act's time against your record shows here once the timer has run through an act."
+                    )),
+            )
+        });
         let chart = (!bars.is_empty()).then(|| {
             panel()
                 .child(
@@ -377,6 +396,7 @@ impl MainWindow {
             .child(actions)
             .child(table)
             .children(chart)
+            .children(chart_empty)
             .child(past_panel)
     }
 }

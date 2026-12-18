@@ -186,7 +186,25 @@ impl MainWindow {
             .child(div().flex().items_center().gap(px(6.)).child(div().flex_1().child(search)).when(searching, |d| {
                 d.child(icon_button("rw-clear", "✕", cx.listener(|this, _, _, cx| this.set_query("rewards", "", cx))))
             }))
-            .child(div().flex().flex_wrap().gap(px(10.)).child(act_chips).child(status_chips))
+            .child({
+                // Two filters, each named, with a line between them.
+                let named = |name: &'static str, chips: Div| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(name))
+                        .child(chips)
+                };
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(named(tr!("Act"), act_chips))
+                    .child(div().w(px(1.)).h(px(18.)).bg(rgb(theme::border_hi())))
+                    .child(named(tr!("Show"), status_chips))
+            })
             .child(list)
     }
 
@@ -244,17 +262,8 @@ impl MainWindow {
             )
             .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
             .when(r.now, |d| d.child(chip(tr!("Now"), theme::accent())))
-            .when_some(step_id.clone(), |d, id| {
-                d.child(icon_button(
-                    ("rw-go", i),
-                    "➜",
-                    cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.go_to_step(&id, cx);
-                    }),
-                ))
-            })
-            .child(div().w(px(14.)).text_color(rgb(theme::faint())).child(if open { "▾" } else { "▸" }))
+            // One affordance: the row opens (its details hold "Go to this step").
+            .child(div().w(px(14.)).text_color(rgb(theme::muted())).child(if open { "▾" } else { "▸" }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.pages.rw_open.remove(&i) {
                     this.pages.rw_open.insert(i);

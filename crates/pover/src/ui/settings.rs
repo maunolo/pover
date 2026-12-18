@@ -1022,15 +1022,47 @@ impl MainWindow {
                 "The game client's language decides how copied items are read and the language of the regex searches."
             )));
 
-        div()
+        // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
+        let sections: [&'static str; 9] = [
+            tr!("Updates"),
+            tr!("Appearance"),
+            tr!("Language"),
+            tr!("Game log"),
+            tr!("Hotkeys"),
+            tr!("Campaign HUD"),
+            tr!("Build guide"),
+            tr!("Items & waystones"),
+            tr!("Price check"),
+        ];
+        let index = div().flex().flex_wrap().gap(px(4.)).children(sections.into_iter().enumerate().map(|(k, name)| {
+            div()
+                .id(("settings-index", k))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .border_1()
+                .border_color(rgb(theme::border()))
+                .text_size(px(11.5))
+                .text_color(rgb(theme::muted()))
+                .cursor_pointer()
+                .hover(|d| d.text_color(rgb(theme::text())).border_color(rgb(theme::border_hi())))
+                .child(name)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pages.settings_scroll.scroll_to_top_of_item(k);
+                    cx.notify();
+                }))
+        }));
+        let body = div()
             .id("settings-page")
-            .size_full()
+            .flex_1()
+            .min_h(px(0.))
             .overflow_y_scroll()
-            .p(px(10.))
+            .track_scroll(&self.pages.settings_scroll)
+            .px(px(10.))
+            .pb(px(10.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
             .child(updates)
             .child(appearance)
             .child(languages)
@@ -1039,6 +1071,23 @@ impl MainWindow {
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(hud)).child(div().flex_1().child(timer)))
             .child(build_guide)
             .child(div().flex().gap(px(8.)).child(div().flex_1().child(items)).child(div().flex_1().child(win)))
-            .child(trade)
+            .child(trade);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(10.))
+                    .pt(px(10.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Settings")))
+                    .child(index),
+            )
+            .child(body)
     }
 }

@@ -91,7 +91,7 @@
   "Time only counts inside the map, adding up your portal trips. Deaths count while you are inside.": "O tempo só conta dentro do mapa, somando as idas e voltas pelo portal. As mortes contam enquanto você está lá dentro.",
   "Delete the whole run history? Click again": "Excluir todo o histórico de corridas? Clique de novo",
   "Clear run history": "Limpar histórico de corridas",
-  "Unknown modifiers": "Modificadores desconhecidos",
+  "Modifiers Pover doesn't know": "Modificadores que o Pover não conhece",
   "Item quantity (old)": "Quantidade de itens (antigo)",
   "Item rarity (old)": "Raridade de itens (antigo)",
   "Gold": "Ouro",
@@ -160,7 +160,7 @@
   "Item rarity": "Raridade de itens",
   "Item quantity": "Quantidade de itens",
   "Pack size": "Tam. dos grupos",
-  "Rare monsters": "Monstros raros",
+  "Monster rarity": "Raridade de monstros",
   "Waystone chance": "Chance de {g:waystone:pl:l}",
   "Monster effectiveness": "Efetividade dos monstros",
   "Good": "Bom",
@@ -170,5 +170,6 @@
   "Currency (quantity, rarity, rare monsters)": "{g:currency} (quantidade, raridade, monstros raros)",
   "Sustain (waystone chance, pack size)": "Sustain (chance de {g:waystone:pl:l}, tamanho dos packs)",
   "Rares (rare monsters, extra modifiers on rares)": "Raros (monstros raros, modificadores extras em raros)",
-  "Empty": "Vazio"
+  "Empty": "Vazio",
+  "IN POPUP": "NO POPUP"
 }

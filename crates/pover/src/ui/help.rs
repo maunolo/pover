@@ -63,7 +63,7 @@ fn hotkey_rows() -> [(&'static str, Binding, &'static str); 11] {
 }
 
 /// Keys and clicks that are not settings. Holding ESC says so when it is turned off.
-fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 7] {
+fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
     [
         (
             tr!("Hold ESC"),
@@ -81,6 +81,12 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 7] {
             tr!("Price check: changes the bound. A click sets it to the item's value or clears it."),
         ),
         (tr!("Drag the header"), tr!("Moves the campaign HUD or the price check.")),
+        ("Ctrl+Z  Ctrl+Y", tr!("Crafting: undoes a step, or takes it again.")),
+        (
+            tr!("Double-click a currency"),
+            tr!("Crafting: uses it on the item (or drag it onto the item). One click only shows its odds."),
+        ),
+        (tr!("Right-click an attribute passive"), tr!("Passive tree: switches it to the next attribute.")),
         (tr!("Tray icon"), tr!("Left click opens Pover, right click shows the menu.")),
     ]
 }

@@ -226,6 +226,8 @@ pub(crate) struct Pages {
     /// The tier lists' scroll, and the list it was last brought into view for.
     pub loot_scroll: gpui::ScrollHandle,
     pub loot_scrolled: Option<String>,
+    /// The Settings page's scroll, moved by its index.
+    pub settings_scroll: gpui::ScrollHandle,
     /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
     pub pob_menu_scroll: gpui::ScrollHandle,
     pub pob_menu_scrolled: Option<(bool, usize, bool)>,
@@ -285,6 +287,7 @@ impl Default for Pages {
             pob_tree: Default::default(),
             pob_scroll: Default::default(),
             loot_scroll: Default::default(),
+            settings_scroll: Default::default(),
             loot_scrolled: None,
             pob_menu_scroll: Default::default(),
             pob_menu_scrolled: None,
@@ -1389,6 +1392,10 @@ impl MainWindow {
                     .child(line),
             )
             .children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
+            // Which area the level is of.
+            .when_some(s.game.area_id.as_deref().filter(|a| s.data.area(a).is_some()), |d, a| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(s.data.area_name(a).to_string()))
+            })
             .when(info.diff.is_some(), |d| d.child(scale))
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
                 d.child(
@@ -1560,29 +1567,105 @@ impl MainWindow {
                 )
             };
             let del = st.clone();
+            // Moving a macro changes its key: the row number is the key in the game's menu.
+            let mover = |dir: isize| {
+                let st = st.clone();
+                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                    st.update(cx, |s, cx| {
+                        let to = n as isize + dir;
+                        if to >= 0 && (to as usize) < s.config.macros.len() {
+                            s.config.macros.swap(n, to as usize);
+                            s.config_changed(cx);
+                        }
+                    })
+                }
+            };
+            let cmd = m.command.trim();
+            // Chat lines without a channel or command prefix go to local chat, where everyone near sees them.
+            let warning = if cmd.is_empty() || cmd == "/" {
+                Some(tr!("Empty: the key sends nothing."))
+            } else if !cmd.starts_with(['/', '@', '#', '$', '%', '&']) {
+                Some(tr!("No / or channel prefix: this goes to local chat."))
+            } else {
+                None
+            };
+            let last = n + 1 == macros.len();
             rows.push(
                 div()
                     .flex()
-                    .items_center()
-                    .gap(px(6.))
+                    .flex_col()
+                    .gap(px(2.))
                     .child(
                         div()
-                            .w(px(18.))
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(if n < 9 { theme::muted() } else { theme::faint() }))
-                            .child(if n < 9 { format!("{}", n + 1) } else { "–".into() }),
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .w(px(22.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(if n < 9 { theme::accent_hi() } else { theme::faint() }))
+                                    .child(if n < 9 { format!("{}", n + 1) } else { "–".into() }),
+                            )
+                            .child(div().w(px(190.)).flex_none().child(label))
+                            .child(div().flex_1().min_w(px(0.)).font_family(theme::FONT_MONO).child(command))
+                            .child(div().opacity(if n == 0 { 0.3 } else { 1.0 }).child(icon_button(
+                                ("mc-up", n),
+                                "↑",
+                                mover(-1),
+                            )))
+                            .child(div().opacity(if last { 0.3 } else { 1.0 }).child(icon_button(
+                                ("mc-down", n),
+                                "↓",
+                                mover(1),
+                            )))
+                            .child(icon_button(("mc-del", n), "✕", move |_, _, cx| {
+                                del.update(cx, |s, cx| {
+                                    s.config.macros.retain(|x| x.id != id);
+                                    s.config_changed(cx);
+                                })
+                            })),
                     )
-                    .child(div().w(px(170.)).child(label))
-                    .child(div().flex_1().font_family(theme::FONT_MONO).child(command))
-                    .child(icon_button(("mc-del", n), "✕", move |_, _, cx| {
-                        del.update(cx, |s, cx| {
-                            s.config.macros.retain(|x| x.id != id);
-                            s.config_changed(cx);
-                        })
-                    })),
+                    .children(
+                        warning.map(|w| div().pl(px(28.)).text_size(px(11.)).text_color(rgb(theme::warn())).child(w)),
+                    ),
             );
         }
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::faint()))
+            .child(div().w(px(22.)).flex_none().child(tr!("Key")))
+            .child(div().w(px(190.)).flex_none().child(tr!("Name in the menu")))
+            .child(div().flex_1().child(tr!("Sent to chat")));
+        // The defaults that are missing, one click each.
+        let missing: Vec<ChatMacro> = pover_core::config::default_macros()
+            .into_iter()
+            .filter(|d| !macros.iter().any(|m| m.command.trim() == d.command))
+            .collect();
+        let presets = (!missing.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Add a common one:")))
+                .children(missing.into_iter().enumerate().map(|(k, d)| {
+                    let st = st.clone();
+                    button(("mc-preset", k), d.command.clone(), move |_, _, cx| {
+                        let d = ChatMacro { label: d.label.clone(), command: d.command.clone(), ..Default::default() };
+                        st.update(cx, |s, cx| {
+                            s.config.macros.push(d);
+                            s.config_changed(cx);
+                        })
+                    })
+                }))
+        });
         let add = st.clone();
         div()
             .id("macros-page")
@@ -1610,7 +1693,18 @@ impl MainWindow {
                 if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey },
                 if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout },
             )))
-            .child(panel().gap(px(4.)).children(rows))
+            .child(
+                panel()
+                    .gap(px(4.))
+                    .child(head)
+                    .children(rows)
+                    .when(macros.len() > 9, |d| {
+                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                            "The menu's keys go up to 9: move a macro up to give it one."
+                        )))
+                    }),
+            )
+            .children(presets)
     }
 }
 

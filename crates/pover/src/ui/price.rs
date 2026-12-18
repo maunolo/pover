@@ -1261,7 +1261,24 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 label = tr!("Nothing listed");
             }
             value = Some(big("—".into(), theme::faint()));
-            sub.push(small(tr!("Try fewer lines or lower numbers."), theme::warn()));
+            let lines = p.query.as_ref().map_or(0, |q| q.filters.iter().filter(|f| f.enabled).count());
+            // One click to ask again with lower minimums; then fewer lines is up to the player.
+            match [5u32, 10, 20, 30].into_iter().find(|s| *s > p.spread) {
+                Some(next) if !changed => {
+                    sub.push(small(tr!("No listing has all {} lines at these numbers.", lines), theme::warn()));
+                    sub.push(div().child(link(
+                        "pc-widen",
+                        tr!("Lower the minimums by {}% and search again", next),
+                        edit_and_search(st, move |p| {
+                            p.spread = next;
+                            if let Some(q) = &mut p.query {
+                                q.set_spread(next as f64 / 100.0);
+                            }
+                        }),
+                    )));
+                }
+                _ => sub.push(small(tr!("Try fewer lines or lower numbers."), theme::warn())),
+            }
         } else {
             value = Some(big("—".into(), theme::faint()));
             sub.push(small(tr!("{}, none with a price", listed), theme::muted()));

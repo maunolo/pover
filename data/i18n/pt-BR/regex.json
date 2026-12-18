@@ -242,5 +242,7 @@
   "Vendor": "Vendedor",
   "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash or map device search (Ctrl+F, Ctrl+V), or save it.": "Feita a partir dos seus perfis de {g:waystone:pl:l}: avalie os modificadores em Mapas → Perfis. Copie e cole na busca do baú ou do dispositivo de mapas (Ctrl+F, Ctrl+V), ou salve.",
   "Save to library": "Salvar na biblioteca",
-  "Shields & Targes": "Escudos e Tarjas"
+  "Shields & Targes": "Escudos e Tarjas",
+  "Favorite searches": "Buscas favoritas",
+  "Copy anyway": "Copiar mesmo assim"
 }

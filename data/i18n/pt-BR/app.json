@@ -127,7 +127,6 @@
   "poe.ninja prices": "Preços do poe.ninja",
   "Links": "Links",
   "Settings, saved searches and runs": "Configurações, buscas salvas e corridas",
-  "Favorite RegEx": "RegEx favoritos",
   "1-9 send · Esc close": "1-9 envia · Esc fecha",
   "1-9 select · ↑↓ Enter · Esc close": "1-9 escolhe · ↑↓ Enter · Esc fecha",
   "BOSS": "CHEFE",
@@ -179,5 +178,19 @@
   "Yellow": "Amarelo",
   "Twilight": "Crepúsculo",
   "Use the theme's own": "Usar a do tema",
-  "now {}": "agora {}"
+  "now {}": "agora {}",
+  "Add a common one:": "Adicionar um comum:",
+  "Empty: the key sends nothing.": "Vazio: a tecla não envia nada.",
+  "Key": "Tecla",
+  "Name in the menu": "Nome no menu",
+  "No / or channel prefix: this goes to local chat.": "Sem / ou prefixo de canal: isto vai para o chat local.",
+  "Sent to chat": "Enviado ao chat",
+  "The menu's keys go up to 9: move a macro up to give it one.": "As teclas do menu vão até 9: suba uma macro para dar uma a ela.",
+  "Crafting: undoes a step, or takes it again.": "Criação: desfaz um passo, ou refaz.",
+  "Double-click a currency": "Clique duplo numa moeda",
+  "Crafting: uses it on the item (or drag it onto the item). One click only shows its odds.": "Criação: usa no item (ou arraste até o item). Um clique só mostra as chances.",
+  "Right-click an attribute passive": "Clique direito num passivo de atributo",
+  "Passive tree: switches it to the next attribute.": "Árvore passiva: troca para o próximo atributo.",
+  "Act": "Ato",
+  "Show": "Mostrar"
 }

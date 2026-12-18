@@ -62,15 +62,57 @@ fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
 fn extras(style: &Style) -> Vec<Div> {
     let mut out = Vec::new();
     if let Some((id, _)) = style.sound.as_ref().filter(|_| style.plays()) {
-        out.push(chip(format!("♪ {id}"), theme::info()));
+        out.push(chip(tr!("♪ sound {}", id), theme::info()));
     }
+    // The minimap icon and the beam in their colours (and the icon in its shape), as the game draws them.
+    let swatch = |glyph: &'static str, color: &str, text: String| {
+        chip("", theme::muted())
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(div().text_size(px(12.)).text_color(rgb(game_color(color))).child(glyph))
+            .child(text)
+    };
     if let Some((_, c, shape)) = style.shown_icon() {
-        out.push(chip(format!("◆ {c} {shape}"), theme::muted()));
+        out.push(swatch(shape_glyph(&shape.to_string()), &c.to_string(), format!("{c} {shape}")));
     }
     if let Some((c, _)) = style.shown_effect() {
-        out.push(chip(tr!("beam {}", c), theme::muted()));
+        out.push(swatch("┃", &c.to_string(), tr!("beam {}", c)));
     }
     out
+}
+
+/// A colour of the filter's minimap icons and beams, as the game shows it.
+fn game_color(name: &str) -> u32 {
+    match name.to_ascii_lowercase().as_str() {
+        "red" => 0xE5484D,
+        "green" => 0x46A758,
+        "blue" => 0x3E7BFA,
+        "brown" => 0xA0703C,
+        "white" => 0xF2F2F2,
+        "yellow" => 0xF5D90A,
+        "cyan" => 0x3DD6D0,
+        "grey" => 0x9BA1A6,
+        "orange" => 0xF76B15,
+        "pink" => 0xF07CC1,
+        "purple" => 0x9E6AD8,
+        _ => theme::muted(),
+    }
+}
+
+/// A minimap icon shape, drawn with a character.
+fn shape_glyph(shape: &str) -> &'static str {
+    match shape.to_ascii_lowercase().as_str() {
+        "circle" => "●",
+        "square" => "■",
+        "star" => "★",
+        "triangle" => "▲",
+        "cross" => "✚",
+        "moon" => "☾",
+        "hexagon" => "⬢",
+        "pentagon" => "⬟",
+        _ => "◆",
+    }
 }
 
 /// A base's picture: its art, or the currency picture of that name.
@@ -602,17 +644,23 @@ impl MainWindow {
             }
             any = true;
             let list = list.clone();
-            lists = lists.child(menu_row(
-                ("loot-list", i),
-                name.clone(),
-                None,
-                shown.as_deref() == Some(list.as_str()),
-                cx.listener(move |this, _, _, cx| {
-                    this.pages.loot_list = Some(list.clone());
-                    this.pages.loot_look = None;
-                    cx.notify();
-                }),
-            ));
+            let on = shown.as_deref() == Some(list.as_str());
+            lists = lists.child(
+                menu_row(
+                    ("loot-list", i),
+                    name.clone(),
+                    None,
+                    on,
+                    cx.listener(move |this, _, _, cx| {
+                        this.pages.loot_list = Some(list.clone());
+                        this.pages.loot_look = None;
+                        cx.notify();
+                    }),
+                )
+                // The open list is marked as the sidebar marks its page.
+                .border_l_2()
+                .border_color(rgb(if on { theme::accent() } else { theme::panel() })),
+            );
         }
         if v.lists.is_empty() {
             return box_.child(note(
@@ -624,7 +672,15 @@ impl MainWindow {
             return box_.child(note(tr!("No base or tier list matches."), theme::muted()));
         }
         let Some(list) = &v.list else { return box_ };
-        let mut tiers = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.));
+        // Which list the tiers are of: its name stays in view even when the list on the left is scrolled.
+        let mut tiers = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(6.)).child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap(px(8.))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(filter::list_label(&list.list)))
+                .child(small(tr!("{} tiers", list.tiers.len()), theme::faint())),
+        );
         if let Some((l, base, _)) = &self.pages.loot_pick
             && *l == list.list
         {
@@ -674,8 +730,16 @@ impl MainWindow {
             .flex_wrap()
             .items_center()
             .gap(px(8.))
+            // The tier first, large; then how its items look in game.
+            .child(
+                div()
+                    .min_w(px(28.))
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
+                    .child(name),
+            )
             .child(label(sample, &t.style, hidden))
-            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
             .child(small(
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
                 theme::faint(),

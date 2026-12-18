@@ -654,9 +654,10 @@ impl MainWindow {
                             .text_color(rgb(if s.too_long() { theme::danger() } else { theme::faint() }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
+                    // Over the limit the game cuts the search: copying it is still possible, but said plainly.
                     .child(button(
                         ElementId::Name(id.into()),
-                        tr!("Copy"),
+                        if s.too_long() { tr!("Copy anyway") } else { tr!("Copy") },
                         cx.listener(move |this, _, _, cx| this.copy_search(text.clone(), cx)),
                     )),
             )

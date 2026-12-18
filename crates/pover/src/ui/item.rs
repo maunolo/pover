@@ -291,7 +291,7 @@ fn short_prop(prop: &str) -> &str {
         "Item Rarity" => tr!("Rarity"),
         "Item Quantity" => tr!("Quantity"),
         "Monster Pack Size" | "Pack Size" => tr!("Pack size"),
-        "Monster Rarity" => tr!("Rare monsters"),
+        "Monster Rarity" => tr!("Monster rarity"),
         "Waystone Drop Chance" => tr!("Waystones"),
         "Monster Effectiveness" => tr!("Effectiveness"),
         other => other,
@@ -351,6 +351,8 @@ fn waystone(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
+        // Tier 1 is area level 65, one more per tier (Tier 16: 80).
+        Some(t) if (1..=16).contains(&t) => tr!("Waystone Tier {} · Area level {}", t, 64 + t),
         Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
@@ -452,7 +454,11 @@ fn waystone(
                 .child(if expanded {
                     tr!("Hide modifiers ⌃").to_string()
                 } else {
-                    tr!("Show all modifiers ({}) ⌄", more)
+                    if more == 1 {
+                        tr!("Show 1 more modifier ⌄").to_string()
+                    } else {
+                        tr!("Show {} more modifiers ⌄", more)
+                    }
                 })
                 .on_click(toggle),
         );
