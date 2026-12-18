@@ -258,8 +258,9 @@ impl MainWindow {
             let least = supports.first();
             let first = match (dashed.is_empty(), least) {
                 (false, Some(g)) => Some(
+                    // No parentheses: a wrapped line never starts with a lone ")".
                     tr!(
-                        "Start with: {} (no damage Path of Building can measure), or {} ({}).",
+                        "Start with {}: no damage Path of Building can measure. Then {}, adding {}.",
                         dashed.join(", "),
                         g.name,
                         percent(g.adds_dps).0
@@ -267,10 +268,10 @@ impl MainWindow {
                     .to_string(),
                 ),
                 (false, None) => Some(
-                    tr!("Start with: {} (no damage Path of Building can measure).", dashed.join(", ")).to_string(),
+                    tr!("Start with {}: no damage Path of Building can measure.", dashed.join(", ")).to_string(),
                 ),
                 (true, Some(g)) => Some(
-                    tr!("Start with: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
+                    tr!("Start with {}, the support adding the least boss DPS: {}.", g.name, percent(g.adds_dps).0)
                         .to_string(),
                 ),
                 (true, None) => None,
@@ -458,7 +459,7 @@ impl MainWindow {
         } else if flat_count * 2 > count && !gems.editable {
             // Editable: the hint on the right already names the supports with a dash and what it means.
             out = out.child(small(
-                tr!("A dash: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
+                tr!("No dmg: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
                 theme::faint(),
             ));
         }
@@ -512,8 +513,9 @@ impl MainWindow {
         let index = g.index;
         let name = g.name.clone();
         let none = flat(g);
-        let (adds, color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_dps) };
-        let (adds_map, map_color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_map) };
+        // No damage Path of Building can count: said in words (a lone dash read like the − buttons above it).
+        let (adds, color) = if none { (tr!("no dmg").to_string(), theme::faint()) } else { percent(g.adds_dps) };
+        let (adds_map, map_color) = if none { (tr!("no dmg").to_string(), theme::faint()) } else { percent(g.adds_map) };
         let why = if none {
             vec![
                 SharedString::from(tr!("Path of Building counts no boss or map DPS from {}.", g.name)),

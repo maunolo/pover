@@ -29,6 +29,22 @@ use crate::win32::window::open_external;
 
 type Pics = HashMap<Picture, PathBuf>;
 
+/// An upgrade's overall score, in percent, as its badge shows it ("+1.2%").
+fn overall(score: f64) -> String {
+    format!("{:+.1}%", score)
+}
+
+/// How the upgrades are ranked for each aim, in words: the same weighing as `SlotCompare::score_for`.
+fn focus_rule(focus: UpgradeFocus) -> &'static str {
+    match focus {
+        UpgradeFocus::Balanced => tr!("boss DPS + half the map DPS + a quarter of effective HP"),
+        UpgradeFocus::Damage => tr!("boss DPS + half the map DPS"),
+        UpgradeFocus::Speed => tr!("the skill's speed"),
+        UpgradeFocus::Crit => tr!("crit chance + crit damage bonus"),
+        UpgradeFocus::Defence => tr!("effective HP"),
+    }
+}
+
 /// A tab of the workspace's header.
 fn tab(id: &'static str, label: &str, on: bool) -> Stateful<Div> {
     div()
@@ -502,7 +518,7 @@ impl MainWindow {
                     if ranked.is_empty() {
                         tr!("{} found on trade", n)
                     } else {
-                        tr!("{} found on trade · best for {} first · click one to see its changes in the stats", n, focus_label(focus, speed_kind.as_deref()).to_lowercase())
+                        tr!("{} found on trade · ranked by {} (the % on each card) · click one to see its changes in the stats", n, focus_rule(focus))
                     },
                     theme::faint(),
                 )
@@ -757,11 +773,12 @@ impl MainWindow {
             name: l.item.name.clone(),
             name_color: color,
             base: Some(l.item.base.clone()).filter(|b| *b != l.item.name),
-            // A rank only for a real upgrade; one worse overall says so.
+            // A rank only for a real upgrade; one worse overall says so. Both with the overall score the ranking uses
+            // (the rule is said above the cards): a card losing effective HP can still rank first, and says by how much.
             badge: match up.score(focus) {
-                Some(s) if s > 0.0 => Some((format!("#{}", i + 1), theme::accent())),
+                Some(s) if s > 0.0 => Some((format!("#{} · {}", i + 1, overall(s)), theme::accent())),
                 // "Worse overall": its gains and losses together, as the weighing picked counts them.
-                Some(_) => Some((tr!("worse overall").to_uppercase(), theme::faint())),
+                Some(s) => Some((format!("{} · {}", tr!("worse overall").to_uppercase(), overall(s)), theme::faint())),
                 None => None,
             },
             middle,

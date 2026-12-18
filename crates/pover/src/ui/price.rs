@@ -331,6 +331,14 @@ fn dot(color: u32) -> Div {
     div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))
 }
 
+/// A seller's dot: filled when online, a ring when away, so the two differ by shape too, not only by colour.
+fn status_dot(status: SellerStatus) -> Div {
+    match status {
+        SellerStatus::Afk => div().flex_none().size(px(7.)).rounded_full().border_1().border_color(rgb(theme::warn())),
+        s => dot(status_color(s)),
+    }
+}
+
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
 }
@@ -972,12 +980,13 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
         .min_h(px(22.))
         .pr(px(8.))
         .when(on, |d| {
-            d.bg(rgba(theme::with_alpha(theme::accent(), 0.085))).child(
+            // A neutral lift and the accent bar: an accent tint would muddy the modifier colours over it (Ember).
+            d.bg(rgba(theme::with_alpha(0xffffff, 0.055))).child(
                 div().absolute().left_0().top(px(3.)).bottom(px(3.)).w(px(2.)).rounded(px(1.)).bg(rgb(theme::accent())),
             )
         })
         .when(searchable, |d| {
-            let hover = if on { theme::with_alpha(theme::accent(), 0.13) } else { theme::with_alpha(0xffffff, 0.035) };
+            let hover = if on { theme::with_alpha(0xffffff, 0.085) } else { theme::with_alpha(0xffffff, 0.035) };
             d.cursor_pointer().hover(move |d| d.bg(rgba(hover))).on_click(edit_line(st, i, |f| f.enabled = !f.enabled))
         })
         .child(
@@ -1331,7 +1340,7 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         .px(px(10.))
         .py(px(5.))
         .child(small(price, theme::gold()).font_family(theme::FONT_MONO))
-        .child(dot(status_color(l.status)))
+        .child(status_dot(l.status))
         // The seller, with "yours" right after the name.
         .child(
             div()
@@ -2002,7 +2011,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     view = view.child(
         div()
             .id("pc-filters")
-            .h(px(24.))
+            .min_h(px(24.))
+            .py(px(3.))
             .px(px(8.))
             .flex()
             .items_center()
@@ -2019,12 +2029,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                 "▸"
             }))
             .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Filters")))
-            .child(
-                crate::ui::widgets::one_line(div().flex_1().min_w(px(0.)))
-                    .text_size(px(11.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(summary),
-            )
+            // Wraps to a second line rather than cutting the last choice (often the one just changed).
+            .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(theme::muted())).child(summary))
             .children(lc.pob_chip.take())
             .on_click(move |_, _, cx| toggle(cx)),
     );
@@ -2187,7 +2193,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .children(ex),
             )
             // Instant buyout: the seller needn't be there, so no status dot (and no key for it under the rows).
-            .child(if all_instant { div().w(px(6.)).flex_none() } else { dot(status_color(l.status)) })
+            .child(if all_instant { div().w(px(6.)).flex_none() } else { status_dot(l.status) })
             // The seller, whole: "yours" goes in the last column, where the player's own listing has no button.
             .child(
                 div()
@@ -2286,8 +2292,8 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .child(head(tr!("Listed"), Some(34.), true))
         .child(div().w(px(64.)).flex_none());
     // Under the rows: what the seller dots mean, the order the rows come in, and how an instant buyout is bought.
-    let key = |color: u32, label: &'static str| {
-        div().flex().items_center().gap(px(4.)).child(dot(color)).child(small(label, theme::faint()).text_size(px(10.)))
+    let key = |status: SellerStatus, label: &'static str| {
+        div().flex().items_center().gap(px(4.)).child(status_dot(status)).child(small(label, theme::faint()).text_size(px(10.)))
     };
     let legend = div()
         .flex()
@@ -2296,7 +2302,9 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .gap(px(10.))
         .px(px(4.))
         .pt(px(3.))
-        .when(!all_instant, |d| d.child(key(theme::good(), tr!("online"))).child(key(theme::warn(), tr!("away"))))
+        .when(!all_instant, |d| {
+            d.child(key(SellerStatus::Online, tr!("online"))).child(key(SellerStatus::Afk, tr!("away")))
+        })
         .child(small(tr!("in the trade site's order"), theme::faint()).text_size(px(10.)))
         .when(all_instant && !p.listings.is_empty(), |d| {
             d.child(small(tr!("instant buyout: buy it on the trade site"), theme::faint()).text_size(px(10.)))
@@ -2375,15 +2383,17 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         if hi > lo {
             sub.push(tr!("cheapest {}: {} – {} {}", cheapest.len(), format_number(lo), format_number(hi), unit));
         }
-        // The stack copied, at the cheapest rate: what it's worth without the sum to do.
+        // The stack copied, at the cheapest rate: what selling it would fetch, without the sum to do (an
+        // optimistic figure: these are the cheapest asks).
         if let Some(n) = stack_size(&p.item) {
             left = left.child(small(
                 tr!(
-                    "Your stack: {} × {} {} = {} {}",
+                    "Selling your {}: about {} {} at the cheapest asks ({} × {} {})",
+                    n,
+                    format_number(lo * f64::from(n)),
+                    unit,
                     n,
                     format_number(lo),
-                    unit,
-                    format_number(lo * f64::from(n)),
                     unit
                 ),
                 theme::text(),
@@ -2434,7 +2444,10 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         // Price, seller, then the stock right-aligned in a column of its own, the age, and a small Whisper: the
         // price and the stock are what the rows compare.
         let shown = r.offers.len().min(20);
+        // A seller with fewer than the stack copied: said in the stock column ("only 1").
+        let need = stack_size(&p.item).filter(|n| *n > 1);
         let rows = r.offers.iter().take(20).enumerate().map(|(i, o)| {
+            let short = need.is_some_and(|n| (o.stock as f64) < f64::from(n));
             let who = o.character.clone().unwrap_or_else(|| o.seller.clone());
             div()
                 .id(("pc-xrow", i))
@@ -2456,7 +2469,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .text_color(rgb(theme::gold()))
                         .child(format!("{} {}", format_number(o.rate()), currency_short(&o.pay_currency))),
                 )
-                .child(dot(status_color(o.status)))
+                .child(status_dot(o.status))
                 .child(
                     div()
                         .flex_1()
@@ -2481,8 +2494,8 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .justify_end()
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.5))
-                        .text_color(rgb(theme::text()))
-                        .child(o.stock.to_string()),
+                        .text_color(rgb(if short { theme::warn() } else { theme::text() }))
+                        .child(if short { tr!("only {}", o.stock) } else { o.stock.to_string() }),
                 )
                 .child(
                     div()
@@ -2498,8 +2511,9 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .flex_none()
                         .flex()
                         .justify_end()
-                        // Quiet until the row is under the mouse: a column of bright buttons drowns the prices.
-                        .opacity(0.45)
+                        // A step quieter until the row is under the mouse: a column of bright buttons drowns the
+                        // prices, but they must still read as buttons.
+                        .opacity(0.75)
                         .group_hover("pc-xrow", |d| d.opacity(1.))
                         .when_some(o.whisper.clone().filter(|_| o.status != SellerStatus::Offline), |d, w| {
                             d.child(small_button(("pc-xw", i), tr!("Whisper"), whisper(st, w)))
@@ -2554,12 +2568,12 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         );
         // What the seller dots mean, as under an item's listings.
         if shown > 0 {
-            let key = |color: u32, label: &'static str| {
+            let key = |status: SellerStatus, label: &'static str| {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(dot(color))
+                    .child(status_dot(status))
                     .child(small(label, theme::faint()).text_size(px(10.)))
             };
             view = view.child(
@@ -2568,8 +2582,8 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .items_center()
                     .gap(px(10.))
                     .px(px(4.))
-                    .child(key(theme::good(), tr!("online")))
-                    .child(key(theme::warn(), tr!("away")))
+                    .child(key(SellerStatus::Online, tr!("online")))
+                    .child(key(SellerStatus::Afk, tr!("away")))
                     .child(small(tr!("cheapest first"), theme::faint()).text_size(px(10.))),
             );
         }

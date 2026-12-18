@@ -170,13 +170,14 @@ fn line(
 ) -> Option<Div> {
     let now = now?;
     let moved = change(was, Some(now), how, show).filter(|_| n.trying());
-    // While something is tried, a value that moved has its old value struck through under it, as the DPS above.
+    // While something is tried, a value that moved has its old value struck through before it, on the same row: the
+    // column keeps its height, so nothing under it is pushed off screen.
     let old = moved.as_ref().and(was).map(show);
     Some(
         div()
             .flex()
-            .when(old.is_none(), |d| d.items_center())
-            .gap(px(6.))
+            .items_center()
+            .gap(px(3.))
             .child(
                 div()
                     .flex_1()
@@ -186,27 +187,37 @@ fn line(
                     .text_color(rgb(theme::muted()))
                     .child(label.to_string()),
             )
-            // A fixed, right-aligned value column: values stay put when the changes appear beside them.
+            // Fixed, right-aligned columns (old value while something is tried, value, change): the value and its
+            // change stay put when the changes appear, the old value takes its room from the label.
+            .when(n.trying(), |d| {
+                d.child(
+                    div()
+                        .w(px(30.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .whitespace_nowrap()
+                        .children(old.map(|o| struck(o).text_size(px(10.)))),
+                )
+            })
             .child(
                 div()
-                    .w(px(48.))
+                    .w(px(42.))
                     .flex_none()
                     .flex()
-                    .flex_col()
-                    .items_end()
+                    .justify_end()
                     .whitespace_nowrap()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(12.))
                     .text_color(rgb(color))
-                    .child(show(now))
-                    .children(old.map(|o| struck(o).text_size(px(10.)))),
+                    .child(show(now)),
             )
             // The change column is always there, empty while nothing is tried: values never shift between states.
-            // Wide enough for "+20.0 pts": a change never runs into its value.
+            // Wide enough for "+51 pts": a change never runs into its value.
             .child({
                 let (text, c) = moved.unwrap_or_default();
                 div()
-                    .w(px(60.))
+                    .w(px(48.))
                     .flex_none()
                     .whitespace_nowrap()
                     .flex()
@@ -247,6 +258,8 @@ fn resists(n: Numbers, ci: bool) -> Div {
         let cap = n.now.get(&format!("{key}Max")).unwrap_or(75.);
         // Every resistance with its cap ("75/75", "70/75"): the four read alike, capped or not.
         let under = !immune && now.is_some();
+        let dropped =
+            n.trying() && !immune && was.zip(now).is_some_and(|(w, v)| v < cap && w.round() > v.round());
         row = row.child(
             div()
                 .flex_1()
@@ -254,6 +267,9 @@ fn resists(n: Numbers, ci: bool) -> Div {
                 .py(px(4.))
                 .rounded(px(4.))
                 .bg(rgb(theme::panel_hi()))
+                .border_1()
+                // Outlined in red when the change tried takes it under its cap.
+                .border_color(rgb(if dropped { theme::danger() } else { theme::panel_hi() }))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -292,18 +308,26 @@ fn resists(n: Numbers, ci: bool) -> Div {
                 } else {
                     label.to_string()
                 }))
-                // The change as a tinted pill: green or red, never read as the element's own colour above it.
+                // The change as the other lines tell it: the old value struck through, then a tinted pill (green or
+                // red, never read as the element's own colour above it).
                 .when_some(moved.filter(|_| n.trying() && !immune), |d, (t, c)| {
                     d.child(
                         div()
                             .mt(px(2.))
-                            .px(px(4.))
-                            .rounded(px(3.))
-                            .bg(rgba(theme::with_alpha(c, 0.16)))
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(10.))
-                            .text_color(rgb(c))
-                            .child(t),
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .children(was.map(|w| struck(format!("{}", w.round() as i64)).text_size(px(10.))))
+                            .child(
+                                div()
+                                    .px(px(4.))
+                                    .rounded(px(3.))
+                                    .bg(rgba(theme::with_alpha(c, 0.16)))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(c))
+                                    .child(t),
+                            ),
                     )
                 }),
         );

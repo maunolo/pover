@@ -147,7 +147,8 @@ fn item_lines_tiered<'a>(
                         .min_w(px(0.))
                         .text_size(px(size))
                         .text_color(rgb(if unsupported { theme::faint() } else { line_color(kind) }))
-                        .child(text.to_string()),
+                        // A skill it names as the Skills tab writes it ("Engulf in Darkness").
+                        .child(pover_core::inventory::gem_names_cased(text).into_owned()),
                 )
                 .children(
                     match (line_tag(kind), unsupported) {

@@ -120,6 +120,16 @@ impl BuilderState {
         added
     }
 
+    /// The other picked types that can roll a modifier and don't have it yet (what "add everywhere" would add to).
+    pub fn missing_on(&self, text: &str) -> Vec<&'static ItemType> {
+        self.types
+            .iter()
+            .filter_map(|id| catalog().get(id))
+            .filter(|t| t.index_of(text).is_some())
+            .filter(|t| !self.picks.get(&t.id).is_some_and(|l| l.iter().any(|m| m == text)))
+            .collect()
+    }
+
     /// Picked modifiers of a type that it can roll (a search saved with older data may name others).
     pub fn picked(&self, type_id: &str) -> Vec<String> {
         let Some(t) = catalog().get(type_id) else { return Vec::new() };
@@ -198,9 +208,9 @@ pub(crate) fn pick_line(
         .on_click(on_click)
 }
 
-/// Title of the joined search: "Boots + Rings", or how many types.
+/// Title of the joined search: "Boots, Rings" (the name it is saved under), or how many types.
 fn joined_title(types: &[&str]) -> String {
-    if types.len() <= 3 { types.join(" + ") } else { tr!("{} item types", types.len()) }
+    if types.len() <= 3 { types.join(", ") } else { tr!("{} item types", types.len()) }
 }
 
 /// Name of a group of item types or classes ("Armour", "One-handed"...) in Pover's language.
@@ -574,8 +584,6 @@ impl MainWindow {
                 tr!("Any: items with at least one pick. All: items with every pick.").into(),
                 tr!("No prefix-and-suffix choice here: the modifiers of these item types aren't split into prefixes and suffixes in Pover's list.").into(),
             ]));
-        let sources = t.mods.iter().any(|m| m.source != ModSource::Normal);
-
         let mut list = div().flex().flex_col().gap(px(1.));
         let mut group = None;
         let mut shown = 0;
@@ -619,23 +627,6 @@ impl MainWindow {
             })
             .when(multi, |d| d.child(tabs))
             .child(filter)
-            // What the tags on some lines mean.
-            .when(sources, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(chip(tr!("essence"), theme::info()))
-                        .child(tr!("only from an essence"))
-                        .child(chip(tr!("desecrated"), theme::tag_town()))
-                        .child(tr!("only from desecrating (Abyss)"))
-                        .child(tr!("· the search finds them like any other line.")),
-                )
-            })
             .child(list)
     }
 
@@ -654,9 +645,23 @@ impl MainWindow {
         );
         let mut row =
             div().flex().items_center().gap(px(6.)).min_h(px(22.)).child(div().flex_1().min_w(px(0.)).child(check));
+        // What the tag means on hover: the search finds these lines like any other.
+        let tag = |what: &str, label: &'static str, color: u32, why: &'static str| {
+            div()
+                .id(ElementId::Name(format!("bsrc:{}:{i}:{what}", t.id).into()))
+                .child(chip(label, color))
+                .tooltip(tip(vec![why.into(), tr!("The search finds it like any other line.").into()]))
+        };
         row = match m.source {
-            ModSource::Desecrated => row.child(chip(tr!("desecrated"), theme::tag_town())),
-            ModSource::Essence => row.child(chip(tr!("essence"), theme::info())),
+            ModSource::Desecrated => row.child(tag(
+                "d",
+                tr!("desecrated"),
+                theme::tag_town(),
+                tr!("Only from desecrating with an abyssal bone (Abyss)."),
+            )),
+            ModSource::Essence => {
+                row.child(tag("e", tr!("essence"), theme::info(), tr!("Only from an essence.")))
+            }
             ModSource::Normal => row,
         };
         if !on {
@@ -672,35 +677,51 @@ impl MainWindow {
                 .child(div().flex_1().child(self.search_input(&min_key(&t.id, &m.text), tr!("any"), cx)));
         }
         row = row.child(min);
-        // A small action, framed like one: it adds the modifier to the other types picked (its name on hover).
-        let mut everywhere = div().w(px(64.)).flex_none().flex().justify_end();
+        // A small action, framed like one: it adds the modifier to the other picked types that can roll it, named
+        // ("+ Rings") or counted; once it is on all of them, a quiet "✓ all types".
+        let mut everywhere = div().w(px(92.)).flex_none().flex().justify_end();
         if multi {
-            let text = m.text.clone();
-            everywhere = everywhere.child(
-                button(
-                    ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    // Said in words: an arrow alone didn't say what it does.
-                    tr!("All types"),
-                    cx.listener(move |this, _, _, cx| {
-                        let n = this.pages.builder.add_everywhere(&text);
-                        let msg = match n {
-                            0 => tr!("Already on every picked type that can roll it.").to_string(),
-                            1 => tr!("Added to 1 more type.").to_string(),
-                            n => tr!("Added to {} more types.", n),
-                        };
-                        this.toast(msg, if n == 0 { theme::muted() } else { theme::good() }, cx);
-                        cx.notify();
-                    }),
-                )
-                .text_size(px(11.))
-                .px(px(6.))
-                .py(px(1.))
-                .tooltip(tip(vec![
-                    tr!("Add to all types").into(),
-                    tr!("Picks this modifier on every other picked type that can roll it (without its minimum).")
-                        .into(),
-                ])),
-            );
+            let missing = self.pages.builder.missing_on(&m.text);
+            if missing.is_empty() {
+                everywhere = everywhere.child(
+                    div()
+                        .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("✓ all types"))
+                        .tooltip(tip(vec![tr!("On every picked type that can roll it.").into()])),
+                );
+            } else {
+                let names: Vec<SharedString> = missing.iter().map(|t| SharedString::from(type_label(t))).collect();
+                let label = match missing.as_slice() {
+                    [one] if type_label(one).chars().count() <= 9 => format!("+ {}", type_label(one)),
+                    [_] => tr!("+ 1 type").to_string(),
+                    more => tr!("+ {} types", more.len()),
+                };
+                let text = m.text.clone();
+                let mut lines = vec![SharedString::from(tr!("Also pick it on:"))];
+                lines.extend(names);
+                lines.push(tr!("Without its minimum.").into());
+                everywhere = everywhere.child(
+                    button(
+                        ElementId::Name(format!("ball:{}:{i}", t.id).into()),
+                        label,
+                        cx.listener(move |this, _, _, cx| {
+                            let n = this.pages.builder.add_everywhere(&text);
+                            let msg = match n {
+                                1 => tr!("Added to 1 more type.").to_string(),
+                                n => tr!("Added to {} more types.", n),
+                            };
+                            this.toast(msg, theme::good(), cx);
+                            cx.notify();
+                        }),
+                    )
+                    .text_size(px(11.))
+                    .px(px(6.))
+                    .py(px(1.))
+                    .tooltip(tip(lines)),
+                );
+            }
         }
         row.child(everywhere)
     }
@@ -718,6 +739,8 @@ impl MainWindow {
         let text = s.text.clone();
         let len = s.len();
         let over = len.saturating_sub(SEARCH_LIMIT);
+        // At the limit or close to it: the next pick may not fit.
+        let near = !s.too_long() && len + 10 >= SEARCH_LIMIT;
         let border = if s.too_long() {
             theme::danger()
         } else if card == Card::Active {
@@ -752,7 +775,13 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if s.too_long() { theme::danger() } else { theme::faint() }))
+                            .text_color(rgb(if s.too_long() {
+                                theme::danger()
+                            } else if near {
+                                theme::warn()
+                            } else {
+                                theme::faint()
+                            }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
                     // Over the limit the game cuts the search: copying it is still possible, but said plainly.
@@ -774,6 +803,13 @@ impl MainWindow {
                     .child(regex_text(&s.text)),
             )
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
+            .when(near, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::warn())).child(if card == Card::Joined {
+                    tr!("At the game's limit: one more pick will make it too long, then split it into a search per type.")
+                } else {
+                    tr!("At the game's limit: one more pick will make it too long.")
+                }))
+            })
             // How far over, what to drop, and (joined) the way out: a search per type.
             .when(s.too_long(), |d| {
                 d.child(

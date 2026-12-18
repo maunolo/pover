@@ -89,16 +89,8 @@ fn new_gem_lines(step: &Step, gems: &[String], pics: &Pics) -> Div {
         let mut line = chips().items_center();
         match all.iter().find(|x| !x.support) {
             Some(skill) if is_new(&skill.name) => line = line.child(gem_chip(&skill.name, false, false, pics)),
-            Some(skill) => {
-                line = line.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .child(gem_icon(&skill.name, 16., pics))
-                        .child(small(skill.name.clone(), theme::muted())),
-                )
-            }
+            // The skill the new supports go in, already used: a chip like the others, dimmed, so every row lines up.
+            Some(skill) => line = line.child(gem_chip(&skill.name, false, false, pics).opacity(0.6)),
             None => {}
         }
         let has_skill = all.iter().any(|x| !x.support);
@@ -527,14 +519,19 @@ fn step_card(
                                     .child(gem.name.clone()),
                             )
                             .when(is_new(&gem.name), |d| d.child(new_tag()))
-                            // Compact: the new supports on the skill's line, "+ Chain I".
+                            // Compact: the new supports on the skill's line, "+ Chain I", each with the same NEW tag
+                            // as a new skill: one marker for a new gem.
                             .when(inline, |d| {
                                 d.children(supports.iter().map(|x| {
                                     div()
                                         .flex_none()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.))
                                         .text_size(px(11.5))
-                                        .text_color(rgb(theme::good()))
+                                        .text_color(rgb(theme::muted()))
                                         .child(format!("+ {}", x.name))
+                                        .child(new_tag())
                                 }))
                             }),
                     )
@@ -628,6 +625,12 @@ fn step_card(
             row = row.child(item_chip(it, pics));
         }
         card = card.child(section().child(labeled(tr!("Gear"), row)));
+    } else if !compact {
+        // Said too when there is none: the card covers gems, passives and gear, as the Guide page does.
+        card = card.child(section().child(labeled(
+            tr!("Gear"),
+            div().pt(px(3.)).child(small(tr!("No new gear at this step"), theme::faint())),
+        )));
     }
     // The next step: what comes and when, its gems; compact leaves out the counts.
     if let Some(next) = steps.get(i + 1) {
@@ -881,7 +884,8 @@ pub(crate) fn notice_view(
     if kind == NoticeKind::Level {
         let n = new_items(g, i).len();
         if n > 0 {
-            also.push(count(n, tr!("1 gear change"), tr!("{} gear changes", n)));
+            // Worded as the Guide page and the step card count it.
+            also.push(count(n, tr!("1 new item"), tr!("{} new items", n)));
         }
         if step_note(g, i).iter().any(|l| !l.is_blank()) {
             also.push(tr!("the author's note").to_string());
@@ -925,7 +929,10 @@ pub(crate) fn notice_view(
         .child(div().px(px(12.)).pt(px(11.)).pb(px(9.)).child(header))
         .child(div().px(px(12.)).pb(px(10.)).child(rows))
         .child(footer)
-        .child(div().h(px(3.)).children(left.map(|f| div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgb(color)))))
+        // The time left before it closes on its own: thin and dim, so it never reads as a level bar.
+        .child(div().h(px(2.)).children(left.map(|f| {
+            div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgba(theme::with_alpha(color, 0.45)))
+        })))
 }
 
 /// The step's card over the game.

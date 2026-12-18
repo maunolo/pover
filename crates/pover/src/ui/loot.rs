@@ -383,24 +383,7 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Loot filter")))
-            .child(div().flex_1())
-            // Before an import there's no copy to find a newer one of: the import list has its own "Look again".
-            .when(v.has_filter, |d| d.child(
-                div()
-                    .id("loot-refresh-tip")
-                    .tooltip(tip(vec![
-                        tr!("Look in the game's filter folder again").into(),
-                        tr!("Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.")
-                            .into(),
-                    ]))
-                    .child(link(
-                        "loot-refresh",
-                        tr!("↻ Look for a newer copy"),
-                        cx.listener(|this, _, _, cx| {
-                            this.state.update(cx, |s, cx| s.loot_open(cx));
-                        }),
-                    )),
-            ));
+            .child(div().flex_1());
         let mut page = div()
             .id("loot-page")
             .size_full()
@@ -506,6 +489,23 @@ impl MainWindow {
                         })),
                 )
             })
+            // Every filter-level action in this one bar: looking for a newer copy too.
+            .child(
+                div()
+                    .id("loot-refresh-tip")
+                    .tooltip(tip(vec![
+                        tr!("Look in the game's filter folder again").into(),
+                        tr!("Finds a newer copy of your filter (then Update shows) or filters added since. Your edits stay.")
+                            .into(),
+                    ]))
+                    .child(link(
+                        "loot-refresh",
+                        tr!("↻ Look for a newer copy"),
+                        cx.listener(|this, _, _, cx| {
+                            this.state.update(cx, |s, cx| s.loot_open(cx));
+                        }),
+                    )),
+            )
             .child(div().flex_1())
             // The edits list opens and closes here (Save already says how many).
             .when(edits > 0, |d| {
@@ -546,6 +546,28 @@ impl MainWindow {
                 }),
             ));
         let mut card = panel().child(line);
+        // Made before 1.0: what can go wrong and the fix, in words, until put away (More has the whole note).
+        if warn_old && !open {
+            let old_name = title.clone();
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(small(
+                        tr!("Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look for a newer copy: your edits stay."),
+                        theme::warn(),
+                    ).flex_1())
+                    .child(link(
+                        "loot-old-hide-short",
+                        tr!("Hide this note"),
+                        cx.listener(move |_, _, _, cx| {
+                            OLD_DISMISSED.with(|d| *d.borrow_mut() = Some(old_name.clone()));
+                            cx.notify();
+                        }),
+                    )),
+            );
+        }
         // Edits waiting: what Save does and the step after it, without opening More.
         if !open && edits > 0 && v.unsaved && !in_use {
             card = card.child(note(hint.clone(), hint_color));
@@ -806,7 +828,13 @@ impl MainWindow {
                                     tr!("file from {}", when)
                                 },
                                 theme::faint(),
-                            )),
+                            ))
+                            .when(old, |d| {
+                                d.child(small(
+                                    tr!("Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. A fresh copy from FilterBlade (Save & Sync) has them."),
+                                    theme::warn(),
+                                ))
+                            }),
                     )
                     .when(in_use, |d| d.child(chip(tr!("in use"), theme::good())))
                     .when(old, |d| {

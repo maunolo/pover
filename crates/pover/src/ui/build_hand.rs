@@ -280,9 +280,9 @@ impl MainWindow {
             )
             .when(!item.unique, |d| {
                 d.child(small(
+                    // Worded as the item card beside the Build page's other items ("Item level 82").
                     tr!(
-                        "{}: {} · Prefixes {}/{} · Suffixes {}/{}",
-                        i18n::game_word("item_level"),
+                        "Item level {} · Prefixes {}/{} · Suffixes {}/{}",
                         it.ilvl,
                         it.count(PREFIX),
                         it.max(PREFIX),
@@ -292,6 +292,17 @@ impl MainWindow {
                     theme::faint(),
                 ))
             });
+        // How to edit, at the top: under a long item, a hint at its foot ended up cut by the window's edge.
+        let hint = if item.unique {
+            tr!(
+                "A unique keeps its modifiers: change its quality, sockets and runes. Each change is calculated in the build; the changes bar undoes it."
+            )
+        } else {
+            tr!(
+                "Click a modifier to change it, ✕ removes it. Each change is calculated in the build; the changes bar undoes it."
+            )
+        };
+        card = card.child(small(hint, theme::faint()));
         card = card.child(self.hand_props(Host::Build, it, !item.unique, pt, cx));
         if let Some(d) = craft_ui::craft_defences(it) {
             card = card.child(d);
@@ -381,16 +392,7 @@ impl MainWindow {
                 )
             });
         }
-        let hint = if item.unique {
-            tr!(
-                "A unique keeps its modifiers: change its quality, sockets and runes. Each change is calculated in the build; the changes bar undoes it."
-            )
-        } else {
-            tr!(
-                "Click a modifier to change it, ✕ removes it. Each change is calculated in the build; the changes bar undoes it."
-            )
-        };
-        card.child(small(hint, theme::faint()))
+        card
     }
 
     /// The modifiers the item can have, by group with their tiers: + on a tier puts it on the item.

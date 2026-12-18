@@ -696,6 +696,8 @@ impl MainWindow {
                             .text_color(rgb(color))
                             .cursor_pointer()
                             .hover(|d| d.bg(rgba(theme::with_alpha(color, 0.16))))
+                            // What a click does, said on hover: the chips read as plain labels otherwise.
+                            .tooltip(crate::ui::widgets::tip(vec![tr!("Click to find it on the tree").into()]))
                             .child(label)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.pages.guide.tree.pick(id);
@@ -830,10 +832,12 @@ impl MainWindow {
             });
         let empty_weapon = |slot: &str, w: f32, h: f32| {
             let off = slot.starts_with("Weapon 2");
+            // Empty slots are told by their faint outline alone, the small ones as the big: only a two-handed
+            // weapon's off hand says why it's empty.
             let (icon, word) = if off && two_handed {
-                (None, tr!("two-handed"))
+                (None, Some(tr!("two-handed")))
             } else {
-                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), tr!("empty"))
+                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), None)
             };
             div()
                 .flex()
@@ -846,7 +850,7 @@ impl MainWindow {
                         .size(px(w.min(h) * 0.5))
                         .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
                 }))
-                .when(w.min(h) >= 40., |d| {
+                .when_some(word.filter(|_| w.min(h) >= 40.), |d, word| {
                     d.child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).text_center().child(word))
                 })
         };
@@ -885,8 +889,12 @@ impl MainWindow {
                         }),
                     )
                 }
-                None if slot.starts_with("Weapon") => b.child(empty_weapon(slot, w, h)),
-                None => b,
+                // Empty: what the slot is, on hover (the small flask and charm boxes look alike).
+                None => {
+                    let said = tr!("{}: nothing at this step", slot);
+                    let b = b.tooltip(crate::ui::widgets::tip(vec![said.into()]));
+                    if slot.starts_with("Weapon") { b.child(empty_weapon(slot, w, h)) } else { b }
+                }
             }
         };
         let mut doll = div().relative().flex_none().w(px(WIDTH * cell)).h(px(HEIGHT * cell));
@@ -1020,7 +1028,7 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
         .child(small(item.slot.clone(), theme::faint()))
 }
 
-/// The base's own numbers, before any modifier ("Base: 20–38 physical · 6% crit · 1.50 attacks per second",
+/// The base's own numbers, before any modifier ("Base: 20–38 physical · 6% crit · 1.50 APS",
 /// "Base: Evasion 49"), as the game's tooltip starts; `None` for a base the data doesn't know.
 fn base_line(base: &str) -> Option<String> {
     let b = pover_core::craft::base_stats(base);
@@ -1033,7 +1041,8 @@ fn base_line(base: &str) -> Option<String> {
         if b.crit > 0. {
             parts.push(tr!("{}% crit", pover_core::i18n::decimal(&format!("{}", b.crit))));
         }
-        parts.push(tr!("{} attacks per second", pover_core::i18n::decimal(&format!("{:.2}", b.aps))));
+        // "APS", as players write it: the line keeps to one row in the gear card.
+        parts.push(tr!("{} APS", pover_core::i18n::decimal(&format!("{:.2}", b.aps))));
     } else {
         for (v, word) in [(b.armour, tr!("Armour")), (b.evasion, tr!("Evasion")), (b.es, tr!("Energy shield"))] {
             if v > 0. {

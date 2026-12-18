@@ -113,7 +113,7 @@ fn searched_line(line: &str, width: f32) -> Div {
 /// close after its line.
 fn lines_width(lines: &[String]) -> f32 {
     let longest = lines.iter().map(|l| l.rfind(" (").map_or(l.len(), |at| at)).max().unwrap_or(0);
-    (longest as f32 * 6.2 + 16.).clamp(160., 460.)
+    (longest as f32 * 5.6 + 12.).clamp(160., 460.)
 }
 
 /// When a check ran, as the day headers say days: "Friday, 18 December, 13:43" (the year when it isn't this one).
@@ -286,12 +286,12 @@ impl MainWindow {
         // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
         let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
-        // A bulk check prices one of the currency: "each" says so, first; then the stack copied, and its worth.
-        if r.bulk && r.value.is_some() {
-            facts.push(small(tr!("each"), theme::muted()));
-            if let (Some(n), Some(total)) = (r.stack, r.stack_total()) {
-                facts.push(small(tr!("×{} = {} total", n, total), theme::text()));
-            }
+        // A bulk check prices one of the currency ("each", beside the price); first under it, the stack copied and
+        // its worth.
+        if r.bulk && r.value.is_some()
+            && let (Some(n), Some(total)) = (r.stack, r.stack_total())
+        {
+            facts.push(small(tr!("×{} = {} total", n, total), theme::text()));
         }
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
@@ -391,11 +391,18 @@ impl MainWindow {
                     // listed", "private league") as a quiet tag.
                     .child(if r.value.is_some() {
                         div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(value_color))
-                            .child(r.value_label())
+                            .flex()
+                            .items_baseline()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(value_color))
+                                    .child(r.value_label()),
+                            )
+                            .when(r.bulk, |d| d.child(small(tr!("each"), theme::muted())))
                     } else {
                         chip(r.value_label(), theme::muted())
                     })
@@ -433,11 +440,24 @@ impl MainWindow {
             .overflow_hidden()
             .child(summary);
         if open {
+            // The lines under a header naming their two columns: the item's line, and what the search asked of it.
+            let width = lines_width(&r.lines);
+            let bounded = !r.bulk && r.lines.iter().any(|l| l.trim_end().ends_with(')'));
             let lines = if r.lines.is_empty() {
                 vec![small(tr!("Searched by base and rarity only."), theme::muted())]
             } else {
-                let width = lines_width(&r.lines);
                 r.lines.iter().map(|l| searched_line(l, width)).collect()
+            };
+            let lines_head = if bounded {
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .pt(px(4.))
+                    .child(small(tr!("Lines searched"), theme::faint()).w(px(width)).flex_none())
+                    .child(small(tr!("Searched for"), theme::faint()))
+            } else {
+                small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()).pt(px(4.))
             };
             // What the search was: its lines (the item's roll, then the bound asked for), the settings it ran with,
             // and where and when. (The row has the estimate and the trade site link already.)
@@ -464,7 +484,7 @@ impl MainWindow {
                     .pt(px(2.))
                     .border_t_1()
                     .border_color(rgb(theme::border()))
-                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()).pt(px(4.)))
+                    .child(lines_head)
                     .children(lines)
                     .when(!r.bulk && r.lines.iter().any(|l| l.ends_with("+)")), |d| {
                         d.child(small(

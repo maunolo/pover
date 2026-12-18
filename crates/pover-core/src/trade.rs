@@ -452,13 +452,25 @@ pub fn format_number(v: f64) -> String {
 
 /// A DPS as the line shows it: whole, as the trade site's minimum box takes it ("83" for 83.7), so the line and
 /// the exact minimum under it show the same number.
+/// A DPS as the trade site lists it: whole, or with its tenth ("80", "83.9").
 fn dps_number(v: f64) -> String {
-    format!("{:.0}", v.floor())
+    let t = (v * 10.0).round() / 10.0;
+    if t.fract() == 0.0 { format!("{t:.0}") } else { format!("{t:.1}") }
 }
 
 /// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
 fn damage_text(label: &str, hits: &str, field: &str, dps: f64) -> String {
     format!("{label}: {hits} · {} {}", dps_number(dps), if field == "pdps" { "pDPS" } else { "eDPS" })
+}
+
+/// The summed average hit of damage ranges as `physical_hits` writes them ("45-84, 10-20" → 79.5).
+fn hits_avg(hits: &str) -> f64 {
+    hits.split(", ")
+        .filter_map(|r| {
+            let (a, b) = r.split_once('-')?;
+            Some((a.trim().parse::<f64>().ok()? + b.trim().parse::<f64>().ok()?) / 2.0)
+        })
+        .sum()
 }
 
 /// The physical damage ranges of a weapon ("40-80"), each end times `factor`.
@@ -1299,10 +1311,14 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 // hit raised as the DPS is.
                 let shown = if matches!(*field, "pdps" | "dps") { dps_number(raised) } else { format_number(raised) };
                 let hits = if *field == "pdps" { physical_hits(item, raised / v) } else { String::new() };
+                // The DPS beside the raised hits is worked out from those same (rounded) hits, so the line adds up as
+                // the player reads it; the search keeps the exact figure.
                 let line = if hits.is_empty() {
                     format!("{label}: {shown}")
                 } else {
-                    damage_text(label, &hits, "pdps", raised)
+                    let aps = item.property("Attacks per Second").and_then(first_number);
+                    let of_hits = aps.map(|aps| hits_avg(&hits) * aps).filter(|v| *v > 0.0).unwrap_or(raised);
+                    damage_text(label, &hits, "pdps", of_hits)
                 };
                 // The price window tags the line "at 20% quality" while it searches the raised value.
                 f.quality_swap = Some((raised, line));
@@ -2139,7 +2155,7 @@ Corrupted";
         assert!(q.has_quality20());
         assert_eq!(
             prop(&q, "pdps").quality_swap,
-            Some((76.5, "Physical Damage: 43-85 · 76 pDPS".into()))
+            Some((76.5, "Physical Damage: 43-85 · 76.8 pDPS".into()))
         );
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
@@ -2148,7 +2164,7 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76 pDPS")
+            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76.8 pDPS")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);

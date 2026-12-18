@@ -315,7 +315,9 @@ impl MainWindow {
         let conflicts = s.hotkey_conflicts.clone();
         let config_path = s.config_path();
         let (update_text, update_error) = s.update.status.describe(s.update.release.as_ref());
-        let update_head = update_text.clone();
+        // At the top only the version (or the check's error): the whole sentence is in Updates.
+        let update_head =
+            if update_error { update_text.clone() } else { tr!("Version {}", crate::update::current()).to_string() };
         let update_to = s
             .update
             .release
@@ -704,7 +706,7 @@ impl MainWindow {
             .child(section_title(tr!("Items & waystones")))
             .child(toggle(
                 "i-on",
-                tr!("Item popup after a copy in game (Ctrl+C)"),
+                tr!("Item popup when you copy an item in game (Ctrl+C or the omnikey)"),
                 c.item_info.enabled,
                 flip(&st, |c| &mut c.item_info.enabled),
             ))
@@ -1187,6 +1189,9 @@ impl MainWindow {
                             Some(tr!("This colour is close to the red of dangers: warnings may stand out less."))
                         } else if theme::close_hues(a, theme::warn(), 20.) {
                             Some(tr!("This colour is close to the yellow of warnings: they may stand out less."))
+                        } else if theme::close_hues(a, 0xaf6025, 12.) || theme::close_hues(a, 0xffff77, 8.) {
+                            // The game's unique orange and rare yellow: buttons could pass for item names.
+                            Some(tr!("This colour is close to the game's unique or rare item colours: buttons may look like item names."))
                         } else {
                             None
                         }
@@ -1238,17 +1243,18 @@ impl MainWindow {
             )));
 
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
-        // (Two sections share a row: the entry names both.)
+        // (Two sections share a row: the entry names both.) The two longest names are shortened, so the index stays
+        // on one row in every language.
         let sections: [&'static str; 10] = [
             tr!("Appearance"),
             tr!("Language"),
             tr!("Game log"),
             tr!("Hotkeys"),
-            tr!("Campaign HUD & timer"),
+            tr!("HUD & timer"),
             tr!("Build guide"),
             tr!("Items, waystones & window"),
             tr!("Price check"),
-            tr!("Stash prices & Remnants"),
+            tr!("Stash & Remnants"),
             tr!("Updates"),
         ];
         // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach

@@ -314,7 +314,8 @@ impl MainWindow {
     pub(crate) fn economy_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let search = self.search_input("economy", tr!("Search an item (e.g. divine, soul core, omen)"), cx);
         let query = self.query("economy", cx).trim().to_lowercase();
-        let amount_input = self.search_input("eco-amount", "1", cx);
+        // Empty, it converts 10: "1 Divine Orb" is already the first exchange rate beside it.
+        let amount_input = self.search_input("eco-amount", "10", cx);
         let typed_amount = self.query("eco-amount", cx);
         // Pictures of the rows and the base currencies, by name: the exchange's (poe.ninja's items are the
         // exchange's), else poe.ninja's own.
@@ -360,13 +361,21 @@ impl MainWindow {
         let cat = self.pages.eco_cat.clone();
 
         // ---- header
-        let updated = match m.loaded_at() {
+        // When the prices are from, as a time of day; amber once older than the half-hour refresh.
+        let (updated, stale) = match m.loaded_at() {
             Some(t) => {
-                let mins = t.elapsed().as_secs() / 60;
-                if mins == 0 { tr!("updated just now").to_string() } else { tr!("updated {} min ago", mins) }
+                let age = t.elapsed();
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as u64);
+                let at = now.saturating_sub(age.as_millis() as u64);
+                let clock = crate::win32::shell::local_time(at)
+                    .map(|(_, _, _, h, mi)| format!("{h:02}:{mi:02}"))
+                    .unwrap_or_default();
+                (tr!("updated {} · refreshed every 30 minutes", clock), age.as_secs() > 30 * 60)
             }
-            None if !m.tables_loading.is_empty() => tr!("loading…").to_string(),
-            None => String::new(),
+            None if !m.tables_loading.is_empty() => (tr!("loading…").to_string(), false),
+            None => (String::new(), false),
         };
         let refresh = st.clone();
         let header = div()
@@ -379,7 +388,7 @@ impl MainWindow {
                 div()
                     .flex_1()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .text_color(rgb(if stale { theme::warn() } else { theme::faint() }))
                     .child(format!("poe.ninja · {updated}")),
             )
             .child(link("eco-ninja", "poe.ninja ↗", |_, _, _| open_external("https://poe.ninja/poe2/economy")))
@@ -499,7 +508,7 @@ impl MainWindow {
         }
         let typed = typed_amount.trim().replace(',', ".");
         let amount =
-            if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
+            if typed.is_empty() { Some(10.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
         // 1 Divine Orb is already said on the left: the answer waits for an amount, another unit or an item.
         let asked = !typed.is_empty() && typed != "1" || unit != "divine" || picked.is_some();
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
@@ -744,12 +753,19 @@ impl MainWindow {
                     )
                     .child(
                         div()
+                            .id(("eco-traded", i))
                             .w(px(70.))
                             .flex_none()
                             .flex()
                             .justify_end()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
+                            .when(low, |d| {
+                                d.tooltip(tip(vec![
+                                    tr!("Low volume").into(),
+                                    tr!("Only {} traded: the price may be off, a few trades can move it.", format_amount(count.unwrap_or_default().round())).into(),
+                                ]))
+                            })
                             // Under 100 traded: the count itself in the warning colour, with a mark.
                             .text_color(rgb(if low { theme::warn() } else { theme::faint() }))
                             .child(match count {
@@ -792,7 +808,8 @@ impl MainWindow {
                             .justify_end()
                             .gap(px(3.))
                             .text_size(px(11.))
-                            .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
+                            .text_color(rgb(if on { theme::accent() } else { theme::muted() }))
+                            .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
                             .child(
                                 div()
                                     .when(!on, |d| d.invisible())
@@ -867,7 +884,8 @@ impl MainWindow {
                 .child(head)
                 .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
                 .child(
-                    // The rows scroll under a fade at the bottom edge: a row cut there reads as "more below".
+                    // The rows scroll under a thin shadow at the bottom edge ("more below"): not a fade, which is how a
+                    // row with few trades looks.
                     div()
                         .relative()
                         .flex_1()
@@ -885,10 +903,10 @@ impl MainWindow {
                                     div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
                                 })),
                         )
-                        .child(div().absolute().left_0().right_0().bottom_0().h(px(26.)).bg(gpui::linear_gradient(
+                        .child(div().absolute().left_0().right_0().bottom_0().h(px(8.)).bg(gpui::linear_gradient(
                             180.,
-                            gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.0)), 0.),
-                            gpui::linear_color_stop(rgb(theme::panel()), 1.),
+                            gpui::linear_color_stop(rgba(0x0000_0000), 0.),
+                            gpui::linear_color_stop(rgba(0x0000_0066), 1.),
                         ))),
                 );
 
@@ -901,9 +919,9 @@ impl MainWindow {
             ))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(
                 if VALUE_UNIT.with(|v| v.get()) == 0 {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs. A faded trend: under 100 traded, so a few trades can move it.")
+                    tr!("Values under 1 divine are shown in exalted orbs. A faded trend and ⚠: under 100 traded, so a few trades can move it.")
                 } else {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Click a row for its history. A faded trend: under 100 traded, so a few trades can move it.")
+                    tr!("Click a row for its price history. A faded trend and ⚠: under 100 traded, so a few trades can move it.")
                 },
             )))
     }

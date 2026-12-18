@@ -293,13 +293,16 @@ impl Render for Hud {
             .when(level.char_level.is_some(), |d| {
                 let c = level.char_level.unwrap_or(0);
                 // The gap in words ("1 over": you're a level above the area), coloured as the Campaign page's verdict.
+                // Over the area is a pacing hint for a speedrun (the area gives less than the next one would), not
+                // an experience penalty: said as what to do.
                 let text = match (level.area_level, level.diff) {
-                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {} over", c, a, d),
+                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {} over: move on", c, a, d),
                     (Some(a), Some(d)) if d < 0 => tr!("Level {} · area {} · {} under", c, a, -d),
                     (Some(a), _) => tr!("Level {} · area {}", c, a),
                     (None, _) => tr!("Level {}", c),
                 };
-                d.child(div().text_color(rgb(level_color(&level.state))).child(text))
+                // Words in the UI font (the timer's figures stay monospaced): the line fits the HUD's width.
+                d.child(div().font_family(theme::FONT_UI).text_color(rgb(level_color(&level.state))).child(text))
             })
             .child(div().flex_1())
             .when(show_timer, |d| {

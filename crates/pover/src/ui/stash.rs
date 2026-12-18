@@ -151,9 +151,9 @@ impl Render for StashLayer {
             // inside its own slot: a wide tag ("1.1k div") gets a smaller font, down to 8 px.
             let wide = |font: f32| {
                 // Points and commas are narrow.
-                text.chars().chain(unit.chars()).map(|c| if matches!(c, '.' | ',') { 0.3 } else { 0.55 }).sum::<f32>()
+                text.chars().chain(unit.chars()).map(|c| if matches!(c, '.' | ',') { 0.3 } else { 0.6 }).sum::<f32>()
                     * font
-                    + 6.
+                    + 8.
             };
             let mut font = (size * 0.3).clamp(9., 13.);
             while font > 8. && wide(font) > size {
@@ -369,21 +369,33 @@ impl Render for StashStrip {
             .child(cheap)
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
             .child(div().flex_1())
-            // What the tags' looks mean, each shown as it looks; then what a tag is (one item's price: the stack
-            // isn't read, the price check has the stack's worth).
-            .child(key_chip(rank_badge(1, 10.).relative().top_0().left_0(), tr!("most valuable")))
-            .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex")))
-            .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
-                tr!("one item each").to_string()
-            } else {
-                tr!("one item each · stack: {}", price_key)
-            }))
+            // What the tags' looks mean, each shown as it looks, in a group of its own; then what a tag is (one
+            // item's price: the stack isn't read, the price check has the stack's worth).
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .py(px(2.))
+                    .rounded(px(4.))
+                    .bg(rgb(theme::panel_hi()))
+                    .child(key_chip(rank_badge(1, 10.).relative().top_0().left_0(), tr!("most valuable")))
+                    .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex")))
+                    .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
+                        tr!("price of one item").to_string()
+                    } else {
+                        tr!("price of one item · {} prices a stack", price_key)
+                    })),
+            )
+            // Neutral: gold is the most valuable tags' colour only.
             .children(rate.map(|ex| {
                 div()
                     .flex_none()
                     .text_size(px(11.5))
                     .font_family(theme::FONT_MONO)
-                    .text_color(rgb(theme::gold()))
+                    .text_color(rgb(theme::muted()))
                     .child(format!("1 div = {} ex", pover_core::trade::format_amount(ex.round())))
             }))
             // The league by name (initials only for a very long one, whole under the pointer), room after it.

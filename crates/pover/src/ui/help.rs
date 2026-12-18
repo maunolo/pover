@@ -85,47 +85,60 @@ enum Input {
     Mouse(&'static str),
 }
 
-/// Keys and clicks that are not settings. Holding ESC says so when it is turned off.
-fn other_keys(esc_on: bool) -> Vec<(Input, &'static str)> {
+/// Keys and clicks that are not settings, by where they work: (group, input, what it does). Holding ESC says so
+/// when it is turned off.
+fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
+    let (game, price, campaign, craft, tree) =
+        (tr!("In game"), tr!("Price check"), tr!("Campaign"), tr!("Crafting"), tr!("Passive tree"));
     vec![
         (
+            game,
             Input::Keys(tr!("Hold ESC")),
             if esc_on {
-                tr!("In game: brings Pover's window over the game. A short ESC still reaches the game.")
+                tr!("Brings Pover's window over the game. A short ESC still reaches the game.")
             } else {
                 tr!("Off: turn it on in Settings → Window.")
             },
         ),
-        (Input::Keys("ESC"), tr!("In Pover's window: hides it again.")),
+        (game, Input::Keys("ESC"), tr!("In Pover's window: hides it again.")),
         (
+            game,
             Input::Keys("Ctrl+C"),
             tr!(
-                "In game, over an item: copies it. Then Compare copied item on the Build page compares it with your gear, and the Loot filter page shows what your filter does with it."
+                "Over an item: copies it. Then Compare copied item on the Build page compares it with your gear, and the Loot filter page shows what your filter does with it."
             ),
         ),
-        (Input::Keys("Ctrl+F  Ctrl+V"), tr!("In game: pastes a search Pover copied into the stash or vendor search.")),
-        (Input::Mouse(tr!("Click a line")), tr!("Price check: searches for that line, or drops it.")),
+        (game, Input::Keys("Ctrl+F  Ctrl+V"), tr!("Pastes a search Pover copied into the stash or vendor search.")),
+        (game, Input::Mouse(tr!("Tray icon")), tr!("Left click opens Pover, right click shows the menu.")),
+        (price, Input::Mouse(tr!("Click a line")), tr!("Searches for that line, or drops it.")),
         (
+            price,
             Input::Mouse(tr!("Scroll over min or max")),
-            tr!("Price check: raises or lowers that min or max value. A click sets it to the item's value or clears it."),
+            tr!("Raises or lowers that min or max value. A click sets it to the item's value or clears it."),
         ),
         (
+            price,
             Input::Mouse(tr!("Double-click min or max")),
-            tr!("Price check: type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after."),
+            tr!("Type a number; Enter keeps it, ESC gives up. The keyboard goes back to the game after."),
         ),
-        (Input::Mouse(tr!("Drag the header")), tr!("Moves the campaign HUD or the price check.")),
-        (Input::Mouse(tr!("The ‹ › buttons")), tr!("The Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand.")),
-        (Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Crafting: undoes a step, or takes it again.")),
+        (price, Input::Mouse(tr!("Drag the header")), tr!("Moves the price check, or the campaign HUD.")),
         (
+            campaign,
+            Input::Mouse(tr!("The ‹ › buttons")),
+            tr!("On the Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand."),
+        ),
+        (craft, Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Undoes a step, or takes it again.")),
+        (
+            craft,
             Input::Mouse(tr!("Double-click a currency")),
-            tr!("Crafting: uses it on the item (or drag it onto the item). One click only shows its odds."),
+            tr!("Uses it on the item (or drag it onto the item). One click only shows its odds."),
         ),
         (
+            tree,
             Input::Mouse(tr!("Drag · wheel")),
-            tr!("Passive tree: moves it, zooms in or out. ◎ your tree, ✦ your ascendancy, ⤢ the whole tree."),
+            tr!("Moves it, zooms in or out. ◎ your tree, ✦ your ascendancy, ⤢ the whole tree."),
         ),
-        (Input::Mouse(tr!("Right-click")), tr!("Passive tree: an attribute passive switches to the next attribute.")),
-        (Input::Mouse(tr!("Tray icon")), tr!("Left click opens Pover, right click shows the menu.")),
+        (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
     ]
 }
 
@@ -207,6 +220,19 @@ fn keycap(key: &str) -> Div {
         .child(if off { tr!("+ Set a key").to_string() } else { key.to_string() })
 }
 
+/// A group's small heading: muted capitals over a line (only links are coloured).
+fn group_head(name: &str, first: bool) -> Div {
+    div()
+        .pt(px(if first { 0. } else { 8. }))
+        .pb(px(2.))
+        .border_b_1()
+        .border_color(rgb(theme::border()))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::muted()))
+        .child(name.to_uppercase())
+}
+
 /// One row: the key in a fixed column (`w` wide), then the name and what it does.
 fn key_row(key: Div, w: f32, name: Option<&str>, text: &str) -> Div {
     // A column: a cap keeps its own width, and a long click name (full width) wraps inside it instead of running
@@ -270,48 +296,42 @@ impl MainWindow {
                     .child(keycap(key(&hotkeys)))
                     .tooltip(crate::ui::widgets::tip(vec![tr!("Click to change it in Settings").into()]))
                     .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
-                let head = first.then(|| {
-                    // Muted, not the accent: only links are coloured.
-                    div()
-                        .pt(px(if k == 0 { 0. } else { 8. }))
-                        .pb(px(2.))
-                        .border_b_1()
-                        .border_color(rgb(theme::border()))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::muted()))
-                        .child(group.to_uppercase())
-                });
+                let head = first.then(|| group_head(group, k == 0));
                 head.into_iter().chain(std::iter::once(key_row(div().child(cap), KEY_W, Some(*name), text)))
             }))
             .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
                 "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
             )));
 
+        let rows = other_keys(esc_on);
         let other = panel().child(section_title(tr!("Other keys and clicks"))).children(
-            other_keys(esc_on).into_iter().map(|(input, text)| {
+            rows.iter().enumerate().flat_map(|(k, (group, input, text))| {
+                let first = k == 0 || rows[k - 1].0 != *group;
                 let key = match input {
-                    Input::Keys(k) => key_sequence(k),
+                    Input::Keys(keys) => key_sequence(keys),
                     Input::Mouse(m) => mouse(m),
                 };
-                key_row(key, CLICK_W, None, text)
+                first.then(|| group_head(group, k == 0)).into_iter().chain(std::iter::once(key_row(key, CLICK_W, None, text)))
             }),
         );
 
         // What each page is for; a name opens its page.
-        let page_list = panel().child(section_title(tr!("Pages"))).children(pages(trade_on).into_iter().enumerate().map(
-            |(i, (tab, name, text))| {
-                key_row(
-                    div().child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
-                        this.tab = tab;
-                        cx.notify();
-                    }))),
-                    KEY_W,
-                    None,
-                    text,
-                )
-            },
-        ));
+        // First on the page, in two columns: what Pover has, for a new player.
+        let page_list = panel().child(section_title(tr!("Pages · click one to open it"))).child(
+            div().flex().flex_wrap().gap_y(px(2.)).children(pages(trade_on).into_iter().enumerate().map(
+                |(i, (tab, name, text))| {
+                    div().w_1_2().pr(px(12.)).child(key_row(
+                        div().child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
+                            this.tab = tab;
+                            cx.notify();
+                        }))),
+                        KEY_W,
+                        None,
+                        text,
+                    ))
+                },
+            )),
+        );
 
         let links = [
             ("help-repo", tr!("Pover on GitHub"), REPO.to_string()),
@@ -351,11 +371,19 @@ impl MainWindow {
             .child(
                 div()
                     .w_full()
-                    .truncate()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::muted()))
-                    .child(short_dir),
+                    .flex()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .child(div().flex_none().text_color(rgb(theme::faint())).child(tr!("Folder:")))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(rgb(theme::muted()))
+                            .child(short_dir),
+                    ),
             );
 
         div()
@@ -381,13 +409,14 @@ impl MainWindow {
                             .child(concat!("Pover v", env!("CARGO_PKG_VERSION"))),
                     ),
             )
+            .child(page_list)
             .child(
                 div()
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    // Keys and what the pages are for on the left; the other keys and the links on the right.
-                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys).child(page_list))
+                    // The hotkeys on the left; the other keys and the links on the right.
+                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys))
                     .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other).child(links)),
             )
     }

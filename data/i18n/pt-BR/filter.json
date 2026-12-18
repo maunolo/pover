@@ -190,5 +190,7 @@
   "Hide edits ▴": "Esconder edições ▴",
   "See edits ▾": "Ver edições ▾",
   "The edits, each with its undo": "As edições, cada uma com seu desfazer",
-  "♪ Sound {}": "♪ Som {}"
+  "♪ Sound {}": "♪ Som {}",
+  "Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. A fresh copy from FilterBlade (Save & Sync) has them.": "Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Uma cópia nova do FilterBlade (Save & Sync) tem tudo isso.",
+  "Made before 1.0: it may miss Targes, Bucklers and 1.0's currencies. Get a fresh copy on FilterBlade, then Look for a newer copy: your edits stay.": "Feito antes da 1.0: pode não pegar Tarjas, Broquéis e as moedas da 1.0. Pegue uma cópia nova no FilterBlade e depois Procurar uma cópia mais nova: suas edições ficam."
 }

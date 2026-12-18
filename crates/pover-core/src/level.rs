@@ -49,9 +49,17 @@ impl LevelInfo {
             LevelState::None => tr!("No level data"),
             LevelState::Ok => tr!("Good level"),
             LevelState::Edge => tr!("On the edge"),
-            _ if self.diff.unwrap_or(0) > 0 => tr!("Above the area level"),
+            // Over the area is about pace, not experience: the area is behind you, so move on.
+            LevelState::Warn if self.diff.unwrap_or(0) > 0 => tr!("Ahead: move on"),
+            _ if self.diff.unwrap_or(0) > 0 => tr!("Well ahead: move on"),
             _ => tr!("Below the area level"),
         }
+    }
+
+    /// What being over the area means, short, for a line that already has the levels ("1 over · you can move
+    /// on"): `None` when you aren't over it.
+    pub fn pace_hint(&self) -> Option<&'static str> {
+        self.diff.filter(|d| *d > 0).map(|_| tr!("you can move on"))
     }
 }
 

@@ -347,6 +347,17 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
 /// A waystone property in the words of the waystone's tooltip.
 fn prop_label(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
+    // The waystone's own words: as the game client writes them, beside its modifiers in that language.
+    if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt {
+        let en = match label {
+            "Pack Size" => "Monster Pack Size",
+            "Monster Rarity" => "Rare Monsters",
+            l => l,
+        };
+        if let Some(pt) = pover_core::item_lang::pt_label(en) {
+            return pt;
+        }
+    }
     match label {
         "Item Rarity" => tr!("Item Rarity"),
         "Item Quantity" => tr!("Item Quantity"),
@@ -448,6 +459,7 @@ fn advice(v: &Verdict) -> &'static str {
 fn waystone(
     s: &Pover,
     info: &MapInfo,
+    rarity: &str,
     v: &Verdict,
     expanded: bool,
     profiles: impl IntoElement,
@@ -467,6 +479,15 @@ fn waystone(
     let area = Some(match info.tier.filter(|t| (1..=16).contains(t)) {
         Some(t) => format!("{} · {count}", tr!("Area level {}", 64 + t)),
         None => count,
+    });
+    // Its rarity in words too (magic waystones can still be made rare, rares desecrated), the title in its colour.
+    let rarity_word = match rarity {
+        "Magic" | "Rare" | "Unique" | "Normal" => Some(pover_core::i18n::game_word(&rarity.to_lowercase())),
+        _ => None,
+    };
+    let area = area.map(|a| match rarity_word {
+        Some(r) => format!("{r} · {a}"),
+        None => a,
     });
     // The verdict first, on a row of its own: the risk, then what to do with it, weighed against the farm. Then the
     // waystone, its tier and area level on one line.
@@ -504,7 +525,9 @@ fn waystone(
                 .flex_wrap()
                 .items_baseline()
                 .gap_x(px(8.))
-                .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(
+                    div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(rarity_color(rarity))).child(title),
+                )
                 .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
         );
     card = card.child(profiles);
@@ -686,7 +709,7 @@ impl Render for ItemPopup {
             sub.push(game.and_then(|d| d.pt_class(&item.item_class)).unwrap_or(&item.item_class).to_string());
         }
         if let Some(l) = item.item_level {
-            sub.push(format!("iLvl {l}"));
+            sub.push(tr!("Item level {}", l));
         }
         if let Some(q) = item.quality {
             sub.push(format!("Q {q}%"));
@@ -920,12 +943,12 @@ impl Render for ItemPopup {
                     // What a click on them does, under them (a column beside them would be too narrow to read).
                     let row = div().flex().flex_col().gap(px(2.)).child(row).child(
                         div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("Click a profile to judge with your next one")
+                            tr!("⇄ judges again with your next profile · ↗ opens the Maps page")
                         } else {
-                            tr!("Profiles used · click to edit on the Maps page")
+                            tr!("↗ opens the Maps page: with a second profile, a click here judges again with it")
                         }),
                     );
-                    d.child(waystone(s, info, v, expanded, row, toggle))
+                    d.child(waystone(s, info, &card.item.rarity, v, expanded, row, toggle))
                 }
                 None => d.child(header),
             })

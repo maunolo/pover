@@ -732,30 +732,12 @@ impl MainWindow {
                 )))
                 .children(rows)
         });
-        panel()
-            // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
-            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
-                sel.has_selection(),
-                |d| {
-                    d.child(link(
-                        "mr-clear",
-                        tr!("Clear selection"),
-                        cx.listener(move |this, _, _, cx| this.mr_reset(kind, cx)),
-                    ))
-                },
-            ))
-            // The search first, as on the Vendor builder; what it finds and is made of under it.
-            .child(card)
-            .children(pieces)
-            .child(small_label(hint))
-            .when(
-                !sel.bases.is_empty()
-                    || !sel.rarity.is_empty()
-                    || !sel.mods.is_empty()
-                    || sel.min_uses > 0
-                    || sel.min_item_level > 0,
-                |d| d.child(chips),
-            )
+        // Like the Vendor builder: the name and Save (or Update, Save as new and Cancel) right under the title, above
+        // the search, so they stay in view and sit in the same place on every builder.
+        let save_block = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
             .when_some(editing.as_ref(), |d, old| {
                 d.child(
                     div()
@@ -796,7 +778,7 @@ impl MainWindow {
             .when(can_save && !typed_name, |d| {
                 d.child(small_label(tr!("Saved as \"{}\" unless you type a name.", suggested)))
             })
-            .child(
+            .when(editing.is_some(), |d| d.child(
                 div()
                     .flex()
                     .items_center()
@@ -825,6 +807,31 @@ impl MainWindow {
                             }),
                         ))
                     })
+            ));
+        panel()
+            // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
+                sel.has_selection(),
+                |d| {
+                    d.child(link(
+                        "mr-clear",
+                        tr!("Clear selection"),
+                        cx.listener(move |this, _, _, cx| this.mr_reset(kind, cx)),
+                    ))
+                },
+            ))
+            .child(save_block)
+            // Then the search, what it finds and is made of.
+            .child(card)
+            .children(pieces)
+            .child(small_label(hint))
+            .when(
+                !sel.bases.is_empty()
+                    || !sel.rarity.is_empty()
+                    || !sel.mods.is_empty()
+                    || sel.min_uses > 0
+                    || sel.min_item_level > 0,
+                |d| d.child(chips),
             )
     }
 

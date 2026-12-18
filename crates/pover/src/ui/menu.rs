@@ -89,8 +89,9 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's text under its name, as code: two lines cut with "…", and all of it on the
-                        // one picked, wrapped where a search may break, to check before pasting.
+                        // A search's text under its name, as code: one line cut with "…", so every row is as high
+                        // as the next, and all of it on the one picked, wrapped where a search may break, to check
+                        // before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
                                 .mt(px(2.))
@@ -104,7 +105,7 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
+                                code.overflow_hidden().line_clamp(1).text_ellipsis().child(e.detail.clone())
                             })
                         }),
                 )
@@ -131,7 +132,8 @@ impl Render for QuickMenu {
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::text()))
+                                // The picked row's command bright, the others a step back.
+                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }))
                                 .child(e.detail.clone()),
                         )
                         .child(
@@ -144,19 +146,21 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::accent()))
                                 .child(if selected { "↵" } else { "" }),
                         ),
-                    // How long the search is against the game's box (250): red when it doesn't fit. Then Enter on
-                    // the one picked.
+                    // How long the search is against the game's box (250), only once it nears it (red when it
+                    // doesn't fit): at paste time a short search's length doesn't matter. Then Enter on the one picked.
                     MenuKind::Regex => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(10.))
-                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::faint() }))
-                                .child(format!("{}/250", e.detail.len())),
-                        )
+                        .when(e.detail.len() > 200, |d| {
+                            d.child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::warn() }))
+                                    .child(format!("{}/250", e.detail.len())),
+                            )
+                        })
                         .child(
                             // A fixed box: the glyph on the picked row doesn't push its command left.
                             div()
@@ -293,10 +297,11 @@ impl Render for QuickMenu {
     }
 }
 
-/// A name with its first letter in capitals ("+ level of skills" → "+ Level of skills"), as the others are.
+/// A name with its first letter in capitals ("hideout" → "Hideout"), as the others are. A name that starts with a
+/// sign keeps the game's own case after it ("+ to Level of skills", as the game writes "+1 to Level of …").
 fn capitalized(name: &str) -> String {
-    match name.char_indices().find(|(_, c)| c.is_alphabetic()) {
-        Some((i, c)) if c.is_lowercase() => format!("{}{}{}", &name[..i], c.to_uppercase(), &name[i + c.len_utf8()..]),
+    match name.chars().next() {
+        Some(c) if c.is_lowercase() => format!("{}{}", c.to_uppercase(), &name[c.len_utf8()..]),
         _ => name.to_string(),
     }
 }

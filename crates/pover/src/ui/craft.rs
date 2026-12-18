@@ -630,6 +630,18 @@ fn percent(p: f64) -> String {
     }
 }
 
+/// A chance in the pool's columns: always two decimals, so the column's decimal points line up ("2.60%" over
+/// "12.50%").
+fn column_percent(p: f64) -> String {
+    if p <= 0.0 {
+        "—".into()
+    } else if p < 0.00005 {
+        pover_core::i18n::decimal("<0.01%")
+    } else {
+        pover_core::i18n::decimal(&format!("{:.2}%", p * 100.0))
+    }
+}
+
 pub(crate) fn tier_color(tier: u8) -> u32 {
     match tier {
         1 => theme::gold(),
@@ -1568,7 +1580,7 @@ impl MainWindow {
             a => a,
         };
         let mut ways =
-            vec![(AddAs::Normal, i18n::game_word("normal")), (AddAs::Fractured, i18n::game_word("fractured"))];
+            vec![(AddAs::Normal, tr!("Plain").to_string()), (AddAs::Fractured, i18n::game_word("fractured"))];
         if bones {
             ways.push((AddAs::Desecrated, i18n::game_word("desecrated")));
         }
@@ -1865,7 +1877,7 @@ impl MainWindow {
         })
     }
 
-    pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let page = div().id("craft-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
         let header = div()
             .flex_none()
@@ -1886,7 +1898,7 @@ impl MainWindow {
             .child(button("craft-new", tr!("Start over"), cx.listener(|this, _, _, cx| this.craft_reset(None, cx))));
         let page = page.child(header);
         if craft::data().kinds.is_empty() || self.pages.craft.session.is_none() {
-            return page.child(small(tr!("Couldn't read the modifiers."), theme::danger()));
+            return page.child(small(tr!("Couldn't read the modifiers."), theme::danger())).into_any_element();
         }
 
         // The typed item level applies to the item at once.
@@ -1910,13 +1922,29 @@ impl MainWindow {
         });
         let pt = if pt_game() { self.state.read(cx).market.pt.clone() } else { None };
         let pt = pt.as_deref();
+        // One picked currency for the whole page: with none picked, the one whose odds the pool shows is (its
+        // details, Repeat and a double-click on the left use it).
+        {
+            let c = &mut self.pages.craft;
+            if c.selected.is_none()
+                && let Some(s) = c.session.as_ref()
+            {
+                let item = &s.item;
+                let o = c.odds_for.unwrap_or_else(|| OddsFor::natural(item));
+                let a = o.action(c.grade);
+                if OddsFor::choices(item).contains(&o) && item.check(&a, &c.omens).is_ok() {
+                    c.odds_for = Some(o);
+                    c.selected = Some(a);
+                }
+            }
+        }
         let pics = self.craft_pictures(cx);
         let setup = self.craft_setup(&pics, cx);
         let currency = self.craft_currency(&pics, cx);
         let item = self.craft_item(&pics, pt, cx);
         let spent = self.craft_spent(&pics, cx);
         let pool = self.craft_pool(pt, cx);
-        page.child(setup).child(
+        let page = page.pb(px(28.)).child(setup).child(
             div()
                 .flex()
                 .flex_wrap()
@@ -1925,7 +1953,19 @@ impl MainWindow {
                 .child(div().w(px(292.)).flex_none().child(currency))
                 .child(div().w(px(340.)).flex_none().flex().flex_col().gap(px(8.)).child(item).children(spent))
                 .child(div().flex_1().min_w(px(360.)).child(pool)),
-        )
+        );
+        // A fade over the window's bottom edge: the columns go on below (the page scrolls), and a line cut there
+        // reads as cut, not as the whole text.
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                gpui::linear_color_stop(rgb(theme::bg()), 1.),
+            )))
+            .into_any_element()
     }
 
     /// The item picker: its type and base, each a select box with a searchable menu, and the item level.
@@ -2488,7 +2528,8 @@ impl MainWindow {
             .child(small(tr!("Orb version"), theme::faint()).pr(px(4.)))
             .children(Grade::ALL.map(|g| {
                 let label = match g {
-                    Grade::Normal => tr!("Normal"),
+                    // Not "Normal": that is a rarity, a few rows down.
+                    Grade::Normal => tr!("Regular"),
                     Grade::Greater => tr!("Greater"),
                     Grade::Perfect => tr!("Perfect"),
                 };
@@ -2612,10 +2653,12 @@ impl MainWindow {
                 theme::faint(),
             ),
         };
+        // On an item no orb works on (corrupted), the orb grid and its version fold away with the other sections:
+        // the column starts with what can still be used.
+        let orbs_dead = dead(&orbs(grade), &tr!("Orbs"));
         let mut p = panel()
             .child(section_title(i18n::game_word("currency")))
-            .child(grades)
-            .child(orb_slots)
+            .when(!orbs_dead, |p| p.child(grades).child(orb_slots))
             .child(info)
             .children(near_omens);
 
@@ -2654,7 +2697,7 @@ impl MainWindow {
                             EssenceTier::Lesser => tr!("Lesser"),
                             EssenceTier::Greater => tr!("Greater"),
                             EssenceTier::Perfect => tr!("Perfect"),
-                            EssenceTier::Plain if graded => tr!("Normal"),
+                            EssenceTier::Plain if graded => tr!("Regular"),
                             EssenceTier::Plain => tr!("Others"),
                         };
                         col = col.child(small(caption, theme::faint())).child(slots(list, self, cx));
@@ -3002,7 +3045,23 @@ impl MainWindow {
         }
         card = card.child(self.hand_props(Host::Craft, &item, true, pt, cx));
         if let Some(d) = craft_defences(&item) {
-            card = card.child(d);
+            // Each line's chip is what the item would lose without it; increases multiply each other, so with two
+            // or more the chips add up to less than the total: said once, under the totals.
+            let gains = (0..item.mods.len())
+                .filter(|&i| {
+                    item.defence_gain(DefenceSource::Mod(i)).iter().any(|(_, v)| v.abs() >= 0.5)
+                        || item.dps_gain(DefenceSource::Mod(i)).abs() >= 0.05
+                })
+                .count();
+            card = card.child(d.when(gains > 1, |d| {
+                d.child(
+                    small(
+                        tr!("A line's green + is what the item would lose without it: increases multiply, so they add up to less than the total."),
+                        theme::faint(),
+                    )
+                    .pt(px(2.)),
+                )
+            }));
         }
         // The item's other properties, each a labelled row under Rarity, Quality and Sockets.
         let mut rows: Vec<Div> = Vec::new();
@@ -4225,7 +4284,7 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(if chance > 0.0 { theme::accent_hi() } else { theme::faint() }))
-                            .child(percent(chance)),
+                            .child(column_percent(chance)),
                     )
                     .child(div().w(px(18.)).flex_none())
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -4324,7 +4383,7 @@ impl MainWindow {
                                 .child(
                                     div().w(px(44.)).flex_none().flex().justify_end().font_family(theme::FONT_MONO).child(
                                         if can && total > 0 {
-                                            percent(f64::from(w) / f64::from(total))
+                                            column_percent(f64::from(w) / f64::from(total))
                                         } else {
                                             "—".into()
                                         },
@@ -4338,7 +4397,7 @@ impl MainWindow {
                                         .justify_end()
                                         .font_family(theme::FONT_MONO)
                                         .text_color(rgb(if p > 0.0 { theme::accent_hi() } else { theme::faint() }))
-                                        .child(percent(p)),
+                                        .child(column_percent(p)),
                                 )
                                 .child(add_button(Host::Craft, id, cx)),
                         );
@@ -4623,8 +4682,21 @@ fn sacrifice_odds(item: &CraftItem, pt: Option<&PtDicts>) -> Div {
             .child(tr!("{}: upgrades one enchantment and removes one modifier", name)),
     );
     out = out.child(small(tr!("Upgraded, each {}", one_in(up.len())), theme::faint()).pt(px(2.)));
+    let kind = item.kind();
     for i in up {
-        out = out.child(div().flex().pl(px(8.)).child(line(game_lines(&item.enchants[i].lines(), pt), ENCHANT)));
+        // What it would become: the upgrade's range.
+        let to = item.enchants[i]
+            .def
+            .and_then(|d| kind.upgrade_of(d))
+            .map(|u| game_ranged(&craft::data().mods[u].text, pt).join(" / "));
+        out = out.child(
+            div()
+                .flex()
+                .flex_col()
+                .pl(px(8.))
+                .child(div().flex().child(line(game_lines(&item.enchants[i].lines(), pt), ENCHANT)))
+                .children(to.map(|t| small(tr!("→ becomes {}", t), theme::muted()).pl(px(10.)))),
+        );
     }
     if remove.is_empty() {
         out = out.child(small(tr!("No modifier it can remove (fractured and marked ones stay)."), theme::muted()));

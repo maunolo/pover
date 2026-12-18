@@ -52,10 +52,10 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ),
         ("lib-aspd", tr!("Attack speed"), tr!("Gear with attack speed."), r#""ck sp""#),
         ("lib-cspd", tr!("Cast speed"), tr!("Gear with cast speed."), r#""st sp""#),
-        ("lib-gems", tr!("+ to Level of skills"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
+        ("lib-gems", tr!("Skill levels"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
         (
             "lib-spellskills",
-            tr!("+ to Level of spell skills"),
+            tr!("Spell skill levels"),
             tr!("\"+# to Level of all Spell Skills\" and per-element spell skills."),
             r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
         ),

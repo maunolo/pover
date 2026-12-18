@@ -4,7 +4,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    px, rgb,
+    px, rgb, rgba,
 };
 use pover_core::timer::{TimerRun, TimerStatus, format_seconds, format_signed};
 use pover_core::tr;
@@ -86,11 +86,6 @@ impl MainWindow {
             (!compared.is_empty() && run.is_some()).then(|| compared.iter().map(|r| r.secs - r.rec).sum::<f64>());
 
         let total = run.as_ref().map_or(0.0, TimerRun::total);
-        let progress = if view.total == 0 {
-            0.
-        } else {
-            ((view.index + usize::from(view.finished)) as f32 * 100. / view.total as f32).min(100.)
-        };
         let stats = div()
             .flex()
             .gap(px(8.))
@@ -99,15 +94,16 @@ impl MainWindow {
                 stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
             } else {
                 // A value like the other cards, the state in words under it.
-                stat_card("—".to_string(), tr!("Current act · not started: enter Act 1, or press Start"), theme::faint())
+                stat_card("—".to_string(), tr!("Current act · not started yet"), theme::faint())
             })
+            // The same four cards in every state: a value not known yet is a faint dash.
             .child(match &best {
                 Some(b) => stat_card(format_seconds(b.total()), tr!("Best run"), theme::gold()),
-                None => stat_card(format!("{progress:.0}%"), tr!("Progress"), theme::text())
-                    .child(div().pt(px(4.)).child(progress_bar(progress, theme::accent()))),
+                None => stat_card("—".to_string(), tr!("Best run · none finished yet"), theme::faint()),
             })
-            .when_some(comparison, |d, c| {
-                d.child(stat_card(format_signed(c), tr!("Against the record"), diff_color(c)))
+            .child(match comparison {
+                Some(c) => stat_card(format_signed(c), tr!("Against the record"), diff_color(c)),
+                None => stat_card("—".to_string(), tr!("Against the record"), theme::faint()),
             });
 
         let status_text = match (status, reason) {
@@ -147,17 +143,6 @@ impl MainWindow {
                 },
                 move |_, _, cx| toggle_state.update(cx, |s, cx| s.timer_toggle(cx)),
             ))
-            .when(run.is_some(), |d| {
-                d.child(button(
-                    "runs-reset",
-                    if reset_armed { tr!("Reset the run? Click again") } else { tr!("↺ Reset") },
-                    cx.listener(|this, _, _, cx| {
-                        if this.confirmed("runs-reset", cx) {
-                            this.state.update(cx, |s, cx| s.timer_reset(cx));
-                        }
-                    }),
-                ))
-            })
             // Before any run: there, but greyed, saying why.
             .when(!has_runs, |d| {
                 d.child(disabled_button(
@@ -191,6 +176,18 @@ impl MainWindow {
                         open_external(&dir.to_string_lossy());
                     }
                 }))
+            })
+            // Last and apart from Resume: it throws the run away (a second click confirms).
+            .when(run.is_some(), |d| {
+                d.child(div().w(px(10.))).child(button(
+                    "runs-reset",
+                    if reset_armed { tr!("Reset the run? Click again") } else { tr!("↺ Reset") },
+                    cx.listener(|this, _, _, cx| {
+                        if this.confirmed("runs-reset", cx) {
+                            this.state.update(cx, |s, cx| s.timer_reset(cx));
+                        }
+                    }),
+                ))
             });
 
         // Act table.
@@ -318,9 +315,20 @@ impl MainWindow {
         // Chart: current run against the record, per act.
         let bars: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 || r.rec > 0.0).collect();
         let max = bars.iter().map(|r| r.secs.max(r.rec)).fold(1.0, f64::max);
-        let bar = |v: f64, color: u32| {
-            let h = if v > 0.0 { (v / max * 110.0).max(2.0) } else { 0.0 };
-            div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
+        // Each bar with its time over it; the record's in a lighter grey than the panel, so it reads.
+        let record_color = theme::with_alpha(theme::muted(), 0.45);
+        let bar = |v: f64, color: u32, text: u32| {
+            let h = if v > 0.0 { (v / max * 78.0).max(2.0) } else { 0.0 };
+            div()
+                .w(px(40.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(2.))
+                .when(v > 0.0, |d| {
+                    d.child(div().font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(text)).child(format_seconds(v)))
+                })
+                .child(div().w(px(22.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgba(color)))
         };
         // Runs but no timed act yet: what the chart will show. Before any run, Past runs says it all (one card).
         let chart_empty = (bars.is_empty() && has_runs).then(|| {
@@ -342,10 +350,10 @@ impl MainWindow {
                         .child(div().flex_1())
                         .child(div().size(px(8.)).bg(rgb(theme::accent())))
                         .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Current")))
-                        .child(div().size(px(8.)).bg(rgb(theme::raised())))
+                        .child(div().size(px(8.)).bg(rgba(record_color)))
                         .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Record"))),
                 )
-                .child(div().h(px(130.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
+                .child(div().h(px(112.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
                     div()
                         .flex()
                         .flex_col()
@@ -355,26 +363,44 @@ impl MainWindow {
                             div()
                                 .flex()
                                 .items_end()
-                                .gap(px(3.))
-                                .child(bar(r.secs, theme::accent()))
-                                .child(bar(r.rec, theme::raised())),
+                                .gap(px(2.))
+                                .child(bar(r.secs, theme::with_alpha(theme::accent(), 1.0), theme::text()))
+                                .child(bar(r.rec, record_color, theme::muted())),
                         )
                         .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", r.act)))
                 })))
         });
 
-        // Past runs.
+        // Past runs: a table whose act columns line up, each act's best split (over finished runs) in green.
         let best_id = best.as_ref().map(|b| b.id.clone());
+        let acts_n = last_act as usize;
+        let best_split: Vec<f64> = (0..acts_n)
+            .map(|a| {
+                history
+                    .iter()
+                    .filter(|r| r.finished)
+                    .filter_map(|r| r.acts.get(a).copied().filter(|v| *v > 0.0))
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .collect();
+        const SPLIT_W: f32 = 64.;
+        let past_head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .px(px(6.))
+            .text_size(px(11.))
+            .text_color(rgb(theme::faint()))
+            .child(div().w(px(120.)).flex_none().child(tr!("Started")))
+            .child(div().w(px(110.)).flex_none().child(tr!("Character")))
+            .child(div().w(px(70.)).flex_none().child(tr!("Total")))
+            .child(div().w(px(70.)).flex_none())
+            .children((1..=last_act).map(|a| div().w(px(SPLIT_W)).flex_none().child(tr!("Act {}", a))))
+            .child(div().flex_1());
         let past = history.iter().map(|r| {
             let id = r.id.clone();
             let key = format!("runs-del:{id}");
             let armed = self.armed(&key);
-            let splits: Vec<String> = r
-                .acts
-                .iter()
-                .take(last_act as usize)
-                .map(|a| if *a > 0.0 { format_seconds(*a) } else { "—".into() })
-                .collect();
             div()
                 .flex()
                 .items_center()
@@ -400,16 +426,17 @@ impl MainWindow {
                 } else {
                     chip(tr!("Unfinished"), theme::faint())
                 }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(splits.join(" · ")),
-                )
+                .children((0..acts_n).map(|a| {
+                    let v = r.acts.get(a).copied().unwrap_or(0.0);
+                    let top = v > 0.0 && r.finished && (v - best_split[a]).abs() < 0.5;
+                    if v > 0.0 {
+                        cell(format_seconds(v), SPLIT_W, if top { theme::good() } else { theme::muted() })
+                            .when(top, |d| d.font_weight(FontWeight::BOLD))
+                    } else {
+                        cell("—", SPLIT_W, theme::faint())
+                    }
+                }))
+                .child(div().flex_1())
                 .child(button(
                     gpui::ElementId::Name(key.clone().into()),
                     if armed { tr!("Delete? Click again") } else { "✕" },
@@ -429,32 +456,11 @@ impl MainWindow {
                     .child(div().flex_1().child(section_title(tr!("Past runs ({})", history.len()))))
                     .when(!history.is_empty(), |d| {
                         d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                            "✕ deletes a run (click twice); the record is the fastest finished run"
+                            "Green: your best time for that act · ✕ deletes a run (click twice) · the record is the fastest finished run"
                         )))
                     }),
             )
-            // Before any run: where the chart will be, an empty outline per act (no made-up times).
-            .when(!has_runs, |d| {
-                d.child(div().h(px(64.)).pt(px(8.)).flex().items_end().justify_around().children((1..=last_act).map(
-                    |a| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .w(px(35.))
-                                    .h(px(36.))
-                                    .rounded_t(px(2.))
-                                    .border_1()
-                                    .border_dashed()
-                                    .border_color(rgb(theme::border_hi())),
-                            )
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", a)))
-                    },
-                )))
-            })
+            // Before any run: one plain line, no empty chart.
             .when(history.is_empty(), |d| {
                 d.child(
                     div()
@@ -465,6 +471,7 @@ impl MainWindow {
                         )),
                 )
             })
+            .when(!history.is_empty(), |d| d.child(past_head))
             .children(past);
 
         div()

@@ -193,7 +193,10 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                     d.child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::good())).child(tr!("✓ done")))
                 })
                 .when(get, |d| {
-                    d.child(button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
+                    // The first thing to do: the page's main action.
+                    d.child(primary_button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| {
+                        open_external(POB_SITE)
+                    }))
                 }),
         );
     }
@@ -235,7 +238,8 @@ impl MainWindow {
         let s = self.state.read(cx);
         if s.pob.install.is_none() {
             let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Build"));
-            return page.child(title).child(self.pob_setup(cx)).into_any_element();
+            // A card of a readable width, not a bar across the whole page.
+            return page.child(title).child(self.pob_setup(cx).max_w(px(900.))).into_any_element();
         }
         // The Skills tab's gems, and the Passive tree tab's tree, are asked for while they show.
         let skills = self.pages.pob_view == BuildView::Skills;
@@ -644,7 +648,9 @@ impl MainWindow {
             ))
             .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
             .child(steps)
-            .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Its folder")))
+            .child(
+                div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Already installed?")),
+            )
             .children(error.map(|(e, c)| text(e, c)))
             .child(
                 div()
@@ -1010,7 +1016,7 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         "pob-rescan",
-                        tr!("Refresh list"),
+                        tr!("Refresh builds"),
                         cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_find(cx))),
                     )),
             )
@@ -1021,7 +1027,15 @@ impl MainWindow {
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
             // A long list scrolls in its own box: the header, the filter and the import below stay in view.
-            .child(div().id("pob-builds-list").max_h(px(27. * rows as f32 - 1.)).overflow_y_scroll().child(list))
+            // A thin bar on its right says the list goes on.
+            .child(
+                div()
+                    .id("pob-builds-list")
+                    .max_h(px(27. * rows as f32 - 1.))
+                    .overflow_y_scroll()
+                    .when(more > 0, |d| d.border_r_2().border_color(rgb(theme::border_hi())))
+                    .child(list),
+            )
             .when(more > 0, |d| {
                 d.child(div().px(px(8.)).child(small(tr!("{} more: scroll or filter", more), theme::faint())))
             })
@@ -1133,7 +1147,7 @@ impl MainWindow {
                         if listing {
                             tr!("Listing…")
                         } else if list.is_some() {
-                            tr!("Refresh list")
+                            tr!("Refresh characters")
                         } else {
                             tr!("List my characters")
                         },

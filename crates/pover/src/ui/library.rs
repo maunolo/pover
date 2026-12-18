@@ -18,7 +18,7 @@ use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{LibFilter, MainWindow, RegexView, flip};
 use crate::ui::widgets::{
-    button, choice, icon_button, link, panel, primary_button, section_title, tip, toggle, type_icon,
+    button, choice, icon_button, link, one_line, panel, primary_button, section_title, tip, toggle, type_icon,
 };
 
 thread_local! {
@@ -280,8 +280,7 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .child(
-                        div()
-                            .truncate()
+                        one_line(div())
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if first.is_empty() { theme::faint() } else { theme::text() }))
@@ -292,8 +291,7 @@ impl MainWindow {
                             }),
                     )
                     .child(
-                        div()
-                            .truncate()
+                        one_line(div())
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
                             .text_color(rgb(theme::faint()))
@@ -570,7 +568,7 @@ impl MainWindow {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(theme::faint()))
-                        .child(tr!("+ Library adds one to your searches above, in the quick menu (★).")),
+                        .child(tr!("Click one to copy it; + adds it to your searches above, in the quick menu (★).")),
                 ),
         );
         for group in [LibraryGroup::Essentials, LibraryGroup::Weapons, LibraryGroup::OffHand] {
@@ -578,38 +576,58 @@ impl MainWindow {
                 // Not the library's star (that one puts a search in the quick menu): here it is in or not.
                 let held = saved.iter().any(|s| s.variants.contains(&e.text));
                 let (copy_text, star_entry) = (e.text.clone(), e.clone());
-                // Wide enough for four a row at the default size; a long name wraps instead of being cut.
-                div()
-                    .w(px(255.))
-                    .min_h(px(28.))
+                // Four a row at the default size. The name and icon copy the search; the mark on the right adds it to
+                // the library, or says it is there.
+                let copy = div()
+                    .id(ElementId::Name(format!("lib-copy:{}", e.id).into()))
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h_full()
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .px(px(6.))
-                    .py(px(2.))
+                    .pl(px(6.))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(theme::accent_hi())))
+                    // What it looks for: the item class, or the stat for the essentials.
+                    .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
+                    .child(one_line(div().flex_1().min_w(px(0.))).text_size(px(12.)).child(e.name.clone()))
+                    .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Copy")))
+                    .tooltip(tip(vec![
+                        e.name.clone().into(),
+                        e.desc.clone().into(),
+                        e.text.clone().into(),
+                        tr!("Click to copy it.").into(),
+                    ]))
+                    .on_click(cx.listener(move |this, _, _, cx| this.copy_search(copy_text.clone(), cx)));
+                div()
+                    .w(px(255.))
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .pr(px(3.))
                     .rounded(px(4.))
                     .border_1()
                     .border_color(rgb(theme::border()))
                     .bg(rgb(theme::panel_hi()))
-                    // What it looks for: the item class, or the stat for the essentials.
-                    .child(type_icon(e.class.and_then(icon), 14., theme::muted()))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).line_height(px(15.)).child(e.name.clone()))
-                    .child(link(
-                        ElementId::Name(format!("lib-copy:{}", e.id).into()),
-                        tr!("Copy"),
-                        cx.listener(move |this, _, _, cx| this.copy_search(copy_text.clone(), cx)),
-                    ))
+                    .hover(|d| d.border_color(rgb(theme::muted())))
+                    .child(copy)
                     .child(if held {
                         div()
                             .id(ElementId::Name(format!("lib-held:{}", e.id).into()))
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
-                            .child(tr!("✓ In library"))
+                            .size(px(22.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::good()))
+                            .child("✓")
                             .tooltip(tip(vec![tr!("Already in your searches above: mark it ★ or delete it there.").into()]))
                     } else {
-                        div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(link(
+                        div().id(ElementId::Name(format!("lib-add-tip:{}", e.id).into())).child(icon_button(
                             ElementId::Name(format!("lib-star:{}", e.id).into()),
-                            tr!("+ Library"),
+                            "+",
                             cx.listener(move |this, _, _, cx| {
                                 let added = this.state.update(cx, |s, cx| {
                                     let added = toggle_favorite(&mut s.config.regex.saved, &star_entry);
@@ -621,6 +639,7 @@ impl MainWindow {
                                 }
                             }),
                         ))
+                        .tooltip(tip(vec![tr!("Add it to your searches above, in the quick menu (★).").into()]))
                     })
             });
             p = p

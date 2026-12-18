@@ -376,7 +376,8 @@ fn level_bar(start: u32, end: Option<u32>, level: Option<u32>) -> Option<Div> {
                     .child(track)
                     .child(end.to_string()),
             )
-            .children(said.map(|t| small(t, color).font_family(theme::FONT_MONO))),
+            // In the header's own font: only the bar's level numbers are figures.
+            .children(said.map(|t| small(t, color))),
     )
 }
 
@@ -638,21 +639,13 @@ impl MainWindow {
                 ))
                 .child(import)
                 .child(section_title(tr!("Works with")))
-                // The sources a link or code can come from, as round tags: read as a list, never as buttons.
-                .child(div().flex().flex_wrap().items_center().gap(px(6.)).text_size(px(12.)).children(sites.iter().map(
-                    |s| {
-                        div()
-                            .whitespace_nowrap()
-                            .px(px(10.))
-                            .py(px(3.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(rgb(theme::border()))
-                            .bg(rgb(theme::panel_hi()))
-                            .text_color(rgb(theme::muted()))
-                            .child(s.to_string())
-                    },
-                )))
+                // The sources a link or code can come from, as a plain line: no box, so none reads as a button.
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::muted()))
+                        .child(sites.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(" · ")),
+                )
                 .child(small(
                     tr!("For Mobalytics and poe.ninja character pages, use their Path of Building export and paste the code."),
                     theme::faint(),

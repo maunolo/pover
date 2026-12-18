@@ -1173,7 +1173,10 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(theme::muted()))
-                    .child(tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len())),
+                    .child(match in_act.iter().position(|(i, _)| *i == view.index && !view.finished) {
+                        Some(k) => tr!("Step {} of {} · {} done", k + 1, in_act.len(), done_in_act.min(in_act.len())),
+                        None => tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len()),
+                    }),
             )
             .child(step_nav(
                 "step-back",
@@ -1192,11 +1195,12 @@ impl MainWindow {
             let color = if *i == view.index && !view.finished {
                 theme::accent()
             } else if *i < view.index || view.finished {
-                theme::faint()
+                theme::with_alpha(theme::good(), 0.6)
             } else {
-                theme::border_hi()
+                theme::with_alpha(theme::border_hi(), 1.0)
             };
-            div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgb(color))
+            let color = if *i == view.index && !view.finished { theme::with_alpha(color, 1.0) } else { color };
+            div().flex_1().h(px(3.)).rounded(px(1.)).bg(rgba(color))
         }));
 
         let rows = in_act.iter().map(|(i, st)| {
@@ -1208,7 +1212,10 @@ impl MainWindow {
             // The name only: a Portuguese title's article ("Derrote o Moleiro Inchado") stays out of the highlight.
             let range = title_target(&st.title, st.target.as_deref()).map(|r| {
                 let part = &st.title[r.clone()];
-                let skip = ["o ", "a ", "os ", "as "].iter().find(|a| part.starts_with(**a)).map_or(0, |a| a.len());
+                let skip = ["o ", "a ", "os ", "as ", "the ", "The "]
+                    .iter()
+                    .find(|a| part.starts_with(**a))
+                    .map_or(0, |a| a.len());
                 if skip < r.len() { r.start + skip..r.end } else { r }
             });
             let area = s.data.area_name(&st.area).to_string();
@@ -1267,7 +1274,10 @@ impl MainWindow {
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if done { theme::muted() } else { theme::text() }))
-                            .child(if current { highlighted(&st.title, range) } else { highlighted(&st.title, None) }),
+                            .child({
+                                let title = running_text(&st.title);
+                                if current { highlighted(&title, range) } else { highlighted(&title, None) }
+                            }),
                     )
                     .child(
                         div()
@@ -1284,7 +1294,7 @@ impl MainWindow {
                 && !done
                 && let Some(n) = st.notes.first()
             {
-                text = text.child(one_line(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(n.clone())));
+                text = text.child(one_line(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(running_text(n))));
             }
             if !current {
                 let bonuses = bonuses_of(s.data, st);
@@ -1301,21 +1311,28 @@ impl MainWindow {
                                     if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
                                 chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
                             }))
+                            // Each optional by name (three at most, then "+N more"), what it gives on hover.
                             .when(optionals > 0, |d| {
-                                let names: Vec<String> = st.optionals.iter().map(|o| o.text.clone()).collect();
-                                d.child(
+                                let shown = st.optionals.iter().take(3).enumerate().map(|(n, o)| {
+                                    let gives = o.items.clone().or_else(|| o.reward.as_ref().map(|r| r.items.clone()));
                                     div()
-                                        .id(("step-opt", i))
-                                        .child(chip(
-                                            if optionals == 1 {
-                                                tr!("+1 optional").to_string()
-                                            } else {
-                                                tr!("+{} optional", optionals)
-                                            },
-                                            theme::muted(),
-                                        ))
-                                        .tooltip(tip(names.into_iter().map(Into::into).collect())),
-                                )
+                                        .id(("step-opt", i * 16 + n))
+                                        .child(chip(tr!("Optional: {}", o.text), theme::muted()))
+                                        .tooltip(tip(match gives {
+                                            Some(g) => vec![tr!("Optional · gives {}", g).into()],
+                                            None => vec![tr!("Optional: not needed to go on").into()],
+                                        }))
+                                });
+                                let rest: Vec<SharedString> =
+                                    st.optionals.iter().skip(3).map(|o| o.text.clone().into()).collect();
+                                d.children(shown).when(!rest.is_empty(), |d| {
+                                    d.child(
+                                        div()
+                                            .id(("step-opt-more", i))
+                                            .child(chip(tr!("+{} more optional", rest.len()), theme::muted()))
+                                            .tooltip(tip(rest)),
+                                    )
+                                })
                             }),
                     );
                 }
@@ -1340,7 +1357,7 @@ impl MainWindow {
                 // A bullet only for a list: one note reads as a sentence, as on the other steps.
                 let list = st.notes.len() > 1;
                 for n in &st.notes {
-                    let n = if list { format!("· {n}") } else { n.clone() };
+                    let n = if list { format!("· {}", running_text(n)) } else { running_text(n) };
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(n));
                 }
                 for (n, o) in st.optionals.iter().enumerate().filter(|_| show_optionals) {
@@ -1433,7 +1450,7 @@ impl MainWindow {
                     .gap(px(8.))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Campaign guide")))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(match &act_town {
-                        Some(t) => tr!("Act {} · {}", act, t),
+                        Some(t) => tr!("Act {} · town: {}", act, t),
                         None => tr!("Act {}", act),
                     })),
             )
@@ -1725,7 +1742,7 @@ impl MainWindow {
             .child(section_title(tr!("Guide options")))
             .child(toggle(
                 "o-auto",
-                tr!("Auto-advance from log"),
+                tr!("Move on when I change area"),
                 c.guide.auto_advance,
                 flip(st, |c| &mut c.guide.auto_advance),
             ))
@@ -1983,8 +2000,8 @@ impl MainWindow {
                     .children(warning.map(|(w, bad)| {
                         div()
                             .pl(px(28.))
-                            .text_size(px(11.))
-                            .text_color(rgb(if bad { theme::warn() } else { theme::muted() }))
+                            .text_size(px(12.))
+                            .text_color(rgb(if bad { theme::warn() } else { theme::text() }))
                             .child(w)
                     })),
             );
@@ -2032,7 +2049,12 @@ impl MainWindow {
                 .items_center()
                 .gap(px(6.))
                 .cursor_pointer()
-                .text_color(rgb(if k == first_free { theme::muted() } else { theme::faint() }))
+                .text_color(rgb(theme::muted()))
+                .tooltip(tip(vec![if k == first_free {
+                    tr!("Adds a macro on this key").into()
+                } else {
+                    tr!("Adds a macro on key {}, the next free one (move it down after)", first_free + 1).into()
+                }]))
                 .hover(|d| d.text_color(rgb(theme::accent())))
                 .child(
                     div()
@@ -2055,7 +2077,7 @@ impl MainWindow {
                         .border_color(rgb(theme::border_hi()))
                         .text_size(px(12.))
                         .hover(|d| d.border_color(rgb(theme::accent_dim())))
-                        .child(if k == first_free { tr!("+ Add a macro on this key") } else { tr!("Free key") }),
+                        .child(tr!("+ Add a macro")),
                 )
                 // The room of the ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
                 .child(div().w(px(79.)).flex_none())
@@ -2084,14 +2106,32 @@ impl MainWindow {
                 div()
                     .flex()
                     .items_center()
+                    .items_baseline()
+                    .gap(px(10.))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Chat macros")))
+                    // The key that opens the menu, and where to change it.
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .child(if hotkey.trim().is_empty() {
+                                tr!("Menu key: none").to_string()
+                            } else {
+                                tr!("Menu key: {}", hotkey)
+                            }),
+                    )
+                    .child(link(
+                        "mc-keys",
+                        if hotkey.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
+                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
+                    ))
                     .child(div().flex_1())
                     // How many of the menu's 9 keys are taken; at 9 a new macro would have no key.
                     .child(
                         div()
                             .pr(px(8.))
-                            .text_size(px(11.))
-                            .text_color(rgb(if macros.len() >= 9 { theme::warn() } else { theme::faint() }))
+                            .text_size(px(12.))
+                            .text_color(rgb(if macros.len() >= 9 { theme::warn() } else { theme::muted() }))
                             // Nothing to save by hand: every edit is kept as it is typed.
                             .child(if macros.len() >= 9 {
                                 tr!("All 9 keys taken · changes save on their own").to_string()
@@ -2105,26 +2145,12 @@ impl MainWindow {
                 if hotkey.is_empty() { tr!("The macro menu hotkey").to_string() } else { hotkey.clone() },
                 if hideout.is_empty() { tr!("The hideout hotkey").to_string() } else { hideout.clone() },
             )))
-            // The keys are set in Settings: say when one is missing, and go there.
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .when(hotkey.trim().is_empty(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(rgb(theme::warn()))
-                                .child(tr!("No key opens the macro menu yet.")),
-                        )
-                    })
-                    .child(link(
-                        "mc-keys",
-                        tr!("Change these keys in Settings →"),
-                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
-                    )),
-            )
+            // Say when no key opens the menu (the title row has the link to set one).
+            .when(hotkey.trim().is_empty(), |d| {
+                d.child(
+                    div().text_size(px(12.)).text_color(rgb(theme::warn())).child(tr!("No key opens the macro menu yet.")),
+                )
+            })
             // The list and, beside it, the menu as the game will show it.
             .child(
                 div()
@@ -2204,13 +2230,13 @@ impl MainWindow {
                             .children(presets),
                     )
                     // The menu's own width in game, all of it inside the window.
-                    .child(div().w(px(340.)).flex_none().child(macro_preview(&macros, &hotkey))),
+                    .child(div().w(px(340.)).flex_none().child(macro_preview(&macros, &hotkey, &hideout))),
             )
     }
 }
 
 /// The macro menu as it shows in game, with these macros.
-fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
+fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
     let title = if key.trim().is_empty() { tr!("Macros").to_string() } else { format!("{} · {key}", tr!("Macros")) };
     let rows = macros.iter().take(9).enumerate().map(|(i, m)| {
         div()
@@ -2282,8 +2308,59 @@ fn macro_preview(macros: &[ChatMacro], key: &str) -> Div {
                     .child(tr!("1-9 send · ↑↓ Enter · Esc close")),
             ),
     )
+    // The hideout key works without the menu: its own line under it.
+    .when(!hideout.trim().is_empty(), |d| {
+        d.child(
+            div()
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_size(px(12.))
+                .child(div().font_family(theme::FONT_MONO).font_weight(FontWeight::BOLD).text_color(rgb(theme::accent_hi())).child(hideout.to_string()))
+                .child(div().flex_1().text_color(rgb(theme::muted())).child(tr!("Go to hideout, without the menu")))
+                .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child("/hideout")),
+        )
+    })
 }
 
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {
     chip(text.to_string(), if ok { theme::good() } else { theme::danger() })
+}
+
+/// Guide text as a sentence reads in English: "follow the river to the Red Vale", not "to The Red Vale" (the area's
+/// name keeps its capital where it stands alone). Same length, so a highlight's range still fits.
+pub(crate) fn running_text(text: &str) -> String {
+    if pover_core::i18n::lang() != pover_core::i18n::Lang::En {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(" The ") {
+        let before = rest[..i].chars().last();
+        out.push_str(&rest[..i]);
+        // Not after a full stop or a colon: there it starts a sentence.
+        if before.is_some_and(|c| c.is_alphanumeric() || c == ',') {
+            out.push_str(" the ");
+        } else {
+            out.push_str(" The ");
+        }
+        rest = &rest[i + 5..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::running_text;
+
+    #[test]
+    fn the_in_running_text() {
+        assert_eq!(running_text("Follow the river to The Red Vale"), "Follow the river to the Red Vale");
+        assert_eq!(running_text("Cross The Grim Tangle, then rest."), "Cross the Grim Tangle, then rest.");
+        // A sentence's first word keeps its capital, and the length never changes.
+        assert_eq!(running_text("Done. The Rust King waits"), "Done. The Rust King waits");
+        assert_eq!(running_text("The Grelwood"), "The Grelwood");
+    }
 }
