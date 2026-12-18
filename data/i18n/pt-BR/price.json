@@ -114,7 +114,6 @@
   "Loading…": "Carregando…",
   "Load 10 more": "Carregar mais 10",
   "Bulk exchange": "Troca em massa",
-  "Pay with": "Pagar com",
   "Any": "Qualquer",
   "each{}": "cada{}",
   "No online seller on the trade site for this currency. Most currency trades at the in-game Currency Exchange, at about the poe.ninja rate above.": "Nenhum vendedor online no site de trade para esta moeda. A maioria das moedas é trocada no câmbio de moedas do jogo, perto da cotação do poe.ninja acima.",
@@ -286,7 +285,11 @@
   "Score 0–10: how much a modifier tends to add to the price (—: in DPS or speed)": "Nota 0–10: quanto um modificador costuma somar ao preço (—: já no DPS ou na velocidade)",
   "cheapest {}: {} – {} {}": "mais baratas {}: {} – {} {}",
   "hit {}": "acerto {}",
-  "in Pover": "no Pover",
+  "opens the Crafting page": "abre a página Criação",
+  "1 empty socket": "1 encaixe vazio",
+  "{} empty sockets": "{} encaixes vazios",
+  "{} sockets, all filled": "{} encaixes, todos ocupados",
+  "{} sockets, {} empty": "{} encaixes, {} vazios",
   "poe.ninja {} each{}": "poe.ninja {} cada{}",
   "stock {}": "estoque {}",
   "★ {} farm criteria met (marked above)": "★ {} critérios de farm atendidos (marcados acima)",
@@ -418,5 +421,8 @@
   "Only {} traded: the price may be off, a few trades can move it.": "Só {} negociados: o preço pode estar errado, poucas trocas o movem.",
   "Searched for": "Buscado",
   "Delete all {} checks? Click again": "Apagar as {} checagens? Clique de novo",
-  "{} · +{} more": "{} · +{} mais"
+  "{} · +{} more": "{} · +{} mais",
+  "↓ Scroll for more · {}": "↓ Role para ver mais · {}",
+  "Asks once more before it deletes.": "Pergunta mais uma vez antes de apagar.",
+  "Deletes every price check kept here": "Apaga todas as checagens de preço guardadas aqui"
 }

@@ -600,7 +600,15 @@ impl MainWindow {
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
-            let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
+            // Every numbered line says its minimum, "any" included, so only the ones with a minimum aren't a guess.
+            let line = l.text(lang());
+            let text = if min > 0 {
+                tr!("{} (min. {})", line, min)
+            } else if line.contains('#') {
+                tr!("{} (any)", line)
+            } else {
+                line.to_string()
+            };
             chips.push((format!("m:{}", l.key), text, theme::muted()));
         }
         // Many picks: the first ones and "+N more", so the search, Copy and Save stay in view under them.

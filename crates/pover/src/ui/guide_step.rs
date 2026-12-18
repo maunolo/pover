@@ -559,13 +559,12 @@ impl MainWindow {
                         .rounded(px(4.))
                         .border_1()
                         .border_dashed()
-                        .border_color(rgba(theme::with_alpha(theme::danger(), 0.45)))
-                        .bg(rgba(theme::with_alpha(theme::danger(), 0.05)))
-                        .child(gem_icon(name, 14., pics).opacity(0.5))
-                        // A muted red dashed outline and the name struck out, as in the game's notices.
-                        .child(
-                            div().text_size(px(12.)).text_color(rgb(theme::muted())).line_through().child(name.clone()),
-                        ),
+                        .border_color(rgb(theme::border_hi()))
+                        // Neutral, not red (red stays for what can't be undone), and readable: a "−" before the
+                        // name says it leaves, as in the notices in game.
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child("−"))
+                        .child(gem_icon(name, 14., pics).opacity(0.75))
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(name.clone())),
                 );
             }
             list = list.child(
@@ -867,14 +866,9 @@ impl MainWindow {
                 .relative()
                 // A new piece: a thick green frame, seen at a glance even on the small slots.
                 .when(fresh, |d| d.border_2().border_color(rgb(theme::good())))
-                .when(on, |d| {
-                    d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).shadow(vec![gpui::BoxShadow {
-                        color: gpui::hsla(0., 0., 1., 0.85),
-                        offset: gpui::point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(2.),
-                    }])
-                })
+                // The slot in the card: a white frame (the legend's "selected"), drawn over the green one; a new
+                // piece keeps its green dot. (A ring drawn as a shadow didn't show.)
+                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).border_2().border_color(rgb(theme::text())))
                 // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
                 .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.5))
                 // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small

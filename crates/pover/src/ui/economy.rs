@@ -856,14 +856,10 @@ impl MainWindow {
                             .justify_end()
                             .gap(px(3.))
                             .text_size(px(11.))
-                            .text_color(rgb(if on { theme::accent() } else { theme::muted() }))
+                            .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                             .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
-                            .child(
-                                div()
-                                    .when(!on, |d| d.invisible())
-                                    .group_hover("eco-row", |d| d.visible())
-                                    .child(tr!("History")),
-                            )
+                            // On every row, quiet: the column under its header reads as a link, not empty data.
+                            .child(div().child(tr!("History")))
                             .child(div().text_size(px(13.)).child("›")),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -917,6 +913,8 @@ impl MainWindow {
             }),
         );
         let shown_count = if rows.len() == 1 { tr!("1 item").to_string() } else { tr!("{} items", rows.len()) };
+        // More rows than the card shows at the window's usual size.
+        let many = rows.len() > 12;
         let table = panel()
             .flex_1()
             .min_w(px(0.))
@@ -930,7 +928,7 @@ impl MainWindow {
                     .px(px(6.))
                     .pb(px(4.))
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
-                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count))
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count.clone()))
                     .child(div().flex_1())
                     .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
                     .child(unit_toggle),
@@ -957,12 +955,25 @@ impl MainWindow {
                                 div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
                             })),
                     )
-                    .child(div().absolute().left_0().right_0().bottom_0().h(px(8.)).bg(gpui::linear_gradient(
+                    // The last rows fade into the card, so a row cut at the edge reads as "more below".
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(26.)).bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(rgba(0x0000_0000), 0.),
-                        gpui::linear_color_stop(rgba(0x0000_0066), 1.),
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.)), 0.),
+                        gpui::linear_color_stop(rgb(theme::panel()), 1.),
                     ))),
-            );
+            )
+            // Said in words too, under the rows, once the list is longer than the card shows.
+            .when(many, |d| {
+                d.child(
+                    div()
+                        .pt(px(2.))
+                        .flex()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("↓ Scroll for more · {}", shown_count)),
+                )
+            });
 
         page.child(header)
             .child(strip)

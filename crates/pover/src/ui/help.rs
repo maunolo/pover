@@ -17,7 +17,7 @@ use crate::win32::window::open_external;
 const REPO: &str = "https://github.com/maunolo/pover";
 
 /// The key column of the hotkeys and the pages (a key cap or a page name).
-const KEY_W: f32 = 100.;
+const KEY_W: f32 = 112.;
 /// The other keys and clicks: room for a click's name on two lines at most.
 const CLICK_W: f32 = 140.;
 
@@ -90,6 +90,7 @@ enum Input {
 fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
     let (game, price, campaign, craft, tree) =
         (tr!("In game"), tr!("Price check"), tr!("Campaign"), tr!("Crafting"), tr!("Passive tree"));
+    let pages = tr!("Other pages");
     vec![
         (
             game,
@@ -141,10 +142,14 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
         // The tree's three view buttons, by name (their glyphs are small; the text says which they are).
         (
             tree,
-            Input::Mouse(tr!("Your tree · Ascendancy · Whole tree")),
-            tr!("The ◎ ✦ ⤢ buttons in the tree's corner: what the view frames."),
+            Input::Mouse("◎  ✦  ⤢"),
+            tr!("The buttons in the tree's corner: frame your tree, the ascendancy or the whole tree."),
         ),
         (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
+        (pages, Input::Mouse(tr!("Click a box")), tr!("Rewards and Campaign: ticks a bonus or an optional by hand.")),
+        (pages, Input::Mouse(tr!("Click ☆")), tr!("Regex: puts the search in the quick menu. Economy: adds the item to your Favorites.")),
+        (pages, Input::Mouse(tr!("Click a base")), tr!("Loot filter: pick a base, then Move here on another tier.")),
+        (pages, Input::Mouse(tr!("Click ✕ twice")), tr!("Runs: deletes a past run (the first click asks).")),
     ]
 }
 
@@ -169,7 +174,8 @@ fn pages(trade_on: bool) -> Vec<(Tab, &'static str, &'static str)> {
     v
 }
 
-/// A mouse action as a chip: rounded and in the text font, so it reads as a click, not a key to press.
+/// A mouse action: an outlined pill with no fill, in the text font (keys are filled caps in the mono font), so
+/// "Click the tray icon" never reads as a key's name.
 fn mouse(text: &str) -> Div {
     div().w_full().flex().child(
         div()
@@ -178,11 +184,11 @@ fn mouse(text: &str) -> Div {
             .py(px(1.))
             .rounded(px(9.))
             .border_1()
-            .border_color(rgb(theme::border()))
-            .bg(rgb(theme::panel_hi()))
+            .border_dashed()
+            .border_color(rgb(theme::border_hi()))
+            .font_family(if text.starts_with('◎') { theme::FONT_SYMBOL } else { theme::FONT_UI })
             .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(theme::text()))
+            .text_color(rgb(theme::muted()))
             .child(text.to_string()),
     )
 }
@@ -205,21 +211,29 @@ fn key_sequence(keys: &str) -> Div {
     row
 }
 
-/// A key as a small key cap; a key not set is a quiet "No key set · Set one", as the Campaign page writes it (a
-/// click opens Settings).
+/// A key as a small key cap; a key not set is an empty dashed cap "Not set" and a "Set" link on the same line, in
+/// the caps' column and size, as the Campaign page writes it (a click opens Settings).
 fn keycap(key: &str) -> Div {
     if key.trim().is_empty() {
-        // Wraps in its column when the words are longer (Portuguese).
         return div()
             .flex()
-            .flex_wrap()
             .items_center()
-            .gap_x(px(4.))
-            .py(px(1.))
+            .gap_x(px(6.))
             .text_size(px(11.))
-            .child(div().text_color(rgb(theme::faint())).child(tr!("No key set")))
-            .child(div().text_color(rgb(theme::faint())).child("·"))
-            .child(div().text_color(rgb(theme::accent())).child(tr!("Set one")));
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .py(px(1.))
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(theme::border_hi()))
+                    .text_color(rgb(theme::faint()))
+                    .whitespace_nowrap()
+                    .child(tr!("Not set")),
+            )
+            .child(div().flex_none().whitespace_nowrap().text_color(rgb(theme::accent())).child(tr!("Set")));
     }
     // A long click ("Right-click an attribute passive") wraps inside its cap instead of running out of it.
     div()
@@ -339,10 +353,25 @@ impl MainWindow {
         let mut page_cols = vec![Vec::new(), Vec::new()];
         for (i, (tab, name, text)) in all_pages.into_iter().enumerate() {
             page_cols[usize::from(i >= half)].push(key_row(
-                div().child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
-                    this.tab = tab;
-                    cx.notify();
-                }))),
+                // The sidebar's glyph beside the name, so the list maps onto the sidebar.
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .w(px(14.))
+                            .flex()
+                            .justify_center()
+                            .font_family(theme::FONT_SYMBOL)
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tab.glyph()),
+                    )
+                    .child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
+                        this.tab = tab;
+                        cx.notify();
+                    }))),
                 KEY_W,
                 None,
                 text,
@@ -434,7 +463,7 @@ impl MainWindow {
             .pt(px(10.))
             .pb(px(6.))
             .border_b_1()
-            .border_color(rgb(theme::border()))
+            .border_color(rgb(theme::border_hi()))
             // The version is in the title bar already.
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Help")))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Jump to")))
@@ -462,6 +491,20 @@ impl MainWindow {
             )
             // The links across the whole width: the two columns above end at about the same height.
             .child(links);
-        div().size_full().flex().flex_col().child(header).child(body)
+        // Text scrolling up fades out under the header's line instead of showing half a line.
+        div().size_full().flex().flex_col().child(header).child(
+            div()
+                .flex_1()
+                .min_h(px(0.))
+                .relative()
+                .flex()
+                .flex_col()
+                .child(body)
+                .child(div().absolute().left_0().right_0().top_0().h(px(14.)).bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(rgb(theme::bg()), 0.),
+                    gpui::linear_color_stop(gpui::rgba(theme::with_alpha(theme::bg(), 0.0)), 1.),
+                ))),
+        )
     }
 }

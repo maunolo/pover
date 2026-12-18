@@ -92,14 +92,14 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // Light copper: the gold and yellow are the game's (rare names, prices), the dark brown-orange its uniques
-    // (0xaf6025, much darker) and the salmon its desecrated modifiers. Picked controls carry a ✓ or a bar as well,
-    // so the hue never has to tell them apart alone. Prices keep a pale cream gold.
-    accent: 0xe8954a,
-    accent_hi: 0xf4b77f,
-    accent_ink: 0x2a1404,
-    accent_dim: 0xa3602a,
-    gold: 0xf1dc9a,
+    // Torch amber: off the uniques' brown-orange hue (0xaf6025, much darker) and the salmon of desecrated
+    // modifiers, deeper and more saturated than the pale lemon of warnings. Picked controls carry a ✓ or a bar as
+    // well, so the hue never has to tell them apart alone. Prices keep a pale cream gold, near grey in hue.
+    accent: 0xf2b040,
+    accent_hi: 0xf8cd7e,
+    accent_ink: 0x2a1902,
+    accent_dim: 0xa8761f,
+    gold: 0xf3e4b8,
     // Warnings a pale lemon: lighter and greener than the accent.
     warn: 0xfef08a,
     ..SLATE
@@ -349,7 +349,7 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xe8954a);
+        assert_eq!(palette("ember", None).accent, 0xf2b040);
     }
 
     #[test]

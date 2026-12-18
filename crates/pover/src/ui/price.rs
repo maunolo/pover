@@ -1124,7 +1124,7 @@ fn tooltip(filters: &[Filter], scores: &[Option<LineScore>], lc: &mut LineCtx) -
             } else {
                 tr!("Click a line to search for it · wheel or double-click min or max to change it")
             },
-            theme::faint(),
+            theme::muted(),
         )))
 }
 
@@ -1273,10 +1273,10 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
     // Modifiers, a section per kind: augments and implicits, then the rest; prefixes and suffixes under their own
     // names when the listing says which is which, as the player's own item shows them.
     let line_row = |line: &pover_core::trade::ListedLine| {
-        // Centered between the tier gutter and as much room on the right, like the item's own lines.
+        // Left, right after the tier in its own column, like the item's own lines: the two read the same way.
         div()
             .flex()
-            .items_center()
+            .items_start()
             .gap(px(5.))
             .child(
                 div()
@@ -1285,8 +1285,9 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                     .flex()
                     .justify_center()
                     .font_family(theme::FONT_MONO)
-                    .text_size(px(9.5))
-                    .text_color(rgb(theme::faint()))
+                    .text_size(px(10.))
+                    .line_height(px(16.))
+                    .text_color(rgb(theme::muted()))
                     .child(line.tier.clone().unwrap_or_default()),
             )
             .child(
@@ -1295,7 +1296,6 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
-                    .items_center()
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(rgb(listed_color(line)))
@@ -1303,14 +1303,12 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                         div()
                             .flex()
                             .flex_wrap()
-                            .justify_center()
                             .items_center()
                             .gap(px(5.))
                             .child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))
                             .when(n == 0, |d| d.children(line.origin.map(|o| tag(o, listed_color(line)))))
                     })),
             )
-            .child(div().w(px(GUTTER)).flex_none())
     };
     let augment = |l: &pover_core::trade::ListedLine| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit);
     let tier_kind = |l: &pover_core::trade::ListedLine| l.tier.as_deref().and_then(|t| t.chars().next());
@@ -1654,13 +1652,22 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &mut 
                                 ))
                             }),
                     )
-                    .child(div().px(px(6.)).pt(px(3.)).border_t_1().border_color(rgb(theme::border())).child(small(
-                        if count > 8 {
-                            tr!("{} augments · scroll for more", count)
-                        } else {
-                            tr!("{} augments", count)
-                        },
-                        theme::faint(),
+                    .child(div().px(px(6.)).pt(px(3.)).pb(px(3.)).border_t_1().border_color(rgb(theme::border())).child(
+                        small(
+                            if count > 8 {
+                                tr!("{} augments · scroll for more", count)
+                            } else {
+                                tr!("{} augments", count)
+                            },
+                            theme::faint(),
+                        ),
+                    ))
+                    // A soft edge under the dropdown: a line of the item it ends over fades out instead of showing
+                    // cut in half below it.
+                    .child(div().absolute().left_0().right_0().bottom(px(-22.)).h(px(22.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::card(), 0.97)), 0.),
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::card(), 0.0)), 1.),
                     ))),
             )
             .with_priority(1),
@@ -2230,7 +2237,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .flex_none()
                     .font_family(theme::FONT_MONO)
                     .text_size(px(10.5))
-                    .text_color(rgb(theme::faint()))
+                    .text_color(rgb(theme::muted()))
                     .children(ex),
             )
             // Instant buyout: the seller needn't be there, so no status dot (and no key for it under the rows).
@@ -2260,7 +2267,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .flex_none()
                     .flex()
                     .justify_end()
-                    .child(small(age_label(&l.indexed, now), theme::faint())),
+                    .child(small(age_label(&l.indexed, now), theme::muted())),
             );
         // The last column: how to buy it (nothing on the player's own). A fixed width, so the item level and age
         // columns line up on every row whatever the badge.
@@ -2315,7 +2322,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let stale = p.dirty;
     // Column names over the rows, at the rows' widths.
     let head = |label: &'static str, w: Option<f32>, end: bool| {
-        let d = small(label, theme::faint()).text_size(px(10.));
+        let d = small(label, theme::muted()).text_size(px(10.5));
         match w {
             Some(w) => d.w(px(w)).flex_none().flex().when(end, |d| d.justify_end()),
             None => d.flex_1().min_w(px(0.)),
@@ -2334,7 +2341,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .child(div().w(px(64.)).flex_none());
     // Under the rows: what the seller dots mean, the order the rows come in, and how an instant buyout is bought.
     let key = |status: SellerStatus, label: &'static str| {
-        div().flex().items_center().gap(px(4.)).child(status_dot(status)).child(small(label, theme::faint()).text_size(px(10.)))
+        div().flex().items_center().gap(px(4.)).child(status_dot(status)).child(small(label, theme::muted()).text_size(px(10.5)))
     };
     let legend = div()
         .flex()
@@ -2346,9 +2353,9 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .when(!all_instant, |d| {
             d.child(key(SellerStatus::Online, tr!("online"))).child(key(SellerStatus::Afk, tr!("away")))
         })
-        .child(small(tr!("cheapest first, in exalted"), theme::faint()).text_size(px(10.)))
+        .child(small(tr!("cheapest first, in exalted"), theme::muted()).text_size(px(10.5)))
         .when(all_instant && !p.listings.is_empty(), |d| {
-            d.child(small(tr!("instant buyout: buy it on the trade site"), theme::faint()).text_size(px(10.)))
+            d.child(small(tr!("instant buyout: buy it on the trade site"), theme::muted()).text_size(px(10.5)))
         });
     div()
         .flex()
@@ -2377,7 +2384,8 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .items_center()
             .gap(px(4.))
             .child(chip(tr!("Bulk exchange"), theme::accent()).text_size(px(10.)).mr(px(4.)))
-            .child(small(tr!("Pay with"), theme::faint()))
+            // The currency the offers are priced in: the same words whether the player buys or sells.
+            .child(small(tr!("Priced in"), theme::muted()))
             .children(pays)
             .child(div().w(px(6.)))
             .child(small(tr!("Sellers"), theme::faint()))
@@ -2563,7 +2571,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         });
         // Column names over the rows, at the rows' widths.
         let head = |label: &'static str, w: Option<f32>, end: bool| {
-            let d = small(label, theme::faint()).text_size(px(10.));
+            let d = small(label, theme::muted()).text_size(px(10.5));
             match w {
                 Some(w) => d.w(px(w)).flex_none().flex().when(end, |d| d.justify_end()),
                 None => d.flex_1().min_w(px(0.)),
@@ -2615,7 +2623,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .items_center()
                     .gap(px(4.))
                     .child(status_dot(status))
-                    .child(small(label, theme::faint()).text_size(px(10.)))
+                    .child(small(label, theme::muted()).text_size(px(10.5)))
             };
             view = view.child(
                 div()
@@ -2625,7 +2633,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .px(px(4.))
                     .child(key(SellerStatus::Online, tr!("online")))
                     .child(key(SellerStatus::Afk, tr!("away")))
-                    .child(small(tr!("cheapest first"), theme::faint()).text_size(px(10.))),
+                    .child(small(tr!("cheapest first"), theme::muted()).text_size(px(10.5))),
             );
         }
     }

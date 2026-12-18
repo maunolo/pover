@@ -814,7 +814,7 @@ impl MainWindow {
             .child(div().flex_1())
             // How it's bought, said beside its button: an instant buyout on the trade site, or a whisper to the seller.
             .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::muted())))
-            .when(whisper.is_some(), |d| d.child(small(tr!("Whisper the seller"), theme::muted())))
+            .when(whisper.is_some(), |d| d.child(small(tr!("Whisper"), theme::muted())))
             .children(site.map(|url| {
                 button(("pob-up-buy", i), tr!("Buy on trade"), move |_, _, cx| {
                     open_external(&url);
@@ -837,11 +837,14 @@ impl MainWindow {
             // "?" above the cards): a card losing effective HP can still be better, and says by how much. The cards
             // come best first, so the order is the rank.
             badge: match up.score(focus) {
-                // One that uncaps a resistance keeps its place but not the accent, unless only damage was looked for.
-                Some(s) if s > 0.0 => Some((
-                    format!("{} · {}", tr!("better overall").to_uppercase(), overall(s)),
-                    if under.is_empty() || focus == UpgradeFocus::Damage { theme::accent() } else { theme::warn() },
-                )),
+                // One that takes a resistance under its cap keeps its place, but is never called better: "mixed",
+                // in amber, with the resistance in red under its gains.
+                Some(s) if s > 0.0 && !under.is_empty() => {
+                    Some((format!("{} · {}", tr!("mixed").to_uppercase(), overall(s)), theme::warn()))
+                }
+                Some(s) if s > 0.0 => {
+                    Some((format!("{} · {}", tr!("better overall").to_uppercase(), overall(s)), theme::accent()))
+                }
                 // "Worse overall": its gains and losses together, as the weighing picked counts them.
                 Some(s) => Some((format!("{} · {}", tr!("worse overall").to_uppercase(), overall(s)), theme::faint())),
                 None => None,
@@ -959,11 +962,11 @@ impl MainWindow {
 /// Where a change PoB lists belongs: 0 offence, 1 defence, 2 resistances.
 fn change_group(label: &str) -> usize {
     let l = label.to_lowercase();
-    if l.contains("resist") {
+    if l.contains("resist") || l.contains(" res.") {
         2
     } else if [
-        "life", "energy shield", "mana", "armour", "evasion", "ehp", "block", "spirit", "max hit", "ward", "regen",
-        "recovery", "leech", "suppress", "damage taken", "hit pool", "stun", "ailment", "deflect",
+        "life", "energy shield", "mana", "armour", "evasion", "ehp", "effective hp", "block", "spirit", "max hit", "ward", "regen",
+        "recovery", "leech", "suppress", "damage taken", "hit pool", "stun", "ailment", "deflect", "evade",
     ]
     .iter()
     .any(|w| l.contains(w))
@@ -972,6 +975,86 @@ fn change_group(label: &str) -> usize {
     } else {
         0
     }
+}
+
+/// PoB's stat names in the words the stats column uses: the game's 1.0 terms, in sentence case.
+fn change_label(label: &str) -> String {
+    let renamed = match label {
+        "Crit Multiplier" | "Critical Multiplier" => return tr!("Crit damage bonus").to_string(),
+        "Effective Hit Pool" => return tr!("Effective HP").to_string(),
+        "Evasion rating" | "Evasion Rating" => return tr!("Evasion").to_string(),
+        "Total Energy Shield" | "Energy Shield" => return tr!("Energy shield").to_string(),
+        l => l.replace("Res. Over Max", "res. over cap"),
+    };
+    // Sentence case, but acronyms (DPS, HP, ES) and words after a slash stay as they are.
+    renamed
+        .split(' ')
+        .enumerate()
+        .map(|(i, w)| {
+            if i == 0 || w.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase()) {
+                w.to_string()
+            } else {
+                w.split('/')
+                    .map(|p| {
+                        let mut c = p.chars();
+                        match c.next() {
+                            Some(f) if c.clone().all(|c| !c.is_uppercase()) => f.to_lowercase().chain(c).collect(),
+                            _ => p.to_string(),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("/")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// PoB's change in the stats column's number style: no thousands commas, "21.0K" from ten thousand up. `None` when
+/// the change rounds to nothing.
+fn change_diff(diff: &str) -> Option<String> {
+    let t = diff.trim();
+    let pct = t.ends_with('%');
+    let num: String = t.trim_end_matches('%').chars().filter(|c| *c != ',' && *c != '+').collect();
+    let Ok(v) = num.parse::<f64>() else {
+        return Some(t.to_string());
+    };
+    if v.abs() < 0.5 {
+        return None;
+    }
+    let sign = if v < 0. { "-" } else { "+" };
+    let a = v.abs();
+    let body = if a >= 10_000. {
+        format!("{:.1}K", a / 1000.)
+    } else if a >= 100. || a.fract() == 0. {
+        format!("{}", a.round() as i64)
+    } else {
+        format!("{a:.1}")
+    };
+    Some(format!("{sign}{body}{}", if pct { "%" } else { "" }))
+}
+
+/// The changes PoB lists for a slot, in the stats column's words and numbers (crit damage bonus in points, as
+/// worked out there), without the ones that round to nothing.
+fn nice_changes(slot: &SlotCompare) -> Vec<StatChange> {
+    let crit_pts = slot
+        .boss
+        .after
+        .get("CritMultiplier")
+        .zip(slot.boss.before.get("CritMultiplier"))
+        .map(|(a, b)| (a - b) * 100.);
+    slot.boss_changes
+        .iter()
+        .filter_map(|ch| {
+            let crit = matches!(ch.label.as_str(), "Crit Multiplier" | "Critical Multiplier");
+            let diff = match (crit, crit_pts) {
+                (true, Some(p)) if p.abs() >= 0.05 => Some(format!("{p:+.1} pts")),
+                (true, Some(_)) => None,
+                _ => change_diff(&ch.diff),
+            }?;
+            Some(StatChange { label: change_label(&ch.label), diff, percent: ch.percent, better: ch.better })
+        })
+        .collect()
 }
 
 /// A change PoB lists: the difference coloured, the stat, the change in percent.
@@ -988,12 +1071,13 @@ fn change_row(ch: StatChange) -> Div {
 
 /// Every change in the slot tried, grouped as the stats column is: offence, defence, resistances.
 fn changes_panel(slot: &SlotCompare) -> Option<Div> {
-    if slot.boss_changes.is_empty() {
+    let changes = nice_changes(slot);
+    if changes.is_empty() {
         return None;
     }
     let mut groups: [Vec<StatChange>; 3] = Default::default();
-    for ch in &slot.boss_changes {
-        groups[change_group(&ch.label)].push(ch.clone());
+    for ch in changes {
+        groups[change_group(&ch.label)].push(ch);
     }
     let names = [tr!("Offence"), tr!("Defence"), tr!("Resistances")];
     Some(
@@ -1067,7 +1151,7 @@ fn slot_card(
             s.pob_put_on(slot, label, cx);
         });
     });
-    let changes: Vec<StatChange> = slot.boss_changes.clone();
+    let changes: Vec<StatChange> = nice_changes(slot);
     let count = changes.len();
     let figure = |label: String, now: Option<f64>, was: Option<f64>| {
         let (t, c) = delta(was, now).unwrap_or_else(|| ("0%".into(), theme::faint()));

@@ -452,7 +452,7 @@ impl MainWindow {
                 let best = rollable.first().copied().unwrap_or(group.tiers[group.tiers.len() - 1].0);
                 let on_item = mods[best].fam.iter().any(|f| fams.contains(f.as_str()));
                 let is_open = open.contains(&g);
-                let text = craft_ui::game_ranged(&mods[best].text, pt).join(" / ");
+                let text = split_lines(craft_ui::game_ranged(&mods[best].text, pt));
                 let span = match kind.tier(best) {
                     Some((t, of)) if t == of => format!("T{t}"),
                     Some((t, of)) => format!("T{t}–T{of}"),
@@ -483,7 +483,10 @@ impl MainWindow {
                                 } else {
                                     special.unwrap_or(theme::text())
                                 }))
-                                .child(text),
+                                .flex()
+                                .flex_wrap()
+                                .gap_x(px(4.))
+                                .children(text),
                         )
                         .when(on_item, |d| d.child(chip(tr!("on item"), theme::muted())))
                         .child(small(span, theme::faint()).flex_none())
@@ -568,7 +571,10 @@ impl MainWindow {
                                 .min_w(px(0.))
                                 .text_size(px(12.))
                                 .text_color(rgb(if on_item { theme::faint() } else { craft_ui::ESSENCE }))
-                                .child(craft_ui::game_ranged(&d.text, pt).join(" / ")),
+                                .flex()
+                                .flex_wrap()
+                                .gap_x(px(4.))
+                                .children(split_lines(craft_ui::game_ranged(&d.text, pt))),
                         )
                         .when(on_item, |r| r.child(chip(tr!("on item"), theme::muted())))
                         .child(small(from, theme::faint()).max_w(px(140.)).truncate().flex_none())
@@ -592,4 +598,15 @@ impl MainWindow {
             .child(add_row)
             .child(list)
     }
+}
+
+/// A hybrid modifier's lines, " / " between them, as pieces a row wraps between: the line break falls at the "/",
+/// never inside a stat ("+(33–39) to maximum" over "Mana").
+fn split_lines(lines: Vec<String>) -> Vec<Div> {
+    let n = lines.len();
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| div().min_w(px(0.)).child(if i + 1 < n { format!("{l} /") } else { l }))
+        .collect()
 }

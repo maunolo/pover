@@ -3,7 +3,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement,
     Styled, div, px, rgb, rgba,
 };
 use pover_core::price_log::PriceRecord;
@@ -14,7 +15,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, panel, section_title, tip};
 use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
 
@@ -101,7 +102,13 @@ fn searched_line(line: &str, width: f32) -> Div {
         // The text in a column of its own, so every bound starts at the same x.
         Some((text, bound)) => {
             div().flex().items_baseline().gap(px(8.)).child(small(text, theme::text()).w(px(width)).flex_none()).child(
-                div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound),
+                // A value, not a link: in the text colour (the accent is for actions).
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::text()))
+                    .child(bound),
             )
         }
         None => small(line.to_string(), theme::text()),
@@ -192,9 +199,13 @@ impl MainWindow {
                             }
                         }),
                     )
-                    // Quiet until clicked (a page mostly for reading); then the danger colour, asking once more.
-                    .text_color(rgb(if clear_armed { theme::danger() } else { theme::muted() }))
-                    .when(clear_armed, |b| b.border_color(rgb(theme::danger()))),
+                    // In the danger colour, as "Delete this check": it can't be taken back, so it asks once more.
+                    .text_color(rgb(theme::danger()))
+                    .when(clear_armed, |b| b.border_color(rgb(theme::danger())))
+                    .tooltip(tip(vec![
+                        tr!("Deletes every price check kept here").into(),
+                        tr!("Asks once more before it deletes.").into(),
+                    ])),
                 )
             });
         let page = page.child(header);
@@ -335,8 +346,10 @@ impl MainWindow {
         if r.rarity == "Unique" && !r.name.is_empty() && r.name != r.base {
             searched.push(tr!("By name: {}", r.name));
         }
+        let mut all_lines: Vec<SharedString> = Vec::new();
         if !r.bulk {
             let texts: Vec<&str> = r.lines.iter().map(|l| l.rfind(" (").map_or(l.as_str(), |at| &l[..at])).collect();
+            all_lines = r.lines.iter().map(|l| SharedString::from(l.clone())).collect();
             searched.extend(texts.iter().take(2).map(|t| t.to_string()));
             if texts.len() > 2 {
                 if let Some(last) = searched.last_mut() {
@@ -433,12 +446,15 @@ impl MainWindow {
             // apart without opening them. The whole list is in the opened row.
             .child(
                 div()
+                    .id(ElementId::Name(format!("hist-lines-{id}").into()))
                     .flex_1()
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
                     .gap(px(1.))
-                    .children(searched.into_iter().map(|l| small(l, theme::muted()).truncate())),
+                    .children(searched.into_iter().map(|l| small(l, theme::muted()).truncate()))
+                    // Every line searched on hover (the "+N more" ones too), as the opened row lists them.
+                    .when(all_lines.len() > 2, |d| d.tooltip(tip(all_lines.clone()))),
             )
             .child(
                 div()

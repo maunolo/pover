@@ -60,7 +60,12 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
         // Two looks only: gold for the most valuable, one neutral border for every other tag (cheap ones are told
         // by their grey text). Opaque, so the game under it doesn't tint some borders and not others.
         .border_color(rgb(if best { theme::gold() } else { theme::border_hi() }))
-        .bg(rgba(if best { 0x3c2c0cee } else { 0x0e0c0ae0 }))
+        // Cheap tags on the darkest, most opaque chip: their grey text must hold over bright currency pictures.
+        .bg(rgba(match weight {
+            Weight::Best => 0x3c2c0cee,
+            Weight::Plain => 0x0e0c0ae0,
+            Weight::Cheap => 0x080706f4,
+        }))
         .text_size(px(font))
         .line_height(px(font * 1.25))
         .font_weight(FontWeight::BOLD)
@@ -339,13 +344,18 @@ impl Render for StashStrip {
             if i == COMMON_TABS {
                 let rare = TABS.len() - COMMON_TABS;
                 let label = if self.more { tr!("Fewer ‹").to_string() } else { tr!("More ({}) ›", rare) };
-                row =
-                    row.child(strip_button(("stash-more", 0), label, false).text_color(rgb(theme::muted())).on_click(
-                        cx.listener(|this, _, _, cx| {
+                // The tabs behind More, by name, under the pointer: no click to find the Abyss tab.
+                let hidden: Vec<gpui::SharedString> =
+                    TABS[COMMON_TABS..].iter().map(|(id, _)| stash_tabs::tab_label(id).into()).collect();
+                row = row.child(
+                    strip_button(("stash-more", 0), label, false)
+                        .text_color(rgb(theme::muted()))
+                        .when(!self.more, |d| d.tooltip(crate::ui::widgets::tip(vec![hidden.join(" · ").into()])))
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.more = !this.more;
                             cx.notify();
-                        }),
-                    ));
+                        })),
+                );
             }
             if i >= COMMON_TABS && !self.more && !(current_rare && *id == current) {
                 continue;
@@ -378,35 +388,40 @@ impl Render for StashStrip {
         // The rate the tags were worked out with, so "203 ex" and "1.8 div" can be weighed.
         let rate = s.market.rates.as_ref().map(|r| r.exalted).filter(|ex| *ex > 0.0);
         let price_key = s.config.hotkeys.price_check.trim().to_string();
+        // Groups apart, with a rule between them: the switches, the tags' key, what a tag is, the rate and league.
+        let rule = || div().flex_none().w(px(1.)).h(px(16.)).bg(rgb(theme::faint()));
         let bottom = div()
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(10.))
             .px(px(6.))
             .child(folder)
             .child(cheap)
             .children(status.map(|(t, color)| div().text_size(px(11.)).text_color(rgb(color)).child(t)))
             .child(div().flex_1())
-            // What the tags' looks mean, each shown as it looks, in a group of its own; then what a tag is (one
-            // item's price: the stack isn't read, the price check has the stack's worth).
+            // What the tags' looks mean, each shown as it looks, in a group of its own.
             .child(
                 div()
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(10.))
                     .px(px(8.))
                     .py(px(2.))
                     .rounded(px(4.))
                     .bg(rgb(theme::panel_hi()))
                     .child(key_chip(rank_badge(1, 10.).relative().top_0().left_0(), tr!("most valuable")))
-                    .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex")))
-                    .child(div().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
-                        tr!("price of one item").to_string()
-                    } else {
-                        tr!("price of one item · {} prices a stack", price_key)
-                    })),
+                    .child(rule())
+                    .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex"))),
             )
+            .child(rule())
+            // What a tag is: one item's price (the stack isn't read, the price check has the stack's worth).
+            .child(div().flex_none().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
+                tr!("price of one item").to_string()
+            } else {
+                tr!("price of one item · {} prices a stack", price_key)
+            }))
+            .child(rule())
             // Neutral: gold is the most valuable tags' colour only.
             .children(rate.map(|ex| {
                 div()

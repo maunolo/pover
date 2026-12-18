@@ -236,5 +236,11 @@
   "★ 1 nice to have · 2 wanted · 3 most wanted · Min %: the lowest value that counts (empty: any)": "★ 1 bom ter · 2 desejado · 3 o mais desejado · Mín. %: o menor valor que conta (vazio: qualquer)",
   "Your 3 slowest maps, by average time, after your first runs.": "Seus 3 mapas mais lentos, pelo tempo médio, depois das primeiras corridas.",
   "The maps you die in most often, after your first runs.": "Os mapas em que você mais morre, depois das primeiras corridas.",
-  "Count modifiers with": "Contar modificadores com"
+  "Count modifiers with": "Contar modificadores com",
+  "A waystone property: a search can't leave it out, so it takes no skulls.": "Uma propriedade da pedra-guia: a busca não consegue deixá-la de fora, então ela não leva caveiras.",
+  "It is a waystone property: a search can't leave it out, so it takes no skulls. Mind it with a weak build.": "É uma propriedade da pedra-guia: a busca não consegue deixá-la de fora, então ela não leva caveiras. Cuidado com ela numa build fraca.",
+  "Monster Effectiveness makes monsters tougher.": "Efetividade do Monstro deixa os monstros mais fortes.",
+  "Rate how much you want it under Find.": "Diga o quanto você a quer em Procurar.",
+  "Unknown new modifiers count as": "Modificadores novos desconhecidos contam como",
+  "not rated": "sem nota"
 }

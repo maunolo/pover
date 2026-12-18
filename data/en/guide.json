@@ -49,19 +49,31 @@
   ]
  },
  "a1-11": {
-  "title": "Cross The Grim Tangle"
+  "title": "Cross The Grim Tangle",
+  "notes": [
+   "Follow the path out to the Cemetery of the Eternals."
+  ]
  },
  "a1-12": {
-  "title": "Activate the waypoint and enter the Tomb of the Consort"
+  "title": "Activate the waypoint and enter the Tomb of the Consort",
+  "notes": [
+   "The Tomb and the Mausoleum both open from the cemetery."
+  ]
  },
  "a1-13": {
-  "title": "Defeat Asinia and take the first key"
+  "title": "Defeat Asinia and take the first key",
+  "notes": [
+   "Then go back to the cemetery for the second key."
+  ]
  },
  "a1-14": {
   "title": "Enter the Mausoleum of the Praetor"
  },
  "a1-15": {
-  "title": "Defeat Draven and take the second key"
+  "title": "Defeat Draven and take the second key",
+  "notes": [
+   "With both keys, go back to the gate in the cemetery."
+  ]
  },
  "a1-16": {
   "title": "Open the gate and defeat Lachlann",

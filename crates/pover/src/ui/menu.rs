@@ -89,9 +89,9 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's text under its name, as code: one line cut with "…", so every row is as high
-                        // as the next, and all of it on the one picked, wrapped where a search may break, to check
-                        // before pasting.
+                        // A search's text under its name, as code: up to two lines (most searches whole, a long
+                        // one cut with "…" at the end, not mid-word on the first line), and all of it on the one
+                        // picked, wrapped where a search may break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
                                 .mt(px(2.))
@@ -105,31 +105,39 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                code.overflow_hidden().line_clamp(1).text_ellipsis().child(e.detail.clone())
+                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
                             })
                         }),
                 )
                 .child(match kind {
                     // The hideout has a key of its own, shown on its row: no need to open this menu for it.
+                    // Three fixed columns: the key chip (most rows have none), the command, left-aligned so every
+                    // command starts at the same place, and the Enter glyph.
                     MenuKind::Macros => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .when(!hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"), |d| {
-                            d.child(
-                                div()
-                                    .px(px(4.))
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(rgb(theme::border_hi()))
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::muted()))
-                                    .child(hideout.clone()),
-                            )
-                        })
+                        .child(div().w(px(34.)).flex_none().flex().justify_end().when(
+                            !hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"),
+                            |d| {
+                                d.child(
+                                    div()
+                                        .px(px(4.))
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(rgb(theme::border_hi()))
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(px(10.))
+                                        .text_color(rgb(theme::muted()))
+                                        .child(hideout.clone()),
+                                )
+                            },
+                        ))
                         .child(
                             div()
+                                .min_w(px(96.))
+                                .flex_none()
+                                .overflow_hidden()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
                                 // The picked row's command bright, the others a step back.

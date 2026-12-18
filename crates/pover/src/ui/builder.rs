@@ -694,29 +694,69 @@ impl MainWindow {
         let mut everywhere = div().w(px(92.)).flex_none().flex().justify_end();
         if multi {
             let missing = self.pages.builder.missing_on(&m.text);
+            let here_min = self.query(&min_key(&t.id, &m.text), cx).trim().to_string();
             if missing.is_empty() {
-                // Said as what it is: picked on these types (named on hover), every picked one that can roll it.
+                // Said as what it is: picked on these types (named on hover, each with its own minimum), every picked
+                // one that can roll it. Each type keeps its own minimum, so when they differ the row says so and
+                // offers to use this one everywhere.
                 let b = &self.pages.builder;
-                let on: Vec<SharedString> = b
+                let on: Vec<(String, String)> = b
                     .types
                     .iter()
                     .filter_map(|id| catalog().get(id))
                     .filter(|x| b.picked(&x.id).contains(&m.text))
-                    .map(|x| SharedString::from(type_label(x)))
+                    .map(|x| (x.id.clone(), type_label(x)))
                     .collect();
+                let mins: Vec<String> =
+                    on.iter().map(|(id, _)| self.query(&min_key(id, &m.text), cx).trim().to_string()).collect();
+                let same = mins.iter().all(|v| *v == here_min);
                 let mut lines = vec![SharedString::from(tr!("Picked on:"))];
-                let label =
-                    if on.len() <= 1 { tr!("✓ only here").to_string() } else { tr!("✓ on {} types", on.len()) };
-                lines.extend(on);
-                lines.push(tr!("Every picked type that can roll it.").into());
-                everywhere = everywhere.child(
-                    div()
-                        .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
+                for ((_, name), v) in on.iter().zip(&mins) {
+                    let min = if v.is_empty() { tr!("any").to_string() } else { format!("≥ {v}") };
+                    lines.push(format!("{name}: {min}").into());
+                }
+                lines.push(tr!("Each type keeps its own minimum.").into());
+                // This minimum fits on every type (none of them rolls lower at most).
+                let fits = here_min.parse::<f64>().is_ok_and(|v| {
+                    on.iter().all(|(id, _)| highest_roll(id, &m.text).is_none_or(|max| max >= v))
+                });
+                if on.len() > 1 && !same && fits {
+                    let ids: Vec<String> = on.iter().map(|(id, _)| id.clone()).collect();
+                    let (text, value) = (m.text.clone(), here_min.clone());
+                    everywhere = everywhere.child(
+                        button(
+                            ElementId::Name(format!("ball:{}:{i}", t.id).into()),
+                            tr!("≥ {} on all", here_min),
+                            cx.listener(move |this, _, _, cx| {
+                                for id in &ids {
+                                    this.search_input(&min_key(id, &text), tr!("any"), cx);
+                                    this.set_query(&min_key(id, &text), &value, cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
                         .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(label)
+                        .px(px(6.))
+                        .py(px(1.))
                         .tooltip(tip(lines)),
-                );
+                    );
+                } else {
+                    let label = if on.len() <= 1 {
+                        tr!("✓ only here").to_string()
+                    } else if same {
+                        tr!("✓ on {} types", on.len())
+                    } else {
+                        tr!("own minimums").to_string()
+                    };
+                    everywhere = everywhere.child(
+                        div()
+                            .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(label)
+                            .tooltip(tip(lines)),
+                    );
+                }
             } else {
                 let names: Vec<SharedString> = missing.iter().map(|t| SharedString::from(type_label(t))).collect();
                 let label = match missing.as_slice() {
@@ -727,12 +767,28 @@ impl MainWindow {
                 let text = m.text.clone();
                 let mut lines = vec![SharedString::from(tr!("Also pick it on:"))];
                 lines.extend(names);
-                lines.push(tr!("Without its minimum.").into());
+                // The same minimum goes with it where the type can roll that high (any value elsewhere).
+                let v = here_min.parse::<f64>().ok();
+                let ids: Vec<String> = missing
+                    .iter()
+                    .filter(|x| v.is_some_and(|v| highest_roll(&x.id, &m.text).is_none_or(|max| max >= v)))
+                    .map(|x| x.id.clone())
+                    .collect();
+                lines.push(if ids.is_empty() {
+                    tr!("With any value.").into()
+                } else {
+                    tr!("With the same minimum (≥ {}) where it can roll that high.", here_min).into()
+                });
+                let value = here_min.clone();
                 everywhere = everywhere.child(
                     button(
                         ElementId::Name(format!("ball:{}:{i}", t.id).into()),
                         label,
                         cx.listener(move |this, _, _, cx| {
+                            for id in &ids {
+                                this.search_input(&min_key(id, &text), tr!("any"), cx);
+                                this.set_query(&min_key(id, &text), &value, cx);
+                            }
                             let n = this.pages.builder.add_everywhere(&text);
                             let msg = match n {
                                 1 => tr!("Added to 1 more type.").to_string(),
@@ -979,6 +1035,7 @@ impl MainWindow {
             for p in picks {
                 let text = match p.min {
                     Some(n) => tr!("{} (min. {})", p.text, n),
+                    None if p.text.contains('#') => tr!("{} (any)", p.text),
                     None => p.text.clone(),
                 };
                 picked.push((format!("m:{}:{}", t.id, p.text), text, theme::muted()));

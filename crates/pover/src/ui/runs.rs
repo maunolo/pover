@@ -27,6 +27,35 @@ fn diff_color(diff: f64) -> u32 {
     }
 }
 
+/// "15 Dec 2026 06:33": the month by name, so the day and the month can't be mixed up.
+fn run_date(ms: u64) -> String {
+    let text = shell::date_time(ms);
+    let months = [
+        tr!("Jan"),
+        tr!("Feb"),
+        tr!("Mar"),
+        tr!("Apr"),
+        tr!("May"),
+        tr!("Jun"),
+        tr!("Jul"),
+        tr!("Aug"),
+        tr!("Sep"),
+        tr!("Oct"),
+        tr!("Nov"),
+        tr!("Dec"),
+    ];
+    // date_time writes "dd/mm/yyyy hh:mm".
+    let parts: Vec<&str> = text.splitn(2, ' ').collect();
+    let date: Vec<&str> = parts.first().map(|d| d.split('/').collect()).unwrap_or_default();
+    match (date.as_slice(), parts.get(1)) {
+        ([d, m, y], Some(time)) => match m.parse::<usize>().ok().and_then(|m| months.get(m.wrapping_sub(1))) {
+            Some(name) => format!("{d} {name} {y} {time}"),
+            None => text.clone(),
+        },
+        _ => text.clone(),
+    }
+}
+
 /// Width of the time columns (current, record, difference).
 const TIME_W: f32 = 110.;
 
@@ -95,7 +124,12 @@ impl MainWindow {
         let stats = div()
             .flex()
             .gap(px(8.))
-            .child(stat_card(format_seconds(total), tr!("Total time"), theme::text()))
+            // The timer's state on the card too: a paused run says so beside its time.
+            .child(if status == TimerStatus::Paused && run.is_some() {
+                stat_card(format_seconds(total), tr!("Total time · ❚❚ paused"), theme::warn())
+            } else {
+                stat_card(format_seconds(total), tr!("Total time"), theme::text())
+            })
             .child(if run.is_some() {
                 stat_card(tr!("Act {}", current_act), tr!("Current act"), theme::text())
             } else {
@@ -201,17 +235,34 @@ impl MainWindow {
                     }
                 }))
             })
-            // Last and apart from Resume: it throws the run away (a second click confirms).
+            // Last, apart from the exports behind a divider, in the danger colour: it throws the run away (a second
+            // click confirms).
             .when(run.is_some(), |d| {
-                d.child(div().w(px(10.))).child(button(
-                    "runs-reset",
-                    if reset_armed { tr!("Reset the run? Click again") } else { tr!("↺ Reset") },
-                    cx.listener(|this, _, _, cx| {
-                        if this.confirmed("runs-reset", cx) {
-                            this.state.update(cx, |s, cx| s.timer_reset(cx));
-                        }
-                    }),
-                ))
+                d.child(div().mx(px(4.)).w(px(1.)).h(px(20.)).bg(rgb(theme::border_hi()))).child(
+                    div()
+                        .id("runs-reset")
+                        .h(px(26.))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(theme::danger(), if reset_armed { 1.0 } else { 0.6 })))
+                        .when(reset_armed, |d| d.bg(rgba(theme::with_alpha(theme::danger(), 0.18))))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::danger()))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgba(theme::with_alpha(theme::danger(), 0.12))))
+                        .child(if reset_armed { tr!("Reset the run? Click again") } else { tr!("↺ Reset") })
+                        .tooltip(crate::ui::widgets::tip(vec![
+                            tr!("Throws the current run away. Asks once more before it does.").into(),
+                        ]))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.confirmed("runs-reset", cx) {
+                                this.state.update(cx, |s, cx| s.timer_reset(cx));
+                            }
+                        })),
+                )
             });
 
         // Act table.
@@ -260,7 +311,23 @@ impl MainWindow {
                 .child(div().flex_1().min_w(px(0.)).map(|d| {
                     if r.total > 0 {
                         // A finished act in a quiet tone: green and red are kept for the time differences.
-                        d.child(progress_bar(pct, if r.done == r.total { theme::muted() } else { theme::accent() }))
+                        let bar = progress_bar(pct, if r.done == r.total { theme::muted() } else { theme::accent() });
+                        if crate::ui::main_window::partial_act(r.act) {
+                            // An act the guide covers in a few broad steps only: its progress is rough.
+                            d.flex().items_center().gap(px(8.)).child(div().flex_1().child(bar)).child(
+                                div()
+                                    .id(("runs-partial", r.act as usize))
+                                    .flex_none()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::warn()))
+                                    .child(tr!("partial guide"))
+                                    .tooltip(crate::ui::widgets::tip(vec![
+                                        tr!("The guide has this act's main route only, in a few broad steps: its progress is rough.").into(),
+                                    ])),
+                            )
+                        } else {
+                            d.child(bar)
+                        }
                     } else {
                         d.text_size(px(11.))
                             .text_color(rgb(theme::faint()))
@@ -290,7 +357,16 @@ impl MainWindow {
                 } else {
                     cell("—", TIME_W, theme::faint())
                 })
-                .child(if live && r.secs > 0.0 {
+                // The act being timed: how much of the record's act is left (or how far past it the run is).
+                .child(if live && r.secs > 0.0 && r.rec > 0.0 && r.secs < r.rec {
+                    cell(tr!("{} left on record", format_seconds(r.rec - r.secs)), TIME_W, theme::muted())
+                        .font_family(theme::FONT_UI)
+                        .text_size(px(11.))
+                } else if live && r.secs > 0.0 && r.rec > 0.0 {
+                    cell(tr!("{} past the record", format_signed(r.secs - r.rec)), TIME_W, theme::danger())
+                        .font_family(theme::FONT_UI)
+                        .text_size(px(11.))
+                } else if live && r.secs > 0.0 {
                     cell(tr!("in progress"), TIME_W, theme::muted()).font_family(theme::FONT_UI).text_size(px(11.))
                 } else {
                     cell(
@@ -344,7 +420,7 @@ impl MainWindow {
         let record_color = theme::with_alpha(theme::muted(), 0.45);
         // The act still being timed: a pale, outlined bar marked "so far", as it is not a whole act yet.
         let bar = |v: f64, color: u32, text: u32, partial: bool| {
-            let h = if v > 0.0 { (v / max * 70.0).max(2.0) } else { 0.0 };
+            let h = if v > 0.0 { (v / max * 84.0).max(2.0) } else { 0.0 };
             div()
                 .w(px(44.))
                 .flex()
@@ -398,7 +474,7 @@ impl MainWindow {
                         .child(div().size(px(8.)).bg(rgba(record_color)))
                         .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Record"))),
                 )
-                .child(div().h(px(120.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
+                .child(div().h(px(140.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
                     div()
                         .flex()
                         .flex_col()
@@ -418,6 +494,17 @@ impl MainWindow {
                                 .child(bar(r.rec, record_color, theme::muted(), false)),
                         )
                         .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", r.act)))
+                        // The difference itself, under each act: what a runner looks for, too small to see in bars.
+                        .child({
+                            let whole = Some(r.act) != live_act && r.secs > 0.0 && r.rec > 0.0;
+                            let d = r.secs - r.rec;
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(if whole { diff_color(d) } else { theme::faint() }))
+                                .child(if whole { format_signed(d) } else { "—".to_string() })
+                        })
                 })))
         });
 
@@ -441,10 +528,11 @@ impl MainWindow {
             .px(px(6.))
             .text_size(px(11.))
             .text_color(rgb(theme::faint()))
-            .child(div().w(px(120.)).flex_none().child(tr!("Started")))
+            .child(div().w(px(130.)).flex_none().child(tr!("Started")))
             .child(div().w(px(110.)).flex_none().child(tr!("Character")))
             .child(div().w(px(70.)).flex_none().flex().justify_end().child(tr!("Total")))
             .child(div().w(px(70.)).flex_none().child(tr!("Result")))
+            .child(div().w(px(76.)).flex_none().flex().justify_end().child(tr!("vs record")))
             .children((1..=last_act).map(|a| div().w(px(SPLIT_W)).flex_none().flex().justify_end().child(tr!("Act {}", a))))
             .child(div().flex_1());
         let past = history.iter().map(|r| {
@@ -459,7 +547,7 @@ impl MainWindow {
                 .py(px(4.))
                 .rounded(px(4.))
                 .hover(|d| d.bg(rgb(theme::panel_hi())))
-                .child(cell(shell::date_time(r.started_at), 120., theme::muted()).justify_start())
+                .child(cell(run_date(r.started_at), 130., theme::muted()).justify_start())
                 .child(
                     div()
                         .w(px(110.))
@@ -476,6 +564,17 @@ impl MainWindow {
                 } else {
                     chip(tr!("Unfinished"), theme::faint())
                 }))
+                // A finished run's gap to the record, so no one works it out by hand.
+                .child({
+                    let gap = best
+                        .as_ref()
+                        .filter(|b| r.finished && b.id != r.id)
+                        .map(|b| r.total() - b.total());
+                    match gap {
+                        Some(g) => cell(format_signed(g), 76., diff_color(g)),
+                        None => cell("—", 76., theme::faint()),
+                    }
+                })
                 .children((0..acts_n).map(|a| {
                     let v = r.acts.get(a).copied().unwrap_or(0.0);
                     let top = v > 0.0 && r.finished && (v - best_split[a]).abs() < 0.5;

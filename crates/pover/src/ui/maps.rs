@@ -20,7 +20,7 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
-    button, chip, choice, icon_button, link, panel, primary_button, regex_text, section_title, stat_card, tip, toggle,
+    button, chip, choice, icon_button, icon_choice, link, panel, primary_button, regex_text, section_title, stat_card, tip, toggle,
 };
 
 thread_local! {
@@ -40,7 +40,7 @@ thread_local! {
 
 /// The catalog's place among the Profiles tab's parts (see `maps_profiles`): where the bench scrolls to.
 #[cfg(debug_assertions)]
-const CATALOG_ITEM: usize = 2;
+const CATALOG_ITEM: usize = 1;
 
 /// Up to this many modifiers rated in the two profiles together, the catalog starts open.
 const FEW_RATINGS: usize = 8;
@@ -184,9 +184,9 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
     }))
 }
 
-/// Where marks can't be given (the skulls of a waystone property): said in words ("no risk"), as wide as the three
+/// Where marks can't be given (the skulls of a waystone property): said in words ("not rated"), as wide as the three
 /// buttons, with why on hover, so it reads neither as three marks not given yet nor as a missing value.
-fn muted_marks(id: String, w: f32, why: &'static str) -> Stateful<Div> {
+fn muted_marks(id: String, w: f32, why: Vec<SharedString>) -> Stateful<Div> {
     div()
         .id(ElementId::Name(id.into()))
         .w(px(w * 3. + 2.))
@@ -195,8 +195,8 @@ fn muted_marks(id: String, w: f32, why: &'static str) -> Stateful<Div> {
         .whitespace_nowrap()
         .text_size(px(11.))
         .text_color(rgb(theme::faint()))
-        .child(tr!("no risk"))
-        .tooltip(tip(vec![why.into()]))
+        .child(tr!("not rated"))
+        .tooltip(tip(why))
 }
 
 impl MainWindow {
@@ -227,15 +227,17 @@ impl MainWindow {
         }
         let tabs = div().flex().gap(px(4.)).children(
             [
-                (MapsTab::Profiles, tr!("Profiles")),
-                (MapsTab::Search, tr!("Waystone search")),
-                (MapsTab::Runs, tr!("Map runs")),
+                (MapsTab::Profiles, "library", tr!("Profiles")),
+                (MapsTab::Search, "waystones", tr!("Waystone search")),
+                (MapsTab::Runs, "stat-attack-speed", tr!("Map runs")),
             ]
             .into_iter()
             .enumerate()
-            .map(|(n, (t, label))| {
-                choice(
+            // Tabs as the Regex page draws its own: icon, label, filled when open.
+            .map(|(n, (t, ic, label))| {
+                icon_choice(
                     ("maps-tab", n),
+                    crate::ui::icons::icon(ic),
                     label,
                     tab == t,
                     cx.listener(move |this, _, _, cx| {
@@ -285,7 +287,7 @@ impl MainWindow {
 
     // ------------------------------------------------------------------ profiles
 
-    /// The profiles' parts, in order: the cards (0), the line under them (1), the catalog (2). The bench scrolls to it.
+    /// The profiles' parts, in order: the cards (0), the catalog (1). The bench scrolls to it.
     fn maps_profiles(&mut self, cx: &mut Context<Self>) -> Div {
         let avoid = self.profile_column(true, cx);
         let find = self.profile_column(false, cx);
@@ -295,11 +297,8 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .pb(px(30.))
-            // The two cards as tall as each other (stretched), the caption under both.
+            // The two cards as tall as each other (stretched); what the ratings do closes the Avoid card.
             .child(div().flex().gap(px(8.)).child(avoid).child(find))
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
-            )))
             .child(catalog)
     }
 
@@ -736,7 +735,7 @@ impl MainWindow {
                 self.input(
                     format!("min:{farm_name}:{id}"),
                     // Empty: any value.
-                    tr!("any"),
+                    tr!("min"),
                     &initial,
                     Box::new(move |s, t| {
                         let digits: String = t.chars().filter(|c| c.is_ascii_digit()).take(3).collect();
@@ -888,7 +887,7 @@ impl MainWindow {
                                 .min_w(px(0.))
                                 .text_size(px(12.))
                                 .text_color(rgb(theme::muted()))
-                                .child(tr!("New modifiers Pover can't read yet count as")),
+                                .child(tr!("Unknown new modifiers count as")),
                         )
                         .child(skull_buttons(pover_core::map::UNKNOWN_MOD, unknown, cx))
                         .tooltip(tip(vec![
@@ -896,6 +895,9 @@ impl MainWindow {
                             tr!("A patch can add waystone modifiers before Pover knows them. Each one on a waystone counts in the verdict with these skulls.").into(),
                         ])),
                 )
+                .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                    "Other modifiers stay neutral. Copy a waystone in game to see its verdict with these ratings."
+                )))
             })
             // What the marks mean, under the marks.
             .child(
@@ -1025,7 +1027,17 @@ impl MainWindow {
                         muted_marks(
                             format!("norisk:{id}"),
                             20.,
-                            tr!("Waystone properties only help: rate them under Find."),
+                            if id == "p-effectiveness" {
+                                vec![
+                                    tr!("Monster Effectiveness makes monsters tougher.").into(),
+                                    tr!("It is a waystone property: a search can't leave it out, so it takes no skulls. Mind it with a weak build.").into(),
+                                ]
+                            } else {
+                                vec![
+                                    tr!("A waystone property: a search can't leave it out, so it takes no skulls.").into(),
+                                    tr!("Rate how much you want it under Find.").into(),
+                                ]
+                            },
                         )
                         .into_any_element()
                     } else {

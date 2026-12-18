@@ -52,12 +52,12 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ),
         ("lib-aspd", tr!("Attack speed"), tr!("Gear with attack speed."), r#""ck sp""#),
         ("lib-cspd", tr!("Cast speed"), tr!("Gear with cast speed."), r#""st sp""#),
-        ("lib-gems", tr!("Skill levels"), tr!("Any \"+# to Level of all ... Skills\"."), r#""^\+.*ills$""#),
+        ("lib-gems", tr!("Skill levels"), tr!("Any \"+# to Level of all ... Skills\"."), r#""vel of all""#),
         (
             "lib-spellskills",
             tr!("Spell skill levels"),
             tr!("\"+# to Level of all Spell Skills\" and per-element spell skills."),
-            r#""^\+.*all sp.*ls$|^\+.*re sp.*ls$|^\+.*ld sp.*ls$|^\+.*ng sp.*ls$|^\+.*os sp.*ls$|^\+.*al sp.*ls$""#,
+            r#""of all.*spell s""#,
         ),
     ]
 }
@@ -76,24 +76,24 @@ const ATTACK_CLASSES: [(&str, &str, &str, &str); 11] = [
     ("talisman", "Talisman", "s: ta", "Talismans"),
     ("trap", "Trap", "s: tra", "Traps"),
 ];
-const ATTACK_MODS: &str = r#""adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#;
+const ATTACK_MODS: &str = r#""adds.*phy|adds.*(fi|co|li)|d phy|ck sp|vel of all""#;
 
 /// Spell weapons: (id, class name, search, description).
 fn spell_classes() -> [(&'static str, &'static str, &'static str, &'static str); 4] {
     let spells = tr!("Spell damage, cast speed and +level of skills.");
     [
-        ("wand", "Wand", r#""s: wa" "ell da|st sp|^\+.*ills$""#, spells),
-        ("staff", "Staff", r#""s: st" "ell da|st sp|^\+.*ills$""#, spells),
+        ("wand", "Wand", r#""s: wa" "ell da|st sp|vel of all""#, spells),
+        ("staff", "Staff", r#""s: st" "ell da|st sp|vel of all""#, spells),
         (
             "sceptre",
             "Sceptre",
-            r#""s: sc" "o spi|^\+.*ills$|^\+.*ion sk.*ls$""#,
+            r#""s: sc" "o spi|vel of all""#,
             tr!("Spirit, minion bonuses and +level of skills."),
         ),
         (
             "focus",
             "Focus",
-            r#""s: fo" "m ene|ell da|st sp|^\+.*ills$""#,
+            r#""s: fo" "m ene|ell da|st sp|vel of all""#,
             tr!("Energy shield, spell damage, cast speed and +level of skills."),
         ),
     ]
@@ -149,7 +149,7 @@ pub fn entries() -> Vec<LibraryEntry> {
         (
             "quiver",
             "Quiver",
-            r#""s: qu" "adds.*phy|adds.*(fi|co|li)|ck sp|^\+.*ills$""#,
+            r#""s: qu" "adds.*phy|adds.*(fi|co|li)|ck sp|vel of all""#,
             "Quivers",
             tr!("Added damage to attacks, attack speed and +level of projectile skills."),
         ),
@@ -230,7 +230,7 @@ mod tests {
         let all = entries();
         assert_eq!(all.len(), 9 + 11 + 4 + 3);
         let bow = all.iter().find(|e| e.id == "lib-w-bow").unwrap();
-        assert_eq!(bow.text, r#""s: bow" "adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#);
+        assert_eq!(bow.text, r#""s: bow" "adds.*phy|adds.*(fi|co|li)|d phy|ck sp|vel of all""#);
         for e in &all {
             assert!(e.text.len() <= 250, "{}", e.id);
             // Every quoted part is a valid regex.

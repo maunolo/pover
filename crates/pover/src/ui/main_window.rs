@@ -30,7 +30,7 @@ use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, highlighted, icon_button, icon_choice, kind_tag, level_color, link, one_line, panel,
+    button, check_line, chip, highlighted, icon_choice, kind_tag, level_color, link, one_line, panel,
     primary_button, reward_chip, section_title, tip, title_target, toggle,
 };
 use crate::update::UpdateStatus;
@@ -59,6 +59,28 @@ pub enum Tab {
     History,
     Help,
     Settings,
+}
+
+impl Tab {
+    /// The page's sidebar glyph (Segoe UI Symbol), also beside its name on the Help page.
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Tab::Campaign => "▦",
+            Tab::Rewards => "◆",
+            Tab::Runs => "◷",
+            Tab::Maps => "◎",
+            Tab::Regex => "✱",
+            Tab::Loot => "▽",
+            Tab::Craft => "⚒",
+            Tab::Build => "⚔",
+            Tab::Guide => "⚑",
+            Tab::Macros => "⌨",
+            Tab::Economy => "¤",
+            Tab::History => "☰",
+            Tab::Help => "?",
+            Tab::Settings => "⚙",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +270,8 @@ pub(crate) struct Pages {
     /// when the page opens and when the guide moves on, even far down an act.
     pub steps_scroll: gpui::ScrollHandle,
     pub steps_scrolled: Option<String>,
+    /// Macros: the last one deleted and its place, for Undo.
+    pub mc_undo: Option<(usize, ChatMacro)>,
     /// Settings: the index entry last picked (drawn as the current one).
     pub settings_section: Option<usize>,
     /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
@@ -319,6 +343,7 @@ impl Default for Pages {
             help_scroll: Default::default(),
             steps_scroll: Default::default(),
             steps_scrolled: None,
+            mc_undo: None,
             settings_section: None,
             loot_scrolled: None,
             pob_menu_scroll: Default::default(),
@@ -812,8 +837,9 @@ impl Render for MainWindow {
         };
         let s = self.state.read(cx);
         let trade_on = s.config.trade.enabled;
-        let nav = |tab: Tab, glyph: &'static str, label: &'static str, cx: &mut Context<Self>| {
+        let nav = |tab: Tab, _glyph: &'static str, label: &'static str, cx: &mut Context<Self>| {
             let on = self.tab == tab;
+            let glyph = tab.glyph();
             div()
                 .id(("nav", tab as usize))
                 .h(px(28.))
@@ -1129,10 +1155,16 @@ impl MainWindow {
                     .cursor_pointer()
                     // "Act" then 1…6: the acts as the timer, Rewards and Runs write them.
                     .child(a.to_string())
-                    .tooltip(tip(vec![match town_of(a) {
-                        Some(t) => tr!("Act {} · town: {}", a, t).into(),
-                        None => tr!("Act {}", a).into(),
-                    }]))
+                    .tooltip(tip({
+                        let mut lines: Vec<SharedString> = vec![match town_of(a) {
+                            Some(t) => tr!("Act {} · town: {}", a, t).into(),
+                            None => tr!("Act {}", a).into(),
+                        }];
+                        if partial_act(a) {
+                            lines.push(tr!("Partial guide: the main route only, in a few broad steps").into());
+                        }
+                        lines
+                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
@@ -1302,16 +1334,15 @@ impl MainWindow {
                             .text_color(rgb(if done { theme::muted() } else { theme::text() }))
                             .child({
                                 let title = running_text(&st.title);
-                                // The boss to fight, on every step still to do (done ones stay plain).
-                                // In the theme's highlight (a pale tint where the accent is close to unique orange,
-                                // so a boss never reads as a unique item).
+                                // The boss to fight, on every step still to do (done ones stay plain): bold, in a
+                                // pale tint of the BOSS tag's red. Never the accent, which means a link or a button.
                                 match range {
                                     Some(r) if !done && boss && r.end <= title.len() && r.start < r.end => {
                                         gpui::StyledText::new(SharedString::from(title.clone())).with_highlights([(
                                             r,
                                             gpui::HighlightStyle {
-                                                color: Some(rgb(theme::highlight()).into()),
-                                                font_weight: Some(FontWeight::SEMIBOLD),
+                                                color: Some(rgb(theme::mix(theme::text(), theme::danger(), 0.35)).into()),
+                                                font_weight: Some(FontWeight::BOLD),
                                                 ..Default::default()
                                             },
                                         )])
@@ -1346,7 +1377,8 @@ impl MainWindow {
                 let bonuses = bonuses_of(s.data, st);
                 // Optional content on the way (a side boss, a chest): what "Show optional steps" adds.
                 let optionals = if show_optionals { st.optionals.len() } else { 0 };
-                // A chip with a box to tick: empty ring until done, a check once ticked, as on the current step.
+                // A chip with a box to tick: the same square box as the current step and the Rewards page, empty until
+                // ticked, then filled with a check.
                 let tick_chip = |id: (&'static str, usize), key: String, label: String, color: u32| {
                     let checked = s.is_checked(&key);
                     let state = self.state.clone();
@@ -1369,18 +1401,18 @@ impl MainWindow {
                         .child(
                             div()
                                 .flex_none()
-                                .size(px(9.))
-                                .rounded_full()
+                                .size(px(10.))
+                                .rounded(px(2.))
                                 .border_1()
-                                .border_color(rgb(color))
+                                .border_color(rgb(if checked { theme::good() } else { color }))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .text_size(px(7.))
-                                .line_height(px(9.))
+                                .text_size(px(8.))
+                                .line_height(px(10.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(theme::bg()))
-                                .when(checked, |d| d.bg(rgb(color)).child("✓")),
+                                .when(checked, |d| d.bg(rgb(theme::good())).child("✓")),
                         )
                         .child(label)
                         .on_click(move |_, _, cx| {
@@ -1568,6 +1600,25 @@ impl MainWindow {
                     .child(div().flex_1())
                     .when(!in_act.is_empty(), |d| d.child(counter)),
             )
+            // An act whose guide is still being written says so, so a thin list doesn't look like a lost track.
+            .when(partial_act(act) && !in_act.is_empty(), |d| {
+                d.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(theme::warn(), 0.35)))
+                        .bg(rgba(theme::with_alpha(theme::warn(), 0.08)))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::warn()))
+                        .child(tr!(
+                            "Partial guide: Act {} has the main route only, in {} broad steps. More detail is coming.",
+                            act,
+                            in_act.len()
+                        )),
+                )
+            })
             .when(in_act.is_empty(), |d| {
                 d.child(
                     div()
@@ -1887,16 +1938,31 @@ impl MainWindow {
                 c.guide.show_optionals,
                 flip(st, |c| &mut c.guide.show_optionals),
             ))
-            // A second click confirms: it clears the run's progress.
-            .child(button(
-                "o-reset",
-                if self.armed("o-reset") { tr!("Restart the guide? Click again") } else { tr!("Restart the guide") },
-                cx.listener(move |this, _, _, cx| {
-                    if this.confirmed("o-reset", cx) {
-                        reset.update(cx, |s, cx| s.guide_reset(cx));
-                    }
-                }),
-            ))
+            // A quiet link under the toggles, in the danger colour; a second click confirms: it clears the progress.
+            .child({
+                let armed = self.armed("o-reset");
+                div().flex().justify_end().child(
+                    div()
+                        .id("o-reset")
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(theme::danger(), if armed { 0.9 } else { 0.0 })))
+                        .when(armed, |d| d.bg(rgba(theme::with_alpha(theme::danger(), 0.15))))
+                        .text_size(px(11.))
+                        .text_color(rgb(if armed { theme::danger() } else { theme::muted() }))
+                        .cursor_pointer()
+                        .hover(|d| d.text_color(rgb(theme::danger())))
+                        .child(if armed { tr!("Restart the guide? Click again") } else { tr!("↺ Restart the guide…") })
+                        .tooltip(tip(vec![tr!("Clears the guide's progress: asks once more before it does.").into()]))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.confirmed("o-reset", cx) {
+                                reset.update(cx, |s, cx| s.guide_reset(cx));
+                            }
+                        })),
+                )
+            })
     }
 
     /// The HUD over the game: its own card, not a guide option.
@@ -1906,33 +1972,32 @@ impl MainWindow {
         let key = s.config.hotkeys.toggle_hud.clone();
         panel()
             .child(section_title(tr!("In game")))
-            .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
             .child(
                 div()
-                    .pl(px(36.))
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
-                    .child(tr!("The current step and the timer in a small window over the game.")),
+                    .id("o-hud-row")
+                    .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
+                    .tooltip(tip(vec![tr!("The current step and the timer in a small window over the game.").into()])),
             )
-            // How to show or hide it from the game: the label on its own line, then the key (or "No key set") with
-            // the link right after it, so nothing wraps mid-sentence.
-            .child(
-                div()
-                    .pl(px(36.))
-                    .pt(px(2.))
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
-                    .child(tr!("Show / hide in game")),
-            )
+            // How to show or hide it from the game, on one line: the key (or a dashed "Not set" chip) and its link.
             .child(
                 div()
                     .pl(px(36.))
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .gap_x(px(8.))
+                    .gap_x(px(6.))
+                    .gap_y(px(3.))
                     .text_size(px(11.))
+                    .child(div().text_color(rgb(theme::faint())).child(tr!("Show / hide:")))
                     .child(if key.trim().is_empty() {
-                        div().text_color(rgb(theme::muted())).child(tr!("No key set"))
+                        div()
+                            .px(px(5.))
+                            .rounded(px(3.))
+                            .border_1()
+                            .border_dashed()
+                            .border_color(rgb(theme::border_hi()))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("Not set"))
                     } else {
                         div()
                             .px(px(5.))
@@ -1945,7 +2010,7 @@ impl MainWindow {
                     })
                     .child(crate::ui::widgets::link(
                         "o-hud-key",
-                        if key.trim().is_empty() { tr!("Set one") } else { tr!("Change") },
+                        if key.trim().is_empty() { tr!("Set") } else { tr!("Change") },
                         cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
                     )),
             )
@@ -2117,10 +2182,32 @@ impl MainWindow {
                 None
             };
             let last = n + 1 == macros.len();
-            // A hint (the hideout key's note) is an ⓘ in the row, its words on hover, so every row keeps one height;
-            // a warning stays written under its row.
+            // A hint (the hideout key's note) is a short "also F5" tag in its own column, its words on hover, so every
+            // row keeps one height; a warning stays written under its row.
             let hint = warning.as_ref().filter(|(_, bad)| !bad).map(|(w, _)| w.clone());
             let warning = warning.filter(|(_, bad)| *bad);
+            // Bigger targets than the icon buttons, the delete apart from the arrows.
+            let ctl = |id: (&'static str, usize), glyph: &'static str, off: bool, danger: bool| {
+                div()
+                    .id(id)
+                    .size(px(26.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(theme::border()))
+                    .text_size(px(14.))
+                    .text_color(rgb(theme::muted()))
+                    .when(off, |d| d.opacity(0.3))
+                    .when(!off, |d| {
+                        d.cursor_pointer().hover(move |d| {
+                            d.bg(rgb(theme::panel_hi())).text_color(rgb(if danger { theme::danger() } else { theme::text() }))
+                        })
+                    })
+                    .child(glyph)
+            };
             rows.push(
                 div()
                     .flex()
@@ -2146,33 +2233,43 @@ impl MainWindow {
                             .child(match hint {
                                 Some(h) => div()
                                     .id(("mc-hint", n))
-                                    .w(px(16.))
+                                    .w(px(MC_HINT_W))
                                     .flex_none()
                                     .flex()
                                     .justify_center()
-                                    .text_size(px(13.))
-                                    .text_color(rgb(theme::muted()))
-                                    .hover(|d| d.text_color(rgb(theme::accent())))
-                                    .child("ⓘ")
+                                    .child(
+                                        div()
+                                            .px(px(5.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(rgb(theme::border_hi()))
+                                            .text_size(px(10.))
+                                            .text_color(rgb(theme::muted()))
+                                            .whitespace_nowrap()
+                                            .child(tr!("also {}", hideout)),
+                                    )
                                     .tooltip(tip(vec![h.into()])),
-                                None => div().id(("mc-hint", n)).w(px(16.)).flex_none(),
+                                None => div().id(("mc-hint", n)).w(px(MC_HINT_W)).flex_none(),
                             })
-                            .child(div().opacity(if n == 0 { 0.3 } else { 1.0 }).child(icon_button(
-                                ("mc-up", n),
-                                "↑",
-                                mover(-1),
-                            )))
-                            .child(div().opacity(if last { 0.3 } else { 1.0 }).child(icon_button(
-                                ("mc-down", n),
-                                "↓",
-                                mover(1),
-                            )))
-                            .child(icon_button(("mc-del", n), "✕", move |_, _, cx| {
-                                del.update(cx, |s, cx| {
-                                    s.config.macros.retain(|x| x.id != id);
-                                    s.config_changed(cx);
-                                })
-                            })),
+                            .child(ctl(("mc-up", n), "↑", n == 0, false).when(n > 0, |d| d.on_click(mover(-1))).tooltip(tip(vec![
+                                tr!("Up: a key lower").into(),
+                            ])))
+                            .child(ctl(("mc-down", n), "↓", last, false).when(!last, |d| d.on_click(mover(1))).tooltip(tip(vec![
+                                tr!("Down: a key higher").into(),
+                            ])))
+                            .child(div().w(px(6.)))
+                            .child(ctl(("mc-del", n), "✕", false, true).tooltip(tip(vec![tr!("Delete (Undo shows below)").into()])).on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    let gone = del.read(cx).config.macros.iter().position(|x| x.id == id);
+                                    if let Some(at) = gone {
+                                        this.pages.mc_undo = Some((at, del.read(cx).config.macros[at].clone()));
+                                    }
+                                    del.update(cx, |s, cx| {
+                                        s.config.macros.retain(|x| x.id != id);
+                                        s.config_changed(cx);
+                                    })
+                                },
+                            ))),
                     )
                     .children(warning.map(|(w, _)| {
                         div().pl(px(28.)).text_size(px(12.)).text_color(rgb(theme::warn())).child(w)
@@ -2211,11 +2308,11 @@ impl MainWindow {
                     })
                 }))
         });
-        // The menu's free keys, as empty rows the size of the others: a click gives the next one a macro (the one
-        // way to add one).
+        // One row for the free keys: a click gives the next one a macro (the one way to add one).
         let first_free = macros.len();
-        let free = (macros.len()..9).map(|k| {
+        let free = (macros.len() < 9).then(|| {
             let st = st.clone();
+            let k = first_free;
             div()
                 .id(("mc-free", k))
                 .flex()
@@ -2223,11 +2320,7 @@ impl MainWindow {
                 .gap(px(6.))
                 .cursor_pointer()
                 .text_color(rgb(theme::muted()))
-                .tooltip(tip(vec![if k == first_free {
-                    tr!("Adds a macro on this key").into()
-                } else {
-                    tr!("Adds a macro on key {}, the next free one (move it down after)", first_free + 1).into()
-                }]))
+                .tooltip(tip(vec![tr!("Adds a macro on key {}, the next free one", k + 1).into()]))
                 .hover(|d| d.text_color(rgb(theme::accent())))
                 .child(
                     div()
@@ -2250,10 +2343,14 @@ impl MainWindow {
                         .border_color(rgb(theme::border_hi()))
                         .text_size(px(12.))
                         .hover(|d| d.border_color(rgb(theme::accent_dim())))
-                        .child(tr!("+ Add a macro")),
+                        .child(if 9 - k == 1 {
+                            tr!("+ Add a macro (1 key free)").to_string()
+                        } else {
+                            tr!("+ Add a macro ({} keys free)", 9 - k)
+                        }),
                 )
-                // The room of the ⓘ and ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
-                .child(div().w(px(101.)).flex_none())
+                // The room of the tag and ↑ ↓ ✕ buttons, so the dashed box ends where the filled rows do.
+                .child(div().w(px(MC_HINT_W + 26. * 3. + 6. * 4. + 6.)).flex_none())
                 .on_click(move |_, _, cx| {
                     st.update(cx, |s, cx| {
                         if s.config.macros.len() < 9 {
@@ -2343,6 +2440,28 @@ impl MainWindow {
                                     .gap(px(4.))
                                     .child(head)
                                     .children(rows)
+                                    .children(self.pages.mc_undo.as_ref().map(|(_, m)| {
+                                        div()
+                                            .pl(px(28.))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .text_size(px(12.))
+                                            .child(div().text_color(rgb(theme::muted())).child(tr!("“{}” removed", m.label)))
+                                            .child(link(
+                                                "mc-undo",
+                                                tr!("Undo"),
+                                                cx.listener(|this, _, _, cx| {
+                                                    if let Some((at, m)) = this.pages.mc_undo.take() {
+                                                        this.state.update(cx, |s, cx| {
+                                                            let at = at.min(s.config.macros.len());
+                                                            s.config.macros.insert(at, m);
+                                                            s.config_changed(cx);
+                                                        });
+                                                    }
+                                                }),
+                                            ))
+                                    }))
                                     .children(free)
                                     // The hideout key is a macro of its own, set in Settings: listed here too.
                                     .child(
@@ -2496,6 +2615,14 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
                 .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child("/hideout")),
         )
     })
+}
+
+/// The macros' hint column ("also F5").
+const MC_HINT_W: f32 = 60.;
+
+/// Acts whose guide covers the main route only (still being written): the Campaign and Runs pages say so.
+pub(crate) fn partial_act(act: u32) -> bool {
+    act == 6
 }
 
 pub(crate) fn chip_ok(ok: bool, text: &str) -> Div {

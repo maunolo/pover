@@ -19,6 +19,22 @@ pub const WIDTH: f32 = 280.;
 
 /// Something tried, shown in the stats as a change: what it is ("Trying in your gloves"), its name, and the
 /// build's numbers before and after.
+/// The words of a title, a gem's level numeral kept with its name ("Chain III" never splits over two lines).
+pub(crate) fn keep_numerals(title: &str) -> Vec<String> {
+    let numeral = |w: &str| !w.is_empty() && w.chars().all(|c| matches!(c, 'I' | 'V' | 'X'));
+    let mut out: Vec<String> = Vec::new();
+    for w in title.split(' ').filter(|w| !w.is_empty()) {
+        match out.last_mut() {
+            Some(prev) if numeral(w.trim_end_matches([',', '.', ')'])) => {
+                prev.push(' ');
+                prev.push_str(w);
+            }
+            _ => out.push(w.to_string()),
+        }
+    }
+    out
+}
+
 pub(crate) struct Preview {
     /// What is tried ("Trying in Ring 1"); empty: no strip (the gem changes, which their bar explains).
     pub kind: String,
@@ -373,7 +389,10 @@ pub(crate) fn stats_column(
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(p.title_color))
-                            .child(p.title.clone()),
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(3.5))
+                            .children(keep_numerals(&p.title).into_iter().map(|w| div().whitespace_nowrap().child(w))),
                     ),
                 )
                 .child(button("pob-preview-clear", tr!("Clear"), on_clear)),
@@ -496,10 +515,16 @@ pub(crate) fn stats_column(
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
     // Chaos Inoculation: life is 1 on purpose, so it's grey; the chaos tile says Immune.
-    let life = if ci { plain(tr!("Life"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
+    // Named for it, so a bare "1" never reads as a calculation bug.
+    let life = if ci {
+        plain(tr!("Life (CI)"), "Life", theme::muted())
+    } else {
+        plain(tr!("Life"), "Life", 0xe05d5d)
+    };
     let defence = card(tr!("Defence"), None)
         .children(life)
-        .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
+        // Energy shield a pale cyan, mana a deeper blue: two colours, not one blue twice.
+        .children(plain(tr!("Energy shield"), "EnergyShield", 0x8fd3e8))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))
         // In percent like the other defences and the cards ("-8.8%"): every big number tells its change the same way;

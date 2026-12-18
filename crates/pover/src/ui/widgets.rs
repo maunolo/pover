@@ -94,8 +94,9 @@ pub fn toggle(
     toggle_idle(id, label, on, false, on_click)
 }
 
-/// A switch whose setting is kept but doesn't apply now (the feature it belongs to is off): drawn neutral, no
-/// accent, its state still readable by the knob's side. Still clickable.
+/// A switch whose setting is kept but doesn't apply now (the feature it belongs to is off): a dimmed copy of its
+/// real state (on: a faded accent track, knob right; off: grey, knob left), so what applies once the feature is
+/// back on stays readable. Still clickable.
 pub fn toggle_idle(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -105,7 +106,7 @@ pub fn toggle_idle(
 ) -> impl IntoElement {
     let (track_bg, knob) = match (on, idle) {
         (true, false) => (theme::accent(), 0xffffff),
-        (true, true) => (theme::border_hi(), theme::muted()),
+        (true, true) => (theme::mix(theme::raised(), theme::accent(), 0.5), theme::mix(theme::raised(), 0xffffff, 0.7)),
         (false, _) => (theme::raised(), if idle { theme::faint() } else { theme::muted() }),
     };
     let track = div()
@@ -117,7 +118,7 @@ pub fn toggle_idle(
         .flex()
         .when(on, |d| d.justify_end())
         .bg(rgb(track_bg))
-        .when(idle, |d| d.border_1().border_color(rgb(theme::border())).p(px(1.)))
+        .when(idle && !on, |d| d.border_1().border_color(rgb(theme::border_hi())).p(px(1.)))
         .child(div().size(px(12.)).rounded_full().bg(rgb(knob)));
     div()
         .id(id.into())

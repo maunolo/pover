@@ -297,7 +297,7 @@ impl MainWindow {
         }
         // The build's other skills: their gems a click away (the menu above does the same).
         let main = summary.main_group;
-        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).take(8).collect();
+        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).collect();
         if !others.is_empty() {
             let any_buff = others.iter().any(|g| g.buff);
             let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));

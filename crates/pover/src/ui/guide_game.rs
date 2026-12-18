@@ -203,8 +203,6 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
         .border_1()
         .border_color(rgba(if fresh {
             theme::with_alpha(theme::good(), 0.5)
-        } else if gone {
-            theme::with_alpha(theme::danger(), 0.45)
         } else {
             theme::with_alpha(theme::border_hi(), 1.)
         }))
@@ -212,19 +210,15 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
         .bg(rgba(if fresh {
             theme::with_alpha(theme::good(), 0.06)
         } else if gone {
-            theme::with_alpha(theme::danger(), 0.05)
+            theme::with_alpha(theme::panel(), 1.)
         } else {
             theme::with_alpha(theme::panel_hi(), 1.)
         }))
-        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.6)))
-        // A gem leaving: a muted red dashed outline and its name struck out, unlike a gem kept (nothing to click).
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(rgb(if gone { theme::muted() } else { theme::text() }))
-                .when(gone, |d| d.line_through())
-                .child(name.to_string()),
-        )
+        // A gem leaving: a neutral dashed outline and a "−" before its name, in full contrast (it's what the player
+        // acts on); red stays for what can't be undone.
+        .when(gone, |d| d.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child("−")))
+        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.75)))
+        .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(name.to_string()))
         .when(fresh, |d| d.child(new_tag()))
 }
 
@@ -1051,14 +1045,14 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     let g = s.guide_followed()?;
     let i = s.guide_step_now()?;
     let step = g.steps.get(i)?;
-    // What comes next and when ("next step at level 33 (2 levels) · Chain I, Fangs of Frost +2"); the step's own
-    // name only at the last.
+    // What comes next and when ("next step at level 33 (2 levels) · 4 new gems"); the step's own name only at the
+    // last. A count, never names: the names cut off mid-word on the narrow HUD, and the card (a click) lists them.
     let next = bg::next_step(&g.steps, i).map(|n| {
-        let gems = bg::changes(Some(step), &g.steps[n]).new_gems;
-        let mut what = gems.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
-        if gems.len() > 2 {
-            what = format!("{what} {}", tr!("+{} more", gems.len() - 2));
-        }
+        let gems = bg::changes(Some(step), &g.steps[n]).new_gems.len();
+        let what = match gems {
+            0 => String::new(),
+            n => count(n, tr!("1 new gem"), tr!("{} new gems", n)),
+        };
         (g.steps[n].start(), what)
     });
     let sz = |v: f32| px(v * k);

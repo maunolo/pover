@@ -170,8 +170,8 @@ fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
         .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child("⚒"))
         .child(div().flex_1().child(tr!("Simulate crafting")))
-        // In Pover: the Crafting page.
-        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("in Pover")))
+        // Where it goes: Pover's Crafting page, with this item on it.
+        .child(div().text_size(px(10.5)).text_color(rgb(theme::muted())).child(tr!("opens the Crafting page")))
         .on_click(move |_, _, cx| {
             let (item, main) = {
                 let s = state.read(cx);
@@ -534,11 +534,12 @@ fn waystone(
                 }),
         )
         .child(
+            // The title, then its rarity, area level and count on a line of their own: the same two lines in every
+            // client language, so the verdict below never moves.
             div()
                 .flex()
-                .flex_wrap()
-                .items_baseline()
-                .gap_x(px(8.))
+                .flex_col()
+                .gap(px(1.))
                 .child(
                     div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(rarity_color(rarity))).child(title),
                 )
@@ -794,8 +795,27 @@ impl Render for ItemPopup {
                 needs.push(if sfx == 1 { tr!("1 open suffix").to_string() } else { tr!("{} open suffixes", sfx) });
             }
         }
+        // Its augment sockets, and how many are empty: they weigh on its value and its crafting.
+        if item.sockets > 0 {
+            let filled = (item.mods.iter().filter(|m| m.kind == ModKind::Rune).count() as u32).min(item.sockets);
+            let empty = item.sockets - filled;
+            needs.push(match (item.sockets, empty) {
+                (1, 1) => tr!("1 empty socket").to_string(),
+                (n, e) if e == n => tr!("{} empty sockets", n),
+                (n, 0) => tr!("{} sockets, all filled", n),
+                (n, e) => tr!("{} sockets, {} empty", n, e),
+            });
+        }
         if !needs.is_empty() {
-            rolled.push(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(needs.join(" · ")));
+            // Each part whole: one too long for the line goes to the next, never cut in two ("2 / empty sockets").
+            let last = needs.len() - 1;
+            rolled.push(
+                div().flex().flex_wrap().text_size(px(11.)).text_color(rgb(theme::muted())).children(
+                    needs.into_iter().enumerate().map(|(i, n)| {
+                        div().whitespace_nowrap().child(if i < last { format!("{n} · ") } else { n })
+                    }),
+                ),
+            );
         }
         if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
             // Each modifier's first line with its tier as the Price check writes it ("P3", "S4"), when the copy
@@ -828,11 +848,12 @@ impl Render for ItemPopup {
                         .when(tiers, |d| {
                             d.child(
                                 div()
-                                    .w(px(20.))
+                                    .w(px(22.))
                                     .flex_none()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::muted()))
+                                    .text_size(px(10.5))
+                                    // A step brighter than other grey text: it sits over the game.
+                                    .text_color(rgb(theme::mix(theme::muted(), theme::text(), 0.4)))
                                     .children(tier.clone()),
                             )
                         })

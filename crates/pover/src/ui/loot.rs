@@ -47,10 +47,38 @@ fn colour(c: [u8; 4]) -> Rgba {
 /// An item's label as the game draws it with this look, small. A hidden tier's has a plain outline (the game
 /// draws nothing), still readable.
 fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
+    styled_label(text, style, hidden, false)
+}
+
+/// [`label`] for a choice (the tiers to move a base to): a dim look stays readable.
+fn readable_label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
+    styled_label(text, style, hidden, true)
+}
+
+/// Contrast ratio of two colours (WCAG), the background's alpha ignored.
+fn contrast(a: Rgba, b: Rgba) -> f32 {
+    let lum = |c: Rgba| {
+        let ch = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b)
+    };
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+fn styled_label(text: impl Into<SharedString>, style: &Style, hidden: bool, readable: bool) -> Div {
     let size = style.font_size.unwrap_or(32) as f32;
+    let bg = style.background.map(colour).unwrap_or(rgba(0x000000b4));
+    let mut text_color = style.text.map(colour).unwrap_or(rgba(0xc8c8c8ff));
+    // A dim look (dark grey on near black, as "Low supplies" tiers have) stays a hint of dim, but readable: the
+    // text lifted towards white and a light outline, so it doesn't read as a disabled button.
+    let dim = readable && contrast(text_color, bg) < 3.;
+    if dim {
+        let lift = |c: f32| c + (1. - c) * 0.4;
+        text_color = Rgba { r: lift(text_color.r), g: lift(text_color.g), b: lift(text_color.b), a: 1. };
+    }
     let border = match style.border {
         Some(c) if !hidden => colour(c),
-        _ if hidden => rgb(theme::border_hi()).into(),
+        _ if hidden || dim => rgb(theme::border_hi()).into(),
         _ => rgba(0),
     };
     div()
@@ -59,8 +87,8 @@ fn label(text: impl Into<SharedString>, style: &Style, hidden: bool) -> Div {
         .py(px(2.))
         .border_1()
         .border_color(border)
-        .bg(style.background.map(colour).unwrap_or(rgba(0x000000b4)))
-        .text_color(style.text.map(colour).unwrap_or(rgba(0xc8c8c8ff)))
+        .bg(bg)
+        .text_color(text_color)
         .text_size(px((size * 0.42).clamp(12., 19.)))
         .font_weight(FontWeight::SEMIBOLD)
         .when(hidden, |d| d.opacity(0.6))
@@ -868,17 +896,7 @@ impl MainWindow {
                             }),
                     )
                     .when(in_use, |d| d.child(chip(tr!("in use"), theme::good())))
-                    .when(old, |d| {
-                        d.child(
-                            div().id(("loot-file-old", i)).child(chip(tr!("⚠ made before 1.0"), theme::warn())).tooltip(
-                                tip(vec![
-                                    tr!("Made before Path of Exile 2 1.0").into(),
-                                    tr!("1.0 split shields into Targes, Bucklers and Tower & Crest Shields, and added currencies: an older filter's rules can miss them, so some drops show plain or not at all.").into(),
-                                    tr!("A fresh copy from FilterBlade (Save & Sync) has them. This one can still be imported.").into(),
-                                ]),
-                            ),
-                        )
-                    })
+                    // Made before 1.0: said once, by the warning line under the file's name.
                     .child({
                         let click = cx.listener(move |this, _, _, cx| {
                             this.pages.loot_import = false;
@@ -974,7 +992,7 @@ impl MainWindow {
                                 .rounded(px(4.))
                                 .border_1()
                                 .border_color(rgb(theme::accent()))
-                                .child(label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
+                                .child(readable_label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
                                 .child(small(tr!("now"), theme::accent_hi())),
                         );
                         continue;
@@ -989,7 +1007,15 @@ impl MainWindow {
                         div()
                             .id(("loot-check-move", i))
                             .cursor_pointer()
-                            .child(label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
+                            // Framed in a light outline: a dim tier's look (dark grey on black) still reads as a
+                            // place to click, not a disabled button.
+                            .px(px(3.))
+                            .py(px(2.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(theme::border_hi()))
+                            .hover(|d| d.border_color(rgb(theme::accent())))
+                            .child(readable_label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
                             })),
@@ -1204,8 +1230,15 @@ impl MainWindow {
                 }),
             ));
         }
-        // Moving a base: "Move here" is the one bright control; the others wait.
-        let mut controls = div().flex().items_center().gap(px(8.)).when(pick.is_some(), |d| d.opacity(0.4));
+        // Moving a base: "Move here" takes the place of the tier's controls, so every row keeps one line and nothing
+        // jumps while aiming; the tier it comes from says so.
+        if let Some((_, _, from)) = &pick {
+            if t.names.contains(from) {
+                head = head.child(small(tr!("now here"), theme::muted()));
+            }
+            return self.loot_tier_card(head, list, i, t, query, pics, look_open, cx);
+        }
+        let mut controls = div().flex().items_center().gap(px(8.));
         if t.visibility == Visibility::Minimal {
             controls = controls.child(chip(tr!("minimal"), theme::muted()));
         } else {
@@ -1233,7 +1266,24 @@ impl MainWindow {
             }),
         ));
         head = head.child(controls);
+        self.loot_tier_card(head, list, i, t, query, pics, look_open, cx)
+    }
 
+    /// A tier's card: its head line, its look editor when open, and its bases (a click picks one to move).
+    #[allow(clippy::too_many_arguments)]
+    fn loot_tier_card(
+        &mut self,
+        head: Div,
+        list: &TierList,
+        i: usize,
+        t: &Tier,
+        query: &str,
+        pics: &HashMap<Picture, PathBuf>,
+        look_open: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let hidden = t.visibility == Visibility::Hide;
+        let pick = self.pages.loot_pick.clone().filter(|(l, _, _)| *l == list.list);
         let mut row = div()
             .p(px(8.))
             .rounded(px(5.))

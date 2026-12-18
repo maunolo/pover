@@ -123,8 +123,8 @@ impl MainWindow {
                 1,
                 stat_card(
                     format!("{}/{}", passive.0, passive.1),
-                    // Each book gives as many weapon set points: one count for both.
-                    total_label(tr!("Passive points, and as many weapon set points"), passive.2),
+                    // Each book gives as many weapon set points: both totals, each with its own number.
+                    total_label(&tr!("Passive points · {}/{} weapon set points", passive.0, passive.1), passive.2),
                     theme::gold(),
                 ),
                 cx,
@@ -160,12 +160,13 @@ impl MainWindow {
                     .flex()
                     .when(missed > 0, |d| d.cursor_pointer().hover(|d| d.opacity(0.85)))
                     .child(stat_card(
-                        format!("{missed}"),
+                        // A check, not a big "0" that reads like a score: a count only once something is missed.
+                        if missed > 0 { format!("{missed}") } else { "✓".to_string() },
                         // Missed is read from the guide: bonuses of the steps before yours.
                         if missed > 0 {
                             tr!("Missed so far · click to see them")
                         } else {
-                            tr!("Nothing missed so far (by your guide step)")
+                            tr!("None missed (by your guide step)")
                         },
                         // Good news in green: grey would read as disabled.
                         if missed > 0 { theme::danger() } else { theme::good() },
@@ -260,7 +261,7 @@ impl MainWindow {
                         .child(label),
                 )
                 .child(div().flex_1().h(px(1.)).bg(rgba(theme::with_alpha(theme::accent(), 0.5))))
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("still ahead below")))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Everything below is still ahead")))
         };
         let mut groups: Vec<Div> = Vec::new();
         for a in &acts {
@@ -370,6 +371,12 @@ impl MainWindow {
         let key = bonus_key(b);
         let state = self.state.clone();
         let step_id = r.step.map(|s| s.id.clone());
+        // The step's number in its act, as the Campaign page counts them.
+        let step_no = r.step.and_then(|st| {
+            let s = self.state.read(cx);
+            let view = s.guide.view(s.data, &s.config.guide);
+            view.steps.iter().filter(|x| x.act == st.act).position(|x| x.id == st.id).map(|k| k + 1)
+        });
         let missed = r.behind && !got;
         let color = bonus_color(&b.cat);
         // Details only when there is more than the row shows: the choices, a warning, or a long "how".
@@ -399,17 +406,21 @@ impl MainWindow {
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
                 },
             )))
-            // Three tag families, the label telling them apart: permanent stats in gold, a pick of yours in its
-            // own colour, unlocks and items in a neutral tone. The Campaign page's tag style (capitals, semibold).
+            // Each kind in the colour of its total card above (passive gold, Spirit purple, resistances blue, life
+            // and mana green, a pick of yours pink). Unlocks and items are no permanent stat: an outline, no fill.
             .child(div().id(("rw-tag", i)).w(px(84.)).flex_none().flex().justify_center().tooltip(tip(vec![kind_hint(r).into()])).child(
-                chip(
-                    kind_label(r).to_uppercase(),
-                    match r.kind {
-                        BonusKind::Other => theme::text(),
-                        BonusKind::Choice => color,
-                        _ => theme::gold(),
-                    },
-                )
+                if r.kind == BonusKind::Other {
+                    div()
+                        .px(px(6.))
+                        .py(px(1.))
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(rgb(theme::border_hi()))
+                        .text_color(rgb(theme::muted()))
+                        .child(kind_label(r).to_uppercase())
+                } else {
+                    chip(kind_label(r).to_uppercase(), color)
+                }
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(10.)),
             ))
@@ -441,7 +452,6 @@ impl MainWindow {
                                     b.value.unwrap_or(0)
                                 )))
                             })
-                            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(b.place.clone()))
                             // What the row opens, in words, beside the title.
                             .when(more, |d| {
                                 let label = match (b.options.is_empty(), open) {
@@ -453,6 +463,7 @@ impl MainWindow {
                                 d.child(div().text_size(px(11.)).text_color(rgb(theme::accent())).child(label))
                             }),
                     )
+                    // Where, at the start of the second line (the same place on every row), then how.
                     .when(!open, |d| {
                         d.child(
                             div()
@@ -462,8 +473,22 @@ impl MainWindow {
                                 .text_ellipsis()
                                 .text_size(px(12.))
                                 .text_color(rgb(theme::muted()))
-                                .child(running_text(&b.how)),
+                                .child(gpui::StyledText::new(if b.place.is_empty() {
+                                    running_text(&b.how)
+                                } else {
+                                    format!("{} · {}", b.place, running_text(&b.how))
+                                })
+                                .with_highlights([(
+                                    0..b.place.len(),
+                                    gpui::HighlightStyle {
+                                        color: Some(rgb(theme::text()).into()),
+                                        ..Default::default()
+                                    },
+                                )])),
                         )
+                    })
+                    .when(open, |d| {
+                        d.child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(b.place.clone()))
                     }),
             )
             .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
@@ -483,7 +508,10 @@ impl MainWindow {
                         .text_color(rgb(if r.now { theme::accent() } else { theme::faint() }))
                         .group_hover("rw-row", |d| d.text_color(rgb(theme::muted())))
                         .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
-                        .child(tr!("Guide step ›"))
+                        .child(match step_no {
+                            Some(n) => tr!("Step {} ›", n),
+                            None => tr!("Guide step ›").to_string(),
+                        })
                         .tooltip(tip(vec![tr!("Go to this step in the guide").into()]))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();

@@ -294,5 +294,10 @@
   "In library": "Na biblioteca",
   "Paste searches first": "Cole as buscas primeiro",
   "Time-Lost Jewels:": "Joias Perdidas no Tempo:",
-  "in Vendor": "no Vendedor"
+  "in Vendor": "no Vendedor",
+  "Each type keeps its own minimum.": "Cada tipo tem o seu próprio mínimo.",
+  "With any value.": "Com qualquer valor.",
+  "With the same minimum (≥ {}) where it can roll that high.": "Com o mesmo mínimo (≥ {}) onde ele pode rolar tão alto.",
+  "own minimums": "mínimos próprios",
+  "≥ {} on all": "≥ {} em todos"
 }
