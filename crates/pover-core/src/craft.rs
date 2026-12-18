@@ -276,7 +276,7 @@ impl KindDef {
     }
 
     /// The Conquerors of Wraeclast's currency that puts this mark on items of this kind, if one does: Iron and
-    /// Copper for weapons and quivers, Hide and Leather for armour, off-hands and belts, Gold and Silver for rings and
+    /// Sanguar Resin for weapons and quivers, Hide and Sanguar Thread for armour, off-hands and belts, Gold and Sanguar Oil for rings and
     /// amulets, Raw Bloodstone (a plain Forgemark) for jewels. A Bloodvial only where its faction has Bloodforged
     /// modifiers for the kind.
     pub fn mark_currency(&self, mark: Mark) -> Option<&'static str> {
@@ -286,11 +286,11 @@ impl KindDef {
         let names: [&'static str; 4] = if self.is_jewel() {
             ["Raw Bloodstone", "", "", ""]
         } else if self.group == "Weapons" || self.cls == "Quivers" {
-            ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Crimson Copper"]
+            ["Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Sanguar Resin"]
         } else if matches!(self.group.as_str(), "Armour" | "Off-hand") || self.cls == "Belts" {
-            ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Crimson Leather"]
+            ["Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Thread"]
         } else if matches!(self.cls.as_str(), "Rings" | "Amulets") {
-            ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Crimson Silver"]
+            ["Vermilion Gold", "Auric Gold", "Eternal Gold", "Sanguar Oil"]
         } else {
             return None;
         };
@@ -4465,10 +4465,10 @@ Twice Corrupted";
         let d = data();
         let k = |id: &str| &d.kinds[kind(id)];
         assert_eq!(k("bows").mark_currency(Mark::Forge(Grade::Greater)), Some("Sanguine Iron"));
-        assert_eq!(k("quivers").mark_currency(Mark::Upgrade), Some("Crimson Copper"));
+        assert_eq!(k("quivers").mark_currency(Mark::Upgrade), Some("Sanguar Resin"));
         assert_eq!(k("belts").mark_currency(Mark::Forge(Grade::Normal)), Some("Scarlet Hide"));
         assert_eq!(k("tower_shields").mark_currency(Mark::Forge(Grade::Perfect)), Some("Undying Hide"));
-        assert_eq!(k("rings").mark_currency(Mark::Upgrade), Some("Crimson Silver"));
+        assert_eq!(k("rings").mark_currency(Mark::Upgrade), Some("Sanguar Oil"));
         assert_eq!(k("ruby").marks(), [Mark::Forge(Grade::Normal)], "jewels: Raw Bloodstone only");
         // Bloodvials where their faction has Bloodforged modifiers.
         let vials = |id: &str| k(id).marks().into_iter().filter(|m| matches!(m, Mark::Blood(_))).collect::<Vec<_>>();
@@ -4584,7 +4584,7 @@ Twice Corrupted";
             .expect("an upgradable modifier");
         let up = Action::Mark(Mark::Upgrade, Some(at));
         let out = it.apply(&up, &none(), &mut Rng::new(1)).unwrap();
-        assert_eq!(out.used, ["Crimson Copper"]);
+        assert_eq!(out.used, ["Sanguar Resin"]);
         let before = it.mods[at].def.unwrap();
         assert_eq!(out.item.mods[at].def, Some(before), "the modifier stays until reforged");
         let r = out.item.apply(&Action::Reforge, &none(), &mut Rng::new(2)).unwrap().item;
