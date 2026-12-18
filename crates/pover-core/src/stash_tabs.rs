@@ -193,8 +193,8 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
         Some(v) if divine < 0.8 => (v, "ex"),
         _ => (divine, "div"),
     };
-    // The same look for every size: two decimals under 1 ("0.10"), one under 10, none from 100, a thousands
-    // separator from 1,000 and "k" from 10,000.
+    // The same look for every size: two significant digits under 1 ("0.18", "0.1"), one decimal under 100, none
+    // from 100, a thousands separator from 1,000 and "k" from 10,000; no trailing zeros.
     let text = if v >= 10_000.0 {
         format!("{}k", crate::trade::format_number(((v / 1000.0) * 10.0).round() / 10.0))
     } else if v >= 1000.0 {
@@ -205,7 +205,8 @@ pub fn price_tag(divine: f64, exalted: Option<f64>) -> (String, &'static str) {
     } else if v >= 1.0 {
         format!("{v:.1}").trim_end_matches(".0").to_string()
     } else if v >= 0.01 {
-        format!("{v:.2}")
+        let places = if v >= 0.1 { 2 } else { 3 };
+        format!("{v:.places$}").trim_end_matches('0').trim_end_matches('.').to_string()
     } else if v > 0.0 {
         // A cheap item never reads "0".
         "<0.01".to_string()
@@ -304,11 +305,12 @@ mod tests {
         assert_eq!(price_tag(2.0, ex), ("2".into(), "div"));
         assert_eq!(price_tag(1088.2, ex), ("1,088".into(), "div"));
         assert_eq!(price_tag(0.1, ex), ("40".into(), "ex"));
-        assert_eq!(price_tag(0.8, ex), ("0.80".into(), "div"));
+        assert_eq!(price_tag(0.8, ex), ("0.8".into(), "div"));
+        assert_eq!(price_tag(0.183, None), ("0.18".into(), "div"));
         assert_eq!(price_tag(0.5, ex), ("200".into(), "ex"));
         assert_eq!(price_tag(0.03, ex), ("12".into(), "ex"));
         assert_eq!(price_tag(0.00001, ex), ("<0.01".into(), "ex"));
-        assert_eq!(price_tag(0.5, None), ("0.50".into(), "div"));
+        assert_eq!(price_tag(0.5, None), ("0.5".into(), "div"));
         assert_eq!(price_tag(12345.0, ex), ("12.3k".into(), "div"));
         assert!(passes_min(0.01, ex, 4.0));
         assert!(!passes_min(0.001, ex, 4.0));

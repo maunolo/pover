@@ -244,5 +244,8 @@
   "Save to library": "Salvar na biblioteca",
   "Shields & Targes": "Escudos e Tarjas",
   "Favorite searches": "Buscas favoritas",
-  "Copy anyway": "Copiar mesmo assim"
+  "Copy anyway": "Copiar mesmo assim",
+  "+ {} more": "+ {} outros",
+  "Added damage to attacks, attack speed and +level of projectile skills.": "Dano adicionado a ataques, velocidade de ataque e +nível de habilidades de projétil.",
+  "Maximum life and elemental resistances.": "Vida máxima e resistências elementais."
 }

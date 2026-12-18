@@ -146,22 +146,24 @@ impl MainWindow {
                     }),
                 ))
             })
-            // Dimmed until there is a run to export (a click says why).
-            .child(div().when(!has_runs, |d| d.opacity(0.45)).child(button(
-                "runs-csv",
-                tr!("Export CSV"),
-                cx.listener(move |this, _, _, cx| {
-                    let s = export_state.read(cx);
-                    if s.timer.state.history.is_empty() && s.timer.state.run.is_none() {
-                        this.toast(tr!("No runs to export yet: start the timer first."), theme::warn(), cx);
-                        return;
-                    }
-                    match s.export_runs_csv() {
-                        Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::good(), cx),
-                        Err(err) => this.toast(err, theme::danger(), cx),
-                    }
-                }),
-            )))
+            // Only once there is a run to export.
+            .when(has_runs, |d| {
+                d.child(button(
+                    "runs-csv",
+                    tr!("Export CSV"),
+                    cx.listener(move |this, _, _, cx| {
+                        let s = export_state.read(cx);
+                        if s.timer.state.history.is_empty() && s.timer.state.run.is_none() {
+                            this.toast(tr!("No runs to export yet: start the timer first."), theme::warn(), cx);
+                            return;
+                        }
+                        match s.export_runs_csv() {
+                            Ok(path) => this.toast(tr!("CSV saved to {}", path.display()), theme::good(), cx),
+                            Err(err) => this.toast(err, theme::danger(), cx),
+                        }
+                    }),
+                ))
+            })
             .child(button("runs-folder", tr!("Open folder"), |_, _, _| {
                 if let Some(dir) = shell::documents().map(|d| d.join("Pover"))
                     && std::fs::create_dir_all(&dir).is_ok()
@@ -183,7 +185,8 @@ impl MainWindow {
             .child(div().w(px(70.)).child(tr!("Record")))
             .child(div().w(px(80.)).child(tr!("Difference")));
         let table_rows = acts.iter().map(|r| {
-            let on = r.act == view.current.map(|st| st.act).unwrap_or(0) && !view.finished;
+            // The act being timed: none before the first run starts.
+            let on = run.is_some() && r.act == view.current.map(|st| st.act).unwrap_or(0) && !view.finished;
             let diff = (r.secs > 0.0 && r.rec > 0.0).then_some(r.secs - r.rec);
             let pct = if r.total == 0 { 0. } else { r.done as f32 * 100. / r.total as f32 };
             let first = r.first_step.clone();
@@ -263,7 +266,7 @@ impl MainWindow {
             div().w(px(16.)).h(px(h as f32)).rounded_t(px(2.)).bg(rgb(color))
         };
         // Before the first timed act: where the chart will be, and what it will show.
-        let chart_empty = bars.is_empty().then(|| {
+        let chart_empty = (bars.is_empty() && has_runs).then(|| {
             panel().child(section_title(tr!("Time per act"))).child(
                 div()
                     .h(px(60.))
@@ -397,6 +400,24 @@ impl MainWindow {
             .child(table)
             .children(chart)
             .children(chart_empty)
-            .child(past_panel)
+            .when(has_runs, |d| d.child(past_panel))
+            // Before the first run, one card says what the page will hold.
+            .when(!has_runs, |d| {
+                d.child(
+                    panel().child(section_title(tr!("No runs yet"))).child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("Press Start and the timer times each act."))
+                            .child(tr!(
+                                "Each act's time against your record shows here once the timer has run through an act."
+                            ))
+                            .child(tr!("Finished runs show up here, and the fastest becomes your record.")),
+                    ),
+                )
+            })
     }
 }

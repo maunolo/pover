@@ -4,7 +4,7 @@
   {
    "act": 1,
    "cat": "resist",
-   "title": "+10% Cold Resistance",
+   "title": "+10% {g:cold_res}",
    "where": "Clearfell",
    "area": "g1_2",
    "how": "Derrote Beira of the Rotten Pack e use a Head of the Winter Wolf.",
@@ -22,7 +22,7 @@
   {
    "act": 1,
    "cat": "spirit",
-   "title": "+30 Spirit",
+   "title": "+30 {g:spirit}",
    "where": "Freythorn",
    "area": "g1_12",
    "how": "Faça os três rituais da área e o ritual final. Derrote The King in the Mists e use o Gembloom Skull. Ele também dá uma Uncut Spirit Gem nível 4.",
@@ -40,7 +40,7 @@
   {
    "act": 1,
    "cat": "vitals",
-   "title": "+20 Maximum Life",
+   "title": "+20 {g:max_life}",
    "where": "Ogham Manor",
    "area": "g1_15",
    "how": "No primeiro andar, interaja com o Psalm of Madness. Derrote Candlemass, the Living Rite e use a Candlemass' Essence."
@@ -94,7 +94,7 @@
   {
    "act": 2,
    "cat": "resist",
-   "title": "+10% Lightning Resistance",
+   "title": "+10% {g:lightning_res}",
    "where": "The Spires of Deshar",
    "area": "g2_9_2",
    "how": "Interaja com o santuário Sisters of Garukhan pra receber o bônus.",
@@ -134,7 +134,7 @@
   {
    "act": 3,
    "cat": "resist",
-   "title": "+10% Fire Resistance",
+   "title": "+10% {g:fire_res}",
    "where": "Jiquani's Machinarium",
    "area": "g3_6_1",
    "how": "Use um Small Soul Core pra abrir The Oubliette. Derrote Blackjaw, the Remnant e use The Flame Core.",
@@ -143,7 +143,7 @@
   {
    "act": 3,
    "cat": "spirit",
-   "title": "+30 Spirit",
+   "title": "+30 {g:spirit}",
    "where": "The Azak Bog",
    "area": "g3_7",
    "how": "Derrote Ignagduk, the Bog Witch e use o Gemrot Skull. Ele também dá uma Uncut Spirit Gem nível 10.",
@@ -178,7 +178,7 @@
   {
    "act": 4,
    "cat": "vitals",
-   "title": "5% increased maximum Mana",
+   "title": "+5% {g:max_mana}",
    "where": "Eye of Hinekora",
    "area": "g4_4_1",
    "how": "Passe pelos três testes e preste respeito a Navali no Silent Hall. Você também recebe uma Greater Mind Rune."
@@ -234,7 +234,7 @@
   {
    "act": 5,
    "cat": "vitals",
-   "title": "5% increased maximum Life",
+   "title": "+5% {g:max_life}",
    "where": "The Cisterns",
    "area": "g5_3_1",
    "how": "Restoring the Supply: destrua os Roach Nests na Waterwheel. Volte pra Elwynian em The Hideaway, pegue o Mysterious Vial e use-o."
@@ -251,7 +251,7 @@
   {
    "act": 5,
    "cat": "spirit",
-   "title": "+40 Spirit",
+   "title": "+40 {g:spirit}",
    "where": "Blighted Crypt",
    "area": "g5_8_2",
    "how": "The Blighted: destrua o Heart of the Blight, derrote o Blighted Revulsion e use o Gemcrust Skull.",

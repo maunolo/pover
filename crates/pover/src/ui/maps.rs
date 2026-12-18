@@ -42,6 +42,9 @@ fn label(data: &GameData, id: &str) -> String {
 
 /// The game text of a modifier ("Monsters deal #% of Damage as Extra Fire").
 fn example(data: &GameData, id: &str) -> Option<String> {
+    if id == pover_core::map::UNKNOWN_MOD {
+        return Some(tr!("New in a patch, or not in Pover's list yet: rate them all at once here.").into());
+    }
     data.map_mods.iter().find(|m| m.id == id).and_then(|m| m.game_text())
 }
 
@@ -490,7 +493,7 @@ impl MainWindow {
                 let mod_id = id.clone();
                 self.input(
                     format!("min:{farm_name}:{id}"),
-                    "—",
+                    tr!("min"),
                     &initial,
                     Box::new(move |s, t| {
                         let digits: String = t.chars().filter(|c| c.is_ascii_digit()).take(3).collect();
@@ -512,7 +515,7 @@ impl MainWindow {
                     .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(name.clone()))
                     .when_some(min_input, |d, input| {
                         d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
-                            .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("min %")))
+                            .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
                     })
                     .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                     .child(icon_button(
@@ -663,78 +666,85 @@ impl MainWindow {
             }),
         );
 
-        let rows =
-            all_ids(data)
-                .into_iter()
-                .filter(|id| legacy || is_current_mod(id) || id == "000")
-                .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
-                .map(|id| (label(data, &id), example(data, &id), id))
-                .filter(|(l, ex, _)| {
-                    q.is_empty()
-                        || l.to_lowercase().contains(&q)
-                        || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
-                })
-                .map(|(l, ex, id)| {
-                    let prop = id.starts_with("p-");
-                    let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
-                    let st = interest(&cfg, &id);
-                    let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
-                    let (neutral_id, eye_id) = (id.clone(), id.clone());
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .px(px(4.))
-                        .py(px(3.))
-                        .border_b_1()
-                        .border_color(rgb(theme::border()))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(12.))
-                                        .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
-                                        .child(l),
-                                )
-                                .children(ex.map(|e| {
+        let rows = all_ids(data)
+            .into_iter()
+            .filter(|id| legacy || is_current_mod(id) || id == "000")
+            .filter(|id| kind.is_none_or(|k| kind_of(data, id) == k))
+            .map(|id| (label(data, &id), example(data, &id), id))
+            .filter(|(l, ex, _)| {
+                q.is_empty()
+                    || l.to_lowercase().contains(&q)
+                    || ex.as_ref().is_some_and(|e| e.to_lowercase().contains(&q))
+            })
+            .map(|(l, ex, id)| {
+                let prop = id.starts_with("p-");
+                let sk = if prop { 0 } else { skulls(pover_core::map::rank(&cfg, &id)) };
+                let st = interest(&cfg, &id);
+                let hidden = cfg.hidden.get(&id).copied().unwrap_or(false);
+                let (neutral_id, eye_id) = (id.clone(), id.clone());
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(4.))
+                    .py(px(3.))
+                    .border_b_1()
+                    .border_color(rgb(theme::border()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
+                                    .child(l),
+                            )
+                            .children(
+                                ex.map(|e| {
                                     div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(e)
-                                })),
-                        )
-                        .child(div().w(px(58.)).flex_none().child(if prop {
-                            div().text_color(rgb(theme::faint())).child("—")
-                        } else {
-                            skull_buttons(&id, sk, cx)
-                        }))
-                        .child(div().w(px(52.)).flex_none().child(if id == "000" {
-                            div().text_color(rgb(theme::faint())).child("—")
-                        } else {
-                            star_buttons(&id, st, cx)
-                        }))
-                        .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
-                            d.child(link(
-                                ElementId::Name(format!("neutral:{id}").into()),
-                                tr!("Clear"),
-                                cx.listener(move |this, _, _, cx| {
-                                    this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
                                 }),
-                            ))
-                        }))
-                        .child(div().w(px(56.)).flex_none().when(!prop, |d| {
-                            d.child(link(
-                                ElementId::Name(format!("eye:{id}").into()),
-                                if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
-                                cx.listener(move |this, _, _, cx| {
-                                    this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
-                                }),
-                            ))
-                        }))
-                })
-                .collect::<Vec<_>>();
+                            ),
+                    )
+                    .child(div().w(px(58.)).flex_none().child(if prop {
+                        div().text_color(rgb(theme::faint())).child("—")
+                    } else {
+                        skull_buttons(&id, sk, cx)
+                    }))
+                    .child(div().w(px(52.)).flex_none().child(if id == "000" {
+                        div().text_color(rgb(theme::faint())).child("—")
+                    } else {
+                        star_buttons(&id, st, cx)
+                    }))
+                    .child(
+                        div()
+                            .w(px(56.))
+                            .flex_none()
+                            .when(prop, |d| d.text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Always")))
+                            .when(!prop, |d| {
+                                d.child(link(
+                                    ElementId::Name(format!("eye:{id}").into()),
+                                    if hidden { tr!("◌ Hidden") } else { tr!("◉ Shown") },
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.edit_maps(cx, |c| profiles::toggle_hidden(c, &eye_id))
+                                    }),
+                                ))
+                            }),
+                    )
+                    .child(div().w(px(56.)).flex_none().when(sk > 0 || st > 0, |d| {
+                        d.child(link(
+                            ElementId::Name(format!("neutral:{id}").into()),
+                            tr!("Clear"),
+                            cx.listener(move |this, _, _, cx| {
+                                this.edit_maps(cx, |c| profiles::make_neutral(c, &neutral_id))
+                            }),
+                        ))
+                    }))
+            })
+            .collect::<Vec<_>>();
 
         let restore_armed = self.armed("cat-restore");
         panel()
@@ -759,8 +769,8 @@ impl MainWindow {
                     .child(div().flex_1().child(tr!("MODIFIER")))
                     .child(div().w(px(58.)).child(tr!("AVOID")))
                     .child(div().w(px(52.)).child(tr!("FIND")))
-                    .child(div().w(px(56.)))
-                    .child(div().w(px(56.)).child(tr!("IN POPUP"))),
+                    .child(div().w(px(56.)).child(tr!("IN POPUP")))
+                    .child(div().w(px(56.))),
             )
             .children(rows)
             .child(

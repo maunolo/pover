@@ -40,6 +40,8 @@ pub enum Picture {
     Currency(String),
     /// An item base's art, by its path on poe2db's image server.
     Art(String),
+    /// A picture at this address (poe.ninja's own, for an item the trade site has none of).
+    Url(String),
 }
 
 pub struct Images {
@@ -73,6 +75,7 @@ impl Images {
     fn url(&mut self, picture: &Picture, data: Option<&Arc<TradeData>>) -> Option<String> {
         match picture {
             Picture::Art(path) => Some(format!("{POE2DB}{path}")),
+            Picture::Url(url) => url.starts_with("https://").then(|| url.clone()),
             Picture::Currency(name) => {
                 // The trade site's list when Pover has it (the newest), else the one kept with the pools.
                 if let Some(data) = data
@@ -129,6 +132,16 @@ fn shrink(file: &Path) -> anyhow::Result<PathBuf> {
 }
 
 impl Pover {
+    /// A currency's picture, or `fallback` (an address) when the trade site's list has none for that name.
+    pub fn currency_picture(&mut self, name: &str, fallback: Option<&str>) -> Picture {
+        let picture = Picture::Currency(name.to_string());
+        let data = self.market.data.clone();
+        match (self.market.images.url(&picture, data.as_ref()), fallback) {
+            (None, Some(url)) => Picture::Url(url.to_string()),
+            _ => picture,
+        }
+    }
+
     /// The files of these pictures that are on disk. The others start downloading (once each), and the windows
     /// redraw as each one arrives.
     pub fn pictures(&mut self, wanted: &[Picture], cx: &mut Context<Self>) -> HashMap<Picture, PathBuf> {

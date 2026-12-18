@@ -134,6 +134,38 @@ pub fn entries() -> Vec<LibraryEntry> {
             _ => "Foci",
         }),
     }));
+    // The other off-hands: what each is worn for.
+    let off_hands: [(&str, &str, &str, &str, &'static str); 3] = [
+        (
+            "quiver",
+            "Quiver",
+            r#""s: qu" "adds.*phy|adds.*(fi|co|li)|ck sp|^\+.*ills$""#,
+            "Quivers",
+            tr!("Added damage to attacks, attack speed and +level of projectile skills."),
+        ),
+        (
+            "shield",
+            "Shield",
+            r#""s: sh" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
+            "Shields",
+            tr!("Maximum life and elemental resistances."),
+        ),
+        (
+            "buckler",
+            "Buckler",
+            r#""s: bu" "to maximum life|(fire|cold|lightning) res|all elemental res""#,
+            "Bucklers",
+            tr!("Maximum life and elemental resistances."),
+        ),
+    ];
+    out.extend(off_hands.iter().map(|(id, name, text, class, desc)| LibraryEntry {
+        id: format!("lib-w-{id}"),
+        group: LibraryGroup::OffHand,
+        name: name.to_string(),
+        desc: desc.to_string(),
+        text: text.to_string(),
+        class: Some(class),
+    }));
     out
 }
 
@@ -184,7 +216,7 @@ mod tests {
     #[test]
     fn library_has_valid_searches() {
         let all = entries();
-        assert_eq!(all.len(), 9 + 11 + 4);
+        assert_eq!(all.len(), 9 + 11 + 4 + 3);
         let bow = all.iter().find(|e| e.id == "lib-w-bow").unwrap();
         assert_eq!(bow.text, r#""s: bow" "adds.*phy|adds.*(fi|co|li)|d phy|ck sp|^\+.*ills$""#);
         for e in &all {

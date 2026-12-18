@@ -192,7 +192,7 @@ impl Default for Hotkeys {
             next: String::new(),
             pause: String::new(),
             toggle_hud: String::new(),
-            omnikey: "Capslock".into(),
+            omnikey: "CapsLock".into(),
             hideout: "F5".into(),
             macro_menu: "F3".into(),
             regex_menu: "F6".into(),
@@ -555,7 +555,7 @@ mod tests {
         assert_eq!(cfg.hud.opacity, 0.5);
         assert!(cfg.hud.enabled);
         assert_eq!(cfg.hotkeys.regex_menu, "F7");
-        assert_eq!(cfg.hotkeys.omnikey, "Capslock");
+        assert_eq!(cfg.hotkeys.omnikey, "CapsLock");
         assert_eq!(cfg.macros.len(), 6);
     }
 

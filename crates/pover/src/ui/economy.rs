@@ -12,7 +12,7 @@ use gpui::{
 };
 use pover_core::ninja::{self, NinjaItem, Rates, value_label};
 use pover_core::tr;
-use pover_core::trade::format_number;
+use pover_core::trade::{format_amount, format_number};
 
 use crate::images::Picture;
 use crate::market::Market;
@@ -51,8 +51,8 @@ fn shown_items<'a>(m: &'a Market, query: &str, cat: &str, favorites: &[String], 
 }
 
 /// An item's picture in a list, or an empty slot of the same size while it loads.
-fn item_icon(pics: &HashMap<Picture, PathBuf>, name: &str, size: f32) -> AnyElement {
-    match pics.get(&Picture::Currency(name.to_string())) {
+fn item_icon(pics: &HashMap<String, PathBuf>, name: &str, size: f32) -> AnyElement {
+    match pics.get(name) {
         Some(f) => img(f.clone()).size(px(size)).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
         None => div().size(px(size)).flex_none().into_any_element(),
     }
@@ -219,19 +219,29 @@ impl MainWindow {
         let query = self.query("economy", cx).trim().to_lowercase();
         let amount_input = self.search_input("eco-amount", "1", cx);
         let typed_amount = self.query("eco-amount", cx);
-        // Pictures of the rows and the base currencies (poe.ninja's items are the exchange's, by name).
-        let wanted: Vec<Picture> = {
-            let s = self.state.read(cx);
-            let names =
-                shown_items(&s.market, &query, &self.pages.eco_cat, &s.config.economy.favorites, self.pages.eco_sort);
-            ["Divine Orb", "Exalted Orb", "Chaos Orb"]
-                .into_iter()
-                .map(str::to_string)
-                .chain(names.iter().map(|i| i.name.clone()))
-                .map(Picture::Currency)
-                .collect()
+        // Pictures of the rows and the base currencies, by name: the exchange's (poe.ninja's items are the
+        // exchange's), else poe.ninja's own.
+        let pics: HashMap<String, PathBuf> = {
+            let (cat, sort) = (self.pages.eco_cat.clone(), self.pages.eco_sort);
+            self.state.update(cx, |s, cx| {
+                let names: Vec<(String, Option<String>)> =
+                    shown_items(&s.market, &query, &cat, &s.config.economy.favorites, sort)
+                        .iter()
+                        .map(|i| (i.name.clone(), i.image.clone()))
+                        .collect();
+                let wanted: Vec<(String, Picture)> = ["Divine Orb", "Exalted Orb", "Chaos Orb"]
+                    .into_iter()
+                    .map(|n| (n.to_string(), None))
+                    .chain(names)
+                    .map(|(n, image)| {
+                        let p = s.currency_picture(&n, image.as_deref());
+                        (n, p)
+                    })
+                    .collect();
+                let files = s.small_pictures(&wanted.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(), cx);
+                wanted.into_iter().filter_map(|(n, p)| Some((n, files.get(&p)?.clone()))).collect()
+            })
         };
-        let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted, cx));
         let st = self.state.clone();
         let s = self.state.read(cx);
         let page = div().id("economy-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
@@ -467,7 +477,7 @@ impl MainWindow {
             .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
             .child(div().w(px(60.)).flex_none())
             .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
-            .child(sort_head("eco-s-volume", tr!("Volume"), EcoSort::Volume, 70., cx))
+            .child(sort_head("eco-s-volume", tr!("Traded"), EcoSort::Volume, 70., cx))
             .child(sort_head("eco-s-value", tr!("Value"), EcoSort::Value, 96., cx));
         let rows: Vec<_> = items
             .iter()
@@ -529,7 +539,7 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(theme::faint()))
-                            .child(format!("{} div", format_number(item.volume))),
+                            .child(format!("{} div", format_amount(item.volume.round()))),
                     )
                     .child(
                         div()

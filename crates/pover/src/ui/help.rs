@@ -43,7 +43,7 @@ fn hotkey_rows() -> [(&'static str, Binding, &'static str); 11] {
             "Omnikey",
             |h| &h.omnikey,
             tr!(
-                "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, or a waystone's verdict."
+                "Copies the item under the mouse: links to the Wiki, PoE2DB and Craft of Exile, what it changes in your build, or a waystone's verdict."
             ),
         ),
         (
@@ -83,10 +83,12 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
         (tr!("Drag the header"), tr!("Moves the campaign HUD or the price check.")),
         ("Ctrl+Z  Ctrl+Y", tr!("Crafting: undoes a step, or takes it again.")),
         (
-            tr!("Double-click a currency"),
-            tr!("Crafting: uses it on the item (or drag it onto the item). One click only shows its odds."),
+            tr!("Double-click"),
+            tr!(
+                "Crafting: a currency's icon uses it on the item (or drag it onto the item). One click only shows its odds."
+            ),
         ),
-        (tr!("Right-click an attribute passive"), tr!("Passive tree: switches it to the next attribute.")),
+        (tr!("Right-click"), tr!("Passive tree: an attribute passive switches to the next attribute.")),
         (tr!("Tray icon"), tr!("Left click opens Pover, right click shows the menu.")),
     ]
 }
@@ -94,8 +96,9 @@ fn other_keys(esc_on: bool) -> [(&'static str, &'static str); 10] {
 /// A key as a small key cap, or "Not set".
 fn keycap(key: &str) -> Div {
     let off = key.trim().is_empty();
+    // A long click ("Right-click an attribute passive") wraps inside its cap instead of running out of it.
     div()
-        .flex_none()
+        .max_w(px(132.))
         .px(px(6.))
         .py(px(1.))
         .rounded(px(3.))
@@ -124,6 +127,13 @@ fn key_row(key: Div, name: Option<&str>, text: &str) -> Div {
 }
 
 impl MainWindow {
+    /// Settings, scrolled to its Hotkeys section.
+    fn open_hotkey_settings(&mut self, cx: &mut Context<Self>) {
+        self.tab = Tab::Settings;
+        self.pages.settings_scroll.scroll_to_top_of_item(4);
+        cx.notify();
+    }
+
     pub(crate) fn help_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.state.read(cx);
         let hotkeys = s.config.hotkeys.clone();
@@ -136,12 +146,18 @@ impl MainWindow {
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Hotkeys")))).child(link(
                 "help-settings",
                 tr!("Change them in Settings"),
-                cx.listener(|this, _, _, cx| {
-                    this.tab = Tab::Settings;
-                    cx.notify();
-                }),
+                cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
             )))
-            .children(hotkey_rows().iter().map(|(name, key, text)| key_row(keycap(key(&hotkeys)), Some(*name), text)))
+            // A key (or "Not set") opens Settings at the hotkeys, to change it.
+            .children(hotkey_rows().iter().enumerate().map(|(k, (name, key, text))| {
+                let cap = div()
+                    .id(("help-key", k))
+                    .cursor_pointer()
+                    .hover(|d| d.opacity(0.8))
+                    .child(keycap(key(&hotkeys)))
+                    .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
+                key_row(div().child(cap), Some(*name), text)
+            }))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
                 "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
             )));

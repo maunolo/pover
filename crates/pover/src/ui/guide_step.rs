@@ -510,16 +510,18 @@ impl MainWindow {
             } else {
                 count(n, tr!("for the step's gem"), tr!("for the step's {} gems", n))
             };
+            // The button, and what it copies on a line under it (never a word left alone on a wrapped line).
             div()
                 .flex()
-                .items_center()
-                .gap(px(8.))
+                .flex_col()
+                .items_start()
+                .gap(px(3.))
                 .child(button(
                     "guide-gem-search",
                     tr!("Copy a stash search"),
                     cx.listener(move |this, _, _, cx| this.copy_search(search.clone(), cx)),
                 ))
-                .child(small(label, theme::faint()).flex_1().min_w(px(0.)))
+                .child(small(label, theme::faint()))
         });
         column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, footer, GEMS_W)
     }
@@ -694,6 +696,8 @@ impl MainWindow {
             let b = slot_box((id, k), slot, w, h, found, &pics, on)
                 .relative()
                 .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
+                // Kept gear steps back, so the new pieces read without the colour.
+                .when(!fresh && !on && found.is_some() && !changed.is_empty(), |d| d.opacity(0.55))
                 // A small slot (ring, amulet, belt) gets a dot, so its picture stays visible.
                 .when(fresh && w.min(h) < 40., |d| {
                     d.child(
@@ -711,7 +715,7 @@ impl MainWindow {
                 .when(fresh && w.min(h) >= 40., |d| {
                     d.child(
                         div().absolute().bottom(px(1.)).right(px(1.)).child(
-                            chip("NEW", theme::good())
+                            chip(tr!("NEW"), theme::good())
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(7.5))
                                 .px(px(2.))
@@ -1037,9 +1041,8 @@ impl MainWindow {
         if ch.new_gems.len() > shown {
             row = row.child(small(tr!("+{} more", ch.new_gems.len() - shown), theme::faint()));
         }
-        let n = crate::ui::guide_game::passive_count(self.state.read(cx), g, i + 1);
-        if n > 0 {
-            row = row.child(dot()).child(small(count(n, tr!("+1 passive"), tr!("+{} passives", n)), theme::muted()));
+        if let Some(text) = crate::ui::guide_game::passive_text(self.state.read(cx), g, i + 1) {
+            row = row.child(dot()).child(small(text, theme::muted()));
         }
         if !ch.items.is_empty() {
             row = row

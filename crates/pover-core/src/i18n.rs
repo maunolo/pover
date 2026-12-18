@@ -66,6 +66,12 @@ pub const GAME_TERMS: &[(&str, &str, &str, &str, &str)] = &[
     ("flask", "Flask", "Flasks", "Frasco", "Frascos"),
     ("currency", "Currency", "Currencies", "Moeda", "Moedas"),
     ("spirit", "Spirit", "Spirit", "Espírito", "Espírito"),
+    // The campaign's permanent bonuses, as their item tooltips name them.
+    ("cold_res", "Cold Resistance", "Cold Resistance", "Resistência a Frio", "Resistência a Frio"),
+    ("fire_res", "Fire Resistance", "Fire Resistance", "Resistência a Fogo", "Resistência a Fogo"),
+    ("lightning_res", "Lightning Resistance", "Lightning Resistance", "Resistência a Raios", "Resistência a Raios"),
+    ("max_life", "Maximum Life", "Maximum Life", "Vida Máxima", "Vida Máxima"),
+    ("max_mana", "Maximum Mana", "Maximum Mana", "Mana Máxima", "Mana Máxima"),
     ("quality", "Quality", "Quality", "Qualidade", "Qualidade"),
     // An item's own defences, as its tooltip names them (Runic Ward is 1.0's: its Portuguese word is a guess).
     ("armour", "Armour", "Armour", "Armadura", "Armadura"),
@@ -165,6 +171,12 @@ fn game_words(text: &str, game: Lang) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// A text with `{g:...}` game words (data written in Portuguese, such as the campaign bonuses), with the words in
+/// the game client's language.
+pub fn game_text(text: &str) -> String {
+    if text.contains("{g:") { game_words(text, game_lang()) } else { text.to_string() }
 }
 
 /// A game word of [`GAME_TERMS`] ("item_level", "essence"...) in the game client's language.

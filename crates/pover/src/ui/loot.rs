@@ -869,7 +869,8 @@ impl MainWindow {
                 div()
                     .id(ElementId::Name(format!("loot-like-{i}-{j}").into()))
                     .cursor_pointer()
-                    .child(label(filter::tier_label(other), &other.style, false))
+                    // A hidden tier's look shows framed, as in the Move row.
+                    .child(label(filter::tier_label(other), &other.style, other.visibility == Visibility::Hide))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.state.update(cx, |s, cx| s.loot_change(c.clone(), cx));
                     })),

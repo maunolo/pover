@@ -170,7 +170,7 @@
   "Becomes a fractured {} suffix at the {}": "Vira um sufixo {} fraturado na {}",
   "Chance each modifier comes from the item's marks. Open a group for its tiers.": "Chance de cada modificador sair das marcas do item. Abra um grupo para ver os tiers.",
   "Conquerors of Wraeclast": "Conquistadores de Wraeclast",
-  "Counted over 4000 tries (several marks have too many ways to count).": "Contado em 4000 tentativas (várias marcas têm combinações demais para contar).",
+  "Counted over 40,000 tries (several marks have too many ways to count).": "Contado em 40.000 tentativas (várias marcas têm combinações demais para contar).",
   "Drag it onto a modifier, or click it and then the modifier.": "Arraste-a até um modificador, ou clique nela e depois no modificador.",
   "Every mark becomes a fractured modifier. Marks only go on rare items with no fractured modifier, so the item takes no more.": "Cada marca vira um modificador fraturado. Marcas só vão em itens raros sem modificador fraturado, então o item não aceita mais nenhuma.",
   "Reforge": "Reforjar",
@@ -215,5 +215,6 @@
   "No odds to show for {} on this item.": "Sem chances para mostrar de {} neste item.",
   "{}: twice corrupted, only an Orb of Sacrifice changes it now": "{}: {g:twice_corrupted:l}, agora só um Orbe do Sacrifício o muda",
   "No odds to show here: {}": "Sem chances a mostrar aqui: {}",
-  "{} can't be used on the item now: {} (with {})": "{} não pode ser usado no item agora: {} (com {})"
+  "{} can't be used on the item now: {} (with {})": "{} não pode ser usado no item agora: {} (com {})",
+  "with": "com"
 }

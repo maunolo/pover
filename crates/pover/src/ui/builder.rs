@@ -767,20 +767,6 @@ impl MainWindow {
         };
         panel()
             .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Searches")))).child(mode))
-            .when(multi, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .child(
-                            div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Item types")),
-                        )
-                        .child(join),
-                )
-            })
-            .child(levels)
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
-            .children(cards)
             .when_some(editing.as_ref(), |d, old| {
                 d.child(
                     div()
@@ -808,12 +794,14 @@ impl MainWindow {
                         )),
                 )
             })
+            // At the top, so they show without scrolling: the name on a line of its own, the buttons under it.
+            .child(name_input)
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .justify_end()
                     .gap(px(6.))
-                    .child(div().flex_1().child(name_input))
                     .when(editing.is_some(), |d| {
                         d.child(primary_button(
                             "bld-update",
@@ -834,6 +822,20 @@ impl MainWindow {
                         ))
                     }),
             )
+            .when(multi, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .child(
+                            div().flex_1().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Item types")),
+                        )
+                        .child(join),
+                )
+            })
+            .child(levels)
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
+            .children(cards)
             .when(multi && !joined, |d| {
                 d.child(
                     div()

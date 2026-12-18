@@ -1077,7 +1077,11 @@ impl ModSelection {
         // Short enough for the name field: two type names (one long base name), and the first modifier.
         let keep = if self.kind == ModKind::Base { 1 } else { 2 };
         let short = |l: &[String], keep: usize, sep: &str| {
-            if l.len() > keep { format!("{} +{}", l[..keep].join(sep), l.len() - keep) } else { l.join(sep) }
+            if l.len() > keep {
+                format!("{} {}", l[..keep].join(sep), crate::tr!("+ {} more", l.len() - keep))
+            } else {
+                l.join(sep)
+            }
         };
         let name = [short(&head, keep, ", "), short(&mods, 1, " + ")]
             .into_iter()
@@ -1363,7 +1367,7 @@ mod tests {
         // Portuguese client: its own patterns.
         let pt = sel.search(Lang::Pt).text;
         assert!(pt.contains(r#""m: an""#) && pt.contains(r#""de: r""#) && pt.contains("do item: "), "{pt}");
-        assert_eq!(sel.suggested_name(Lang::En), "Gold Ring — Fire Resistance +1");
+        assert_eq!(sel.suggested_name(Lang::En), "Gold Ring — Fire Resistance + 1 more");
         assert_eq!(short_mod("#% increased Rarity of Items found in Map"), "Rarity of Items");
         assert_eq!(short_mod("+# to maximum Life"), "maximum Life");
     }

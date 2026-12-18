@@ -82,5 +82,12 @@
   "bonus choice": "bônus à escolha",
   "other": "outro",
   "Hideout": "Refúgio",
-  "Each act's time against your record shows here once the timer has run through an act.": "O tempo de cada ato contra o seu recorde aparece aqui quando o cronômetro tiver passado por um ato."
+  "Each act's time against your record shows here once the timer has run through an act.": "O tempo de cada ato contra o seu recorde aparece aqui quando o cronômetro tiver passado por um ato.",
+  "{}: no steps yet": "{}: ainda sem passos",
+  "Area below you": "Área abaixo de você",
+  "Area above you": "Área acima de você",
+  "Lv. {} · area {} ({})": "Nv. {} · área {} ({})",
+  "{} vs area": "{} vs área",
+  "Overlay": "Sobreposição",
+  "You {} · area {} ({})": "Você {} · área {} ({})"
 }

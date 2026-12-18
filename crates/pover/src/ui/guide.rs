@@ -141,7 +141,7 @@ pub(crate) fn count(n: usize, one: &'static str, many: String) -> String {
 }
 
 /// What a step has, or changes from the one before: "3 skills · 2 supports", "+3 gems · −2 · 2 items".
-fn step_summary(steps: &[Step], i: usize, passives: usize) -> String {
+fn step_summary(steps: &[Step], i: usize, passives: Option<String>) -> String {
     let step = &steps[i];
     let mut parts = Vec::new();
     if i == 0 {
@@ -165,8 +165,8 @@ fn step_summary(steps: &[Step], i: usize, passives: usize) -> String {
         if !ch.gone_gems.is_empty() {
             parts.push(count(ch.gone_gems.len(), tr!("−1 gem"), tr!("−{} gems", ch.gone_gems.len())));
         }
-        if passives > 0 {
-            parts.push(count(passives, tr!("+1 passive"), tr!("+{} passives", passives)));
+        if let Some(text) = passives {
+            parts.push(text);
         }
         if !ch.items.is_empty() {
             parts.push(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())));
@@ -888,7 +888,7 @@ impl MainWindow {
             let summary = if missing {
                 tr!("Level not set: open the step to set it").to_string()
             } else {
-                step_summary(&g.steps, i, crate::ui::guide_game::passive_count(s, g, i))
+                step_summary(&g.steps, i, crate::ui::guide_game::passive_text(s, g, i))
             };
             list = list.child(
                 div()
@@ -942,7 +942,21 @@ impl MainWindow {
                                         )
                                     }),
                             )
-                            .child(small(summary, if missing { theme::warn() } else { theme::faint() }).truncate()),
+                            // Wraps to a second line rather than losing its last count, and only between counts
+                            // ("+2 ascendancy" stays whole).
+                            .child({
+                                let color = if missing { theme::warn() } else { theme::faint() };
+                                let parts: Vec<String> = if missing {
+                                    vec![summary]
+                                } else {
+                                    summary.split(" · ").map(str::to_string).collect()
+                                };
+                                let last = parts.len().saturating_sub(1);
+                                div().flex().flex_wrap().children(parts.into_iter().enumerate().map(move |(n, p)| {
+                                    small(if n < last { format!("{p} · ") } else { p }, color)
+                                        .when(!missing, |d| d.whitespace_nowrap())
+                                }))
+                            }),
                     )
                     .child(
                         div()
@@ -1159,24 +1173,24 @@ pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
       <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="2" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="2" title="Act 2">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="8" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Twister" skillId="TwisterPlayer" gemId="Metadata/Items/Gems/SkillGemTwister" level="6" quality="0" enabled="true"/><Gem nameSpec="Pierce I" skillId="SupportPiercePlayer" gemId="Metadata/Items/Gems/SkillGemPierceSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Whirling Slash" skillId="WhirlingSlashPlayer" gemId="Metadata/Items/Gems/SkillGemWhirlingSlash" level="6" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="5" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="3" title="Act 3">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="11" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Fangs of Frost" skillId="FangsOfFrostPlayer" gemId="Metadata/Items/Gems/SkillGemFangsOfFrost" level="9" quality="0" enabled="true"/><Gem nameSpec="Momentum" skillId="SupportMomentumPlayer" gemId="Metadata/Items/Gems/SkillGemMomentumSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="8" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Rake" skillId="RakePlayer" gemId="Metadata/Items/Gems/SkillGemRake" level="6" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="4" title="Act 4 (lvl 36-47)">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="14" quality="0" enabled="true"/><Gem nameSpec="Rapid Attacks I" skillId="SupportRapidAttacksPlayer" gemId="Metadata/Items/Gems/SkillGemRapidAttacksSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="12" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Herald of Thunder" skillId="HeraldOfThunderPlayer" gemId="Metadata/Items/Gems/SkillGemHeraldOfThunder" level="11" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="5" title="Early maps">
-      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" quality="0" enabled="true"/><Gem nameSpec="Lightning Penetration" skillId="SupportLightningPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemLightningPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
+      <Skill enabled="true"><Gem nameSpec="Lightning Spear" skillId="LightningSpearPlayer" gemId="Metadata/Items/Gems/SkillGemLightningSpear" level="18" quality="0" enabled="true"/><Gem nameSpec="Elemental Penetration" skillId="SupportElementalPenetrationPlayer" gemId="Metadata/Items/Gems/SkillGemElementalPenetrationSupport" level="1" quality="0" enabled="true"/><Gem nameSpec="Chain I" skillId="SupportChainPlayer" gemId="Metadata/Items/Gems/SkillGemChainSupport" level="1" quality="0" enabled="true"/></Skill>
       <Skill enabled="true"><Gem nameSpec="Wind Serpent's Fury" skillId="WindSerpentsFuryPlayer" gemId="Metadata/Items/Gems/SkillGemWindSerpentsFury" level="16" quality="0" enabled="true"/><Gem nameSpec="Lightning Exposure" skillId="SupportLightningExposurePlayer" gemId="Metadata/Items/Gems/SkillGemLightningExposureSupport" level="1" quality="0" enabled="true"/></Skill>
     </SkillSet>
     <SkillSet id="6" title="Bossing">
@@ -1199,7 +1213,7 @@ Pick up ^x7CC4FFFangs of Frost^7 after the first Act 3 town and use it for the J
 - Cap your ^xFACC15lightning resistance^7 before the Act 3 boss.
 
 ^xE8B04AGem links^7
-Lightning Spear: Rapid Attacks, Lightning Penetration, Chain, then Lightning Exposure from Act 4.
+Lightning Spear: Rapid Attacks, Elemental Penetration, Chain, then Lightning Exposure from Act 4.
 
 ^xE8B04AGear priorities^7
 - Spear: added lightning damage, attack speed.
@@ -1251,6 +1265,16 @@ Suede Bracers
 Rarity: NORMAL
 Shabby Hood
     </Item>
+    <Item id="9">
+Rarity: RARE
+Storm Thirst
+Barbed Spear
+Implicits: 0
+68% increased Physical Damage
+Adds 3 to 52 Lightning Damage
++14 to Dexterity
+10% increased Attack Speed
+    </Item>
     <Item id="8">
 Rarity: MAGIC
 Crimson Amulet of the Brute
@@ -1265,7 +1289,7 @@ Implicits: 1
       <Slot name="Belt" itemId="5"/>
     </ItemSet>
     <ItemSet id="2" title="Act 3">
-      <Slot name="Weapon 1" itemId="3"/>
+      <Slot name="Weapon 1" itemId="9"/>
       <Slot name="Gloves" itemId="6"/>
       <Slot name="Helmet" itemId="7"/>
       <Slot name="Belt" itemId="5"/>

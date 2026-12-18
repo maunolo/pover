@@ -228,6 +228,8 @@ pub(crate) struct Pages {
     pub loot_scrolled: Option<String>,
     /// The Settings page's scroll, moved by its index.
     pub settings_scroll: gpui::ScrollHandle,
+    /// Settings: the index entry last picked (drawn as the current one).
+    pub settings_section: Option<usize>,
     /// The build menu's scroll, moved down to the characters when they open or arrive (what it was moved for).
     pub pob_menu_scroll: gpui::ScrollHandle,
     pub pob_menu_scrolled: Option<(bool, usize, bool)>,
@@ -288,6 +290,7 @@ impl Default for Pages {
             pob_scroll: Default::default(),
             loot_scroll: Default::default(),
             settings_scroll: Default::default(),
+            settings_section: None,
             loot_scrolled: None,
             pob_menu_scroll: Default::default(),
             pob_menu_scrolled: None,
@@ -512,7 +515,7 @@ impl MainWindow {
             | "craft-empty" | "craft-type" | "craft-base" | "craft-base-search" => Tab::Craft,
             "craft-edit" | "craft-sockets" => Tab::Craft,
             "help" => Tab::Help,
-            "settings" => Tab::Settings,
+            "settings" | "settings-hud" | "settings-price" => Tab::Settings,
             "build"
             | "build-compare"
             | "build-missing"
@@ -541,6 +544,23 @@ impl MainWindow {
         };
         if self.tab == Tab::Economy {
             self.state.update(cx, |s, cx| s.economy_open(cx));
+        }
+        // The lower sections of Settings, as its index scrolls to them.
+        match page {
+            // After the page's first layout: the scroll needs its own place on screen to aim right.
+            "settings-hud" | "settings-price" => {
+                let k = if page == "settings-hud" { 5 } else { 8 };
+                self.pages.settings_section = Some(k);
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.pages.settings_scroll.scroll_to_top_of_item(k);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            _ => {}
         }
         if self.tab == Tab::Build {
             self.build_demo(page, cx);
@@ -997,10 +1017,20 @@ impl MainWindow {
         let act = self.act_filter.unwrap_or(current_act);
         // Every act, also those the guide has no steps for yet.
         let last_act = s.data.last_act();
+        let with_steps: HashSet<u32> = view.steps.iter().map(|st| st.act).collect();
+        let empty_acts: Vec<&str> = (1..=last_act)
+            .filter(|a| !with_steps.contains(a))
+            .filter_map(|a| ROMAN.get(a as usize - 1).copied())
+            .collect();
 
-        let acts = div().flex().items_center().gap(px(4.)).child(section_title(tr!("Act"))).children(
-            (1..=last_act).map(|a| {
+        let acts = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(section_title(tr!("Act")))
+            .children((1..=last_act).map(|a| {
                 let on = a == act;
+                let empty = !with_steps.contains(&a);
                 div()
                     .id(("act", a as usize))
                     .h(px(22.))
@@ -1013,7 +1043,14 @@ impl MainWindow {
                     .border_1()
                     .border_color(rgb(if on { theme::accent() } else { theme::border() }))
                     .bg(rgb(if on { theme::accent() } else { theme::panel() }))
-                    .text_color(rgb(if on { theme::accent_ink() } else { theme::muted() }))
+                    .text_color(rgb(if on {
+                        theme::accent_ink()
+                    } else if empty {
+                        theme::faint()
+                    } else {
+                        theme::muted()
+                    }))
+                    .when(empty && !on, |d| d.border_dashed().bg(rgb(theme::bg())))
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
@@ -1023,8 +1060,16 @@ impl MainWindow {
                         this.act_filter = if a == current_act { None } else { Some(a) };
                         cx.notify();
                     }))
-            }),
-        );
+            }))
+            .when(!empty_acts.is_empty(), |d| {
+                d.child(
+                    div()
+                        .ml(px(4.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("{}: no steps yet", empty_acts.join(", "))),
+                )
+            });
 
         let in_act: Vec<(usize, &pover_core::data::Step)> =
             view.steps.iter().enumerate().filter(|(_, st)| st.act == act).map(|(i, st)| (i, *st)).collect();
@@ -1120,6 +1165,15 @@ impl MainWindow {
                             .child(area),
                     ),
             );
+            if !current {
+                let bonuses = bonuses_of(s.data, st);
+                if !bonuses.is_empty() {
+                    text = text.child(div().flex().flex_wrap().gap_1().children(bonuses.into_iter().map(|b| {
+                        let color = if s.is_checked(&bonus_key(b)) { theme::faint() } else { bonus_color(&b.cat) };
+                        chip(format!("★ {}", pover_core::i18n::game_text(&b.title)), color)
+                    })));
+                }
+            }
             if current {
                 let check = |id: (&'static str, usize), key: String, label: String, color: u32| {
                     let state = self.state.clone();
@@ -1130,7 +1184,12 @@ impl MainWindow {
                     })
                 };
                 for (n, b) in bonuses_of(s.data, st).into_iter().enumerate() {
-                    text = text.child(check(("bonus", n), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
+                    text = text.child(check(
+                        ("bonus", n),
+                        bonus_key(b),
+                        pover_core::i18n::game_text(&b.title),
+                        bonus_color(&b.cat),
+                    ));
                 }
                 for n in &st.notes {
                     text = text.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(format!("· {n}")));
@@ -1339,7 +1398,7 @@ impl MainWindow {
         let color = level_color(&info.state);
         // The levels, then what they mean on a line of its own (the card is narrow).
         let (line, verdict) = match (info.char_level, info.area_level) {
-            (Some(c), Some(a)) => (tr!("Lv. {} · Area {}", c, a), Some(info.state_label())),
+            (Some(c), Some(a)) => (tr!("You {} · area {} ({})", c, a, info.diff_label()), Some(info.state_label())),
             // In a town or hideout the game gives no area level to compare with.
             (Some(c), None) if s.game.area_id.is_some() => {
                 (tr!("Lv. {}", c), Some(tr!("No area level in towns and hideouts")))
@@ -1382,7 +1441,8 @@ impl MainWindow {
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(color))
-                        .child(info.diff_label()),
+                        // The verdict once, here: the line under it has the numbers.
+                        .children(verdict.filter(|_| info.diff.is_some())),
                 ),
             )
             .child(
@@ -1391,12 +1451,24 @@ impl MainWindow {
                     .text_color(rgb(if info.state == LevelState::None { theme::muted() } else { color }))
                     .child(line),
             )
-            .children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
+            .when(verdict.is_some() && info.diff.is_none(), |d| {
+                d.children(verdict.map(|v| div().text_size(px(12.)).text_color(rgb(color)).child(v)))
+            })
             // Which area the level is of.
             .when_some(s.game.area_id.as_deref().filter(|a| s.data.area(a).is_some()), |d, a| {
                 d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(s.data.area_name(a).to_string()))
             })
-            .when(info.diff.is_some(), |d| d.child(scale))
+            .when(info.diff.is_some(), |d| {
+                d.child(scale).child(
+                    div()
+                        .flex()
+                        .text_size(px(10.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Area below you"))
+                        .child(div().flex_1())
+                        .child(tr!("Area above you")),
+                )
+            })
             .when_some(s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)), |d, rec| {
                 d.child(
                     div()
@@ -1413,7 +1485,7 @@ impl MainWindow {
         let st = &self.state;
         let reset = st.clone();
         panel()
-            .child(section_title("Overlay"))
+            .child(section_title(tr!("Overlay")))
             .child(toggle("o-hud", tr!("Campaign HUD"), c.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
             .child(toggle(
                 "o-auto",
@@ -1681,12 +1753,35 @@ impl MainWindow {
                     .items_center()
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Chat macros")))
                     .child(div().flex_1())
-                    .child(primary_button("mc-new", tr!("+ New macro"), move |_, _, cx| {
-                        add.update(cx, |s, cx| {
-                            s.config.macros.push(ChatMacro { label: tr!("New macro").into(), command: "/".into(), ..Default::default() });
-                            s.config_changed(cx);
-                        })
-                    })),
+                    // How many of the menu's 9 keys are taken; at 9 a new macro would have no key.
+                    .child(
+                        div()
+                            .pr(px(8.))
+                            .text_size(px(11.))
+                            .text_color(rgb(if macros.len() >= 9 { theme::warn() } else { theme::faint() }))
+                            .child(if macros.len() >= 9 {
+                                tr!("All 9 keys taken").to_string()
+                            } else {
+                                tr!("{} of 9 keys", macros.len())
+                            }),
+                    )
+                    .child(div().when(macros.len() >= 9, |d| d.opacity(0.45)).child(primary_button(
+                        "mc-new",
+                        tr!("+ New macro"),
+                        move |_, _, cx| {
+                            add.update(cx, |s, cx| {
+                                if s.config.macros.len() >= 9 {
+                                    return;
+                                }
+                                s.config.macros.push(ChatMacro {
+                                    label: tr!("New macro").into(),
+                                    command: "/".into(),
+                                    ..Default::default()
+                                });
+                                s.config_changed(cx);
+                            })
+                        },
+                    ))),
             )
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "{} in game opens this list; 1–9 sends one command (one key press = one chat message). {} always goes to your hideout.",

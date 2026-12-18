@@ -793,7 +793,10 @@ impl MainWindow {
             .px(px(8.))
             .py(px(6.))
             .rounded(px(5.))
-            .bg(rgba(theme::with_alpha(BACKDROP, 0.85)))
+            // Solid and framed: the tree's lines never show through the text.
+            .bg(rgb(theme::panel()))
+            .border_1()
+            .border_color(rgb(theme::border_hi()))
             .child(
                 div()
                     .flex()

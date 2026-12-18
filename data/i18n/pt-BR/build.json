@@ -467,5 +467,9 @@
   "Off hand": "Mão secundária",
   "Main hand (set II)": "Mão principal (conjunto II)",
   "Off hand (set II)": "Mão secundária (conjunto II)",
-  "None of these supports changes this skill's boss DPS: they help in other ways (area, projectiles, speed of use).": "Nenhum destes suportes muda o DPS em chefes desta habilidade: eles ajudam de outras formas (área, projéteis, velocidade de uso)."
+  "None of these supports changes this skill's boss DPS: they help in other ways (area, projectiles, speed of use).": "Nenhum destes suportes muda o DPS em chefes desta habilidade: eles ajudam de outras formas (área, projéteis, velocidade de uso).",
+  "Immune": "Imune",
+  "Chaos (CI)": "Caos (IC)",
+  "1 gem Path of Building doesn't know": "1 gema que o Path of Building não conhece",
+  "{} gems Path of Building doesn't know": "{} gemas que o Path of Building não conhece"
 }

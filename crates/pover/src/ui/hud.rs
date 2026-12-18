@@ -37,7 +37,9 @@ pub fn bonus_color(cat: &BonusCategory) -> u32 {
         BonusCategory::Spirit => theme::tag_town(),
         BonusCategory::Passive => theme::gold(),
         BonusCategory::Vitals => theme::good(),
-        BonusCategory::Choice | BonusCategory::Other => theme::text(),
+        // A pick of the player's: its own colour, apart from the plain "other" rewards.
+        BonusCategory::Choice => 0xf472b6,
+        BonusCategory::Other => theme::text(),
     }
 }
 
@@ -94,11 +96,21 @@ impl Render for Hud {
                     })),
             )
             .child(
-                div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child(format!(
-                    "{}/{}",
-                    (view.index + 1).min(view.total),
-                    view.total
-                )),
+                // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
+                div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
+                    let act_now = view.current.map(|st| st.act);
+                    let in_act: Vec<usize> = view
+                        .steps
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, st)| Some(st.act) == act_now)
+                        .map(|(i, _)| i)
+                        .collect();
+                    match in_act.iter().position(|&i| i == view.index) {
+                        Some(n) => format!("{}/{}", n + 1, in_act.len()),
+                        None => format!("{}/{}", (view.index + 1).min(view.total), view.total),
+                    }
+                }),
             )
             .child(icon_button("hud-prev", "‹", move |_, _, cx| prev.update(cx, |s, cx| s.guide_prev(cx))))
             .child(icon_button("hud-next", "›", move |_, _, cx| next.update(cx, |s, cx| s.guide_next(cx))))
@@ -136,7 +148,12 @@ impl Render for Hud {
                     })
                 };
                 for (i, b) in bonuses_of(s.data, step).into_iter().enumerate() {
-                    body = body.child(check(("hud-bonus", i), bonus_key(b), b.title.clone(), bonus_color(&b.cat)));
+                    body = body.child(check(
+                        ("hud-bonus", i),
+                        bonus_key(b),
+                        pover_core::i18n::game_text(&b.title),
+                        bonus_color(&b.cat),
+                    ));
                 }
                 for n in step.notes.iter().take(4) {
                     body = body.child(line(format!("· {n}"), theme::muted()));
@@ -254,7 +271,7 @@ impl Render for Hud {
             })
             .when(level.char_level.is_some(), |d| {
                 let text = match level.area_level {
-                    Some(_) => tr!("Lv. {} ({})", level.char_level.unwrap_or(0), level.diff_label()),
+                    Some(a) => tr!("Lv. {} · area {} ({})", level.char_level.unwrap_or(0), a, level.diff_label()),
                     None => tr!("Lv. {}", level.char_level.unwrap_or(0)),
                 };
                 d.child(div().text_color(rgb(level_color(&level.state))).child(text))

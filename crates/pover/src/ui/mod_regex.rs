@@ -666,12 +666,14 @@ impl MainWindow {
                         )),
                 )
             })
+            // The name on a line of its own (as wide as the panel), the buttons under it.
+            .child(name_input)
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .justify_end()
                     .gap(px(6.))
-                    .child(div().flex_1().min_w(px(0.)).child(name_input))
                     .when(can_save && editing.is_some(), |d| {
                         d.child(primary_button(
                             "mr-update",

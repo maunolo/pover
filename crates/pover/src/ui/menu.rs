@@ -34,12 +34,12 @@ impl Render for QuickMenu {
         let kind = menu.kind;
         let entries = s.menu_entries(kind);
         let title = match kind {
-            MenuKind::Macros => "Macros",
+            MenuKind::Macros => tr!("Macros"),
             MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite searches"),
             MenuKind::Regex => tr!("Searches"),
         };
         let rows = entries.iter().enumerate().map(|(i, e)| {
-            let selected = kind == MenuKind::Regex && i == menu.selected;
+            let selected = i == menu.selected;
             let state = self.state.clone();
             div()
                 .id(("menu-row", i))
@@ -78,10 +78,23 @@ impl Render for QuickMenu {
                 )
                 .child(match kind {
                     MenuKind::Macros => div()
-                        .font_family(theme::FONT_MONO)
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(e.detail.clone()),
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::faint()))
+                                .child(e.detail.clone()),
+                        )
+                        .child(
+                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
+                                "↵"
+                            } else {
+                                ""
+                            }),
+                        ),
                     // How long the search is (the game's box takes 250), and Enter on the one picked.
                     MenuKind::Regex => div()
                         .flex()
@@ -105,11 +118,11 @@ impl Render for QuickMenu {
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
         let hint = match kind {
-            MenuKind::Macros => tr!("1-9 send · Esc close"),
+            MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
             MenuKind::Regex => tr!("1-9 select · ↑↓ Enter · Esc close"),
         };
         let content = div()
-            .w(px(if kind == MenuKind::Regex { 320. } else { 200. }))
+            .w(px(320.))
             .p(px(4.))
             .rounded(px(6.))
             .border_1()
@@ -133,13 +146,11 @@ impl Render for QuickMenu {
                             .text_color(rgb(theme::muted()))
                             .child(title),
                     )
-                    .child(
-                        div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
-                            .child(format!("{}", entries.len())),
-                    ),
+                    // Where a pick goes, in place of a bare count.
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(match kind {
+                        MenuKind::Macros => tr!("sends to chat"),
+                        MenuKind::Regex => tr!("pastes in the search box"),
+                    })),
             )
             .children(rows)
             .child(

@@ -154,7 +154,7 @@ fn sample_checks(s: &mut Pover) {
             ..Default::default()
         };
     let mut list = vec![
-        check("Andvarius", "Gold Ring", "Unique", "Rings", 30 * 24 * hour, Some((780.0, 520.0, 1300.0))),
+        check("Andvarius", "Gold Ring", "Unique", "Rings", 4 * 24 * hour, Some((780.0, 520.0, 1300.0))),
         check("Storm Coil", "Snakewood Shortbow", "Rare", "Bows", 26 * hour, None),
         check("Perfect Exalted Orb", "", "Currency", "Stackable Currency", 25 * hour, Some((120.0, 115.0, 128.0))),
         check("Grim Bane", "Snakewood Shortbow", "Rare", "Bows", 2 * hour, Some((1040.0, 900.0, 1560.0))),

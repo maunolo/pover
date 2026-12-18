@@ -164,11 +164,14 @@ local function groups()
 			skills[#skills + 1] = name ~= "" and name or "?"
 		end
 		if #skills > 0 then
-			local supports = 0
+			local supports, unknown = 0, 0
 			for _, gem in ipairs(group.gemList or { }) do
 				local effect = gem.gemData and gem.gemData.grantedEffect
 				if effect and effect.support and gem.enabled ~= false then
 					supports = supports + 1
+				elseif not gem.gemData and gem.enabled ~= false and (gem.nameSpec or "") ~= "" then
+					-- A gem this Path of Building doesn't know (renamed or removed): it adds nothing.
+					unknown = unknown + 1
 				end
 			end
 			-- A buff or aura that deals no damage itself: shown faint in the main skill's list.
@@ -184,6 +187,7 @@ local function groups()
 				skills = skills,
 				active = group.mainActiveSkill or 1,
 				supports = supports,
+				unknown = unknown,
 				buff = ok and buff or false,
 			})
 		end

@@ -288,8 +288,9 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
 fn short_prop(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
     match label {
-        "Item Rarity" => tr!("Rarity"),
-        "Item Quantity" => tr!("Quantity"),
+        // The same words as the farm list under the tiles.
+        "Item Rarity" => tr!("Item rarity"),
+        "Item Quantity" => tr!("Item quantity"),
         "Monster Pack Size" | "Pack Size" => tr!("Pack size"),
         "Monster Rarity" => tr!("Monster rarity"),
         "Waystone Drop Chance" => tr!("Waystones"),
@@ -317,6 +318,7 @@ fn profile_pill(
     id: &'static str,
     symbol: &'static str,
     color: u32,
+    kind: &str,
     name: &str,
     others: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -334,6 +336,7 @@ fn profile_pill(
         .border_color(rgb(theme::border()))
         .text_size(px(11.))
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
+        .child(div().flex_none().text_color(rgb(theme::muted())).child(format!("{kind}:")))
         .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
         .when(others, |d| {
             d.cursor_pointer()
@@ -351,11 +354,11 @@ fn waystone(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
-        // Tier 1 is area level 65, one more per tier (Tier 16: 80).
-        Some(t) if (1..=16).contains(&t) => tr!("Waystone Tier {} · Area level {}", t, 64 + t),
         Some(t) => tr!("Waystone Tier {}", t),
         None => info.name.clone(),
     };
+    // Tier 1 is area level 65, one more per tier (Tier 16: 80).
+    let area = info.tier.filter(|t| (1..=16).contains(t)).map(|t| tr!("Area level {}", 64 + t));
     let mut card = div().flex().flex_col().gap(px(6.)).child(
         div()
             .flex()
@@ -374,7 +377,15 @@ fn waystone(
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(v.risk.title()),
             )
-            .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                    .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
+            )
             .when(info.corrupted, |d| {
                 d.child(
                     div()
@@ -596,6 +607,7 @@ impl Render for ItemPopup {
                             "ws-risk",
                             "☠",
                             theme::danger(),
+                            tr!("Risk"),
                             &m.profile,
                             risks > 1,
                             move |_, _, cx| st1.update(cx, |s, cx| s.next_map_profile(true, cx)),
@@ -604,6 +616,7 @@ impl Render for ItemPopup {
                             "ws-farm",
                             "★",
                             theme::gold(),
+                            tr!("Farm"),
                             &m.farm_profile,
                             farms > 1,
                             move |_, _, cx| st2.update(cx, |s, cx| s.next_map_profile(false, cx)),

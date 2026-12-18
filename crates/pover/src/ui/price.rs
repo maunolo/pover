@@ -1055,7 +1055,7 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
         foot = foot.child(tag(tr!("yours"), theme::accent()));
     }
     if let Some(fee) = l.fee {
-        foot = foot.child(small(tr!("gold fee {}", fee), theme::faint()));
+        foot = foot.child(small(tr!("gold fee {}", pover_core::trade::format_amount(fee as f64)), theme::faint()));
     }
     foot = foot.child(small(
         if pinned { tr!("click the listing again to close") } else { tr!("click the listing to keep it") },
@@ -1531,7 +1531,10 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             )
             .child(div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
                 // Over the item, the same size, so the listings under it stay where they are.
-                d.child(div().id("pc-preview").absolute().inset_0().overflow_y_scroll().child(card))
+                // Opaque to its bottom: nothing of the copied item (its totals) reads as the listing's.
+                d.child(
+                    div().id("pc-preview").absolute().inset_0().overflow_y_scroll().bg(rgb(theme::bg())).child(card),
+                )
             }))
             .children(lc.build_note.take());
     } else if let Some(card) = preview {
@@ -1582,8 +1585,15 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
             )
             .child(dot(status_color(l.status)))
             .child(div().flex_1().min_w(px(0.)).truncate().text_size(px(12.)).child(who))
-            .when(l.own, |d| d.child(tag(tr!("yours"), theme::accent())))
-            .when_some(l.ilvl, |d, lv| d.child(small(format!("i{lv}"), theme::faint())))
+            // Fixed columns, so every row lines up (yours or not).
+            .child(
+                div()
+                    .w(px(30.))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .children(l.ilvl.map(|lv| small(format!("i{lv}"), theme::faint()))),
+            )
             .when(l.corrupted, |d| d.child(small("corr.", theme::danger())))
             .child(
                 div()
@@ -1593,8 +1603,9 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
                     .justify_end()
                     .child(small(age_label(&l.indexed, now), theme::faint())),
             );
+        // The last column: who can take it ("yours" in place of how to buy it).
         line = if l.own {
-            line
+            line.child(tag(tr!("yours"), theme::accent()))
         } else if l.instant {
             line.child(chip(tr!("Instant"), theme::accent()).text_size(px(10.)))
         } else if let Some(w) = l.whisper.clone().filter(|_| l.status != SellerStatus::Offline) {

@@ -115,17 +115,19 @@ impl MainWindow {
             .filter(|s| query.is_empty() || s.name.to_lowercase().contains(&query))
             .collect();
 
+        let pasted = !self.query("rx-import", cx).trim().is_empty();
         let import = self.pages.regex_import.then(|| {
             let input = self.search_input("rx-import", tr!("Paste searches exported by Pover or Guia do Exilado"), cx);
             panel().child(section_title(tr!("Import searches"))).child(input).child(
                 div()
                     .flex()
                     .gap(px(6.))
-                    .child(primary_button(
+                    // Dimmed until something is pasted.
+                    .child(div().when(!pasted, |d| d.opacity(0.45)).child(primary_button(
                         "rx-imp-ok",
                         tr!("Import"),
                         cx.listener(|this, _, _, cx| this.import_searches(cx)),
-                    ))
+                    )))
                     .child(button(
                         "rx-imp-cancel",
                         tr!("Cancel"),

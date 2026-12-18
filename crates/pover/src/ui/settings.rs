@@ -3,7 +3,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    Modifiers, ModifiersChangedEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb,
+    Modifiers, ModifiersChangedEvent, ParentElement, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use pover_core::config::{Config, Hotkeys};
 use pover_core::hotkey::{self, Accelerator};
@@ -84,6 +84,7 @@ fn preset_name(id: &str) -> String {
 fn accent_name(name: &str) -> String {
     match name {
         "Teal" => tr!("Teal"),
+        "Amber" => tr!("Amber"),
         "Orange" => tr!("Orange"),
         "Violet" => tr!("Violet"),
         "Blue" => tr!("Blue"),
@@ -731,7 +732,7 @@ impl MainWindow {
                         flip(&st, |c| &mut c.stash.read_remnant),
                     ))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG has not said whether tools may read the screen."
+                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
                     )))
                     .child(
                         div()
@@ -905,7 +906,8 @@ impl MainWindow {
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(id, accent, cx)))
         }));
         let own = theme::palette(&preset, None).accent;
-        let swatch = |id: String, colour: u32, on: bool, label: String, pick: Option<u32>| {
+        // The swatches stay in one order; the theme's own colour carries a dot (first only when it isn't one of them).
+        let swatch = |id: String, colour: u32, on: bool, label: String, pick: Option<u32>, own_mark: bool| {
             let (st, preset) = (st.clone(), preset.clone());
             div()
                 .id(ElementId::Name(id.into()))
@@ -914,25 +916,35 @@ impl MainWindow {
                 .border_2()
                 .border_color(rgb(if on { theme::text() } else { theme::bg() }))
                 .bg(rgb(colour))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(own_mark, |d| d.child(div().size(px(6.)).rounded_full().bg(rgb(0x000000))))
                 .cursor_pointer()
                 .hover(|d| d.border_color(rgb(theme::muted())))
                 .tooltip(crate::ui::widgets::tip(vec![label.into()]))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.set_theme(&preset, pick, cx)))
         };
-        let mut swatches = div().flex().flex_wrap().items_center().gap(px(6.)).child(swatch(
-            "accent-own".into(),
-            own,
-            accent.is_none(),
-            tr!("The theme's own").into(),
-            None,
-        ));
-        for (name, colour) in theme::ACCENTS.iter().filter(|(_, c)| *c != own) {
+        let mut swatches = div().flex().flex_wrap().items_center().gap(px(6.));
+        if !theme::ACCENTS.iter().any(|(_, c)| *c == own) {
+            swatches = swatches.child(swatch(
+                "accent-own".into(),
+                own,
+                accent.is_none(),
+                tr!("The theme's own").into(),
+                None,
+                true,
+            ));
+        }
+        for (name, colour) in theme::ACCENTS.iter() {
+            let is_own = *colour == own;
             swatches = swatches.child(swatch(
                 format!("accent-{name}"),
                 *colour,
-                accent == Some(*colour),
-                accent_name(name),
-                Some(*colour),
+                if is_own { accent.is_none() || accent == Some(own) } else { accent == Some(*colour) },
+                if is_own { tr!("{} (the theme's own)", accent_name(name)) } else { accent_name(name) },
+                if is_own { None } else { Some(*colour) },
+                is_own,
             ));
         }
         let hex_field = self.field(
@@ -966,9 +978,13 @@ impl MainWindow {
                     // The accent in use, whichever way it was picked.
                     .child(
                         div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(theme::muted()))
+                            .child(div().size(px(10.)).rounded(px(2.)).bg(rgb(theme::accent())))
                             .child(tr!("now {}", theme::to_hex(theme::accent()))),
                     )
                     .when(accent.is_some(), |d| {
@@ -1023,31 +1039,36 @@ impl MainWindow {
             )));
 
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
+        // (Two sections share a row: the entry names both.)
         let sections: [&'static str; 9] = [
             tr!("Updates"),
             tr!("Appearance"),
             tr!("Language"),
             tr!("Game log"),
             tr!("Hotkeys"),
-            tr!("Campaign HUD"),
+            tr!("Campaign HUD & timer"),
             tr!("Build guide"),
-            tr!("Items & waystones"),
+            tr!("Items & window"),
             tr!("Price check"),
         ];
+        let current = self.pages.settings_section;
         let index = div().flex().flex_wrap().gap(px(4.)).children(sections.into_iter().enumerate().map(|(k, name)| {
+            let on = current == Some(k);
             div()
                 .id(("settings-index", k))
                 .px(px(8.))
                 .py(px(2.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(rgb(theme::border()))
+                .border_color(rgb(if on { theme::accent() } else { theme::border() }))
+                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                 .text_size(px(11.5))
-                .text_color(rgb(theme::muted()))
+                .text_color(rgb(if on { theme::accent() } else { theme::muted() }))
                 .cursor_pointer()
                 .hover(|d| d.text_color(rgb(theme::text())).border_color(rgb(theme::border_hi())))
                 .child(name)
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    this.pages.settings_section = Some(k);
                     this.pages.settings_scroll.scroll_to_top_of_item(k);
                     cx.notify();
                 }))

@@ -229,12 +229,12 @@ impl MainWindow {
             .when(r.now, |d| {
                 d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_l_2().border_color(rgb(theme::accent()))
             })
-            .child(div().w(px(18.)).flex_none().child(check_line(
+            .child(div().w(px(22.)).flex_none().child(check_line(
                 ("rw-check", i),
                 got,
                 "",
                 color,
-                13.,
+                18.,
                 move |_, _, cx| {
                     cx.stop_propagation();
                     state.update(cx, |s, cx| s.toggle_check(&key, cx))
@@ -245,8 +245,8 @@ impl MainWindow {
                     .w(px(130.))
                     .flex_none()
                     .truncate()
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
                     .child(b.place.clone()),
             )
             .child(div().w(px(56.)).flex_none().child(chip(kind_label(r.kind), color).text_size(px(10.))))
@@ -258,7 +258,7 @@ impl MainWindow {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(if got { theme::muted() } else { theme::text() }))
-                    .child(b.title.clone()),
+                    .child(pover_core::i18n::game_text(&b.title)),
             )
             .when(missed, |d| d.child(chip(tr!("Missed?"), theme::warn())))
             .when(r.now, |d| d.child(chip(tr!("Now"), theme::accent())))

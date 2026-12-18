@@ -521,14 +521,14 @@ impl MainWindow {
 
     /// No PoB found: where to get it, or which folder it's in.
     fn pob_setup(&mut self, cx: &mut Context<Self>) -> Div {
-        // The folder set in the settings, in the box once (to fix by hand).
+        let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
+        // The folder set in the settings, in the box once (to fix by hand); the box exists by now.
         if !self.pages.pob_dir_filled {
             self.pages.pob_dir_filled = true;
             if let Some(dir) = self.state.read(cx).config.pob.dir.clone() {
                 self.set_query("pob-dir", &dir.display().to_string(), cx);
             }
         }
-        let input = self.search_input("pob-dir", tr!("Path of Building's folder"), cx);
         let s = self.state.read(cx);
         // The folder the error is about, or none given: then Pover looked in the usual places.
         let error = match (s.pob.install_error.clone(), s.config.pob.dir.as_ref()) {
@@ -624,6 +624,13 @@ impl MainWindow {
                     }
                     if g.supports > 0 {
                         parts.push(supports(g.supports));
+                    }
+                    if g.unknown > 0 {
+                        parts.push(if g.unknown == 1 {
+                            tr!("1 gem Path of Building doesn't know").to_string()
+                        } else {
+                            tr!("{} gems Path of Building doesn't know", g.unknown)
+                        });
                     }
                     parts.join(" · ")
                 })
@@ -932,16 +939,30 @@ impl MainWindow {
             let busy_here = importing.as_deref() == Some(ch.name.as_str());
             let note = if busy_here { tr!("Importing…").to_string() } else { what };
             let name = ch.name.clone();
-            rows = rows.child(menu_row(
-                ("pob-character", i),
-                ch.name.clone(),
-                Some(note.into()),
-                this_build,
-                cx.listener(move |this, _, _, cx| {
-                    let name = name.clone();
-                    this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
-                }),
-            ));
+            // Two lines: the name, then class, level and league whole (a league name is long).
+            rows = rows.child(
+                div()
+                    .id(("pob-character", i))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .flex()
+                    .flex_col()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .when(this_build, |d| d.bg(gpui::rgba(theme::with_alpha(theme::accent(), 0.12))))
+                    .hover(|d| d.bg(rgb(theme::panel_hi())))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(if this_build { theme::accent_hi() } else { theme::text() }))
+                            .child(ch.name.clone()),
+                    )
+                    .child(small(note, if busy_here { theme::accent() } else { theme::faint() }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let name = name.clone();
+                        this.state.update(cx, |s, cx| s.pob_import_character(name, cx));
+                    })),
+            );
         }
         div()
             .flex()

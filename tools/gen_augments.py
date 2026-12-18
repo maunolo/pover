@@ -34,7 +34,9 @@ def kind_of(name: str) -> str:
 
 
 def text_of(fragment: str) -> str:
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
+    # The page fills the game's "an additional Arrow" template with a number: "1 additional Arrows".
+    return re.sub(r"\b1 additional (\w+?)s\b", r"an additional \1", text)
 
 
 def split_stats(effect: str) -> list[str]:

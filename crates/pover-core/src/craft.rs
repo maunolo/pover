@@ -37,6 +37,8 @@ pub const SUFFIX: u8 = 2;
 
 /// Samples drawn when the odds of a step can't be worked out exactly (Orb of Alchemy's four modifiers).
 const SAMPLES: usize = 4000;
+/// The Reforging Bench's draws are cheap: more of them, so equal chances read as equal.
+const REFORGE_SAMPLES: usize = 40_000;
 /// Item level from which a revealed desecrated modifier offers one of the Abyssal Lords' own.
 const LORD_LEVEL: u32 = 65;
 
@@ -2650,8 +2652,8 @@ impl CraftItem {
         }
         odds.exact = false;
         let mut rng = Rng::new(0x5eed);
-        let share = 1.0 / SAMPLES as f64;
-        for _ in 0..SAMPLES {
+        let share = 1.0 / REFORGE_SAMPLES as f64;
+        for _ in 0..REFORGE_SAMPLES {
             let Ok(it) = self.reforge(&mut rng) else { continue };
             let added: HashSet<usize> = marks.iter().filter_map(|&i| it.mods[i].def).collect();
             for id in &added {

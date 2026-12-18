@@ -89,10 +89,12 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    accent: 0xfb923c,
-    accent_hi: 0xfdba74,
-    accent_ink: 0x2b1102,
-    accent_dim: 0xc2410c,
+    // Amber rather than the game's orange: desecrated and unique lines stay apart from it.
+    accent: 0xf5a524,
+    accent_hi: 0xfcd34d,
+    accent_ink: 0x2b1a02,
+    accent_dim: 0xb45309,
+    warn: 0xff8f3f,
     ..SLATE
 };
 
@@ -146,8 +148,8 @@ const CONTRAST: Palette = Palette {
     panel: 0x0c0c0e,
     panel_hi: 0x17181b,
     raised: 0x2f3238,
-    border: 0x50545d,
-    border_hi: 0x7d828d,
+    border: 0x686d78,
+    border_hi: 0x9096a2,
     card: 0x08080a,
     text: 0xffffff,
     muted: 0xe3e7ed,
@@ -175,6 +177,7 @@ pub const PRESETS: &[Preset] = &[
 /// Accent colours offered next to the presets' own.
 pub const ACCENTS: &[(&str, u32)] = &[
     ("Teal", 0x2dd4bf),
+    ("Amber", 0xf5a524),
     ("Orange", 0xfb923c),
     ("Violet", 0xa78bfa),
     ("Blue", 0x60a5fa),
@@ -292,7 +295,7 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xfb923c);
+        assert_eq!(palette("ember", None).accent, 0xf5a524);
     }
 
     #[test]

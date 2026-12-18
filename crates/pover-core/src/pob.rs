@@ -909,6 +909,9 @@ pub struct SkillGroup {
     /// The support gems in it, enabled.
     #[serde(default)]
     pub supports: u32,
+    /// Gems in it Path of Building doesn't know (renamed or removed since the build was made): they add nothing.
+    #[serde(default)]
+    pub unknown: u32,
     /// A buff, aura or other persistent skill that doesn't deal damage itself.
     #[serde(default)]
     pub buff: bool,

@@ -295,6 +295,10 @@ impl Db {
         }
         let mut cfg: Config = serde_json::from_value(Value::Object(sections))?;
         cfg.trade.upgrade();
+        // The key as Windows names it ("CapsLock"; older versions wrote "Capslock").
+        if cfg.hotkeys.omnikey.eq_ignore_ascii_case("capslock") {
+            cfg.hotkeys.omnikey = "CapsLock".into();
+        }
         cfg.regex.saved = self.read_searches()?;
         self.read_profiles(&mut cfg.map_info)?;
         Ok(Some(cfg))

@@ -113,7 +113,14 @@ fn item_chip(item: &StepItem, pics: &Pics) -> Div {
             div()
                 .text_size(px(12.))
                 .text_color(rgb(if unique { crate::ui::inventory::rarity(&w) } else { theme::text() }))
-                .child(if unique { item.name.clone() } else { slot_name(&item.slot) }),
+                // Else its base ("Iron Ring"), and the slot only when the source doesn't name one.
+                .child(if unique {
+                    item.name.clone()
+                } else if !item.base.is_empty() {
+                    crate::ui::craft::game_name(&item.base)
+                } else {
+                    slot_name(&item.slot)
+                }),
         )
 }
 
@@ -183,12 +190,16 @@ fn wanted(g: &Guide, i: usize) -> Vec<Picture> {
     out
 }
 
-/// How many passives a step takes: the points of its tree as Path of Building draws it (the class's starts left out),
-/// else the nodes it adds.
-pub(crate) fn passive_count(s: &Pover, g: &Guide, i: usize) -> usize {
+/// The step's passives in the same words everywhere: "+6 points · +2 ascendancy" once Path of Building has drawn the
+/// tree, else "+8 passives"; `None` when it takes none.
+pub(crate) fn passive_text(s: &Pover, g: &Guide, i: usize) -> Option<String> {
     match passives(s, g, i) {
-        Some(p) => p.points + p.ascendancy,
-        None => bg::changes(i.checked_sub(1).map(|p| &g.steps[p]), &g.steps[i]).new_nodes.len(),
+        Some(p) if p.points + p.ascendancy == 0 => None,
+        Some(p) => Some(points_text(&p)),
+        None => {
+            let n = bg::changes(i.checked_sub(1).map(|p| &g.steps[p]), &g.steps[i]).new_nodes.len();
+            (n > 0).then(|| count(n, tr!("+1 passive"), tr!("+{} passives", n)))
+        }
     }
 }
 
@@ -223,7 +234,7 @@ fn step_card(
     compact: bool,
     pics: &Pics,
     p: Option<&StepPassives>,
-    next_passives: usize,
+    next_passives: Option<String>,
     state: &Entity<Pover>,
 ) -> Div {
     let steps = &g.steps;
@@ -413,9 +424,8 @@ fn step_card(
         }
         // The counts on a line of their own, under the gems (never one alone on a wrapped line).
         let mut counts = Vec::new();
-        if next_passives > 0 {
-            let n = next_passives;
-            counts.push(count(n, tr!("+1 passive"), tr!("+{} passives", n)));
+        if let Some(text) = next_passives {
+            counts.push(text);
         }
         if !nch.items.is_empty() {
             let n = nch.items.len();
@@ -687,7 +697,7 @@ impl Render for GuideCard {
         let pics = self.state.update(cx, |s, cx| s.small_pictures(&wanted(&g, i), cx));
         let s = self.state.read(cx);
         let p = passives(s, &g, i);
-        let next_passives = if i + 1 < g.steps.len() { passive_count(s, &g, i + 1) } else { 0 };
+        let next_passives = if i + 1 < g.steps.len() { passive_text(s, &g, i + 1) } else { None };
         let content = step_card(
             &g,
             i,

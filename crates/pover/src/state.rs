@@ -878,15 +878,13 @@ impl Pover {
                 bindings.push((Accelerator::key(b'Q' as u32), HotkeyAction::BuildStepPrev));
                 bindings.push((Accelerator::key(b'E' as u32), HotkeyAction::BuildStepNext));
             }
-            if let Some(menu) = &self.menu {
+            if self.menu.is_some() {
                 for n in 1..=9u8 {
                     bindings.push((Accelerator::key(0x30 + n as u32), HotkeyAction::MenuDigit(n)));
                 }
-                if menu.kind == MenuKind::Regex {
-                    bindings.push((Accelerator::key(0x26), HotkeyAction::MenuUp));
-                    bindings.push((Accelerator::key(0x28), HotkeyAction::MenuDown));
-                    bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
-                }
+                bindings.push((Accelerator::key(0x26), HotkeyAction::MenuUp));
+                bindings.push((Accelerator::key(0x28), HotkeyAction::MenuDown));
+                bindings.push((Accelerator::key(input::VK_RETURN), HotkeyAction::MenuEnter));
             }
             let guide_shown = self.guides.card.is_some() || self.guides.notice.is_some();
             if self.config.window.esc_menu

@@ -194,6 +194,42 @@ fn orbs(grade: Grade) -> [Action; 11] {
     ]
 }
 
+/// The currency can add a modifier, so repeating it until a target lands can end.
+fn adds_modifiers(a: &Action) -> bool {
+    !matches!(
+        a,
+        Action::Annulment
+            | Action::Divine
+            | Action::Fracturing
+            | Action::Sacrifice
+            | Action::Architect
+            | Action::Lock
+            | Action::Catalyst(_)
+            | Action::Flux(_)
+            | Action::Rune(_)
+            | Action::Reveal { .. }
+            | Action::Reroll(_)
+    )
+}
+
+/// A reason as the end of a sentence: "...here: only an Orb of Sacrifice...".
+fn lower_first(text: &str) -> String {
+    let mut c = text.chars();
+    match c.next() {
+        // Keep names ("Omen of...", "Exalted Orb...") as they are: only a plain first word is lowered.
+        Some(f)
+            if f.is_uppercase()
+                && text
+                    .split(' ')
+                    .next()
+                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This"].contains(&w)) =>
+        {
+            f.to_lowercase().chain(c).collect()
+        }
+        _ => text.to_string(),
+    }
+}
+
 /// Vaal currency from Atziri's Temple, for corrupted items.
 const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
 
@@ -1451,7 +1487,8 @@ impl MainWindow {
                 "craft-temple" => Some(Action::Sacrifice),
                 _ => None,
             };
-            c.odds_for = None;
+            // The odds of the currency picked, as a click on it shows them.
+            c.odds_for = c.selected.as_ref().and_then(OddsFor::of);
         }
         let version = s.version;
         c.session = Some(s);
@@ -1932,6 +1969,7 @@ impl MainWindow {
             Some(a) => {
                 let en = a.item_name(kind);
                 let (ten, until) = (a.clone(), a.clone());
+                let can_target = adds_modifiers(a);
                 // A mark goes on a modifier the player picks: nothing to repeat.
                 let repeat = (why(a).is_none() && !matches!(a, Action::Mark(..))).then(|| {
                     div()
@@ -1946,7 +1984,7 @@ impl MainWindow {
                             "×10",
                             cx.listener(move |this, _, _, cx| this.craft_repeat(ten.clone(), 10, false, cx)),
                         ))
-                        .when(has_targets, |d| {
+                        .when(has_targets && can_target, |d| {
                             d.child(button(
                                 "cr-repeat-targets",
                                 tr!("Until targets"),
@@ -2948,7 +2986,17 @@ impl MainWindow {
             let odds = item.odds(&action, &c.omens, &targets);
             c.odds = Some((key, odds));
         }
-        let odds = c.odds.as_ref().and_then(|(_, o)| o.clone());
+        // Counted odds carry the sampling's noise: whole percents (25%, not 24.1% and 25.8% for equal chances).
+        let odds = c.odds.as_ref().and_then(|(_, o)| o.clone()).map(|mut o| {
+            if !o.exact {
+                let round = |p: f64| if p >= 0.01 { (p * 100.0).round() / 100.0 } else { p };
+                o.any = round(o.any);
+                for p in o.per_mod.values_mut() {
+                    *p = round(*p);
+                }
+            }
+            o
+        });
         let targets = c.targets.clone();
         let open = c.hand.open.clone();
         let grade = c.grade;
@@ -2958,6 +3006,7 @@ impl MainWindow {
             (st.market.divine_by_name(&action.item_name(kind)), st.market.rates)
         };
 
+        let counted = craft::omens_used(&action, &omens, &item);
         let chooser = div()
             .flex()
             .flex_wrap()
@@ -2979,7 +3028,20 @@ impl MainWindow {
                     }),
                 )
                 .when(!ok, |d| d.opacity(0.5))
-            }));
+            }))
+            // The omens the odds count (only those this currency uses), kept together with their "with".
+            .when(!counted.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(4.))
+                        .pl(px(6.))
+                        .child(small(tr!("with"), theme::faint()))
+                        .children(counted.iter().map(|o| chip(game_name(o.name()), theme::info()))),
+                )
+            });
         let orb_name = action_label(&action, kind);
         let gold = |text: String| {
             div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::gold())).child(text)
@@ -2988,14 +3050,21 @@ impl MainWindow {
             // Why not, in the item's words ("Omen of Sinistral Exaltation: no room for a prefix").
             (None, _) => match item.check(&action, &omens) {
                 // The omens in play are named: one of them may be why ("no room for a prefix" with Sinistral).
-                Err(why) if !omens.is_empty() => {
-                    let names: Vec<String> = omens.iter().map(|o| game_name(o.name())).collect();
+                Err(why) if !counted.is_empty() => {
+                    let names: Vec<String> = counted.iter().map(|o| game_name(o.name())).collect();
                     small(
-                        tr!("{} can't be used on the item now: {} (with {})", orb_name, why, names.join(", ")),
+                        tr!(
+                            "{} can't be used on the item now: {} (with {})",
+                            orb_name,
+                            lower_first(&why),
+                            names.join(", ")
+                        ),
                         theme::warn(),
                     )
                 }
-                Err(why) => small(tr!("{} can't be used on the item now: {}", orb_name, why), theme::warn()),
+                Err(why) => {
+                    small(tr!("{} can't be used on the item now: {}", orb_name, lower_first(&why)), theme::warn())
+                }
                 Ok(()) => small(tr!("No odds to show for {} on this item.", orb_name), theme::muted()),
             },
             (Some(_), true) => {
@@ -3256,16 +3325,22 @@ impl MainWindow {
                         .rounded(px(3.))
                         .hover(|d| d.bg(rgba(theme::with_alpha(theme::panel_hi(), 0.8))))
                         .child(small(affix_tag(d.affix), theme::faint()).w(px(10.)).flex_none())
+                        // The source on a line of its own under the modifier: whole names, never cut.
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(px(0.))
-                                .text_size(px(12.))
-                                .text_color(rgb(if on_item { theme::faint() } else { ESSENCE }))
-                                .child(game_ranged(&d.text, pt).join(" / ")),
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(if on_item { theme::faint() } else { ESSENCE }))
+                                        .child(game_ranged(&d.text, pt).join(" / ")),
+                                )
+                                .when(!from.is_empty(), |c| c.child(small(from, theme::faint()))),
                         )
                         .when(on_item, |r| r.child(chip(tr!("on item"), theme::muted())))
-                        .child(small(from, theme::faint()).max_w(px(140.)).truncate().flex_none())
                         .child(add_button(Host::Craft, id, cx))
                         .tooltip(tip(lines)),
                 );
@@ -3283,7 +3358,7 @@ impl MainWindow {
             tr!("Open a group for its tiers: level, share of the group's weight and chance.")
         };
         let sampled_note = if reforge {
-            tr!("Counted over 4000 tries (several marks have too many ways to count).")
+            tr!("Counted over 40,000 tries (several marks have too many ways to count).")
         } else {
             tr!("Counted over 4000 tries (four modifiers have too many ways to count).")
         };
@@ -3303,7 +3378,7 @@ impl MainWindow {
                     d.child(chooser).child(summary)
                 } else {
                     let why = item.check(&action, &omens).err().unwrap_or_default();
-                    d.child(small(tr!("No odds to show here: {}", why), theme::muted()))
+                    d.child(small(tr!("No odds to show here: {}", lower_first(&why)), theme::muted()))
                 }
             })
             .when(sampled && any_usable, |d| d.child(small(sampled_note, theme::faint())))

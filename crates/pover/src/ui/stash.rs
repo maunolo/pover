@@ -49,11 +49,11 @@ fn tag(text: String, unit: &'static str, font: f32, best: bool) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(color))
         .child(text)
-        // The unit as large as the number, in its own colour: divines gold-tinted, exalts grey.
+        // The unit as large as the number: gold on the most valuable tags, grey on the others.
         .child(
             div()
                 .font_weight(FontWeight::NORMAL)
-                .text_color(rgb(if unit == "div" { 0xe8c77a } else { theme::muted() }))
+                .text_color(rgb(if best { 0xe8c77a } else { theme::muted() }))
                 .child(unit),
         )
 }

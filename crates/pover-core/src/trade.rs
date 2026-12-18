@@ -420,6 +420,24 @@ pub struct Toggle {
 }
 
 /// Short number: "35", "1.25", "0.4".
+/// [`format_number`] with a thousands separator, for reading (not for boxes the player types in): "145,356".
+pub fn format_amount(v: f64) -> String {
+    let s = format_number(v);
+    let (int, frac) = s.split_once('.').map_or((s.as_str(), None), |(i, f)| (i, Some(f)));
+    let (sign, digits) = int.strip_prefix('-').map_or(("", int), |d| ("-", d));
+    let mut out = String::new();
+    for (k, c) in digits.chars().enumerate() {
+        if k > 0 && (digits.len() - k) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    match frac {
+        Some(f) => format!("{sign}{out}.{f}"),
+        None => format!("{sign}{out}"),
+    }
+}
+
 pub fn format_number(v: f64) -> String {
     if v.fract() == 0.0 || v.abs() >= 100.0 {
         format!("{:.0}", v.round())
@@ -2789,5 +2807,19 @@ Item Level: 81
         assert_eq!((&f.target, f.value), (&Target::Stat("implicit.stat_2219129443".into()), Some(10.0)));
         assert!(!f.enabled);
         assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
+    }
+}
+
+#[cfg(test)]
+mod amount_tests {
+    use super::format_amount;
+
+    #[test]
+    fn amounts_have_thousands_separators() {
+        assert_eq!(format_amount(145356.0), "145,356");
+        assert_eq!(format_amount(1088.0), "1,088");
+        assert_eq!(format_amount(47.5), "47.5");
+        assert_eq!(format_amount(999.0), "999");
+        assert_eq!(format_amount(-1234567.0), "-1,234,567");
     }
 }

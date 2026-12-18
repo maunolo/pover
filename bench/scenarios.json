@@ -499,7 +499,21 @@
    "id": "settings",
    "group": "settings",
    "demo": "page:settings",
-   "note": "Settings page (whole)",
+   "note": "Settings page, top (Updates to Hotkeys); the index scrolls to each section",
+   "size": "1280x3000"
+  },
+  {
+   "id": "settings-hud",
+   "group": "settings",
+   "demo": "page:settings-hud",
+   "note": "Settings page scrolled down to Campaign HUD, Speedrun timer and Build guide",
+   "size": "1280x3000"
+  },
+  {
+   "id": "settings-price",
+   "group": "settings",
+   "demo": "page:settings-price",
+   "note": "Settings page scrolled down to Items & waystones, Window and Price check",
    "size": "1280x3000"
   },
   {

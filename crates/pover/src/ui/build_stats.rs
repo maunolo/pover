@@ -187,7 +187,7 @@ fn resist_color(v: f64) -> u32 {
 }
 
 /// The four resistances side by side, each with its change while something is tried.
-fn resists(n: Numbers) -> Div {
+fn resists(n: Numbers, ci: bool) -> Div {
     let mut row = div().flex().gap(px(4.));
     for (label, key, color) in [
         (tr!("Fire"), "FireResist", 0xe8775d),
@@ -197,6 +197,8 @@ fn resists(n: Numbers) -> Div {
     ] {
         let (was, now) = n.get(key);
         let moved = change(was, now, Change::Plain(signed), |v| format!("{}", v.round() as i64));
+        // Chaos Inoculation makes chaos damage harmless: its resistance is no warning.
+        let immune = ci && key == "ChaosResist";
         row = row.child(
             div()
                 .flex_1()
@@ -212,11 +214,19 @@ fn resists(n: Numbers) -> Div {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(now.map_or(theme::faint(), resist_color)))
-                        .child(now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())),
+                        .text_color(rgb(if immune { theme::muted() } else { now.map_or(theme::faint(), resist_color) }))
+                        .child(if immune {
+                            tr!("Immune").to_string()
+                        } else {
+                            now.map(|v| format!("{}", v.round() as i64)).unwrap_or_else(|| "—".into())
+                        }),
                 )
-                .child(div().text_size(px(10.)).text_color(rgb(color)).child(label))
-                .when_some(moved.filter(|_| n.trying()), |d, (t, c)| {
+                .child(div().text_size(px(10.)).text_color(rgb(color)).child(if immune {
+                    tr!("Chaos (CI)").to_string()
+                } else {
+                    label.to_string()
+                }))
+                .when_some(moved.filter(|_| n.trying() && !immune), |d, (t, c)| {
                     d.child(div().font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(c)).child(t))
                 }),
         );
@@ -387,6 +397,6 @@ pub(crate) fn stats_column(
             )
             .filter(|_| boss.now.get("EffectiveBlockChance").is_some_and(|v| v > 0.)),
         )
-        .child(div().pt(px(3.)).child(resists(boss)));
+        .child(div().pt(px(3.)).child(resists(boss, ci)));
     col.child(offence).child(defence)
 }
