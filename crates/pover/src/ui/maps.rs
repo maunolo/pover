@@ -1009,11 +1009,9 @@ impl MainWindow {
                                 )))
                             }),
                     )
-                    .child(
-                        div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                            "In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up."
-                        )),
-                    )
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                        "In the stash, the map device or at a vendor: Ctrl+F and paste. Waystones that match light up."
+                    )))
                 })
                 .child(div().flex().child(if empty {
                     button("s-copy", tr!("Copy search"), |_, _, _| {}).into_any_element()
@@ -1046,7 +1044,7 @@ impl MainWindow {
             .flex_col()
             .gap(px(8.))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash or map device search (Ctrl+F, Ctrl+V), or save it."
+                "Built from your waystone profiles: rate the modifiers in Maps → Profiles. Copy and paste in the stash, map device or vendor search (Ctrl+F, Ctrl+V), or save it."
             )))
             .child(self.waystone_search(Some(save), cx))
     }

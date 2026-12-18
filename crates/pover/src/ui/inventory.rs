@@ -147,9 +147,12 @@ pub(crate) fn slot_box(
     let inner: AnyElement = match (file, item, icon) {
         (Some(f), _, _) => img(f).size_full().object_fit(ObjectFit::Contain).into_any_element(),
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
-        (None, None, Some(p)) => {
-            svg().path(p).size(px(side * 0.5)).text_color(rgb(theme::border_hi())).into_any_element()
-        }
+        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item).
+        (None, None, Some(p)) => svg()
+            .path(p)
+            .size(px(side * 0.5))
+            .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
+            .into_any_element(),
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
             div().text_size(px(10.)).text_color(rgb(theme::faint())).child(slot.to_string()).into_any_element()

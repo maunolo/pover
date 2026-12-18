@@ -629,13 +629,22 @@ fn chance_text(p: f64) -> String {
 
 /// A currency's picture, or a few letters of its name.
 fn icon(file: Option<PathBuf>, en: &str, size: f32) -> AnyElement {
+    icon_in(file, en, size, false)
+}
+
+/// The icon, grey when `grey` (a currency the item can't take: a red mark only dimmed still reads as usable).
+fn icon_in(file: Option<PathBuf>, en: &str, size: f32, grey: bool) -> AnyElement {
     let letters = SharedString::from(initials(en));
     let fallback =
         move || div().text_size(px(10.)).text_color(rgb(theme::muted())).child(letters.clone()).into_any_element();
     match file {
-        Some(f) => {
-            img(f).size(px(size)).flex_none().object_fit(ObjectFit::Contain).with_fallback(fallback).into_any_element()
-        }
+        Some(f) => img(f)
+            .size(px(size))
+            .flex_none()
+            .object_fit(ObjectFit::Contain)
+            .grayscale(grey)
+            .with_fallback(fallback)
+            .into_any_element(),
         None => fallback(),
     }
 }
@@ -1878,7 +1887,7 @@ impl MainWindow {
             }))
             .cursor_pointer()
             .hover(|s| s.border_color(rgb(theme::accent_dim())))
-            .child(div().when(!usable, |d| d.opacity(0.35)).child(icon(file, &en, SLOT_ICON)))
+            .child(div().when(!usable, |d| d.opacity(0.35)).child(icon_in(file, &en, SLOT_ICON, !usable)))
             .tooltip(tip(lines))
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 window.focus(&this.focus);
@@ -2637,9 +2646,10 @@ impl MainWindow {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .child(div().w(px(54.)).flex_none().child(input))
-                    .child(small(range_text(r), theme::faint()))
+                    // In brackets, apart from the field: it never reads as part of the typed value.
+                    .child(small(format!("({})", range_text(r)), theme::faint()))
             });
             body = body.child(prop_row(
                 tr!("Values"),
@@ -3386,7 +3396,11 @@ impl MainWindow {
                     d.child(chooser).child(summary)
                 } else {
                     let why = item.check(&action, &omens).err().unwrap_or_default();
-                    d.child(small(tr!("No odds to show here: {}", lower_first(&why)), theme::muted()))
+                    // The + of each tier still puts it on by hand (the simulator's own edit, not a currency).
+                    d.child(small(
+                        tr!("No odds to show here: {} The + still puts a modifier on by hand.", lower_first(&why)),
+                        theme::muted(),
+                    ))
                 }
             })
             .when(sampled && any_usable, |d| d.child(small(sampled_note, theme::faint())))

@@ -272,9 +272,10 @@ impl MainWindow {
             .when(too_long, |d| {
                 d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!("Too long")))
             })
-            .child(
-                div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(kind_label(view)),
-            )
+            .child(div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(
+                // A copy of a ready-made search (with its icon) says so, not "Typed".
+                if view == RegexView::Library && entry_of(s).is_some() { tr!("Ready-made") } else { kind_label(view) },
+            ))
             .child(button(
                 ElementId::Name(format!("rx-copy:{id}").into()),
                 tr!("Copy"),

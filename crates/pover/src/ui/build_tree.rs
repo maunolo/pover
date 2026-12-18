@@ -1047,12 +1047,16 @@ impl MainWindow {
             Some(Ok(t)) => {
                 let c = &t.compare;
                 let cell = |label: String, (v, color): (String, u32), first: bool| {
+                    // Padded, its label centred and wrapped: a long one ("Boss damage per use") keeps off the borders.
                     div()
                         .flex_1()
+                        .min_w(px(0.))
                         .py(px(6.))
+                        .px(px(6.))
                         .flex()
                         .flex_col()
                         .items_center()
+                        .text_center()
                         .when(!first, |d| d.border_l_1().border_color(rgb(theme::border())))
                         .child(
                             div()

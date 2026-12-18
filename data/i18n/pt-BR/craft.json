@@ -214,7 +214,7 @@
   "{} can't be used on the item now: {}": "{} não pode ser usado no item agora: {}",
   "No odds to show for {} on this item.": "Sem chances para mostrar de {} neste item.",
   "{}: twice corrupted, only an Orb of Sacrifice changes it now": "{}: {g:twice_corrupted:l}, agora só um Orbe do Sacrifício o muda",
-  "No odds to show here: {}": "Sem chances a mostrar aqui: {}",
+  "No odds to show here: {} The + still puts a modifier on by hand.": "Sem chances a mostrar aqui: {} O + ainda coloca um modificador à mão.",
   "{} can't be used on the item now: {} (with {})": "{} não pode ser usado no item agora: {} (com {})",
   "with": "com"
 }

@@ -1632,16 +1632,18 @@ fn listings(p: &PriceCheck, st: &Entity<Pover>) -> Div {
                     .justify_end()
                     .child(small(age_label(&l.indexed, now), theme::faint())),
             );
-        // The last column: who can take it ("yours" in place of how to buy it).
-        line = if l.own {
-            line.child(tag(tr!("yours"), theme::accent()))
+        // The last column: who can take it ("yours" in place of how to buy it). A fixed width, so the item level
+        // and age columns line up on every row whatever the badge.
+        let last: gpui::AnyElement = if l.own {
+            tag(tr!("yours"), theme::accent()).into_any_element()
         } else if l.instant {
-            line.child(chip(tr!("Instant"), theme::accent()).text_size(px(10.)))
+            chip(tr!("Instant"), theme::accent()).text_size(px(10.)).into_any_element()
         } else if let Some(w) = l.whisper.clone().filter(|_| l.status != SellerStatus::Offline) {
-            line.child(button(("pc-w", i), tr!("Whisper"), whisper(st, w)))
+            button(("pc-w", i), tr!("Whisper"), whisper(st, w)).into_any_element()
         } else {
-            line.child(small("offline", theme::faint()))
+            small("offline", theme::faint()).into_any_element()
         };
+        line = line.child(div().w(px(64.)).flex_none().flex().justify_end().child(last));
         line = line
             .when(open, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
             .on_click(view(st, move |p| {

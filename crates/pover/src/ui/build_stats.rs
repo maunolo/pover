@@ -12,7 +12,7 @@ use crate::ui::build::{boss_label, delta, speed_label};
 use crate::ui::widgets::{button, section_title};
 
 /// The width of the stats column.
-pub const WIDTH: f32 = 236.;
+pub const WIDTH: f32 = 260.;
 
 /// Something tried, shown in the stats as a change: what it is ("Trying in your gloves"), its name, and the
 /// build's numbers before and after.
@@ -162,7 +162,7 @@ fn line(
             // A fixed, right-aligned value column: values stay put when the changes appear beside them.
             .child(
                 div()
-                    .w(px(54.))
+                    .w(px(48.))
                     .flex_none()
                     .flex()
                     .justify_end()
@@ -177,7 +177,7 @@ fn line(
                 // Wide enough for "+20.0 pts": a change never runs into its value.
                 d.child(
                     div()
-                        .w(px(62.))
+                        .w(px(60.))
                         .flex_none()
                         .whitespace_nowrap()
                         .flex()
@@ -387,11 +387,7 @@ pub(crate) fn stats_column(
         |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::Plain(signed));
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
-    let life = if ci {
-        plain(tr!("Life (Chaos Inoculation)"), "Life", theme::muted())
-    } else {
-        plain(tr!("Life"), "Life", 0xe05d5d)
-    };
+    let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
     let defence = card(tr!("Defence"), None)
         .children(life)
         .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))

@@ -70,7 +70,7 @@
   "</> See the search": "</> Ver a busca",
   "Nothing to search yet…": "Nada para buscar ainda…",
   "Left out (no unique text, or over the limit): {}.": "Ficaram de fora (sem texto único ou acima do limite): {}.",
-  "In the stash or at a vendor: Ctrl+F and paste. Waystones that match light up.": "No stash ou no vendedor: Ctrl+F e cole. As {g:waystone:pl:l} que batem com a busca acendem.",
+  "In the stash, the map device or at a vendor: Ctrl+F and paste. Waystones that match light up.": "No baú, no dispositivo de mapas ou no vendedor: Ctrl+F e cole. As {g:waystone:pl:l} que batem com a busca acendem.",
   "Copy search": "Copiar busca",
   "Search map or boss…": "Buscar mapa ou chefe…",
   "No fixed boss": "Sem chefe fixo",

@@ -1143,7 +1143,14 @@ impl MainWindow {
         self.pages.guide.step = (page != "guide-empty").then_some(2);
         if page == "guide-new" {
             self.pages.guide.step = None;
-            self.state.update(cx, |s, cx| s.guide_start_over(cx));
+            // Once the log is read (as a player presses it): the character left behind is then known by name, and
+            // the log's own level-ups of it are ignored.
+            let state = self.state.clone();
+            cx.spawn(async move |_, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                let _ = state.update(cx, |s, cx| s.guide_start_over(cx));
+            })
+            .detach();
         }
         if page == "guide-unique" {
             self.pages.guide.item = Some((2, "Boots".into()));
