@@ -521,7 +521,7 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
                 .child(
                     div()
                         .flex_1()
-                        .child(tile("t-coe", "⚒", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
+                        .child(tile("t-coe", "↗", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
                 ),
         )
 }

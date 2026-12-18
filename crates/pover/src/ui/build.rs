@@ -1104,10 +1104,14 @@ impl MainWindow {
             if g.skills.len() > 1 {
                 for (i, name) in g.skills.iter().enumerate() {
                     let n = i as u32 + 1;
+                    // A name the group has twice (a skill and the copy a support or item grants) is numbered, so
+                    // the two rows can be told apart: "Living Lightning", "Living Lightning (2)".
+                    let seen = g.skills[..i].iter().filter(|x| *x == name).count();
+                    let label = if seen > 0 { format!("{name} ({})", seen + 1) } else { name.clone() };
                     list = list.child(
                         menu_row(
                             ("pob-skill", g.index as usize * 100 + i),
-                            name.clone(),
+                            label,
                             None,
                             on && g.active == n,
                             cx.listener(move |this, _, _, cx| {
