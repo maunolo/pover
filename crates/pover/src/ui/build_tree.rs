@@ -1416,6 +1416,9 @@ impl MainWindow {
         h: f32,
         cx: &mut Context<Self>,
     ) -> Div {
+        // The buttons sit on a strip under the drawing (over it they hid passives): the drawing gives up its height.
+        const STRIP: f32 = 34.;
+        let h = (h - STRIP).max(80.);
         let v = &mut self.pages.guide.tree;
         v.size = (w, h);
         v.shown = Some((drawing.clone(), now.clone(), !art.is_empty()));
@@ -1482,17 +1485,11 @@ impl MainWindow {
         };
         let buttons = div()
             .id("guide-tree-buttons")
-            .absolute()
-            .right(px(6.))
-            .bottom(px(6.))
+            .h(px(STRIP))
             .flex()
+            .items_center()
+            .justify_end()
             .gap(px(4.))
-            // On a strip of their own: no passive shows between the buttons.
-            .p(px(3.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(rgb(theme::border()))
-            .bg(rgb(theme::panel()))
             .child(button("guide-tree-in", "+", tr!("Closer").into(), |v| v.zoom(1.5, None)))
             .child(button("guide-tree-out", "−", tr!("Further").into(), |v| v.zoom(1. / 1.5, None)))
             .child(button("guide-tree-new", "◎", tr!("This step's passives").into(), |v| v.show(Frame::Planned)))
@@ -1572,9 +1569,8 @@ impl MainWindow {
                 }
             }))
             .child(canvas)
-            .children(tooltip)
-            .child(buttons);
-        div().w(px(w)).child(body)
+            .children(tooltip);
+        div().w(px(w)).flex().flex_col().child(body).child(buttons)
     }
 }
 

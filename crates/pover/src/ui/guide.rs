@@ -1308,7 +1308,9 @@ impl MainWindow {
                             .items_center()
                             .gap(px(6.))
                             .child(small(sub, theme::muted()))
-                            .child(small(tr!("· Starts at level"), theme::muted()))
+                            // The dot its own piece: the row's gap on both sides of it, never two spaces on one.
+                            .child(small("·", theme::faint()))
+                            .child(small(tr!("Starts at level"), theme::muted()))
                             // A box to type in, said so (a pencil beside it): it read as a plain value, and it's
                             // what moves the guide on to this step.
                             .child(
@@ -1322,7 +1324,7 @@ impl MainWindow {
                                             .into(),
                                     ]))
                                     .child(div().w(px(48.)).child(input))
-                                    .child(small("✎", theme::muted()).ml(px(10.))),
+                                    .child(small("✎", theme::muted())),
                             )
                             .children(from)
                             .children(reset),

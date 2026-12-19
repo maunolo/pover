@@ -1331,7 +1331,14 @@ impl MainWindow {
                     ))
                     .when(!hud_on, |d| {
                         let on = st.clone();
-                        d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(crate::ui::widgets::link(
+                        // The switch keeps its setting while the HUD is off: said in words, so "on" can't read as
+                        // "showing now".
+                        let why = if c.hud_line {
+                            tr!("Kept on: it shows once the Campaign HUD is on")
+                        } else {
+                            tr!("The Campaign HUD is off")
+                        };
+                        d.child(small(why, theme::warn())).child(crate::ui::widgets::link(
                             "bg-hud-on",
                             tr!("Turn it on"),
                             move |_, _, cx| {

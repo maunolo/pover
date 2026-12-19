@@ -548,6 +548,21 @@ pub fn regex_text(text: &str) -> Div {
     div().flex().flex_wrap().children(regex_pieces(text).into_iter().map(|p| div().whitespace_nowrap().child(p)))
 }
 
+/// A search shown term by term: each quoted term starts its own line, and a term too long for one line goes on
+/// indented, so a line that breaks after an "or" (`|`) reads as the same term going on, not a new one.
+pub fn regex_term_lines(text: &str) -> Div {
+    div().flex().flex_col().children(crate::ui::library::regex_terms(text).into_iter().map(|term| {
+        let pieces = regex_pieces(&term);
+        // Hanging indent: the row is indented and its first piece pulled back, so only the lines after it sit in.
+        div().flex().flex_wrap().pl(px(14.)).children(
+            pieces
+                .into_iter()
+                .enumerate()
+                .map(|(i, p)| div().whitespace_nowrap().when(i == 0, |d| d.ml(px(-14.))).child(p)),
+        )
+    }))
+}
+
 /// One line cut with "…" where it runs out of room. GPUI's `truncate()` measures a no-wrap text once, before its
 /// width is known, and keeps that size: in a shrinking flex column the text is then clipped mid-word with no "…".
 /// A one-line clamp is measured again at the width it gets, so the "…" shows.

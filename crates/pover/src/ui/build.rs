@@ -1225,7 +1225,16 @@ impl MainWindow {
             );
             if g.skills.len() > 1 {
                 // A name the group has twice is told apart: "Living Lightning (attack)", "Living Lightning (spell)".
-                for (i, label) in g.skill_labels().into_iter().enumerate() {
+                // Parts of one name side by side ("Living Bolt (attack)", "Living Bolt (spell)"), names in the order
+                // they first come; each keeps its own number for the selection.
+                let mut labelled: Vec<(usize, String)> = g.skill_labels().into_iter().enumerate().collect();
+                let name_of = |l: &str| l.rsplit_once(" (").map_or(l, |(n, _)| n).to_string();
+                let first: Vec<String> = labelled.iter().map(|(_, l)| name_of(l)).collect();
+                labelled.sort_by_key(|(i, l)| {
+                    let name = name_of(l);
+                    (first.iter().position(|f| *f == name).unwrap_or(*i), *i)
+                });
+                for (i, label) in labelled {
                     let n = i as u32 + 1;
                     list = list.child(
                         menu_row(

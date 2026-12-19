@@ -160,9 +160,12 @@ fn card(title: impl Into<SharedString>, note: Option<&str>) -> Div {
 }
 
 /// A big number (the DPS, the hit) and what it is; when something is tried, the old value and the change under it.
-fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
+/// `beside_big`: a small figure next to a big one (the boss card) shares its line, so both numbers stand on one
+/// baseline: the same line height, and the smaller text lowered by the difference of their ascents.
+fn figure(label: &str, n: Numbers, key: &str, big: bool, beside_big: bool) -> Div {
     let (was, now) = n.get(key);
     let moved = change(was, now, Change::Ratio, whole);
+    let size = if big { 22. } else { 15. };
     div()
         .flex()
         .flex_col()
@@ -171,7 +174,9 @@ fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
         .child(
             div()
                 .font_family(theme::FONT_MONO)
-                .text_size(px(if big { 22. } else { 15. }))
+                .when(big || beside_big, |d| d.line_height(px(28.)))
+                .when(beside_big && !big, |d| d.pt(px(0.36 * (22. - 15.))))
+                .text_size(px(size))
                 .font_weight(if big { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
                 .text_color(rgb(theme::text()))
                 .child(now.map(whole).unwrap_or_else(|| "—".into())),
@@ -426,8 +431,8 @@ pub(crate) fn stats_column(
             .flex()
             .items_start()
             .gap(px(14.))
-            .child(figure(tr!("DPS"), boss, "Dps", true))
-            .child(figure(second, boss, second_key, false)),
+            .child(figure(tr!("DPS"), boss, "Dps", true, false))
+            .child(figure(second, boss, second_key, false, true)),
     );
     if summary.per_use {
         boss_card = boss_card.child(small(tr!("Per use: one hit or cast · DPS: non-stop"), theme::faint()));
@@ -438,8 +443,8 @@ pub(crate) fn stats_column(
                 .flex()
                 .gap(px(14.))
                 // The same order as the boss card above.
-                .child(figure(tr!("DPS"), map, "Dps", false))
-                .child(figure(second, map, second_key, false)),
+                .child(figure(tr!("DPS"), map, "Dps", false, false))
+                .child(figure(second, map, second_key, false, false)),
         ),
     );
 
@@ -478,7 +483,7 @@ pub(crate) fn stats_column(
                     // miss can't crit. Said under the line, and whole on hover.
                     let higher = effective.1.zip(crit.1).is_some_and(|(e, c)| e > c);
                     let note = if higher {
-                        tr!("lucky crits rolled twice, × chance to hit")
+                        tr!("crit chance rolled twice (lucky) × chance to hit")
                     } else {
                         tr!("crit chance × chance to hit")
                     };

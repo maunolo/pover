@@ -489,7 +489,9 @@ impl MainWindow {
                         .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Record"))),
                 )
                 .child(div().h(px(140.)).flex().items_end().justify_around().children(bars.iter().map(|r| {
+                    // Every act's slot the same width (two bars), whatever is drawn in it, so the acts stay evenly spaced.
                     div()
+                        .min_w(px(90.))
                         .flex()
                         .flex_col()
                         .items_center()
@@ -499,13 +501,17 @@ impl MainWindow {
                                 .flex()
                                 .items_end()
                                 .gap(px(2.))
-                                .child(bar(
-                                    r.secs,
-                                    theme::with_alpha(theme::accent(), 1.0),
-                                    theme::text(),
-                                    Some(r.act) == live_act,
-                                ))
-                                .child(bar(r.rec, record_color, theme::muted(), false)),
+                                // Only the bars there are: an act with the record alone (not reached in this run) has
+                                // its label and difference centred under that one bar, not under an empty slot beside it.
+                                .when(r.secs > 0.0, |d| {
+                                    d.child(bar(
+                                        r.secs,
+                                        theme::with_alpha(theme::accent(), 1.0),
+                                        theme::text(),
+                                        Some(r.act) == live_act,
+                                    ))
+                                })
+                                .when(r.rec > 0.0, |d| d.child(bar(r.rec, record_color, theme::muted(), false))),
                         )
                         .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", r.act)))
                         // The difference itself, under each act: what a runner looks for, too small to see in bars.

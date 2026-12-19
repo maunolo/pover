@@ -1144,10 +1144,12 @@ impl MainWindow {
                 .items_baseline()
                 .gap(px(8.))
                 .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(heading))
-                .child(small(tr!("{} tiers", list.tiers.len()), theme::faint()))
                 // Said once here, not on every tier: the name beside a tier is its look in game, on one of its bases
-                // (an example, so a move doesn't read as a rename).
-                .child(small(tr!("· each tier shown as it looks in game, on one of its bases"), theme::faint())),
+                // (an example, so a move doesn't read as a rename). One text, so the dot has one space each side.
+                .child(small(
+                    tr!("{} tiers · each tier shown as it looks in game, on one of its bases", list.tiers.len()),
+                    theme::faint(),
+                )),
         );
         if let Some((l, base, _)) = &self.pages.loot_pick
             && *l == list.list

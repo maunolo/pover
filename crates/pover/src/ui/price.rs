@@ -1801,6 +1801,12 @@ fn spread_control(p: &PriceCheck, st: &Entity<Pover>) -> Div {
     )
 }
 
+/// How many listings the estimate's count stands for: the trade site's total, less the player's own found among
+/// them (the estimate leaves those out). "10000+" stays as it is: the site stops counting there.
+fn others_listed(total: u32, own: usize) -> u32 {
+    if total >= 10_000 { total } else { total.saturating_sub(own as u32) }
+}
+
 /// The estimate from the listings, the Search button and the trade site link.
 fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let changed = p.dirty && p.phase != Phase::Searching;
@@ -1821,8 +1827,10 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     };
     let mut value = None;
     let mut sub: Vec<Div> = Vec::new();
+    // The player's own listings found: left out of the estimate, and so of the count beside it.
+    let own = p.listings.iter().filter(|l| l.own).count();
     if let Some(r) = p.result.as_ref().filter(|_| p.phase == Phase::Done) {
-        let listed = match r.total {
+        let listed = match others_listed(r.total, own) {
             10_000.. => tr!("10000+ listed").to_string(),
             1 => tr!("1 listed").to_string(),
             n => tr!("{} listed", n),
@@ -1889,8 +1897,9 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         );
     }
     let private = p.phase == Phase::Private;
-    if p.phase == Phase::Done && p.listings.iter().any(|l| l.own) && !changed {
-        sub.push(small(tr!("your listings left out"), theme::accent()));
+    if p.phase == Phase::Done && own > 0 && !changed {
+        let note = if own == 1 { tr!("1 of yours left out").to_string() } else { tr!("{} of yours left out", own) };
+        sub.push(small(note, theme::accent()));
     }
     if changed && !private {
         sub = vec![small(tr!("Search again to update the estimate."), theme::muted())];
@@ -1988,8 +1997,8 @@ fn tool_chip(
 
 /// A square of the options toolbar holding an icon, ringed in `ring` when it filters something.
 ///
-/// `label`: a short word after the icon while it narrows the search ("Rare", "Not corrupted"), so the state reads
-/// without a hover; the icon alone at its default.
+/// `label`: the state in a few words after the icon ("Any rarity", "Rare", "Not corrupted"), so it reads without a
+/// hover; `None` for the icon alone.
 fn icon_toggle(
     id: &'static str,
     ring: Option<u32>,
@@ -2070,12 +2079,15 @@ fn rarity_toggle(q: &pover_core::trade::PriceQuery, item_unique: bool, st: &Enti
             q.next_rarity(item_unique);
         }
     }));
-    // The rarity in words once it narrows the search ("Rare"), in its colour.
-    let label = ring.and(shown).map(|(en, _)| {
-        let w = i18n::game_word(&en.to_lowercase());
-        let mut c = w.chars();
-        let word: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
-        SharedString::from(word)
+    // The rarity in words ("Rare"), in its colour once it narrows the search; "Any rarity" at the default.
+    let label = Some(match (q.rarity, shown) {
+        (_, Some((en, _))) => {
+            let w = i18n::game_word(&en.to_lowercase());
+            let mut c = w.chars();
+            SharedString::from(c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default())
+        }
+        (Some("nonunique"), None) => tr!("Not unique").into(),
+        _ => tr!("Any rarity").into(),
     });
     icon_toggle("pc-rarity", ring, icon, label, vec![now, then], click)
 }
@@ -2136,7 +2148,7 @@ fn corrupted_toggle(state: Option<bool>, pic: Option<std::path::PathBuf>, st: &E
         }
     });
     let label: Option<SharedString> = match state {
-        None => None,
+        None => Some(tr!("Corrupted: any").into()),
         Some(true) => Some(tr!("Corrupted").into()),
         Some(false) => Some(tr!("Not corrupted").into()),
     };
@@ -2158,22 +2170,24 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     // A private league's reason is in the estimate card.
     view = view.children(phase_line(p, st, false).filter(|_| p.phase != Phase::Private));
 
-    // ---- the search's options: one toolbar, all in view (icons for the rarity and the corrupted state, short chips
-    // for the listings), the build's chip at its end. Outlined in the accent: set to other than the default.
-    let mut bar = div().flex().flex_wrap().items_center().gap(px(4.));
+    // ---- the search's options, all in view, in two rows that keep their place in every state: what the item is
+    // (rarity, corrupted, quality, its states; the build's chip at the end), then which listings count (sellers, age,
+    // currency). Outlined in the accent: set to other than the default.
+    let row_label = |t: String| div().w(px(52.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t);
+    let mut bar = div().flex().flex_wrap().items_center().gap(px(4.)).child(row_label(tr!("Item").to_string()));
+    let mut sellers = div().flex().flex_wrap().items_center().gap(px(4.)).child(row_label(tr!("Listings").to_string()));
     let item_unique = p.item.rarity == "Unique";
     if q.rarity.is_some() || item_unique {
         bar = bar.child(rarity_toggle(q, item_unique, st));
     }
     bar = bar.child(corrupted_toggle(q.corrupted, lc.vaal_pic.clone(), st));
-    bar = bar.child(div().w(px(1.)).h(px(16.)).mx(px(2.)).bg(rgb(theme::border())));
     let status_short = match p.status {
         ListingStatus::Securable => tr!("Instant"),
         ListingStatus::Available => tr!("Instant + online"),
         ListingStatus::Online => tr!("In person"),
         ListingStatus::Any => tr!("Any seller"),
     };
-    bar = bar.child(tool_chip(
+    sellers = sellers.child(tool_chip(
         "pc-status",
         status_short.to_string(),
         p.status != ListingStatus::default(),
@@ -2191,7 +2205,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ListedWithin::TwoWeeks => tr!("2 weeks"),
         ListedWithin::Month => tr!("1 month"),
     };
-    bar = bar.child(tool_chip(
+    sellers = sellers.child(tool_chip(
         "pc-listed",
         age_short.to_string(),
         p.listed != ListedWithin::AnyTime,
@@ -2208,7 +2222,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         PricedIn::Divine => tr!("div only"),
         PricedIn::Chaos => tr!("chaos only"),
     };
-    bar = bar.child(tool_chip(
+    sellers = sellers.child(tool_chip(
         "pc-priced",
         priced_short.to_string(),
         p.priced != PricedIn::Any,
@@ -2257,7 +2271,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ));
     }
     bar = bar.child(div().flex_1()).children(lc.pob_chip.take());
-    view = view.child(bar);
+    view = view.child(div().flex().flex_col().gap(px(4.)).child(bar).child(sellers));
     view = view.children(lc.pob_panel.take());
 
     if q.unique_choices.len() > 1 {
@@ -3009,5 +3023,19 @@ impl Render for PricePopup {
             ))
             .child(body);
         overlay::fit(&self.slot, content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::others_listed;
+
+    #[test]
+    fn the_count_leaves_out_the_players_own_listings() {
+        assert_eq!(others_listed(3277, 1), 3276);
+        assert_eq!(others_listed(3277, 0), 3277);
+        assert_eq!(others_listed(1, 1), 0);
+        // The site stops counting at 10000: nothing to take away from "10000+".
+        assert_eq!(others_listed(10_000, 2), 10_000);
     }
 }

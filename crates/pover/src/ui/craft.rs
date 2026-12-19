@@ -3442,9 +3442,19 @@ impl MainWindow {
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).children(game_ranged(&d.text, pt)))
+                        // The lord's name goes under the modifier in small text, so it never squeezes the line.
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(div().text_size(px(12.)).children(game_ranged(&d.text, pt)))
+                                .when(!lord.is_empty(), |c| {
+                                    c.child(div().text_size(px(10.)).text_color(rgb(desecrated())).child(lord))
+                                }),
+                        )
                         .when(targets.contains(&id), |r| r.child(chip("★", theme::gold()).flex_none()))
-                        .when(!lord.is_empty(), |r| r.child(chip(lord, desecrated()).flex_none()))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.craft_apply(Action::Reveal { at: i, pick }, cx)),
                         ),
@@ -3975,7 +3985,14 @@ impl MainWindow {
                                 )
                             }),
                     )
-                    .when(!effect.is_empty(), |d| d.child(small(effect, theme::muted())))
+                    // The list is narrow: the three defences in one shorter phrase, so "Shield" never wraps alone
+                    // (the tooltip keeps the game's full wording).
+                    .when(!effect.is_empty(), |d| {
+                        let short = effect
+                            .replace("Armour, Evasion and Energy Shield", "Armour, Evasion and ES")
+                            .replace("Armadura, Evasão e Escudo de Energia", "Armadura, Evasão e ES");
+                        d.child(small(short, theme::muted()))
+                    })
                     .tooltip(tip(lines))
                     .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
             };
@@ -5040,11 +5057,20 @@ fn sacrifice_odds(item: &CraftItem, targets: &BTreeSet<usize>, pt: Option<&PtDic
             out = out.child(
                 div()
                     .flex()
+                    .items_center()
                     .gap(px(6.))
                     .pl(px(8.))
                     .child(small(affix_tag(m.affix), theme::faint()).w(px(12.)).flex_none())
-                    .child(line(game_lines(&item.lines_of(m), pt), theme::text()))
-                    .when(is_target(i), |d| d.child(chip(tr!("target"), theme::gold()))),
+                    // The line takes only its own width, so a "target" tag sits right after it.
+                    .child(
+                        div()
+                            .flex_initial()
+                            .min_w(px(0.))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::text()))
+                            .child(game_lines(&item.lines_of(m), pt).join(" / ")),
+                    )
+                    .when(is_target(i), |d| d.child(chip(tr!("target"), theme::gold()).flex_none())),
             );
         }
     }

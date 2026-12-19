@@ -141,18 +141,22 @@ impl MainWindow {
             ))
             .child(kind_card(
                 3,
+                // Each kind's count stays with its name: the segments wrap whole, never "life and mana" / "0/3".
                 stat_card(
                     format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
-                    tr!(
-                        "Other bonuses · resistances {}/{} · life and mana {}/{} · choices {}/{}",
-                        res.0,
-                        res.1,
-                        vitals.0,
-                        vitals.1,
-                        choices.0,
-                        choices.1
-                    ),
+                    tr!("Other bonuses"),
                     theme::info(),
+                )
+                .child(
+                    div().flex().flex_wrap().gap_x(px(6.)).text_size(px(11.)).text_color(rgb(theme::faint())).children(
+                        [
+                            tr!("resistances {}/{}", res.0, res.1),
+                            tr!("life and mana {}/{}", vitals.0, vitals.1),
+                            tr!("choices {}/{}", choices.0, choices.1),
+                        ]
+                        .into_iter()
+                        .map(|t| div().whitespace_nowrap().child(t)),
+                    ),
                 ),
                 cx,
             ))

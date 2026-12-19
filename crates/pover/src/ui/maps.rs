@@ -538,11 +538,12 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    .child(div().pt(px(4.)).child(section_title(if risk {
+                    // The same label, in the same style, as the pickers on the Waystone search tab.
+                    .child(div().pt(px(5.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(if risk {
                         tr!("Risk profile")
                     } else {
                         tr!("Farm profile")
-                    })))
+                    }))
                     .child(chips)
                     .child(new_button)
                     .child(more_button),
@@ -1244,14 +1245,25 @@ impl MainWindow {
         let o = cfg.search.clone();
         let result = map_search::build(&cfg, &data.map_mods, data.map_tokens());
         let avoid = map_search::avoid_ids(&cfg, &data.map_mods);
-        let want = map_search::want_ids(&cfg, &data.map_mods);
+        // Shown in the catalog's order, as the Profiles tab's Find card lists them (the search itself still puts the
+        // most wanted first, so a long search keeps those).
+        let order: std::collections::HashMap<String, usize> =
+            all_ids(data).into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        let at = |id: &String| order.get(id).copied().unwrap_or(usize::MAX);
+        let mut want = map_search::want_ids(&cfg, &data.map_mods);
+        want.sort_by_key(|id| at(id));
         let names = |ids: &[String]| ids.iter().map(|id| label(data, id)).collect::<Vec<_>>();
         let name_chips = |ids: &[String], color: u32| {
             div().flex().flex_wrap().gap(px(4.)).children(names(ids).into_iter().map(move |n| chip(n, color)))
         };
         // The profile the search is built from, with the same dropdown as on the Profiles tab.
         let profile_row = |what: &'static str, pick: Div| {
-            div().flex().items_center().gap(px(8.)).child(div().text_size(px(12.)).child(what)).child(pick)
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(what))
+                .child(pick)
         };
 
         let skull_chips = div().flex().gap(px(4.)).children((1..=3u8).map(|n| {
@@ -1386,7 +1398,10 @@ impl MainWindow {
         let len = result.text.chars().count();
         // Each piece beside the modifier it stands for: what a short piece like "!emp" leaves out is easy to check.
         let avoided: std::collections::HashSet<&String> = result.avoid_used.iter().collect();
-        let pieces = div().flex().flex_col().gap(px(2.)).children(result.pieces.iter().map(|(id, tok)| {
+        // The avoided pieces first, as built (most feared first); then the wanted ones in the chips' order.
+        let mut shown: Vec<&(String, String)> = result.pieces.iter().collect();
+        shown.sort_by_key(|(id, _)| if avoided.contains(id) { (0, 0) } else { (1, at(id)) });
+        let pieces = div().flex().flex_col().gap(px(2.)).children(shown.into_iter().map(|(id, tok)| {
             let avoid = avoided.contains(id);
             div()
                 .flex()

@@ -20,7 +20,7 @@ use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
 use crate::ui::widgets::{
-    button, chip, choice, icon_choice, link, panel, primary_button, regex_text, section_title, tip,
+    button, chip, choice, icon_choice, link, panel, primary_button, regex_term_lines, section_title, tip,
 };
 
 /// What the builder holds while the window lives. Save turns it into saved searches, which keep these picks so
@@ -900,8 +900,12 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(theme::accent_hi()))
-                    .child(regex_text(&s.text)),
+                    .child(regex_term_lines(&s.text)),
             )
+            // At the limit but not over: the whole of every pick is in it (the builder never drops one to fit).
+            .when(near, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Nothing left out: every pick fits.")))
+            })
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
             // How far over, what to drop, and (joined) the way out: a search per type.
             .when(s.too_long(), |d| {
