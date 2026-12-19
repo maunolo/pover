@@ -175,7 +175,7 @@
   "Saved {} searches to the library.": "{} buscas salvas na biblioteca.",
   "Pick an item class and its bases, then the modifiers to look for.": "Escolha uma classe de item e suas bases, depois os modificadores que quer.",
   "Pick tablet types, then the modifiers to look for.": "Escolha os tipos de {g:tablet:l}, depois os modificadores que quer.",
-  "Pick relic types, then the modifiers to look for.": "Escolha os tipos de {g:relic:l}, depois os modificadores que quer.",
+  "Pick Trial of the Sekhemas relic types, then the modifiers to look for.": "Escolha os tipos de {g:relic:l} (Trial of the Sekhemas), depois os modificadores que quer.",
   "{} Copy and paste in the stash search (Ctrl+F, Ctrl+V), or save it.": "{} Copie e cole na busca do baú (Ctrl+F, Ctrl+V), ou salve.",
   "Couldn't read the modifiers.": "Não deu para ler os modificadores.",
   "Item class": "Classe de item",
@@ -263,7 +263,7 @@
   "</> Hide what each piece finds": "</> Ocultar o que cada pedaço encontra",
   "</> What each piece finds": "</> O que cada pedaço encontra",
   "Spell skill levels": "Níveis de habilidades de magia",
-  "Phys & ele damage": "Dano físico e elemental",
+  "Physical & elemental damage": "Dano físico e elemental",
   "Click one to copy it; + adds it to your searches above, in the quick menu (★).": "Clique em uma para copiar; + adiciona às suas buscas acima, no menu rápido (★).",
   "Add it to your searches above, in the quick menu (★).": "Adicionar às suas buscas acima, no menu rápido (★).",
   "Click to copy it.": "Clique para copiar.",
@@ -299,5 +299,5 @@
   "With any value.": "Com qualquer valor.",
   "With the same minimum (≥ {}) where it can roll that high.": "Com o mesmo mínimo (≥ {}) onde ele pode rolar tão alto.",
   "own minimums": "mínimos próprios",
-  "≥ {} on all": "≥ {} em todos"
+  "Use {} on all types": "Usar {} em todos os tipos"
 }

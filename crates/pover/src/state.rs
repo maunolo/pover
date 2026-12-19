@@ -970,7 +970,21 @@ impl Pover {
         if !self.game.raw_focused || !self.config.item_info.enabled {
             return;
         }
-        thread::spawn(input::send_advanced_copy);
+        self.send_copy_keys();
+    }
+
+    /// Ctrl+Alt+C for the game, off the UI thread. The window in front is checked again right before: the focus
+    /// read on the last tick can be 200 ms old, and the keys must never go to another program (a chat app in front
+    /// would take them as its own shortcut).
+    pub(crate) fn send_copy_keys(&self) {
+        let title = self.config.window.game_title.clone();
+        thread::spawn(move || {
+            if !focus::foreground(&title).game_focused {
+                log::info!("copy keys not sent: the game is no longer the window in front");
+                return;
+            }
+            input::send_advanced_copy();
+        });
     }
 
     /// Sends one chat command: Enter, paste, Enter. The player's clipboard comes back afterwards.

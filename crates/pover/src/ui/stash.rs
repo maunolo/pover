@@ -63,7 +63,7 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
         // Cheap tags on the darkest, most opaque chip: their grey text must hold over bright currency pictures.
         .bg(rgba(match weight {
             Weight::Best => 0x3c2c0cee,
-            Weight::Plain => 0x0e0c0ae0,
+            Weight::Plain => 0x0e0c0af0,
             Weight::Cheap => 0x080706f4,
         }))
         .text_size(px(font))
@@ -72,10 +72,11 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
         .text_color(rgb(color))
         .child(
             div().flex().items_baseline().gap(px(2.)).child(text).child(
-                // The unit as large as the number: gold on the most valuable tags, grey on the others.
+                // The unit as large as the number: gold on the most valuable tags; on the others "div" bold and
+                // gold-tinted, "ex" grey, so 1.6 div and 16 ex don't read alike at a glance.
                 div()
-                    .font_weight(FontWeight::NORMAL)
-                    .text_color(rgb(if best { 0xe8c77a } else { theme::muted() }))
+                    .font_weight(if unit == "div" { FontWeight::BOLD } else { FontWeight::NORMAL })
+                    .text_color(rgb(if best || unit == "div" { 0xe8c77a } else { theme::muted() }))
                     .child(unit),
             ),
         )
@@ -157,13 +158,14 @@ impl Render for StashLayer {
             .iter()
             .map(|(slot, _, text, unit)| {
                 let size = slot.size as f32 * k;
-                let mut font = (size * 0.3).clamp(9., 13.);
+                // A step larger than before: the values must hold over the essence tab's bright pictures.
+                let mut font = (size * 0.32).clamp(10., 14.);
                 while font > 8. && wide(text, unit, font) > size {
                     font -= 0.5;
                 }
                 font
             })
-            .fold(13f32, f32::min);
+            .fold(14f32, f32::min);
         for (slot, v, text, unit) in tags {
             let size = slot.size as f32 * k;
             // A screenshot of the bench has no game under it: a faint outline shows the slot each tag belongs to
@@ -294,19 +296,6 @@ fn strip_toggle(id: (&'static str, usize), label: impl Into<gpui::SharedString>,
         .child(label.into())
 }
 
-/// A league's name short enough for the strip: its initials past 28 letters.
-fn short_league(name: &str) -> String {
-    if name.chars().count() <= 28 {
-        return name.to_string();
-    }
-    name.split_whitespace()
-        .filter_map(|w| {
-            let c = w.chars().next()?;
-            Some(if matches!(w, "of" | "the" | "and") { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() })
-        })
-        .collect()
-}
-
 fn strip_button(id: (&'static str, usize), label: impl Into<gpui::SharedString>, on: bool) -> gpui::Stateful<Div> {
     div()
         .id(id)
@@ -415,34 +404,37 @@ impl Render for StashStrip {
                     .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex"))),
             )
             .child(rule())
-            // What a tag is: one item's price (the stack isn't read, the price check has the stack's worth).
-            .child(div().flex_none().text_size(px(11.5)).text_color(rgb(theme::text())).child(if price_key.is_empty() {
-                tr!("price of one item").to_string()
-            } else {
-                tr!("price of one item · {} prices a stack", price_key)
-            }))
-            .child(rule())
-            // Neutral: gold is the most valuable tags' colour only.
+            // Neutral: gold is the most valuable tags' colour only. In the strip's own font (the code font read as
+            // stray debug text).
             .children(rate.map(|ex| {
                 div()
                     .flex_none()
                     .text_size(px(11.5))
-                    .font_family(theme::FONT_MONO)
                     .text_color(rgb(theme::muted()))
                     .child(format!("1 div = {} ex", pover_core::trade::format_amount(ex.round())))
             }))
-            // The league by name (initials only for a very long one, whole under the pointer), room after it.
-            .when(!league.is_empty(), |d| {
-                d.child(
-                    div()
-                        .id("stash-league")
-                        .flex_none()
-                        .pr(px(4.))
-                        .text_size(px(11.5))
-                        .text_color(rgb(theme::muted()))
-                        .tooltip(crate::ui::widgets::tip(vec![league.clone().into()]))
-                        .child(tr!("League: {}", short_league(&league))),
-                )
+            // What a tag is and the league the prices are from: read once, so behind an ⓘ (the strip stays short
+            // over the game).
+            .child({
+                let what = if price_key.is_empty() {
+                    tr!("Each tag is the price of one item.").to_string()
+                } else {
+                    tr!("Each tag is the price of one item: {} prices a whole stack.", price_key)
+                };
+                let mut lines: Vec<gpui::SharedString> = vec![what.into()];
+                if !league.is_empty() {
+                    lines.push(tr!("League: {}", league).into());
+                }
+                div()
+                    .id("stash-info")
+                    .flex_none()
+                    .pr(px(4.))
+                    .font_family(theme::FONT_SYMBOL)
+                    .text_size(px(13.))
+                    .text_color(rgb(theme::muted()))
+                    .hover(|d| d.text_color(rgb(theme::text())))
+                    .tooltip(crate::ui::widgets::tip(lines))
+                    .child("ⓘ")
             });
         overlay::fit(&self.slot, strip_frame().child(row).child(bottom))
     }

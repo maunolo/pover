@@ -358,6 +358,9 @@ struct Scene {
     refund: bool,
     found: HashSet<u32>,
     class: Option<String>,
+    /// The other classes' start rings drawn too (the Build page's whole tree); the guide's small tree shows only
+    /// the player's, the one its legend names.
+    other_starts: bool,
     /// PoB's pictures read so far.
     art: Arc<Art>,
 }
@@ -612,6 +615,9 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
     match n.kind {
         NodeKind::Class => {
             let here = scene.class.as_ref().is_some_and(|c| n.classes.contains(c));
+            if !here && !scene.other_starts {
+                return;
+            }
             let color = if here { theme::with_alpha(OWN, 0.7) } else { theme::with_alpha(IDLE_RING, 0.6) };
             window.paint_quad(ring_at(r, 2., color));
             return;
@@ -791,6 +797,7 @@ impl MainWindow {
             refund,
             found: found.clone(),
             class: now.state.class.clone(),
+            other_starts: true,
             art: art.clone(),
         };
         let v = &self.pages.pob_tree;
@@ -1437,6 +1444,7 @@ impl MainWindow {
             refund: false,
             found: v.picked.into_iter().collect(),
             class: now.state.class.clone(),
+            other_starts: false,
             art: art.clone(),
         };
         let cell = v.bounds.clone();

@@ -1164,7 +1164,7 @@ impl MainWindow {
         let filter_input = self.search_input("pob-skills", tr!("Filter skills…"), cx);
         let filter = self.query("pob-skills", cx).to_lowercase();
         let Some(summary) = self.state.read(cx).pob.summary.clone() else { return div() };
-        let groups: Vec<_> = summary.groups.iter().filter(|g| g.enabled).collect();
+        let groups = summary.listed_groups();
         let many = groups.len() > 12;
         let mut list = div()
             .id("pob-skill-menu")

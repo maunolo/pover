@@ -3555,7 +3555,36 @@ pub struct Odds {
 struct Step {
     item: CraftItem,
     spent: BTreeMap<String, u32>,
+    free: BTreeMap<FreeStep, u32>,
     omens: Vec<Omen>,
+}
+
+/// A step that used up nothing with a price: listed beside what was used, so every step shows.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FreeStep {
+    /// Quality from catalysts (game name): how many fill it depends on the item level, so they aren't counted.
+    Catalyst(String),
+    /// A desecrated modifier revealed.
+    Reveal,
+    /// The Reforging Bench.
+    Reforge,
+    /// The item changed by hand.
+    Hand,
+}
+
+impl FreeStep {
+    /// What a step that used nothing up was (`None`: it used something up).
+    fn of(action: &Action, kind: &KindDef, used: &[String]) -> Option<Self> {
+        if !used.is_empty() {
+            return None;
+        }
+        Some(match action {
+            Action::Catalyst(_) => FreeStep::Catalyst(action.item_name(kind)),
+            Action::Reveal { .. } => FreeStep::Reveal,
+            Action::Reforge => FreeStep::Reforge,
+            _ => FreeStep::Hand,
+        })
+    }
 }
 
 /// An item being crafted: its steps can be undone and redone, and what they used up is counted.
@@ -3564,6 +3593,8 @@ pub struct Session {
     pub item: CraftItem,
     /// Game name → how many.
     pub spent: BTreeMap<String, u32>,
+    /// The steps that used nothing up, by what they were → how many.
+    pub free: BTreeMap<FreeStep, u32>,
     /// The states before each step, with the omens the step used up.
     history: Vec<Step>,
     /// The states undone, the next one to redo last.
@@ -3574,16 +3605,20 @@ pub struct Session {
 
 impl Session {
     pub fn new(item: CraftItem) -> Self {
-        Self { item, spent: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
+        Self { item, spent: BTreeMap::new(), free: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
     }
 
     pub fn apply(&mut self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {
         let out = self.item.apply(action, omens, rng)?;
         let used = omens_used(action, omens, &self.item);
+        let free = FreeStep::of(action, self.item.kind(), &out.used);
         let before = std::mem::replace(&mut self.item, out.item.clone());
-        self.history.push(Step { item: before, spent: self.spent.clone(), omens: used });
+        self.history.push(Step { item: before, spent: self.spent.clone(), free: self.free.clone(), omens: used });
         for u in &out.used {
             *self.spent.entry(u.clone()).or_default() += 1;
+        }
+        if let Some(f) = free {
+            *self.free.entry(f).or_default() += 1;
         }
         self.undone.clear();
         self.version += 1;
@@ -3610,6 +3645,7 @@ impl Session {
         }
         let mut item = self.item.clone();
         let mut spent = self.spent.clone();
+        let mut free = self.free.clone();
         let mut used = Vec::new();
         let mut tries = 0;
         while tries < max {
@@ -3620,6 +3656,11 @@ impl Session {
             };
             if tries == 0 {
                 used = omens_used(action, omens, &item);
+            }
+            if tries == 0
+                && let Some(f) = FreeStep::of(action, item.kind(), &out.used)
+            {
+                *free.entry(f).or_default() += 1;
             }
             for u in &out.used {
                 *spent.entry(u.clone()).or_default() += 1;
@@ -3632,7 +3673,8 @@ impl Session {
         }
         let before = std::mem::replace(&mut self.item, item);
         let spent_before = std::mem::replace(&mut self.spent, spent);
-        self.history.push(Step { item: before, spent: spent_before, omens: used });
+        let free_before = std::mem::replace(&mut self.free, free);
+        self.history.push(Step { item: before, spent: spent_before, free: free_before, omens: used });
         self.undone.clear();
         self.version += 1;
         Ok(tries)
@@ -3644,7 +3686,8 @@ impl Session {
             return;
         }
         let before = std::mem::replace(&mut self.item, item);
-        self.history.push(Step { item: before, spent: self.spent.clone(), omens: Vec::new() });
+        self.history.push(Step { item: before, spent: self.spent.clone(), free: self.free.clone(), omens: Vec::new() });
+        *self.free.entry(FreeStep::Hand).or_default() += 1;
         self.undone.clear();
         self.version += 1;
     }
@@ -3664,6 +3707,7 @@ impl Session {
         let now = Step {
             item: std::mem::replace(&mut self.item, step.item),
             spent: std::mem::replace(&mut self.spent, step.spent),
+            free: std::mem::replace(&mut self.free, step.free),
             omens: step.omens,
         };
         self.undone.push(now);
@@ -3678,6 +3722,7 @@ impl Session {
         let before = Step {
             item: std::mem::replace(&mut self.item, step.item),
             spent: std::mem::replace(&mut self.spent, step.spent),
+            free: std::mem::replace(&mut self.free, step.free),
             omens: step.omens,
         };
         self.history.push(before);
@@ -4734,8 +4779,26 @@ Twice Corrupted";
         let mut s = Session::new(body.clone());
         s.edit(magic.clone());
         assert_eq!((s.steps(), s.spent.len()), (1, 0));
+        assert_eq!(s.free.get(&FreeStep::Hand), Some(&1), "a change by hand is listed as a free step");
         s.undo();
         assert_eq!(s.item, body);
+        assert!(s.free.is_empty());
+        s.redo();
+        assert_eq!(s.free.get(&FreeStep::Hand), Some(&1));
+    }
+
+    #[test]
+    fn every_step_is_listed_spent_or_free() {
+        let mut rng = Rng::new(3);
+        let ring = data().kinds.iter().position(|k| k.id == "rings").unwrap();
+        let mut s = Session::new(CraftItem::new(ring, "Sapphire Ring", 82));
+        let none = BTreeSet::new();
+        s.apply(&Action::Alchemy, &none, &mut rng).unwrap();
+        s.apply(&Action::Catalyst(Catalyst::Flesh), &none, &mut rng).unwrap();
+        s.apply(&Action::Lock, &none, &mut rng).unwrap();
+        let counted: u32 = s.spent.values().sum::<u32>() + s.free.values().sum::<u32>();
+        assert_eq!((s.steps(), counted), (3, 3));
+        assert!(s.free.keys().any(|f| matches!(f, FreeStep::Catalyst(_))));
     }
 
     #[test]

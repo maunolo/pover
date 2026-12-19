@@ -84,8 +84,26 @@ fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> Stri
             (w == 0.).then(|| (diff(n - w), if n > w { theme::good() } else { theme::danger() }))
         }),
         Change::Plain(diff) => Some((diff(n - w), if n > w { theme::good() } else { theme::danger() })),
-        Change::Points => Some((pts(n - w), if n > w { theme::good() } else { theme::danger() })),
+        // From the values as shown: "+170%" to "+212%" says "+42.0 pts", not the "+41.5" of the unrounded numbers.
+        Change::Points => {
+            let d = shown_number(&show(n)).zip(shown_number(&show(w))).map_or(n - w, |(a, b)| a - b);
+            Some((pts(d), if n > w { theme::good() } else { theme::danger() }))
+        }
     }
+}
+
+/// The number a value shows ("+170%", "28,3%", "−5%"), as read.
+fn shown_number(text: &str) -> Option<f64> {
+    let t: String = text
+        .chars()
+        .filter_map(|c| match c {
+            '0'..='9' | '.' | '-' => Some(c),
+            ',' => Some('.'),
+            '\u{2212}' => Some('-'),
+            _ => None,
+        })
+        .collect();
+    t.parse().ok()
 }
 
 fn small(text: impl Into<SharedString>, color: u32) -> Div {

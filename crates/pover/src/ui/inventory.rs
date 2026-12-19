@@ -381,7 +381,15 @@ impl MainWindow {
     /// The card of the item clicked: its mods, and Find upgrades with what the upgrade should improve.
     fn pob_item_card(&mut self, summary: &Summary, item: &WornItem, cx: &mut Context<Self>) -> Div {
         let upgradable = summary.gear.iter().any(|g| g.slot == item.slot);
-        let focus = self.state.read(cx).config.pob.upgrade_focus.get(&item.slot).copied().unwrap_or_default();
+        let focus = self
+            .state
+            .read(cx)
+            .config
+            .pob
+            .upgrade_focus
+            .get(&item.slot)
+            .copied()
+            .unwrap_or(pover_core::pob::UpgradeFocus::default_for(&item.slot));
         let speed_kind = summary.speed_kind.clone();
         let mut card = div()
             .w(px(CARD_W))

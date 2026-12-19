@@ -256,7 +256,7 @@ impl MainWindow {
         let intro = match kind {
             ModKind::Base => tr!("Pick an item class and its bases, then the modifiers to look for."),
             ModKind::Tablet => tr!("Pick tablet types, then the modifiers to look for."),
-            ModKind::Relic => tr!("Pick relic types, then the modifiers to look for."),
+            ModKind::Relic => tr!("Pick Trial of the Sekhemas relic types, then the modifiers to look for."),
         };
         let view = div().flex().flex_col().gap(px(8.)).child(
             div()

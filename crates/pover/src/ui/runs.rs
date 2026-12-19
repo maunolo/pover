@@ -126,7 +126,8 @@ impl MainWindow {
             .gap(px(8.))
             // The timer's state on the card too: a paused run says so beside its time.
             .child(if status == TimerStatus::Paused && run.is_some() {
-                stat_card(format_seconds(total), tr!("Total time · ❚❚ paused"), theme::warn())
+                // Muted, not yellow: gold is the record's colour on the card beside it.
+                stat_card(format_seconds(total), tr!("Total time · ❚❚ paused"), theme::muted())
             } else {
                 stat_card(format_seconds(total), tr!("Total time"), theme::text())
             })
@@ -310,24 +311,10 @@ impl MainWindow {
                 // The bar fills its column up to the step count, so no gap opens between them.
                 .child(div().flex_1().min_w(px(0.)).map(|d| {
                     if r.total > 0 {
-                        // A finished act in a quiet tone: green and red are kept for the time differences.
-                        let bar = progress_bar(pct, if r.done == r.total { theme::muted() } else { theme::accent() });
-                        if crate::ui::main_window::partial_act(r.act) {
-                            // An act the guide covers in a few broad steps only: its progress is rough.
-                            d.flex().items_center().gap(px(8.)).child(div().flex_1().child(bar)).child(
-                                div()
-                                    .id(("runs-partial", r.act as usize))
-                                    .flex_none()
-                                    .text_size(px(11.))
-                                    .text_color(rgb(theme::warn()))
-                                    .child(tr!("partial guide"))
-                                    .tooltip(crate::ui::widgets::tip(vec![
-                                        tr!("The guide has this act's main route only, in a few broad steps: its progress is rough.").into(),
-                                    ])),
-                            )
-                        } else {
-                            d.child(bar)
-                        }
+                        // A finished act in a dimmed accent (the bar reads as filled, not as an empty track);
+                        // green and red are kept for the time differences. Every bar has the column's full length:
+                        // a partial act says so in the step count.
+                        d.child(progress_bar(pct, if r.done == r.total { theme::accent_dim() } else { theme::accent() }))
                     } else {
                         d.text_size(px(11.))
                             .text_color(rgb(theme::faint()))
@@ -342,9 +329,26 @@ impl MainWindow {
                         .flex_none()
                         .flex()
                         .justify_end()
+                        .gap(px(4.))
                         .text_size(px(11.))
                         .text_color(rgb(theme::muted()))
-                        .when(r.total > 0, |d| d.child(tr!("{} of {}", r.done, r.total))),
+                        // An act the guide covers in a few broad steps only: its count is rough, said with a mark
+                        // and a tooltip (not a warning colour: nothing is wrong with the run).
+                        .when(r.total > 0 && crate::ui::main_window::partial_act(r.act), |d| {
+                            d.child(
+                                div()
+                                    .id(("runs-partial", r.act as usize))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(tr!("partial"))
+                                    .tooltip(crate::ui::widgets::tip(vec![
+                                        tr!("The guide has this act's main route only, in a few broad steps: its progress is rough. The timer works as in every act.").into(),
+                                    ])),
+                            )
+                        })
+                        .when(r.total > 0, |d| {
+                            d.child(tr!("{} of {}", r.done, r.total))
+                                .when(r.done == r.total, |d| d.child(div().text_color(rgb(theme::accent())).child("✓")))
+                        }),
                 )
                 // An empty value is a faint dash in every column.
                 .child(if r.secs > 0.0 {
@@ -495,15 +499,24 @@ impl MainWindow {
                         )
                         .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Act {}", r.act)))
                         // The difference itself, under each act: what a runner looks for, too small to see in bars.
+                        // The act being timed says what the table says: the record's time left (or how far past).
                         .child({
-                            let whole = Some(r.act) != live_act && r.secs > 0.0 && r.rec > 0.0;
+                            let live = Some(r.act) == live_act;
+                            let whole = !live && r.secs > 0.0 && r.rec > 0.0;
                             let d = r.secs - r.rec;
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(if whole { diff_color(d) } else { theme::faint() }))
-                                .child(if whole { format_signed(d) } else { "—".to_string() })
+                            let cell = div().font_family(theme::FONT_MONO).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD);
+                            if whole {
+                                cell.text_color(rgb(diff_color(d))).child(format_signed(d))
+                            } else if live && r.secs > 0.0 && r.rec > 0.0 && d < 0.0 {
+                                cell.font_family(theme::FONT_UI)
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(rgb(theme::muted()))
+                                    .child(tr!("{} left", format_seconds(-d)))
+                            } else if live && r.secs > 0.0 && r.rec > 0.0 {
+                                cell.text_color(rgb(theme::danger())).child(format_signed(d))
+                            } else {
+                                cell.text_color(rgb(theme::faint())).child("—")
+                            }
                         })
                 })))
         });
@@ -609,9 +622,24 @@ impl MainWindow {
                     .items_center()
                     .child(div().flex_1().child(section_title(tr!("Past runs ({})", history.len()))))
                     .when(!history.is_empty(), |d| {
-                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
-                            "Green: your best time for that act · ✕ deletes a run (click twice) · the record is the fastest finished run"
-                        )))
+                        // The one thing to know inline; the rest on hover.
+                        d.child(
+                            div()
+                                .id("runs-legend")
+                                .flex()
+                                .items_center()
+                                .gap(px(5.))
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::muted()))
+                                .child(div().size(px(8.)).rounded(px(2.)).bg(rgb(theme::good())))
+                                .child(tr!("best act time"))
+                                .child(div().text_color(rgb(theme::faint())).child("ⓘ"))
+                                .tooltip(crate::ui::widgets::tip(vec![
+                                    tr!("Green: your best time for that act").into(),
+                                    tr!("✕ deletes a run (click twice)").into(),
+                                    tr!("The record is the fastest finished run").into(),
+                                ])),
+                        )
                     }),
             )
             // Before any run: one plain line, no empty chart.

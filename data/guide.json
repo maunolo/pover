@@ -174,7 +174,7 @@
           "title": "Ative o waypoint e entre no Tomb of the Consort",
           "target": "g1_9",
           "notes": [
-            "O túmulo e o mausoléu se abrem a partir do cemitério."
+            "A tumba e o mausoléu se abrem a partir do cemitério."
           ],
           "optionals": [
             {
@@ -195,7 +195,7 @@
           ],
           "optionals": [
             {
-              "text": "Tesouro do túmulo",
+              "text": "Tesouro da tumba",
               "en": "Tomb treasure",
               "items": "Uncut Support Gem"
             }

@@ -75,7 +75,7 @@ fn step_arrow(glyph: &'static str) -> Div {
 }
 
 /// The new gems a line per skill, its new supports after it ("Lightning Spear + Chain I"), so each support is seen
-/// with the skill it goes in; a skill that isn't new is named plainly.
+/// with the skill it goes in; a skill that isn't new is named in words after them ("Chain I → on Lightning Spear").
 fn new_gem_lines(step: &Step, gems: &[String], pics: &Pics) -> Div {
     let is_new = |n: &str| gems.iter().any(|g| g == n);
     let mut out = div().flex().flex_col().gap(px(4.));
@@ -87,22 +87,25 @@ fn new_gem_lines(step: &Step, gems: &[String], pics: &Pics) -> Div {
             continue;
         }
         let mut line = chips().items_center();
-        match all.iter().find(|x| !x.support) {
-            Some(skill) if is_new(&skill.name) => line = line.child(gem_chip(&skill.name, false, false, pics)),
-            // The skill the new supports go in, already used: a chip like the others, dimmed, so every row lines up.
-            Some(skill) => line = line.child(gem_chip(&skill.name, false, false, pics).opacity(0.6)),
-            None => {}
+        let skill = all.iter().find(|x| !x.support);
+        // Only what's new as a chip: a skill already used is named after its new supports, in words ("Chain I → on
+        // Lightning Spear"); a dimmed chip of it in the NEW row read as a new gem, disabled.
+        let new_skill = skill.filter(|x| is_new(&x.name));
+        if let Some(skill) = new_skill {
+            line = line.child(gem_chip(&skill.name, false, false, pics));
         }
-        let has_skill = all.iter().any(|x| !x.support);
         for x in fresh.iter().filter(|x| x.support) {
             line = line.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .when(has_skill, |d| d.child(small("+", theme::faint())))
+                    .when(new_skill.is_some(), |d| d.child(small("+", theme::faint())))
                     .child(gem_chip(&x.name, false, false, pics)),
             );
+        }
+        if let Some(skill) = skill.filter(|_| new_skill.is_none()) {
+            line = line.child(small(tr!("→ on {}", skill.name), theme::muted()));
         }
         placed.extend(fresh.iter().map(|x| x.name.as_str()));
         out = out.child(line);
@@ -498,9 +501,10 @@ fn step_card(
             if compact { supports.into_iter().filter(|x| is_new(&x.name)).collect() } else { supports };
         // Compact: the supports left out are counted, so the line doesn't read as the skill dropping them.
         let hidden = all - supports.len();
+        // Said one way on every row, as supports: "+1 support" after the new ones named, "2 supports" alone.
         let left_out = (compact && hidden > 0).then(|| {
             if !supports.is_empty() {
-                tr!("+{} more", hidden).to_string()
+                if hidden == 1 { tr!("+1 support").to_string() } else { tr!("+{} supports", hidden).to_string() }
             } else if hidden == 1 {
                 tr!("1 support").to_string()
             } else {
@@ -656,7 +660,9 @@ fn step_card(
         };
         // Spaced apart, no dots: a wrapped line never ends with one.
         let mut what = div().flex().flex_wrap().items_center().gap_x(px(10.)).gap_y(px(3.)).text_size(px(12.));
-        for name in nch.new_gems.iter().take(3) {
+        // A single gem past the third is named, not "+1 more": it fits where the count would be.
+        let shown = if nch.new_gems.len() == 4 { 4 } else { 3 };
+        for name in nch.new_gems.iter().take(shown) {
             what = what.child(
                 div()
                     .flex()
@@ -667,8 +673,8 @@ fn step_card(
                     .child(name.clone()),
             );
         }
-        if nch.new_gems.len() > 3 {
-            what = what.child(small(tr!("+{} more", nch.new_gems.len() - 3), theme::faint()));
+        if nch.new_gems.len() > shown {
+            what = what.child(small(tr!("+{} more", nch.new_gems.len() - shown), theme::faint()));
         }
         // The counts on a line of their own, under the gems (never one alone on a wrapped line).
         let mut counts = Vec::new();
@@ -901,15 +907,32 @@ pub(crate) fn notice_view(
             // Worded as the Guide page and the step card count it.
             also.push(count(n, tr!("1 new item"), tr!("{} new items", n)));
         }
-        if step_note(g, i).iter().any(|l| !l.is_blank()) {
-            also.push(tr!("the author's note").to_string());
-        }
     }
     if !also.is_empty() {
         rows = rows.child(labeled(
             tr!("Also"),
             div().pt(px(3.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(also.join(" · ")),
         ));
+    }
+    // The author's note's first line itself (a heading skipped), ending in "…" when there's more: "the author's
+    // note" only said there was one, a key press away.
+    if kind == NoticeKind::Level {
+        let lines = step_note(g, i);
+        let mut said = lines.iter().filter(|l| !l.is_blank() && !l.heading);
+        if let Some(first) = said.next() {
+            let more = said.next().is_some();
+            let text = first.text().trim().trim_start_matches(['-', '•', '*']).trim().to_string();
+            rows = rows.child(labeled(
+                tr!("Note"),
+                div()
+                    .pt(px(3.))
+                    .min_w(px(0.))
+                    .line_clamp(2)
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::text()))
+                    .child(if more { format!("{text} …") } else { text }),
+            ));
+        }
     }
     let key = (!key.is_empty()).then(|| key.to_string());
     let footer = div()

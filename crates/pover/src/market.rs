@@ -29,7 +29,7 @@ use crate::images::Images;
 use crate::net::{self, Answer, Api, Net, NetError, Reference};
 use crate::overlay::{Placement, Slot};
 use crate::state::{Pover, now_ms};
-use crate::win32::{input, window as native};
+use crate::win32::window as native;
 
 const SEARCH_CACHE: Duration = Duration::from_secs(300);
 const NINJA_MAX_AGE: Duration = Duration::from_secs(1800);
@@ -642,7 +642,7 @@ impl Pover {
             return;
         }
         self.pending_price = Some((locked, Instant::now()));
-        thread::spawn(input::send_advanced_copy);
+        self.send_copy_keys();
     }
 
     /// A price check hotkey waits for the game's copy.

@@ -130,10 +130,12 @@ fn skull_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
             .rounded(px(3.))
             .text_size(px(15.))
             .font_family(theme::FONT_SYMBOL)
-            // A skull not given sits in a small outlined box, in plain grey: it reads as a button to press, as an
-            // empty star does by its outline; a given one is filled with its colour, without the box.
+            // Every skull sits in the same small box, so the three read as one rating: a given one is outlined and
+            // tinted with the rating's colour, one not given is plain grey. (A lone grey box beside two bare
+            // coloured skulls read as a focus ring.)
             .border_1()
-            .border_color(if on { rgba(0) } else { rgb(theme::border_hi()) })
+            .border_color(rgb(if on { skull_color(current) } else { theme::border_hi() }))
+            .when(on, |d| d.bg(rgba((skull_color(current) << 8) | 0x2e)))
             .text_color(rgb(if on { skull_color(current) } else { theme::muted() }))
             .hover(|d| d.text_color(rgb(skull_color(n))).border_color(rgb(skull_color(n))))
             .child("☠")
@@ -184,18 +186,18 @@ fn star_buttons(id: &str, current: u8, cx: &Context<MainWindow>) -> Div {
     }))
 }
 
-/// Where marks can't be given (the skulls of a waystone property): said in words ("not rated"), as wide as the three
-/// buttons, with why on hover, so it reads neither as three marks not given yet nor as a missing value.
+/// Where marks can't be given (the skulls of a waystone property): a neutral dash as wide as the three buttons, with
+/// why on hover, so it reads neither as three marks not given yet nor as something the player could still rate.
 fn muted_marks(id: String, w: f32, why: Vec<SharedString>) -> Stateful<Div> {
     div()
         .id(ElementId::Name(id.into()))
-        .w(px(w * 3. + 2.))
+        .w(px(w * 3. + 6.))
         .flex()
         .justify_center()
         .whitespace_nowrap()
-        .text_size(px(11.))
+        .text_size(px(12.))
         .text_color(rgb(theme::faint()))
-        .child(tr!("not rated"))
+        .child("—")
         .tooltip(tip(why))
 }
 
@@ -766,9 +768,21 @@ impl MainWindow {
                                     div().truncate().text_size(px(10.)).text_color(rgb(theme::faint())).child(l)
                                 })),
                         )
-                        .when_some(min_input, |d, input| {
-                            d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
-                                .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
+                        // The same slot on every Find row, the input and its unit together, so the stars line up
+                        // whether a modifier takes a minimum or not.
+                        .when(!risk, |d| {
+                            d.child(
+                                div()
+                                    .w(px(74.))
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .when_some(min_input, |d, input| {
+                                        d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
+                                            .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
+                                    }),
+                            )
                         })
                         .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                         .child(icon_button(
@@ -890,6 +904,15 @@ impl MainWindow {
                                 .child(tr!("Unknown new modifiers count as")),
                         )
                         .child(skull_buttons(pover_core::map::UNKNOWN_MOD, unknown, cx))
+                        // The value in words too: colour alone told 2 from 3.
+                        .child(
+                            div()
+                                .w(px(118.))
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(rgb(if unknown > 0 { skull_color(unknown) } else { theme::faint() }))
+                                .child(if unknown > 0 { skull_meaning(unknown) } else { tr!("0 skulls: neutral") }),
+                        )
                         .tooltip(tip(vec![
                             tr!("Modifiers new in a patch").into(),
                             tr!("A patch can add waystone modifiers before Pover knows them. Each one on a waystone counts in the verdict with these skulls.").into(),
@@ -1065,7 +1088,23 @@ impl MainWindow {
                             .text_size(px(11.))
                             .whitespace_nowrap()
                             // Shown and Hidden switch on a click. A waystone property is always listed: its
-                            // cell stays empty (the line under the table says so), not the same words on every row.
+                            // cell says so, quietly, with why on hover (an empty cell read as missing data).
+                            .when(prop, |d| {
+                                d.child(
+                                    div()
+                                        .id(ElementId::Name(format!("eye-always:{id}").into()))
+                                        .h(px(20.))
+                                        .px(px(6.))
+                                        .flex()
+                                        .items_center()
+                                        .text_color(rgb(theme::faint()))
+                                        .child(tr!("Always shown"))
+                                        .tooltip(tip(vec![tr!(
+                                            "Waystone properties are always listed in the popup."
+                                        )
+                                        .into()])),
+                                )
+                            })
                             .when(!prop, |d| {
                                 // A small select of two: Shown or Hidden, the chevron says it changes.
                                 d.child(
@@ -1390,7 +1429,7 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::faint() }))
+                            .text_color(rgb(if len > SEARCH_LIMIT { theme::danger() } else { theme::muted() }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
                     .child(copy),

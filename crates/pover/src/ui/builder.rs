@@ -726,7 +726,7 @@ impl MainWindow {
                     everywhere = everywhere.child(
                         button(
                             ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                            tr!("≥ {} on all", here_min),
+                            tr!("Use {} on all types", here_min),
                             cx.listener(move |this, _, _, cx| {
                                 for id in &ids {
                                     this.search_input(&min_key(id, &text), tr!("any"), cx);
@@ -752,7 +752,7 @@ impl MainWindow {
                         div()
                             .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
                             .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
+                            .text_color(rgb(theme::muted()))
                             .child(label)
                             .tooltip(tip(lines)),
                     );
@@ -1013,11 +1013,10 @@ impl MainWindow {
                 vec![self.search_card("bcopy:joined".into(), title, &s, none, Card::Joined, cx)]
             }
             None => {
-                // The type whose modifiers are listed comes first, outlined: the search just changed is in view.
-                let mut order: Vec<&(&'static ItemType, TypeSearch)> = searches.iter().collect();
-                order.sort_by_key(|(t, _)| active.as_deref() != Some(t.id.as_str()));
-                order
-                    .into_iter()
+                // In the types' own order, as the name and the chips list them: the type whose modifiers are listed
+                // is outlined where it is (cards that jumped to the top on each pick were hard to find again).
+                searches
+                    .iter()
                     .map(|(t, s)| {
                         let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
                         let card =

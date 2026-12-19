@@ -242,5 +242,11 @@
   "Monster Effectiveness makes monsters tougher.": "Efetividade do Monstro deixa os monstros mais fortes.",
   "Rate how much you want it under Find.": "Diga o quanto você a quer em Procurar.",
   "Unknown new modifiers count as": "Modificadores novos desconhecidos contam como",
-  "not rated": "sem nota"
+  "Always shown": "Sempre exibida",
+  "Waystone properties are always listed in the popup.": "As propriedades da {g:waystone:l} sempre aparecem no popup.",
+  "0 skulls: neutral": "0 caveiras: neutro",
+  "% change": "Variação %",
+  "1 check · the last {} are kept": "1 consulta · as últimas {} ficam guardadas",
+  "{} checks · the last {} are kept": "{} consultas · as últimas {} ficam guardadas",
+  "Item Level {}": "{g:item_level} {}"
 }

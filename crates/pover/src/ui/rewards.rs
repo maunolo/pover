@@ -93,6 +93,11 @@ impl MainWindow {
         let pct = if rows.is_empty() { 0. } else { count as f32 * 100. / rows.len() as f32 };
         let missed = rows.iter().zip(&got).filter(|(r, ok)| r.behind && !**ok).count();
 
+        // Where the guide is: the act and the step's number in it, as the Campaign page counts them.
+        let here_at = view.current.map(|cur| {
+            let k = view.steps.iter().filter(|st| st.act == cur.act).position(|st| st.id == cur.id).unwrap_or(0);
+            (cur.act, k + 1)
+        });
         // A total card is also a filter: a click lists only its rewards, a second click every kind again.
         let kind_on = self.pages.rw_kind;
         let kind_card = |k: u8, card: Div, cx: &Context<Self>| {
@@ -139,7 +144,7 @@ impl MainWindow {
                 stat_card(
                     format!("{}/{}", others.iter().filter(|g| **g).count(), others.len()),
                     tr!(
-                        "Resistances {}/{} · life and mana {}/{} · choices {}/{}",
+                        "Other bonuses · resistances {}/{} · life and mana {}/{} · choices {}/{}",
                         res.0,
                         res.1,
                         vitals.0,
@@ -164,9 +169,13 @@ impl MainWindow {
                         if missed > 0 { format!("{missed}") } else { "✓".to_string() },
                         // Missed is read from the guide: bonuses of the steps before yours.
                         if missed > 0 {
-                            tr!("Missed so far · click to see them")
+                            tr!("Missed so far · click to see them").to_string()
                         } else {
-                            tr!("None missed (by your guide step)")
+                            // How far the check reaches: the bonuses before your guide step.
+                            match &here_at {
+                                Some((a, k)) => tr!("None missed up to Act {}, step {}", a, k),
+                                None => tr!("None missed (by your guide step)").to_string(),
+                            }
                         },
                         // Good news in green: grey would read as disabled.
                         if missed > 0 { theme::danger() } else { theme::good() },
@@ -408,7 +417,8 @@ impl MainWindow {
             )))
             // Each kind in the colour of its total card above (passive gold, Spirit purple, resistances blue, life
             // and mana green, a pick of yours pink). Unlocks and items are no permanent stat: an outline, no fill.
-            .child(div().id(("rw-tag", i)).w(px(84.)).flex_none().flex().justify_center().tooltip(tip(vec![kind_hint(r).into()])).child(
+            // Left-aligned in a fixed column: every badge starts at the same x.
+            .child(div().id(("rw-tag", i)).w(px(84.)).flex_none().flex().justify_start().tooltip(tip(vec![kind_hint(r).into()])).child(
                 if r.kind == BonusKind::Other {
                     div()
                         .px(px(6.))
@@ -505,8 +515,9 @@ impl MainWindow {
                         .text_size(px(11.))
                         // On every row, quiet (faint until the row is under the mouse): ten of these must not be the
                         // loudest thing on the page.
-                        .text_color(rgb(if r.now { theme::accent() } else { theme::faint() }))
-                        .group_hover("rw-row", |d| d.text_color(rgb(theme::muted())))
+                        // A link's colour (dimmed, so ten of them stay quiet), full accent on the row of now.
+                        .text_color(rgb(if r.now { theme::accent() } else { theme::accent_dim() }))
+                        .group_hover("rw-row", |d| d.text_color(rgb(theme::accent())))
                         .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
                         .child(match step_no {
                             Some(n) => tr!("Step {} ›", n),

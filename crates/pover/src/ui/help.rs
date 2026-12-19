@@ -139,12 +139,10 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
             Input::Mouse(tr!("Drag · wheel")),
             tr!("Moves it, zooms in or out."),
         ),
-        // The tree's three view buttons, by name (their glyphs are small; the text says which they are).
-        (
-            tree,
-            Input::Mouse("◎  ✦  ⤢"),
-            tr!("The buttons in the tree's corner: frame your tree, the ascendancy or the whole tree."),
-        ),
+        // The tree's three view buttons, one row each: a glyph next to what it does.
+        (tree, Input::Mouse("◎"), tr!("Button in the tree's corner: frames your tree.")),
+        (tree, Input::Mouse("✦"), tr!("Button in the tree's corner: frames the ascendancy.")),
+        (tree, Input::Mouse("⤢"), tr!("Button in the tree's corner: shows the whole tree.")),
         (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
         (pages, Input::Mouse(tr!("Click a box")), tr!("Rewards and Campaign: ticks a bonus or an optional by hand.")),
         (pages, Input::Mouse(tr!("Click ☆")), tr!("Regex: puts the search in the quick menu. Economy: adds the item to your Favorites.")),
@@ -327,11 +325,53 @@ impl MainWindow {
                     .tooltip(crate::ui::widgets::tip(vec![tr!("Click to change it in Settings").into()]))
                     .on_click(cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)));
                 let head = first.then(|| group_head(group, k == 0));
-                head.into_iter().chain(std::iter::once(key_row(div().child(cap), KEY_W, Some(*name), text)))
+                // Right-aligned in its column: a short key ("F6") sits next to its title, not far left of it.
+                head.into_iter().chain(std::iter::once(key_row(
+                    div().w(px(KEY_W)).flex().justify_end().child(cap),
+                    KEY_W,
+                    Some(*name),
+                    text,
+                )))
             }))
             .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
                 "Hotkeys work only while the game is in front, so they never get in the way elsewhere. Each press does one thing, as GGG's rules ask."
             )));
+
+        // The problems players hit most, and what fixes them: what Help is for when something is stuck.
+        let fixes: [(&str, &str); 4] = [
+            (
+                tr!("A hotkey does nothing"),
+                tr!("Hotkeys work only while the game is in front. If the game runs as administrator, run Pover as administrator too: Windows keeps the keys from it otherwise. A key another program already uses shows as taken in Settings."),
+            ),
+            (
+                tr!("The price check or the item info shows nothing"),
+                tr!("Pover presses the game's own Ctrl+Alt+C (copy the item with its full text) for you: keep that key bound in the game, and point at the item when you press the hotkey. Programs that watch every key (a chat app's shortcuts) see that Ctrl+Alt+C too: give their shortcut another key."),
+            ),
+            (
+                tr!("The guide doesn't follow you"),
+                tr!("Pover follows the game's Client.txt log. If Settings says it is still looking for it, press Detect there or paste the file's path."),
+            ),
+            (
+                tr!("A price check finds no listings"),
+                tr!("Check the league in Settings. The trade site limits how often searches run: Pover waits and says so, rather than search again."),
+            ),
+        ];
+        let troubleshoot = panel()
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Something not working?")))).child(
+                link("help-fix-settings", tr!("Open Settings"), cx.listener(|this, _, _, cx| {
+                    this.tab = crate::ui::main_window::Tab::Settings;
+                    cx.notify();
+                })),
+            ))
+            .children(fixes.into_iter().map(|(problem, fix)| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .py(px(3.))
+                    .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::text())).child(problem))
+                    .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(fix))
+            }));
 
         let rows = other_keys(esc_on);
         let other = panel().child(section_title(tr!("Other keys and clicks"))).children(
@@ -486,7 +526,8 @@ impl MainWindow {
                     .items_start()
                     .gap(px(8.))
                     // The hotkeys on the left; the other keys and the links on the right.
-                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys))
+                    // The fixes under the hotkeys: the two columns end at about the same height.
+                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys).child(troubleshoot))
                     .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other)),
             )
             // The links across the whole width: the two columns above end at about the same height.

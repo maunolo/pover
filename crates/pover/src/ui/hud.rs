@@ -14,7 +14,7 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::widgets::{check_line, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
+use crate::ui::widgets::{check_line, icon_button, kind_tag, level_color, reward_chip, title_target};
 
 pub struct Hud {
     slot: Slot,
@@ -82,15 +82,18 @@ impl Render for Hud {
                         .gap(sz(6.))
                         .overflow_hidden()
                         .window_control_area(WindowControlArea::Drag)
-                        .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
+                        // The handle in the muted grey (faint, it was all but invisible: nothing said the HUD can be
+                        // moved); it and the act never shrink, a long area name is cut instead.
+                        .child(div().flex_none().text_color(rgb(theme::muted())).text_size(sz(11.)).child("⋮⋮"))
                         .children(act.map(|a| {
                             div()
+                                .flex_none()
                                 .text_size(sz(12.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(theme::text()))
                                 .child(tr!("Act {}", a))
                         }))
-                        .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
+                        .child(div().min_w(px(0.)).truncate().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
                             format!("· {area_name}")
                         } else {
                             area_name
@@ -133,7 +136,30 @@ impl Render for Hud {
         let mut body = div().px(sz(10.)).py(sz(8.)).flex().flex_col().gap(sz(4.));
         match view.current {
             Some(step) if !view.finished => {
-                let range = title_target(&step.title, step.target.as_deref());
+                // As on the Campaign page: a boss's name only (not its article), bold, in a pale tint of the BOSS
+                // tag's red; a place in a travel step's title stays plain. The accent means a link or a button.
+                let range = title_target(&step.title, step.target.as_deref())
+                    .filter(|_| step.kind == pover_core::data::StepKind::Boss)
+                    .map(|r| {
+                        let part = &step.title[r.clone()];
+                        let skip = ["o ", "a ", "os ", "as ", "the ", "The "]
+                            .iter()
+                            .find(|a| part.starts_with(**a))
+                            .map_or(0, |a| a.len());
+                        if skip < r.len() { r.start + skip..r.end } else { r }
+                    });
+                let title = gpui::StyledText::new(gpui::SharedString::from(step.title.clone())).with_highlights(
+                    range.filter(|r| r.end <= step.title.len() && r.start < r.end).map(|r| {
+                        (
+                            r,
+                            gpui::HighlightStyle {
+                                color: Some(rgb(theme::mix(theme::text(), theme::danger(), 0.35)).into()),
+                                font_weight: Some(FontWeight::BOLD),
+                                ..Default::default()
+                            },
+                        )
+                    }),
+                );
                 body = body.child(
                     div().flex().items_start().gap(sz(6.)).child(kind_tag(&step.kind).flex_none().mt(sz(1.))).child(
                         div()
@@ -142,7 +168,7 @@ impl Render for Hud {
                             .line_height(sz(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::text()))
-                            .child(highlighted(&step.title, range)),
+                            .child(title),
                     ),
                 );
                 let line = |text: String, color: u32| {

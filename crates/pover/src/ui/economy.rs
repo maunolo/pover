@@ -676,8 +676,9 @@ impl MainWindow {
             .child(div().w(px(18.)))
             .child(div().w(px(22.)))
             .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
-            .child(div().w(px(60.)).flex_none())
-            .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
+            // The trend's own header over the trend; the sortable change beside it says what it is.
+            .child(div().w(px(60.)).flex_none().flex().justify_center().text_color(rgb(theme::faint())).child(tr!("7 days")))
+            .child(sort_head("eco-s-change", tr!("% change"), EcoSort::Change, 64., cx))
             .child(
                 div()
                     .id("eco-s-volume-tip")
@@ -856,9 +857,10 @@ impl MainWindow {
                             .justify_end()
                             .gap(px(3.))
                             .text_size(px(11.))
-                            .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
+                            // Only on the row under the mouse (and the one open): the same link on every row was
+                            // noise, and the header and the note under the table say a row opens its history.
+                            .text_color(if on { rgb(theme::accent()) } else { rgba(0) })
                             .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
-                            // On every row, quiet: the column under its header reads as a link, not empty data.
                             .child(div().child(tr!("History")))
                             .child(div().text_size(px(13.)).child("›")),
                     )
@@ -955,18 +957,21 @@ impl MainWindow {
                                 div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
                             })),
                     )
-                    // The last rows fade into the card, so a row cut at the edge reads as "more below".
-                    .child(div().absolute().left_0().right_0().bottom_0().h(px(26.)).bg(gpui::linear_gradient(
+                    // The last rows fade into the card, solid over the lowest part: a row cut at the edge is
+                    // hidden rather than shown in half (its icon's top peeked out over the hint).
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(40.)).bg(gpui::linear_gradient(
                         180.,
                         gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.)), 0.),
-                        gpui::linear_color_stop(rgb(theme::panel()), 1.),
+                        gpui::linear_color_stop(rgb(theme::panel()), 0.65),
                     ))),
             )
-            // Said in words too, under the rows, once the list is longer than the card shows.
+            // Said in words too, on its own line under a rule, once the list is longer than the card shows.
             .when(many, |d| {
                 d.child(
                     div()
-                        .pt(px(2.))
+                        .pt(px(3.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
                         .flex()
                         .justify_center()
                         .text_size(px(11.))

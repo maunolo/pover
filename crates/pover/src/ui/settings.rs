@@ -150,7 +150,7 @@ const STASH_OFFSET: i32 = 40;
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
-/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign.
+/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign, build guide.
 fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
     [
         (tr!("Price check"), "hk-price", |h| &mut h.price_check),
@@ -174,6 +174,7 @@ fn hotkey_group(i: usize) -> Option<&'static str> {
         0 => Some(tr!("Prices")),
         4 => Some(tr!("Menus and chat")),
         7 => Some(tr!("Campaign")),
+        11 => Some(tr!("Build guide")),
         _ => None,
     }
 }
@@ -414,7 +415,8 @@ impl MainWindow {
         };
         let log_panel = panel()
             .child(section_title(tr!("Game log")))
-            .child(log_status.font_family(theme::FONT_MONO).text_size(px(11.)))
+            // In the body font: a status line, not a path to copy (the path is in the box under it).
+            .child(log_status.text_size(px(12.)))
             .child(row(
                 "Client.txt",
                 div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button(
@@ -519,7 +521,8 @@ impl MainWindow {
                     // Muted and dashed: unset, and not the accent of a box that is listening for keys.
                     d.border_dashed().border_color(rgb(theme::border_hi())).font_family(theme::FONT_UI)
                 })
-                .text_size(px(13.))
+                // The placeholder a step smaller than a key, so it fits the box whole in every language.
+                .text_size(px(if value.is_empty() && held.is_none() { 12. } else { 13. }))
                 .text_color(rgb(shown.1))
                 .cursor_pointer()
                 .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::border_hi()))))
@@ -589,13 +592,13 @@ impl MainWindow {
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
             .when(!c.hud.enabled, |d| {
-                d.child(div().pl(px(36.)).text_size(px(11.)).text_color(rgb(theme::warn())).child(tr!(
-                    "The HUD is off: the options below are kept and apply once it is on."
+                d.child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                    "Its other options show once it is on (they are kept)."
                 )))
             })
-            // The rest only matters with the HUD on: neutral switches (no accent) and the other controls faded, in
-            // place and still editable, while it is off.
-            .child(
+            // The rest only matters with the HUD on: folded away while it is off, so the page is shorter and a normal
+            // state shows no warning.
+            .when(c.hud.enabled, |d| d.child(
                 div()
                     .flex()
                     .flex_col()
@@ -654,7 +657,7 @@ impl MainWindow {
                                 })
                             })),
                     )),
-            );
+            ));
 
         // ---- timer
         // How long without a key or mouse input counts as away: usual amounts, from a short break to a long one.
@@ -745,10 +748,13 @@ impl MainWindow {
 
         // ---- trade
         let mut league_picks = vec![
-            choice("tr-auto", tr!("Auto ({})", league_label(&auto_league)), c.trade.league.is_empty(), {
+            // Not the league's name, which the chip of that league beside it already shows: the two read as a
+            // duplicate. Its name is on hover.
+            choice("tr-auto", tr!("Auto: current league"), c.trade.league.is_empty(), {
                 let st = st.clone();
                 move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
             })
+            .tooltip(crate::ui::widgets::tip(vec![tr!("The current league: {}", league_label(&auto_league)).into()]))
             .into_any_element(),
         ];
         for (i, id) in leagues.iter().enumerate() {
@@ -1362,8 +1368,9 @@ impl MainWindow {
                                     }),
                                 ))
                             })
-                            // No update: the version and the last check, at the top (Updates is the last section).
-                            .when(update_to.is_none(), |d| {
+                            // No update: only a failed check shows at the top (the title bar already has the
+                            // version; the whole sentence is in Updates, the last section).
+                            .when(update_to.is_none() && update_error, |d| {
                                 d.child(div().flex_1()).child(
                                     link(
                                         "settings-update-state",

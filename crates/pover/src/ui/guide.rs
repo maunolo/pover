@@ -995,22 +995,32 @@ impl MainWindow {
             .border_t_1()
             .border_color(rgb(theme::border()))
             .when(s.new_character.is_some(), |d| {
+                // The text in the body colour, the box's tint saying it's a notice: all in link blue it read as one big
+                // link, and Undo (its one action, a button) didn't stand out.
                 d.child(
-                    note_box(
-                        tr!("Waiting for a new character: the guide is at step 1 and follows the next character to level up."),
-                        theme::info(),
-                    )
-                    .child(
-                        crate::ui::widgets::link(
+                    div()
+                        .px(px(10.))
+                        .py(px(7.))
+                        .rounded(px(5.))
+                        .border_1()
+                        .border_color(rgba(theme::with_alpha(theme::info(), 0.35)))
+                        .bg(rgba(theme::with_alpha(theme::info(), 0.07)))
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap(px(6.))
+                        .child(text(
+                            tr!("Waiting for a new character: the guide is at step 1 and follows the next character to level up."),
+                            theme::text(),
+                        ))
+                        .child(button(
                             "guide-start-over-undo",
                             tr!("Undo"),
                             cx.listener(|this, _, _, cx| {
                                 this.pages.guide.step = None;
                                 this.state.update(cx, |s, cx| s.guide_start_over_undo(cx));
                             }),
-                        )
-                        .mt(px(3.)),
-                    ),
+                        )),
                 )
             })
             .when(s.new_character.is_none(), |d| {
@@ -1151,7 +1161,8 @@ impl MainWindow {
                             // Wraps to a second line rather than losing its last count, and only between counts
                             // ("+2 ascendancy" stays whole); spaced apart, no dot that could end a line.
                             .child({
-                                let color = if missing { theme::warn() } else { theme::muted() };
+                                // A level the author left out is no warning (yellow says "under-levelled"): grey.
+                                let color = theme::muted();
                                 let parts: Vec<String> = if missing {
                                     vec![summary]
                                 } else {
@@ -1164,17 +1175,15 @@ impl MainWindow {
                                 )
                             }),
                     )
-                    // A step with no level: its line under the name says so, once.
-                    .when(!missing, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::muted()))
-                                .child(level_range(&g.steps, i)),
-                        )
-                    })
+                    // A step with no level: a dash in the level column (its line under the name says why).
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(if missing { theme::faint() } else { theme::muted() }))
+                            .child(if missing { "–".to_string() } else { level_range(&g.steps, i) }),
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.guide.step = Some(i);
                         cx.notify();
@@ -1212,7 +1221,8 @@ impl MainWindow {
         // The guide's own step, named by its author ("Act 3" is a level band, not the game's act).
         let title = step_name(g, i);
         let mut sub = if step.start().is_some() {
-            tr!("Levels {} · step {} of {}", level_range(&g.steps, i), i + 1, n)
+            // The title already says which step ("Step 3 · Act 3"): not again here.
+            tr!("Levels {}", level_range(&g.steps, i))
         } else {
             tr!("Step {} of {}", i + 1, n)
         };
@@ -1299,12 +1309,20 @@ impl MainWindow {
                             .gap(px(6.))
                             .child(small(sub, theme::muted()))
                             .child(small(tr!("· Starts at level"), theme::muted()))
+                            // A box to type in, said so (a pencil beside it): it read as a plain value, and it's
+                            // what moves the guide on to this step.
                             .child(
                                 div()
                                     .id("guide-lv-box")
-                                    .w(px(48.))
-                                    .tooltip(tip(vec![tr!("Moves the level this step starts at: the guide's, or type yours.").into()]))
-                                    .child(input),
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .tooltip(tip(vec![
+                                        tr!("The guide moves on to this step when your character reaches this level. Type yours to change it.")
+                                            .into(),
+                                    ]))
+                                    .child(div().w(px(48.)).child(input))
+                                    .child(small("✎", theme::muted()).ml(px(10.))),
                             )
                             .children(from)
                             .children(reset),

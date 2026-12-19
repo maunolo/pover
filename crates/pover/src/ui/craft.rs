@@ -17,7 +17,7 @@ use gpui::{
 };
 use pover_core::augment;
 use pover_core::craft::{
-    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, Grade,
+    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, FreeStep, Grade,
     KindDef, Mark, MetaRune, Odds, Omen, OmenFor, PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
 };
 use pover_core::i18n::{self, Lang};
@@ -2028,16 +2028,38 @@ impl MainWindow {
                 .child(div().flex_1().min_w(px(360.)).child(pool)),
         );
         // A fade over the window's bottom edge: the columns go on below (the page scrolls), and a line cut there
-        // reads as cut, not as the whole text.
+        // reads as cut, not as the whole text. While there is more below, it says so in words too, in a pill over
+        // the fade (a fade alone read as the page ending there).
+        let scroll = &self.pages.craft.scroll;
+        let max = scroll.max_offset().height;
+        let more = max > px(4.) && -scroll.offset().y < max - px(4.);
+        let fade = div().absolute().left_0().right_0().bottom_0().h(px(36.)).bg(gpui::linear_gradient(
+            180.,
+            gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+            gpui::linear_color_stop(rgb(theme::bg()), 0.8),
+        ));
         div()
             .relative()
             .size_full()
             .child(page)
-            .child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
-                180.,
-                gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
-                gpui::linear_color_stop(rgb(theme::bg()), 1.),
-            )))
+            .child(fade)
+            .when(more, |d| {
+                // At the bottom left, under the currency column: centred, it covered the item column's last row.
+                d.child(
+                    div().absolute().left(px(16.)).bottom(px(6.)).child(
+                        div()
+                            .px(px(10.))
+                            .py(px(2.))
+                            .rounded(px(10.))
+                            .border_1()
+                            .border_color(rgb(theme::border_hi()))
+                            .bg(rgb(theme::panel()))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("↓ Scroll for more")),
+                    ),
+                )
+            })
             .into_any_element()
     }
 
@@ -2510,7 +2532,8 @@ impl MainWindow {
             .border_1()
             .border_color(rgb(if on { theme::gold() } else { theme::border() }))
             .bg(rgba(if on { theme::with_alpha(theme::gold(), 0.12) } else { theme::with_alpha(theme::panel(), 1.0) }))
-            .when(!usable && !on, |d| d.opacity(0.6))
+            // Not usable now: a ⊘ says so (a dim chip alone read as unselected or broken); the reason is on hover.
+            .when(!usable && !on, |d| d.opacity(0.7))
             .cursor_pointer()
             .hover(|s| s.border_color(rgb(theme::border_hi())))
             .child(icon(file, o.name(), 20.))
@@ -2520,6 +2543,7 @@ impl MainWindow {
                     .text_color(rgb(if on { theme::gold() } else { theme::muted() }))
                     .child(short_omen(&name)),
             )
+            .when(!usable && !on, |d| d.child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child("⊘")))
             .tooltip(tip(vec![name.into(), hint.into()]))
             .on_click(cx.listener(move |this, _, _, cx| this.craft_toggle_omen(o, cx)))
     }
@@ -3180,7 +3204,17 @@ impl MainWindow {
                     .flex_col()
                     .text_size(px(12.))
                     .text_color(rgb(IMPLICIT))
-                    .children(game_ranged(implicits, pt).into_iter().map(|l| div().child(l))),
+                    // A range is the base's, not a roll: said so, as every other line shows its rolled value.
+                    // One text, the tag in a faint colour at its end, so a long line wraps (a row of two overflowed).
+                    .children(game_ranged(implicits, pt).into_iter().map(|l| {
+                        if !(l.contains('(') && l.contains('-')) {
+                            return div().child(l);
+                        }
+                        let start = l.len() + 2;
+                        let text = format!("{l}  {}", tr!("not rolled"));
+                        let faint = gpui::HighlightStyle { color: Some(rgb(theme::faint()).into()), ..Default::default() };
+                        div().child(StyledText::new(text.clone()).with_highlights([(start..text.len(), faint)]))
+                    })),
             ));
         }
         if !item.enchants.is_empty() {
@@ -3214,18 +3248,21 @@ impl MainWindow {
                     .when(!gains.is_empty(), |d| d.child(div().flex().child(chip(gains, theme::good())))),
             ));
         }
-        if let Some(v) = item.vaal {
-            rows.push(info_row(i18n::game_word("corrupted"), text_line(vaal_text(v), CORRUPTED)));
-        }
-        // The latest corruption last: what the item is now.
-        if item.twice {
-            rows.push(info_row(
-                i18n::game_word("corrupted"),
-                text_line(
-                    tr!("{}: twice corrupted, only an Orb of Sacrifice changes it now", game_name("Architect's Orb")),
-                    CORRUPTED,
-                ),
-            ));
+        // One "Corrupted" row, the latest corruption last: what the item is now. Red once (the first line); the
+        // second corruption's line in the card's text colour, so the card isn't a stack of red.
+        if item.vaal.is_some() || item.twice {
+            let lines = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .children(item.vaal.map(|v| text_line(vaal_text(v), CORRUPTED)))
+                .when(item.twice, |d| {
+                    d.child(text_line(
+                        tr!("{}: twice corrupted, only an Orb of Sacrifice changes it now", game_name("Architect's Orb")),
+                        if item.vaal.is_some() { theme::text() } else { CORRUPTED },
+                    ))
+                });
+            rows.push(info_row(i18n::game_word("corrupted"), lines));
         }
         if !rows.is_empty() {
             card = card.child(div().flex().flex_col().gap(px(4.)).children(rows));
@@ -3800,8 +3837,10 @@ impl MainWindow {
                 .items_center()
                 .gap(px(4.))
                 .child(step_button("cr-sock-down", "−", n > 0, count(n.saturating_sub(1), cx)))
-                .child(div().w(px(36.)).flex().justify_center().text_size(px(12.)).child(format!("{n}/{most}")))
-                .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)));
+                // The count alone between − and +, the most it can take after them: "3/4" read as "3 of 4 filled".
+                .child(div().w(px(24.)).flex().justify_center().text_size(px(12.)).child(format!("{n}")))
+                .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)))
+                .child(div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("up to {}", most)));
             let mut picker: Option<Div> = None;
             for s in 0..n {
                 let aug = item.sockets[s].and_then(|a| augment::all().get(a));
@@ -3992,20 +4031,11 @@ impl MainWindow {
     /// What the steps used up, and what it would have cost at poe.ninja's prices.
     fn craft_spent(&mut self, pics: &Pics, cx: &mut Context<Self>) -> Option<Div> {
         let s = self.pages.craft.session.as_ref()?;
-        if s.spent.is_empty() {
-            // Steps with nothing used: every one was a change by hand (they cost nothing), said so the card is
-            // there in every state with a step.
-            if s.steps() == 0 {
-                return None;
-            }
-            return Some(
-                panel().child(section_title(tr!("Used so far"))).child(small(
-                    tr!("Nothing used yet: the steps so far were changes by hand, which cost nothing."),
-                    theme::muted(),
-                )),
-            );
+        if s.steps() == 0 {
+            return None;
         }
         let spent = s.spent.clone();
+        let free = s.free.clone();
         let steps = s.steps();
         let st = self.state.read(cx);
         let mut total = 0.0;
@@ -4038,12 +4068,45 @@ impl MainWindow {
                     })
             })
             .collect();
+        // The steps that used nothing with a price, under them: every step is a row, so the count above matches.
+        let free_rows = free.iter().map(|(f, n)| {
+            let (pic, label, note) = match f {
+                FreeStep::Catalyst(name) => {
+                    (Some(icon(currency_pic(pics, name), name, 20.)), game_name(name), tr!("quality, not counted"))
+                }
+                FreeStep::Reveal => (None, tr!("Desecrated modifier revealed").to_string(), tr!("free")),
+                FreeStep::Reforge => (None, i18n::game_word("reforging_bench"), tr!("free")),
+                FreeStep::Hand => (None, tr!("Changed by hand").to_string(), tr!("free")),
+            };
+            let glyph = || {
+                div()
+                    .size(px(20.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
+                    .child("✎")
+                    .into_any_element()
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(rgb(theme::muted()))
+                .child(div().w(px(30.)).flex_none().font_family(theme::FONT_MONO).text_size(px(12.)).child(format!("{n}×")))
+                .child(pic.unwrap_or_else(glyph))
+                .child(div().flex_1().text_size(px(12.)).child(label))
+                .child(small(note, theme::faint()))
+        });
+        let rows: Vec<Div> = rows.into_iter().chain(free_rows).collect();
         let rates = st.market.rates;
         let loading = !st.market.tables_loading.is_empty();
         let steps = if steps == 1 { tr!("1 step").to_string() } else { tr!("{} steps", steps) };
         // No price at all: still loading, or poe.ninja's tables aren't there (prices off, or no connection).
         let enabled = st.config.trade.enabled;
-        let none = (total <= 0.0).then(|| {
+        let none = (total <= 0.0 && !spent.is_empty()).then(|| {
             if !enabled {
                 tr!("prices are off in Settings")
             } else if loading {
@@ -4683,9 +4746,9 @@ impl MainWindow {
             tr!("Open a group for its tiers: level, share of the group's weight and chance.")
         };
         let sampled_note = if reforge {
-            tr!("Counted over 40,000 tries (several marks have too many ways to count).")
+            tr!("Estimated from 40,000 simulated reforges.")
         } else {
-            tr!("Counted over 4000 tries (four modifiers have too many ways to count).")
+            tr!("Estimated from 4000 simulated tries.")
         };
         let temple_odds = temple_shown.map(|shown| {
             let mut chips = div().flex().flex_wrap().gap(px(4.));

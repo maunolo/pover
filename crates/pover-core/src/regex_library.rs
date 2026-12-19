@@ -46,7 +46,7 @@ fn essentials() -> [(&'static str, &'static str, &'static str, &'static str); 9]
         ("lib-life", tr!("Maximum life"), tr!("Gear with maximum life."), r#""to maximum life""#),
         (
             "lib-adds",
-            tr!("Phys & ele damage"),
+            tr!("Physical & elemental damage"),
             tr!("Adds Physical Damage or Adds Elemental Damage (weapons, rings, gloves)."),
             r#""adds.*phy|adds.*(fi|co|li)""#,
         ),

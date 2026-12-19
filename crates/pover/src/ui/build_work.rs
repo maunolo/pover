@@ -814,7 +814,8 @@ impl MainWindow {
             .child(div().flex_1())
             // How it's bought, said beside its button: an instant buyout on the trade site, or a whisper to the seller.
             .when(l.instant, |d| d.child(small(tr!("Instant buyout"), theme::muted())))
-            .when(whisper.is_some(), |d| d.child(small(tr!("Whisper"), theme::muted())))
+            // The trade site's word for it ("In person", beside "Instant buyout"): "Whisper" read twice with its button.
+            .when(whisper.is_some(), |d| d.child(small(tr!("In person"), theme::muted())))
             .children(site.map(|url| {
                 button(("pob-up-buy", i), tr!("Buy on trade"), move |_, _, cx| {
                     open_external(&url);
@@ -1035,16 +1036,25 @@ fn change_diff(diff: &str) -> Option<String> {
 }
 
 /// The changes PoB lists for a slot, in the stats column's words and numbers (crit damage bonus in points, as
-/// worked out there), without the ones that round to nothing.
+/// worked out there), without the ones that round to nothing or can't matter (life leech on a Chaos Inoculation
+/// build).
 fn nice_changes(slot: &SlotCompare) -> Vec<StatChange> {
     let crit_pts = slot
         .boss
         .after
         .get("CritMultiplier")
         .zip(slot.boss.before.get("CritMultiplier"))
-        .map(|(a, b)| (a - b) * 100.);
+        // From the whole percentages the stats column shows ("+170%" to "+212%": "+42.0 pts").
+        .map(|(a, b)| ((a - 1.) * 100.).round() - ((b - 1.) * 100.).round());
+    // Chaos Inoculation (1 Life, energy shield): life leech and life gained on hit do nothing for it.
+    let before = &slot.boss.before;
+    let ci = before.get("Life").is_some_and(|l| l <= 1.) && before.get("EnergyShield").is_some_and(|e| e > 0.);
     slot.boss_changes
         .iter()
+        .filter(|ch| {
+            let l = ch.label.to_lowercase();
+            !(ci && l.contains("life") && (l.contains("leech") || l.contains("gain")))
+        })
         .filter_map(|ch| {
             let crit = matches!(ch.label.as_str(), "Crit Multiplier" | "Critical Multiplier");
             let diff = match (crit, crit_pts) {

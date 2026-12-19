@@ -689,6 +689,9 @@ impl PriceQuery {
         self.corrupted = old.corrupted;
         if old.name.is_some() && self.unique_choices.len() > 1 {
             self.name = old.name.clone();
+        } else if old.name.is_none() && self.unique_choices.len() <= 1 {
+            // A unique's base searched (its name clicked) stays so.
+            self.name = None;
         }
         for t in &mut self.toggles {
             if let Some(o) = old.toggles.iter().find(|o| o.field == t.field) {
@@ -765,6 +768,71 @@ impl PriceQuery {
             }
         }
         true
+    }
+
+    /// The search is limited to the item's base, any name (not a unique by name, not the whole category).
+    pub fn searches_base(&self) -> bool {
+        self.name.is_none() && self.by_base && !self.base.is_empty()
+    }
+
+    /// A click on the item's name can switch the search between its base and the wider default: a unique by name
+    /// and any item on its base, or a base and its whole category. `unique` is the unique's name to search again
+    /// (`None` for other items). Not for gems and waystones, whose base is the item.
+    pub fn can_switch_base(&self, unique: Option<&str>) -> bool {
+        let fixed = self.category.as_deref().is_some_and(|c| c.starts_with("gem.") || c.starts_with("map."))
+            || self.filters.iter().any(|f| matches!(f.target, Target::Prop { field: "map_tier", .. }));
+        !self.base.is_empty() && !fixed && (self.name.is_some() || unique.is_some() || self.category.is_some())
+    }
+
+    /// Switches as [`PriceQuery::can_switch_base`] says: a unique by name → any item on its base (the rarity can
+    /// then change) → the unique again; other items between their base and their category.
+    pub fn switch_base(&mut self, unique: Option<&str>) {
+        if !self.can_switch_base(unique) {
+            return;
+        }
+        if self.name.is_some() {
+            self.name = None;
+            self.by_base = true;
+        } else if let Some(name) = unique {
+            self.name = Some(name.to_string());
+            self.rarity = Some("unique");
+            self.by_base = true;
+        } else if self.category.is_some() {
+            self.by_base = !self.by_base;
+        }
+    }
+
+    /// The rarity a click on the rarity icon searches next. Not while a unique is searched by name. Others: any
+    /// non-unique → normal → magic → rare; a unique's base also goes through unique and any rarity at all.
+    pub fn next_rarity(&mut self, item_unique: bool) {
+        if self.name.is_some() {
+            return;
+        }
+        self.rarity = if item_unique {
+            match self.rarity {
+                Some("unique") => None,
+                None => Some("normal"),
+                Some("normal") => Some("magic"),
+                Some("magic") => Some("rare"),
+                _ => Some("unique"),
+            }
+        } else {
+            match self.rarity {
+                Some("nonunique") | None => Some("normal"),
+                Some("normal") => Some("magic"),
+                Some("magic") => Some("rare"),
+                _ => Some("nonunique"),
+            }
+        };
+    }
+
+    /// Corrupted: any → only corrupted → only not corrupted → any.
+    pub fn next_corrupted(&mut self) {
+        self.corrupted = match self.corrupted {
+            None => Some(true),
+            Some(true) => Some(false),
+            Some(false) => None,
+        };
     }
 
     /// The item can take more quality, which would raise its DPS or defences.
@@ -2272,6 +2340,59 @@ Item Level: 80
         assert_eq!(open_affixes(&rare("Amulets", "Absent Amulet", &absent)), Some([0, 1]));
         // A basic copy doesn't say which lines are prefixes.
         assert_eq!(open_affixes(&rare("Jewels", "Emerald", "+12 to maximum Life")), None);
+    }
+
+    #[test]
+    fn name_click_switches_the_base_search() {
+        let d = data();
+        let filters = |b: &Value| b["query"]["filters"]["type_filters"]["filters"].clone();
+        // A unique: by name → any unique on its base → by name again.
+        let ring = parse_item("Item Class: Rings\nRarity: Unique\nAndvarius\nGold Ring\n--------\nItem Level: 50\n--------\n+40 to maximum Life").unwrap();
+        let mut q = build_query(&ring, &d, 0.1);
+        assert!(q.can_switch_base(Some("Andvarius")) && !q.searches_base());
+        q.next_rarity(true);
+        assert_eq!(q.rarity, Some("unique"), "fixed while the unique is searched by name");
+        q.switch_base(Some("Andvarius"));
+        assert!(q.searches_base());
+        let body = q.search_body(ListingStatus::Securable);
+        assert!(body["query"]["name"].is_null());
+        assert_eq!(body["query"]["type"], "Gold Ring");
+        assert_eq!(filters(&body)["rarity"]["option"], "unique");
+        assert!(filters(&body)["category"].is_null());
+        // Its rarity can change now: any rarity, then normal...
+        q.next_rarity(true);
+        assert_eq!(q.rarity, None);
+        assert!(filters(&q.search_body(ListingStatus::Securable))["rarity"].is_null());
+        q.next_rarity(true);
+        assert_eq!(q.rarity, Some("normal"));
+        q.switch_base(Some("Andvarius"));
+        assert_eq!((q.name.as_deref(), q.rarity), (Some("Andvarius"), Some("unique")));
+
+        // A rare: its category → its base → its category.
+        let mut q = build_query(&parse_item(RING).unwrap(), &d, 0.1);
+        assert!(q.can_switch_base(None) && !q.searches_base());
+        q.switch_base(None);
+        let body = q.search_body(ListingStatus::Securable);
+        assert!(q.searches_base() && filters(&body)["category"].is_null() && body["query"]["type"].is_string());
+        q.switch_base(None);
+        assert!(!q.searches_base());
+        // The rarity cycles through the non-unique ones.
+        let seen: Vec<_> = (0..4)
+            .map(|_| {
+                q.next_rarity(false);
+                q.rarity
+            })
+            .collect();
+        assert_eq!(seen, vec![Some("normal"), Some("magic"), Some("rare"), Some("nonunique")]);
+        // Corrupted: any → yes → no → any.
+        q.corrupted = None;
+        let seen: Vec<_> = (0..3)
+            .map(|_| {
+                q.next_corrupted();
+                q.corrupted
+            })
+            .collect();
+        assert_eq!(seen, vec![Some(true), Some(false), None]);
     }
 
     #[test]

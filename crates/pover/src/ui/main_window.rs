@@ -1288,10 +1288,11 @@ impl MainWindow {
                 .gap(px(8.))
                 .rounded(px(4.))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(theme::panel())))
-                // Every row has the bar's room, so the current one doesn't shift.
+                // Every row has the bar's room, so the current one doesn't shift. Under the mouse a row gets a grey
+                // bar in it (a click makes it the current step), not a fill that reads as a second current step.
                 .border_l_2()
                 .border_color(rgba(0))
+                .when(!current, |d| d.hover(|d| d.border_color(rgb(theme::border_hi()))))
                 .when(current, |d| {
                     d.bg(rgba(theme::with_alpha(theme::accent(), 0.10))).border_color(rgb(theme::accent()))
                 })
@@ -1438,16 +1439,26 @@ impl MainWindow {
                                     tr!("Click to tick it once you have it.").into(),
                                 ]))
                             }))
-                            // Each optional by name (three at most, then "+N more"), what it gives on hover.
+                            // Each optional by name (three at most, then "+N more"), what it gives on hover: the word
+                            // "Optional" once before them, and a dashed edge on each (not the word in every chip).
                             .when(optionals > 0, |d| {
+                                let d = d.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(theme::faint()))
+                                        .child(tr!("Optional:")),
+                                );
                                 let shown = st.optionals.iter().take(3).enumerate().map(|(n, o)| {
                                     let gives = o.items.clone().or_else(|| o.reward.as_ref().map(|r| r.items.clone()));
                                     tick_chip(
                                         ("step-opt", i * 16 + n),
                                         optional_key(&st.id, n),
-                                        tr!("Optional: {}", o.text),
+                                        o.text.to_string(),
                                         theme::muted(),
                                     )
+                                    .border_dashed()
                                     .tooltip(tip(match gives {
                                         Some(g) => vec![
                                             tr!("Optional · gives {}", g).into(),
@@ -1978,42 +1989,54 @@ impl MainWindow {
                     .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
                     .tooltip(tip(vec![tr!("The current step and the timer in a small window over the game.").into()])),
             )
-            // How to show or hide it from the game, on one line: the key (or a dashed "Not set" chip) and its link.
-            .child(
-                div()
+            // How to show or hide it from the game, on one line that never wraps: one control when no key is set (a
+            // dashed "Set a key" chip), the key and a "Change" link once one is.
+            .child({
+                let open = cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx));
+                let row = div()
                     .pl(px(36.))
                     .flex()
-                    .flex_wrap()
                     .items_center()
-                    .gap_x(px(6.))
-                    .gap_y(px(3.))
+                    .gap(px(6.))
                     .text_size(px(11.))
-                    .child(div().text_color(rgb(theme::faint())).child(tr!("Show / hide:")))
-                    .child(if key.trim().is_empty() {
+                    .child(
+                        crate::ui::widgets::one_line(div().flex_shrink().min_w(px(0.)))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Show / hide:")),
+                    );
+                if key.trim().is_empty() {
+                    row.child(
                         div()
-                            .px(px(5.))
+                            .id("o-hud-key")
+                            .flex_none()
+                            .whitespace_nowrap()
+                            .px(px(6.))
                             .rounded(px(3.))
                             .border_1()
                             .border_dashed()
-                            .border_color(rgb(theme::border_hi()))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("Not set"))
-                    } else {
+                            .border_color(rgb(theme::accent_dim()))
+                            .text_color(rgb(theme::accent()))
+                            .cursor_pointer()
+                            .hover(|d| d.border_color(rgb(theme::accent())).text_color(rgb(theme::accent_hi())))
+                            .child(format!("+ {}", tr!("Set a key")))
+                            .on_click(open),
+                    )
+                } else {
+                    row.child(
                         div()
+                            .flex_none()
+                            .whitespace_nowrap()
                             .px(px(5.))
                             .rounded(px(3.))
                             .border_1()
                             .border_color(rgb(theme::border()))
                             .bg(rgb(theme::panel_hi()))
                             .text_color(rgb(theme::text()))
-                            .child(key.clone())
-                    })
-                    .child(crate::ui::widgets::link(
-                        "o-hud-key",
-                        if key.trim().is_empty() { tr!("Set") } else { tr!("Change") },
-                        cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx)),
-                    )),
-            )
+                            .child(key.clone()),
+                    )
+                    .child(crate::ui::widgets::link("o-hud-key", tr!("Change"), open).whitespace_nowrap())
+                }
+            })
     }
 }
 
@@ -2242,9 +2265,9 @@ impl MainWindow {
                                             .px(px(5.))
                                             .rounded(px(3.))
                                             .border_1()
-                                            .border_color(rgb(theme::border_hi()))
+                                            .border_color(rgb(theme::accent_dim()))
                                             .text_size(px(10.))
-                                            .text_color(rgb(theme::muted()))
+                                            .text_color(rgb(theme::text()))
                                             .whitespace_nowrap()
                                             .child(tr!("also {}", hideout)),
                                     )
@@ -2599,22 +2622,47 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
                     .text_size(px(11.))
                     .text_color(rgb(theme::faint()))
                     .child(tr!("1–9 send · ↑↓ Enter · Esc close")),
-            ),
+            )
+            // The hideout key works without the menu: in the same frame, under a divider, so it reads as part of
+            // what the game shows.
+            .when(!hideout.trim().is_empty(), |d| {
+                d.child(
+                    div()
+                        .mt(px(2.))
+                        .pt(px(4.))
+                        .px(px(6.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("Without the menu")))
+                        .child(
+                            div()
+                                .h(px(24.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .text_size(px(12.))
+                                .child(
+                                    div()
+                                        .font_family(theme::FONT_MONO)
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::accent_hi()))
+                                        .child(hideout.to_string()),
+                                )
+                                .child(div().flex_1().text_color(rgb(theme::muted())).child(tr!("Go to hideout")))
+                                .child(
+                                    div()
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(px(11.))
+                                        .text_color(rgb(theme::muted()))
+                                        .child("/hideout"),
+                                ),
+                        ),
+                )
+            }),
     )
-    // The hideout key works without the menu: its own line under it.
-    .when(!hideout.trim().is_empty(), |d| {
-        d.child(
-            div()
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_size(px(12.))
-                .child(div().font_family(theme::FONT_MONO).font_weight(FontWeight::BOLD).text_color(rgb(theme::accent_hi())).child(hideout.to_string()))
-                .child(div().flex_1().text_color(rgb(theme::muted())).child(tr!("Go to hideout")))
-                .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child("/hideout")),
-        )
-    })
 }
 
 /// The macros' hint column ("also F5").

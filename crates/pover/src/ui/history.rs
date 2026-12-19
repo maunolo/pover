@@ -178,9 +178,16 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Price checks")))
-            // How many are kept, and the most there can be: the oldest go past it.
+            // How many there are, and how many are kept at most (the oldest go past it).
             .when(total > 0, |d| {
-                d.child(chip(tr!("{} of {} kept", total, pover_core::price_log::KEEP), theme::muted()))
+                d.child(chip(
+                    if total == 1 {
+                        tr!("1 check · the last {} are kept", pover_core::price_log::KEEP)
+                    } else {
+                        tr!("{} checks · the last {} are kept", total, pover_core::price_log::KEEP)
+                    },
+                    theme::muted(),
+                ))
             })
             .child(div().flex_1())
             .when(total > 0, |d| {
@@ -199,9 +206,11 @@ impl MainWindow {
                             }
                         }),
                     )
-                    // In the danger colour, as "Delete this check": it can't be taken back, so it asks once more.
-                    .text_color(rgb(theme::danger()))
-                    .when(clear_armed, |b| b.border_color(rgb(theme::danger())))
+                    // Quiet until asked: the page's least wanted control was its loudest. The question it asks once
+                    // more is in the danger colour (it can't be taken back).
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .when(clear_armed, |b| b.text_color(rgb(theme::danger())).border_color(rgb(theme::danger())))
                     .tooltip(tip(vec![
                         tr!("Deletes every price check kept here").into(),
                         tr!("Asks once more before it deletes.").into(),
@@ -295,7 +304,8 @@ impl MainWindow {
             about.push(r.item_class.clone());
         }
         if let Some(l) = r.item_level {
-            about.push(format!("iLvl {l}"));
+            // As the game writes it.
+            about.push(tr!("Item Level {}", l));
         }
         // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
         let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
@@ -305,7 +315,7 @@ impl MainWindow {
         let stack_line = (r.bulk && r.value.is_some())
             .then(|| r.stack.zip(r.stack_total()))
             .flatten()
-            .map(|(n, total)| small(tr!("×{} = {} total", n, total), theme::text()));
+            .map(|(n, total)| small(tr!("×{} = {} total", n, total), theme::muted()));
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
         }
@@ -560,7 +570,7 @@ impl MainWindow {
                             .gap(px(8.))
                             .pt(px(2.))
                             .child(small(search.join(" · "), theme::muted()).flex_1())
-                            // In the danger colour, as Clear all: it can't be taken back.
+                            // In the danger colour: it can't be taken back.
                             .child(
                                 div()
                                     .id(("hist-del", id as usize))

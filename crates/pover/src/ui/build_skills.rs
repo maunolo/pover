@@ -256,12 +256,13 @@ impl MainWindow {
             // to look at; then the one adding the least.
             let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
             let least = supports.first();
-            // A recommendation, in the order to swap: the ones Path of Building can't measure, then the weakest one.
+            // What the numbers say, not advice to swap: a support Path of Building can't measure (Chain, Ricochet: clear,
+            // not boss damage) may still be the build's core. Then the weakest one it measures.
             let first = match (dashed.is_empty(), least) {
                 (false, Some(g)) => Some(
                     // No parentheses: a wrapped line never starts with a lone ")".
                     tr!(
-                        "Replace first: {}, whose damage Path of Building can't measure. Then {}, your weakest measured support: {}.",
+                        "Not measured: {} (Path of Building can't put a number on them: judge them yourself). Weakest measured: {}, {}.",
                         dashed.join(", "),
                         g.name,
                         percent(g.adds_dps).0
@@ -269,10 +270,14 @@ impl MainWindow {
                     .to_string(),
                 ),
                 (false, None) => Some(
-                    tr!("Replace first: {}, whose damage Path of Building can't measure.", dashed.join(", ")).to_string(),
+                    tr!(
+                        "Not measured: {} (Path of Building can't put a number on them: judge them yourself).",
+                        dashed.join(", ")
+                    )
+                    .to_string(),
                 ),
                 (true, Some(g)) => Some(
-                    tr!("Replace first: {}, your weakest support: {} boss DPS.", g.name, percent(g.adds_dps).0)
+                    tr!("Weakest support: {}, {} boss DPS.", g.name, percent(g.adds_dps).0)
                         .to_string(),
                 ),
                 (true, None) => None,
@@ -297,7 +302,13 @@ impl MainWindow {
         }
         // The build's other skills: their gems a click away (the menu above does the same).
         let main = summary.main_group;
-        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).collect();
+        // Each skill once (a granted copy beside the one with supports), and not the one shown.
+        let shown_label = summary.groups.iter().find(|g| Some(g.index) == shown).map(|g| g.label.as_str());
+        let others: Vec<_> = summary
+            .listed_groups()
+            .into_iter()
+            .filter(|g| Some(g.index) != shown && Some(g.label.as_str()) != shown_label)
+            .collect();
         if !others.is_empty() {
             let any_buff = others.iter().any(|g| g.buff);
             let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));
@@ -769,7 +780,7 @@ impl MainWindow {
         let shown = self.state.read(cx).pob.skills.group.or(summary.main_group);
         let main = summary.main_group;
         let mut list = div().flex().flex_col().gap(px(1.));
-        for g in summary.groups.iter().filter(|g| g.enabled) {
+        for g in summary.listed_groups() {
             let index = g.index;
             let note = (Some(index) == main).then(|| SharedString::from(tr!("main skill")));
             list = list.child(

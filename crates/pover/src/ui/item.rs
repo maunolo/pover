@@ -2,7 +2,7 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
 use pover_core::data::MapModType;
@@ -85,10 +85,10 @@ fn tile(
     div()
         .id(id)
         .h(px(30.))
-        .px(px(10.))
+        .px(px(8.))
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(6.))
         .rounded(px(4.))
         .border_1()
         .border_color(rgb(theme::border()))
@@ -341,7 +341,20 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
                     div().font_family(theme::FONT_SYMBOL).text_size(px(11.)).text_color(rgb(c)).child(m)
                 })),
         )
-        .child(div().text_size(px(10.)).line_height(px(12.)).text_color(rgb(theme::faint())).child(label))
+        // At most two lines (a long Portuguese label made one tile taller than the others); the whole label on hover.
+        .child(
+            div()
+                .id(SharedString::from(format!("stat-{label}")))
+                .text_size(px(10.))
+                .line_height(px(12.))
+                .h(px(24.))
+                .overflow_hidden()
+                .line_clamp(2)
+                .text_ellipsis()
+                .text_color(rgb(theme::faint()))
+                .tooltip(tip(vec![label.clone().into()]))
+                .child(label),
+        )
 }
 
 /// A waystone property in the words of the waystone's tooltip.
@@ -433,7 +446,8 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
         .child(div().flex_none().text_color(rgb(theme::muted())).child(format!("{kind}:")))
         .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
-        // A button (raised): ⇄ switches to the next profile; with only one, ↗ opens the Maps page to make more.
+        // A button (raised): ⇄ switches to the next profile; with only one, › goes to the Maps page to make more (↗ is
+        // for websites, as the link tiles under it).
         .cursor_pointer()
         .bg(rgb(theme::panel_hi()))
         .border_color(rgb(theme::border_hi()))
@@ -441,7 +455,7 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(if others {
             "⇄"
         } else {
-            "↗"
+            "›"
         }))
         // What a click does, on hover: no help line under the pills on every waystone.
         .tooltip(tip(vec![if others {
@@ -476,7 +490,8 @@ fn waystone(
         Some(t) if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt => {
             format!("{} (Nível {t})", pover_core::i18n::game_word("waystone"))
         }
-        Some(t) => tr!("Waystone Tier {}", t),
+        // As the game names it: "Waystone (Tier 15)".
+        Some(t) => tr!("Waystone (Tier {})", t),
         None => info.name.clone(),
     };
     // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has: its own lines only
@@ -617,8 +632,10 @@ fn waystone(
             .children(v.key.iter().map(|h| mod_line(s, h, theme::text())));
     }
     let more = v.rest.len() + neutral.len() + info.unknown.len();
+    // Two lines or fewer: shown as they are, a button to show them would take as much room.
+    let inline = more <= 2;
     if more > 0 {
-        if expanded {
+        if expanded || inline {
             card = card
                 .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
                 .children(neutral.iter().map(|h| mod_line(s, h, theme::faint())))
@@ -628,6 +645,8 @@ fn waystone(
                         .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
                 );
         }
+    }
+    if more > 0 && !inline {
         card = card.child(
             div()
                 .id("ws-more")
@@ -667,41 +686,31 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
     let raw = raw.to_string();
     let corrupted = item.corrupted;
     let (p1, p2) = (page.clone(), page);
+    let wiki = tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)));
+    let db = tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2)));
+    let modifiers = tile("t-mods", "≡", tr!("Modifiers"), !mods.is_empty(), {
+        let mods = mods.clone();
+        move || open_external(&poe2db_url(&mods))
+    });
+    let cell = |t: AnyElement| div().flex_1().min_w(px(0.)).child(t);
+    // A corrupted item can't be crafted any more: no Craft of Exile, and the three others on one row (a lone
+    // "Modifiers" on a second row made the popup taller and lopsided).
+    if corrupted {
+        return div()
+            .flex()
+            .gap(px(4.))
+            .child(cell(wiki.into_any_element()))
+            .child(cell(db.into_any_element()))
+            .child(cell(modifiers.into_any_element()));
+    }
+    let coe = tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw));
     div()
         .flex()
         .flex_col()
         .gap(px(4.))
+        .child(div().flex().gap(px(4.)).child(cell(wiki.into_any_element())).child(cell(db.into_any_element())))
         .child(
-            div()
-                .flex()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .flex_1()
-                        .child(tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .child(tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2)))),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .gap(px(4.))
-                .child(div().flex_1().child(tile("t-mods", "≡", tr!("Modifiers"), !mods.is_empty(), {
-                    let mods = mods.clone();
-                    move || open_external(&poe2db_url(&mods))
-                })))
-                // A corrupted item can't be crafted any more: no Craft of Exile.
-                .when(!corrupted, |d| {
-                    d.child(
-                        div()
-                            .flex_1()
-                            .child(tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
-                    )
-                }),
+            div().flex().gap(px(4.)).child(cell(modifiers.into_any_element())).child(cell(coe.into_any_element())),
         )
 }
 
@@ -772,14 +781,18 @@ impl Render for ItemPopup {
             }
         }
         // What it needs to wear, and the room left for modifiers (a copy with tiers says which are which).
-        let mut needs: Vec<String> = Vec::new();
-        if let Some(lv) = item.level_req.filter(|l| *l > 0) {
-            needs.push(if item.attr_req.is_empty() {
+        // Two fixed lines: the requirement, then the room left (a line that wrapped by itself left a "·" at its end).
+        let requires = item.level_req.filter(|l| *l > 0).map(|lv| {
+            if item.attr_req.is_empty() {
                 tr!("Requires Level {}", lv)
             } else {
                 tr!("Requires Level {}, {}", lv, item.attr_req)
-            });
+            }
+        });
+        if let Some(r) = requires {
+            rolled.push(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(r));
         }
+        let mut needs: Vec<String> = Vec::new();
         let cap = match item.rarity.as_str() {
             "Rare" => Some(3usize),
             "Magic" => Some(1),
@@ -807,12 +820,12 @@ impl Render for ItemPopup {
             });
         }
         if !needs.is_empty() {
-            // Each part whole: one too long for the line goes to the next, never cut in two ("2 / empty sockets").
-            let last = needs.len() - 1;
+            // Each part whole: one too long for the line goes to the next, never cut in two ("2 / empty sockets"),
+            // and the "·" starts the part after it, so no line ends in one.
             rolled.push(
                 div().flex().flex_wrap().text_size(px(11.)).text_color(rgb(theme::muted())).children(
                     needs.into_iter().enumerate().map(|(i, n)| {
-                        div().whitespace_nowrap().child(if i < last { format!("{n} · ") } else { n })
+                        div().whitespace_nowrap().child(if i > 0 { format!("\u{a0}· {n}") } else { n })
                     }),
                 ),
             );

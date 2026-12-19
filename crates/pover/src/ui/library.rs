@@ -275,6 +275,7 @@ impl MainWindow {
             }));
         let variants = s.variants.iter().filter(|v| !v.trim().is_empty()).count();
         let too_long = s.variants.iter().any(|v| v.chars().count() > 250);
+        let length = s.variants.iter().map(|v| v.chars().count()).max().unwrap_or(0);
         let row = div()
             .flex()
             .items_center()
@@ -305,11 +306,16 @@ impl MainWindow {
                                 s.name.clone()
                             }),
                     )
+                    // Up to two lines (a long search was cut after a few words with no way to see the rest), the
+                    // whole of it, every variant, on hover.
                     .child(
-                        one_line(div())
+                        div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
                             .text_color(rgb(theme::faint()))
+                            .overflow_hidden()
+                            .line_clamp(2)
+                            .text_ellipsis()
                             .child(if first.is_empty() { tr!("(empty)").to_string() } else { first.clone() }),
                     )
                     .when(!first.is_empty(), |d| {
@@ -327,10 +333,36 @@ impl MainWindow {
             .when(too_long, |d| {
                 d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!("Too long")))
             })
-            .child(div().w(px(76.)).flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(
-                // A copy of a ready-made search (with its icon) says so, not "Typed".
-                if view == RegexView::Library && entry_of(s).is_some() { tr!("Ready-made") } else { kind_label(view) },
-            ))
+            .child(
+                div()
+                    .w(px(76.))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    // A copy of a ready-made search (with its icon) says so, not "Typed".
+                    .child(if view == RegexView::Library && entry_of(s).is_some() {
+                        tr!("Ready-made")
+                    } else {
+                        kind_label(view)
+                    })
+                    // How much of the game's 250 it takes (the longest variant).
+                    .when(length > 0, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(if length > 250 {
+                                    theme::danger()
+                                } else if length >= 240 {
+                                    theme::warn()
+                                } else {
+                                    theme::faint()
+                                }))
+                                .child(format!("{length}/250")),
+                        )
+                    }),
+            )
             .child(button(
                 ElementId::Name(format!("rx-copy:{id}").into()),
                 tr!("Copy"),

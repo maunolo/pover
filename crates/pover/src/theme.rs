@@ -92,13 +92,14 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // Torch amber: off the uniques' brown-orange hue (0xaf6025, much darker) and the salmon of desecrated
-    // modifiers, deeper and more saturated than the pale lemon of warnings. Picked controls carry a ✓ or a bar as
-    // well, so the hue never has to tell them apart alone. Prices keep a pale cream gold, near grey in hue.
-    accent: 0xf2b040,
-    accent_hi: 0xf8cd7e,
-    accent_ink: 0x2a1902,
-    accent_dim: 0xa8761f,
+    // Copper: well off the pale lemon of warnings and the rare items' yellow (an amber accent read as both), and
+    // far lighter than the uniques' dark brown-orange (0xaf6025); game names in text use a pale tint of it
+    // ([`highlight`]). Picked controls carry a ✓ or a bar as well, so the hue never has to tell them apart alone.
+    // Prices keep a pale cream gold, near grey in hue.
+    accent: 0xf0883e,
+    accent_hi: 0xf6ad74,
+    accent_ink: 0x2a1204,
+    accent_dim: 0xa85a22,
     gold: 0xf3e4b8,
     // Warnings a pale lemon: lighter and greener than the accent.
     warn: 0xfef08a,
@@ -217,9 +218,18 @@ pub fn palette(preset: &str, accent: Option<u32>) -> Palette {
         p.accent_dim = mix(a, 0x000000, 0.38);
         // Text on the accent: near black on a light accent, near white on a dark one.
         p.accent_ink = if luminance(a) > 0.18 { mix(a, 0x000000, 0.86) } else { mix(a, 0xffffff, 0.92) };
+        // A pink or magenta accent next to the danger red: the red moves to a warmer, orange-red hue, so an alert
+        // and a picked control (or "Back to my step") never look alike.
+        let (hue, _) = hue_sat(a);
+        if hue >= 290. && close_hues(a, p.danger, 40.) {
+            p.danger = WARM_DANGER;
+        }
     }
     p
 }
+
+/// The danger colour beside a pink accent: still read as an alert, a quarter turn of hue away from pink.
+const WARM_DANGER: u32 = 0xff7043;
 
 /// The palette the settings ask for.
 pub fn from_config(c: &pover_core::config::AppearanceConfig) -> Palette {
@@ -349,7 +359,7 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xf2b040);
+        assert_eq!(palette("ember", None).accent, 0xf0883e);
     }
 
     #[test]
@@ -359,6 +369,19 @@ mod tests {
         assert!(close_hues(0xf472b6, SLATE.danger, 35.));
         assert!(!close_hues(0x2dd4bf, SLATE.warn, 20.));
         assert!(!close_hues(0xcbd5e1, SLATE.danger, 35.), "a grey has no hue to mix up");
+    }
+
+    #[test]
+    fn a_pink_accent_moves_the_danger_red_away() {
+        let p = palette("slate", Some(0xf472b6));
+        assert_eq!(p.danger, WARM_DANGER);
+        assert!(!close_hues(p.accent, p.danger, 35.));
+        // Other accents keep the preset's red.
+        assert_eq!(palette("slate", Some(0x60a5fa)).danger, SLATE.danger);
+        // The Ember accent is told from its warnings and the rare items' yellow.
+        let e = palette("ember", None);
+        assert!(!close_hues(e.accent, e.warn, 20.));
+        assert!(!close_hues(e.accent, 0xffff77, 20.));
     }
 
     #[test]

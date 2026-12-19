@@ -283,8 +283,9 @@ fn links(text: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
-/// The colour gem names are picked out in, in notes the author left plain.
-const GEM_NAME: u32 = 0x7cc4ff;
+/// The colour gem names are picked out in, in notes the author left plain: the game's gem teal (#1ba29b), a step
+/// lighter for the dark page. Blue is the magic modifiers' colour on the gear card beside the notes.
+const GEM_NAME: u32 = 0x3fc2b8;
 
 /// The names of the guide's gems to pick out in its notes, the longest first: each as the guide has it, and without
 /// its tier ("Chain I" is "Chain" in the author's words).
@@ -335,6 +336,10 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[Stri
     for r in &line.runs {
         let end = at + r.text.len();
         if let Some(c) = r.color {
+            // A gem's name the author coloured (a guide site's link blue) takes the gem colour too, so a gem reads
+            // the same in every note; the author's other colours stay.
+            let gem = gems.iter().any(|g| g.eq_ignore_ascii_case(r.text.trim()));
+            let c = if gem { GEM_NAME } else { c };
             highlights.push((at..end, HighlightStyle { color: Some(rgb(c).into()), ..Default::default() }));
         }
         at = end;
@@ -467,8 +472,13 @@ impl MainWindow {
         let step = &steps[i];
         let before = i.checked_sub(1).map(|p| &steps[p]);
         let ch = bg::changes(before, step);
-        let new: HashSet<&str> =
-            if before.is_some() { ch.new_gems.iter().map(String::as_str).collect() } else { HashSet::new() };
+        // The first step brings every gem it has: all marked NEW, as its summary ("+5 gems") and the page's promise
+        // ("the gems a step adds marked NEW") say.
+        let new: HashSet<&str> = if before.is_some() {
+            ch.new_gems.iter().map(String::as_str).collect()
+        } else {
+            step.gem_names().into_iter().collect()
+        };
         let mut list = div().flex().flex_col().gap(px(8.));
         for group in &step.skills {
             let gems: Vec<&StepGem> = group.gems.iter().filter(|x| x.enabled).collect();
@@ -724,19 +734,22 @@ impl MainWindow {
             .child(div().absolute().top(px(0.)).left(px(0.)).right(px(0.)).child(body));
         let open = g.source.code.is_some() || g.source.file.as_ref().is_some_and(|f| std::path::Path::new(f).is_file());
         let id = g.id.clone();
+        // The legend, then "Open in Build" on a row of its own (between the legend's lines it read as one of them).
+        // At the step summaries' size and grey: these lines explain the colours.
         let footer = div()
             .flex_1()
             .flex()
-            .items_center()
-            .gap(px(10.))
+            .flex_col()
+            .items_start()
+            .gap(px(6.))
             .child(
                 div()
-                    .flex_1()
                     .flex()
                     .flex_wrap()
-                    .gap(px(10.))
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .gap_x(px(10.))
+                    .gap_y(px(3.))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
                     // The first step has no earlier steps to tell apart.
                     .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
                     .child(dot_label(planned(), tr!("this step").into()))
@@ -870,7 +883,11 @@ impl MainWindow {
                 // piece keeps its green dot. (A ring drawn as a shadow didn't show.)
                 .when(on, |d| d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).border_2().border_color(rgb(theme::text())))
                 // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
-                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.5))
+                // In a neutral frame: a magic belt's blue (its rarity) read as a fourth colour the legend lacks. The
+                // rarity is in the item's card and tooltip.
+                .when(has_before && !fresh && !on && found.is_some(), |d| {
+                    d.opacity(0.5).border_color(rgb(theme::border_hi()))
+                })
                 // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
                 // pictures covered the art or spilled over the next slot).
                 .when(fresh, |d| {
@@ -924,8 +941,8 @@ impl MainWindow {
                 .justify_center()
                 .gap_x(px(12.))
                 .gap_y(px(3.))
-                .text_size(px(11.))
-                .text_color(rgb(theme::faint()))
+                .text_size(px(12.))
+                .text_color(rgb(theme::muted()))
                 .child(dot_label(theme::good(), tr!("new at this step").into()))
                 .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())))
                 .child(
@@ -1265,7 +1282,8 @@ impl MainWindow {
             .child(small(tr!("Next:"), theme::muted()))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::ui::guide::step_name(g, i + 1)))
             .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
-        let shown = 3;
+        // A single gem past the third is named, not "+1 more".
+        let shown = if ch.new_gems.len() == 4 { 4 } else { 3 };
         for name in ch.new_gems.iter().take(shown) {
             row = row.child(
                 div()

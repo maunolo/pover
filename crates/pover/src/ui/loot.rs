@@ -188,7 +188,8 @@ fn list_heading(list: &str, rows: &[ListRow]) -> String {
         .unwrap_or_else(|| filter::list_label(list))
 }
 
-/// What an edit did, in words, naming the list and the tier ("Currency › General: tier S hidden").
+/// What an edit did, in words, always in the same order: the list, then what changed ("Currency › General · tier S:
+/// hidden", "Currency › General · Albino Rhoa Feather: S → A").
 fn describe(c: &Change, tiers: &[TierList], rows: &[ListRow]) -> String {
     let tier = |list: &str, name: &str| {
         tiers
@@ -200,14 +201,14 @@ fn describe(c: &Change, tiers: &[TierList], rows: &[ListRow]) -> String {
     };
     match c {
         Change::Move { list, base, from, to } => {
-            tr!("{}: tier {} → {} ({})", base, tier(list, from), tier(list, to), list_heading(list, rows))
+            tr!("{} · {}: {} → {}", list_heading(list, rows), base, tier(list, from), tier(list, to))
         }
-        Change::Show { list, tier: t, show: true } => tr!("{}: tier {} shown", list_heading(list, rows), tier(list, t)),
+        Change::Show { list, tier: t, show: true } => tr!("{} · tier {}: shown", list_heading(list, rows), tier(list, t)),
         Change::Show { list, tier: t, show: false } => {
-            tr!("{}: tier {} hidden", list_heading(list, rows), tier(list, t))
+            tr!("{} · tier {}: hidden", list_heading(list, rows), tier(list, t))
         }
         Change::Style { list, tier: t, .. } => {
-            tr!("{}: tier {} looks different", list_heading(list, rows), tier(list, t))
+            tr!("{} · tier {}: looks different", list_heading(list, rows), tier(list, t))
         }
     }
 }
@@ -967,9 +968,11 @@ impl MainWindow {
             lines.push(note(tr!("Outside an area: rules about the area's level are left out."), theme::faint()));
         }
         box_ = box_.child(row).children(lines);
-        // The base straight to another tier of its list.
+        // The base straight to another tier of its list. Not while a base picked in the tiers is being moved: one
+        // move on screen at a time.
         if let Some((list, tier)) = &c.tier
             && tier.bases.contains(&c.base)
+            && self.pages.loot_pick.is_none()
         {
             let lists = self.state.read(cx).loot.as_ref().map(|w| w.lists.clone()).unwrap_or_default();
             if let Some(l) = lists.iter().find(|l| l.list == *list) {
@@ -1140,7 +1143,10 @@ impl MainWindow {
                 .items_baseline()
                 .gap(px(8.))
                 .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(heading))
-                .child(small(tr!("{} tiers", list.tiers.len()), theme::faint())),
+                .child(small(tr!("{} tiers", list.tiers.len()), theme::faint()))
+                // Said once here, not on every tier: the name beside a tier is its look in game, on one of its bases
+                // (an example, so a move doesn't read as a rename).
+                .child(small(tr!("· each tier shown as it looks in game, on one of its bases"), theme::faint())),
         );
         if let Some((l, base, _)) = &self.pages.loot_pick
             && *l == list.list
@@ -1202,8 +1208,7 @@ impl MainWindow {
                     .text_color(rgb(if hidden { theme::faint() } else { theme::text() }))
                     .child(name),
             )
-            // The tier's look, on one of its bases: said as an example, so a move doesn't read as a rename.
-            .child(small(tr!("In game:"), theme::faint()))
+            // The tier's look, on one of its bases (the list's heading says so once).
             .child(label(sample, &t.style, hidden))
             .child(small(
                 if t.bases.is_empty() { tr!("other items").to_string() } else { tr!("{} bases", t.bases.len()) },
@@ -1221,14 +1226,31 @@ impl MainWindow {
             && !t.bases.is_empty()
         {
             let change = Change::Move { list: l, base, from, to: t.name.clone() };
-            head = head.child(primary_button(
-                id("move"),
-                tr!("Move here"),
-                cx.listener(move |this, _, _, cx| {
-                    this.pages.loot_pick = None;
-                    this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
-                }),
-            ));
+            // Outlined in the accent, filled only under the mouse: a column of solid accent buttons flattened the
+            // page's one main action (Save for the game).
+            // Its own element, not `button()`: GPUI allows one hover style per element, and `button()` sets one.
+            head = head.child(
+                div()
+                    .id(id("move"))
+                    .px_2()
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(rgb(theme::accent_dim()))
+                    .bg(rgb(theme::panel_hi()))
+                    .text_color(rgb(theme::accent_hi()))
+                    .text_size(px(12.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(theme::accent())).border_color(rgb(theme::accent())).text_color(rgb(theme::accent_ink())))
+                    .child(tr!("Move here"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pages.loot_pick = None;
+                        this.state.update(cx, |s, cx| s.loot_change(change.clone(), cx));
+                    })),
+            );
         }
         // Moving a base: "Move here" takes the place of the tier's controls, so every row keeps one line and nothing
         // jumps while aiming; the tier it comes from says so.

@@ -572,6 +572,13 @@
    "wait": 8000
   },
   {
+   "id": "price-filters",
+   "group": "overlay-price",
+   "demo": "price,filters",
+   "note": "Price check with the toolbar's filters changed: the item's name clicked to search its base only (\"same base\" tag), the rarity icon on Rare, the Vaal Orb on \"not corrupted\" and the sellers on instant + online (not searched again yet)",
+   "wait": 8000
+  },
+  {
    "id": "price-augs",
    "group": "overlay-price",
    "demo": "price,augs",

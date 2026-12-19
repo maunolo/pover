@@ -446,6 +446,24 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                             })
                             .detach();
                         }
+                        // "filters": once the first search is out, the toolbar's icons set (the bow's base, rare only,
+                        // not corrupted) and the seller chip changed, without a second search.
+                        if what.split(',').any(|p| p.trim() == "filters") {
+                            cx.spawn(async move |this, cx| {
+                                cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                                let _ = this.update(cx, |s, cx| {
+                                    s.price_edit(cx, |p| {
+                                        p.status = pover_core::trade::ListingStatus::Available;
+                                        if let Some(q) = &mut p.query {
+                                            q.switch_base(None);
+                                            q.rarity = Some("rare");
+                                            q.corrupted = Some(false);
+                                        }
+                                    })
+                                });
+                            })
+                            .detach();
+                        }
                         // "q20": once the first search is out, turns on the listing age, the currency and the
                         // 20% quality values (no second search).
                         if what.split(',').any(|p| p.trim() == "q20") {

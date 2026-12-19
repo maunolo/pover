@@ -35,8 +35,8 @@ impl Render for QuickMenu {
         let entries = s.menu_entries(kind);
         let title = match kind {
             MenuKind::Macros => tr!("Macros"),
-            // The Regex page's own name for it.
-            MenuKind::Regex => tr!("Quick menu"),
+            // The name its hotkey has in Settings and the guide ("the regex menu").
+            MenuKind::Regex => tr!("Regex menu"),
         };
         // The key that opens it, after its name: "Macros · F3".
         let key = match kind {
@@ -89,9 +89,9 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's text under its name, as code: up to two lines (most searches whole, a long
-                        // one cut with "…" at the end, not mid-word on the first line), and all of it on the one
-                        // picked, wrapped where a search may break, to check before pasting.
+                        // A search's text under its name, as code: one line (a wrap at a space read as two terms),
+                        // cut with "…" and whole on hover; all of it on the one picked, wrapped where a search may
+                        // break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
                                 .mt(px(2.))
@@ -105,7 +105,7 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
+                                code.overflow_hidden().whitespace_nowrap().text_ellipsis().child(e.detail.clone())
                             })
                         }),
                 )
@@ -133,11 +133,14 @@ impl Render for QuickMenu {
                                 )
                             },
                         ))
+                        // A fixed width: every command starts at the same place, with a key chip or without.
                         .child(
                             div()
-                                .min_w(px(96.))
+                                .w(px(112.))
                                 .flex_none()
                                 .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
                                 // The picked row's command bright, the others a step back.
@@ -154,20 +157,26 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::accent()))
                                 .child(if selected { "↵" } else { "" }),
                         ),
-                    // How long the search is against the game's box (250), only once it nears it (red when it
-                    // doesn't fit): at paste time a short search's length doesn't matter. Then Enter on the one picked.
+                    // How long the search is against the game's box (250), right-aligned: faint, amber once it
+                    // nears the limit, red when it doesn't fit. Then Enter on the one picked.
                     MenuKind::Regex => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .when(e.detail.chars().count() > 200, |d| {
-                            d.child(
-                                div()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if e.detail.chars().count() > 250 { theme::danger() } else { theme::warn() }))
-                                    .child(format!("{}/250", e.detail.chars().count())),
-                            )
+                        .child({
+                            let n = e.detail.chars().count();
+                            div()
+                                .w(px(44.))
+                                .flex()
+                                .justify_end()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(10.))
+                                .text_color(rgb(match n {
+                                    n if n > 250 => theme::danger(),
+                                    n if n > 200 => theme::warn(),
+                                    _ => theme::faint(),
+                                }))
+                                .child(format!("{n}/250"))
                         })
                         .child(
                             // A fixed box: the glyph on the picked row doesn't push its command left.
@@ -194,7 +203,7 @@ impl Render for QuickMenu {
             MenuKind::Macros => tr!("sends to chat"),
             MenuKind::Regex => tr!("pastes in the search box"),
         };
-        // A free number below the last search: how to fill it.
+        // Room below the last search: how to fill it.
         let empty_slot = (kind == MenuKind::Regex && entries.len() < 9).then(|| {
             let text = if s.config.regex.quick.only_favorites {
                 tr!("Add a search to the quick menu on the Regex page")
@@ -211,6 +220,7 @@ impl Render for QuickMenu {
                 .border_1()
                 .border_dashed()
                 .border_color(rgb(theme::border()))
+                // A "+", not a number: it is no search, and its number pastes nothing.
                 .child(
                     div()
                         .size(px(18.))
@@ -218,13 +228,9 @@ impl Render for QuickMenu {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(rgb(theme::border_hi()))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(14.))
                         .text_color(rgb(theme::faint()))
-                        .child(format!("{}", entries.len() + 1)),
+                        .child("+"),
                 )
                 .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
         });
