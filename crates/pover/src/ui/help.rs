@@ -363,15 +363,17 @@ impl MainWindow {
                     cx.notify();
                 })),
             ))
-            .children(fixes.into_iter().map(|(problem, fix)| {
+            // Across the page's width, two fixes per row.
+            .child(div().flex().flex_wrap().gap_x(px(16.)).children(fixes.into_iter().map(|(problem, fix)| {
                 div()
+                    .w(gpui::relative(0.48))
                     .flex()
                     .flex_col()
                     .gap(px(1.))
                     .py(px(3.))
                     .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::text())).child(problem))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(fix))
-            }));
+            })));
 
         let rows = other_keys(esc_on);
         let other = panel().child(section_title(tr!("Other keys and clicks"))).children(
@@ -478,14 +480,20 @@ impl MainWindow {
             );
 
         // A jump row under the title that stays put while the page scrolls: the body's children in order are the
-        // pages (0), the two key columns (1) and the links (2).
-        let jumps = [(tr!("Pages"), 0usize), (tr!("Hotkeys"), 1), (tr!("Other keys and clicks"), 1), (tr!("Links"), 2)];
+        // pages (0), the two key columns (1), the fixes (2) and the links (3).
+        let jumps = [
+            (tr!("Pages"), 0usize),
+            (tr!("Hotkeys"), 1),
+            (tr!("Other keys and clicks"), 1),
+            (tr!("Something not working?"), 2),
+            (tr!("Links"), 3),
+        ];
         let jump_row = div().flex().items_center().gap(px(12.)).children(jumps.into_iter().enumerate().map(|(n, (label, item))| {
             link(
                 ("help-jump", n),
                 label,
                 cx.listener(move |this, _, _, cx| {
-                    if item == 2 {
+                    if item == 3 {
                         this.pages.help_scroll.scroll_to_bottom();
                     } else {
                         this.pages.help_scroll.scroll_to_top_of_item(item);
@@ -525,12 +533,12 @@ impl MainWindow {
                     .flex()
                     .items_start()
                     .gap(px(8.))
-                    // The hotkeys on the left; the other keys and the links on the right.
-                    // The fixes under the hotkeys: the two columns end at about the same height.
-                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys).child(troubleshoot))
+                    // The hotkeys on the left; the other keys and clicks on the right.
+                    .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(8.)).child(keys))
                     .child(div().w(px(440.)).flex_none().flex().flex_col().gap(px(8.)).child(other)),
             )
-            // The links across the whole width: the two columns above end at about the same height.
+            // The fixes and the links across the whole width, so no column ends far above the other.
+            .child(troubleshoot)
             .child(links);
         // Text scrolling up fades out under the header's line instead of showing half a line.
         div().size_full().flex().flex_col().child(header).child(

@@ -72,11 +72,17 @@ fn tag(text: String, unit: &'static str, font: f32, weight: Weight) -> Div {
         .text_color(rgb(color))
         .child(
             div().flex().items_baseline().gap(px(2.)).child(text).child(
-                // The unit as large as the number: gold on the most valuable tags; on the others "div" bold and
-                // gold-tinted, "ex" grey, so 1.6 div and 16 ex don't read alike at a glance.
+                // The unit as large as the number: gold on the most valuable tags only (gold means "top 3"); on the
+                // others "div" bold and bright, "ex" grey, so 1.6 div and 16 ex don't read alike at a glance.
                 div()
                     .font_weight(if unit == "div" { FontWeight::BOLD } else { FontWeight::NORMAL })
-                    .text_color(rgb(if best || unit == "div" { 0xe8c77a } else { theme::muted() }))
+                    .text_color(rgb(if best {
+                        0xe8c77a
+                    } else if unit == "div" {
+                        theme::text()
+                    } else {
+                        theme::muted()
+                    }))
                     .child(unit),
             ),
         )
@@ -150,7 +156,7 @@ impl Render for StashLayer {
             })
             // The unit's own orb needs no "1 ex" on it.
             .filter(|(slot, _, text, unit)| {
-                !(text == "1"
+                !(text == "1.0"
                     && matches!((slot.ninja_id.as_str(), *unit), ("exalted", "ex") | ("divine", "div")))
             })
             .collect();
@@ -401,7 +407,7 @@ impl Render for StashStrip {
                     .bg(rgb(theme::panel_hi()))
                     .child(key_chip(rank_badge(1, 10.).relative().top_0().left_0(), tr!("most valuable")))
                     .child(rule())
-                    .child(key_chip(tag("0.4".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex"))),
+                    .child(key_chip(tag("0.40".into(), "ex", 10., Weight::Cheap), tr!("under 1 ex"))),
             )
             .child(rule())
             // Neutral: gold is the most valuable tags' colour only. In the strip's own font (the code font read as

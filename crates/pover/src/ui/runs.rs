@@ -332,18 +332,11 @@ impl MainWindow {
                         .gap(px(4.))
                         .text_size(px(11.))
                         .text_color(rgb(theme::muted()))
-                        // An act the guide covers in a few broad steps only: its count is rough, said with a mark
-                        // and a tooltip (not a warning colour: nothing is wrong with the run).
+                        // An act the guide covers in a few broad steps only: its count is rough, marked with a *
+                        // that the line under the table explains in words (not a warning colour: nothing is wrong
+                        // with the run).
                         .when(r.total > 0 && crate::ui::main_window::partial_act(r.act), |d| {
-                            d.child(
-                                div()
-                                    .id(("runs-partial", r.act as usize))
-                                    .text_color(rgb(theme::faint()))
-                                    .child(tr!("partial"))
-                                    .tooltip(crate::ui::widgets::tip(vec![
-                                        tr!("The guide has this act's main route only, in a few broad steps: its progress is rough. The timer works as in every act.").into(),
-                                    ])),
-                            )
+                            d.child(div().text_color(rgb(theme::faint())).child("*"))
                         })
                         .when(r.total > 0, |d| {
                             d.child(tr!("{} of {}", r.done, r.total))
@@ -415,7 +408,24 @@ impl MainWindow {
                     cx.notify();
                 }),
             ));
-        let table = panel().gap(px(2.)).child(head).children(table_rows).child(div().pt(px(4.)).child(rules));
+        // The acts whose step count is rough, said in words under the table (the * in their row).
+        let rough: Vec<String> = acts
+            .iter()
+            .filter(|r| r.total > 0 && crate::ui::main_window::partial_act(r.act))
+            .map(|r| tr!("Act {}", r.act))
+            .collect();
+        let rough_note = (!rough.is_empty()).then(|| {
+            div().px(px(6.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                "* {}: the guide has the main route only, in a few broad steps, so the step count is rough. The timer works as in every act.",
+                rough.join(", ")
+            ))
+        });
+        let table = panel()
+            .gap(px(2.))
+            .child(head)
+            .children(table_rows)
+            .child(div().pt(px(4.)).child(rules))
+            .children(rough_note);
 
         // Chart: current run against the record, per act.
         let bars: Vec<&ActRow> = acts.iter().filter(|r| r.secs > 0.0 || r.rec > 0.0).collect();

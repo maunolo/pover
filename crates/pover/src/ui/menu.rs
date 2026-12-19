@@ -94,6 +94,7 @@ impl Render for QuickMenu {
                         // break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
+                                .id(("menu-code", i))
                                 .mt(px(2.))
                                 .px(px(4.))
                                 .py(px(1.))
@@ -105,7 +106,13 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                code.overflow_hidden().whitespace_nowrap().text_ellipsis().child(e.detail.clone())
+                                // Cut by count, with "…": the column is a fixed width in a fixed-width font (GPUI's
+                                // own ellipsis measured no width here and left a bare "…", and without one the menu's
+                                // edge cut the text mid-term).
+                                code.overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .tooltip(crate::ui::widgets::tip(vec![e.detail.clone().into()]))
+                                    .child(cut_code(&e.detail))
                             })
                         }),
                 )
@@ -321,6 +328,18 @@ impl Render for QuickMenu {
 
 /// A name with its first letter in capitals ("hideout" → "Hideout"), as the others are. A name that starts with a
 /// sign keeps the game's own case after it ("+ to Level of skills", as the game writes "+1 to Level of …").
+/// A search as one line of the quick menu: at most 32 characters (what the column holds in its code font), cut
+/// with "…" so a cut search never reads as complete.
+fn cut_code(text: &str) -> String {
+    const MAX: usize = 32;
+    if text.chars().count() <= MAX {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(MAX - 1).collect();
+    out.push('…');
+    out
+}
+
 fn capitalized(name: &str) -> String {
     match name.chars().next() {
         Some(c) if c.is_lowercase() => format!("{}{}", c.to_uppercase(), &name[c.len_utf8()..]),

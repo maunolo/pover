@@ -1163,6 +1163,10 @@ impl MainWindow {
                         div()
                             .id("cat-avoid-h")
                             .w(px(64.))
+                            // Centred over the skulls and the "—" under it, as the cells are.
+                            .flex()
+                            .justify_center()
+                            .whitespace_nowrap()
                             .child(tr!("AVOID ⓘ"))
                             .tooltip(tip(vec![
                                 tr!("Avoid: how much your risk profile fears it").into(),
@@ -1173,6 +1177,8 @@ impl MainWindow {
                         div()
                             .id("cat-find-h")
                             .w(px(56.))
+                            .flex()
+                            .justify_center()
                             .whitespace_nowrap()
                             .child(tr!("FIND ⓘ"))
                             .tooltip(tip(vec![

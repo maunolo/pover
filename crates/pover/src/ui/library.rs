@@ -58,6 +58,30 @@ pub(crate) fn search_icon(s: &SavedSearch) -> Option<&'static str> {
     b.types.first().and_then(|t| catalog().get(t)).and_then(|t| icon(&t.name))
 }
 
+/// A search split into its terms, at the spaces outside quotes: `"s: boo" "o maximum l|res"` → two terms. A line
+/// shown term by term never breaks inside one.
+pub(crate) fn regex_terms(text: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    for c in text.chars() {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        if c == ' ' && !quoted {
+            if !cur.is_empty() {
+                terms.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(c);
+        }
+    }
+    if !cur.is_empty() {
+        terms.push(cur);
+    }
+    terms
+}
+
 /// What a saved search is, on its line: the builder's name, or "Typed".
 fn kind_label(view: RegexView) -> &'static str {
     match view {
@@ -307,16 +331,27 @@ impl MainWindow {
                             }),
                     )
                     // Up to two lines (a long search was cut after a few words with no way to see the rest), the
-                    // whole of it, every variant, on hover.
+                    // whole of it, every variant, on hover. Each quoted term is kept whole on its line (cut with
+                    // "…" when it alone is too long): the text wrapping at a space or a "|" inside a term made one
+                    // term read as two.
                     .child(
                         div()
+                            .max_h(px(30.))
+                            .overflow_hidden()
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(5.))
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
                             .text_color(rgb(theme::faint()))
-                            .overflow_hidden()
-                            .line_clamp(2)
-                            .text_ellipsis()
-                            .child(if first.is_empty() { tr!("(empty)").to_string() } else { first.clone() }),
+                            .children(if first.is_empty() {
+                                vec![div().child(tr!("(empty)").to_string())]
+                            } else {
+                                regex_terms(&first)
+                                    .into_iter()
+                                    .map(|t| one_line(div()).max_w_full().child(t))
+                                    .collect()
+                            }),
                     )
                     .when(!first.is_empty(), |d| {
                         d.tooltip(tip(s
@@ -361,6 +396,10 @@ impl MainWindow {
                                 }))
                                 .child(format!("{length}/250")),
                         )
+                    })
+                    // Amber says it in words too, as the builder's counter does.
+                    .when(length == 250, |d| {
+                        d.child(div().text_size(px(10.)).text_color(rgb(theme::warn())).child(tr!("at the limit")))
                     }),
             )
             .child(button(
@@ -733,5 +772,17 @@ impl MainWindow {
         if self.pages.regex_edit.as_deref() == Some(id) {
             self.pages.regex_edit = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::regex_terms;
+
+    #[test]
+    fn a_search_splits_at_the_spaces_outside_quotes() {
+        assert_eq!(regex_terms(r#""s: boo" "o maximum l|res""#), vec![r#""s: boo""#, r#""o maximum l|res""#]);
+        assert_eq!(regex_terms("ck sp  st sp"), vec!["ck", "sp", "st", "sp"]);
+        assert_eq!(regex_terms(r#"!"rune(forged|mastered)" "s: rin""#).len(), 2);
     }
 }

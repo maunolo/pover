@@ -1048,7 +1048,9 @@ impl MainWindow {
                 .rounded(px(4.))
                 .overflow_hidden()
                 .border_1()
-                .border_color(rgb(pal.border))
+                // The current theme's border on every thumbnail: High contrast's own white one read as a second
+                // selection beside the accent-outlined card.
+                .border_color(rgb(theme::border()))
                 .child(
                     div()
                         .w(px(20.))

@@ -206,10 +206,10 @@ impl MainWindow {
                             }
                         }),
                     )
-                    // Quiet until asked: the page's least wanted control was its loudest. The question it asks once
-                    // more is in the danger colour (it can't be taken back).
+                    // Small, with its words in the danger colour like "Delete this check" (it can't be taken back);
+                    // the question it asks once more gets the danger border too.
                     .text_size(px(11.))
-                    .text_color(rgb(theme::muted()))
+                    .text_color(rgb(theme::danger()))
                     .when(clear_armed, |b| b.text_color(rgb(theme::danger())).border_color(rgb(theme::danger())))
                     .tooltip(tip(vec![
                         tr!("Deletes every price check kept here").into(),

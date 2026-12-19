@@ -945,7 +945,8 @@ impl MainWindow {
             let l = list.clone();
             row = row.child(link(
                 "loot-check-tier",
-                format!("{} › {}", filter::list_label(list), filter::tier_label(tier)),
+                // The list as the index and the tier list's heading name it ("Currency › General › C").
+                format!("{} › {}", list_heading(list, &v.lists), filter::tier_label(tier)),
                 cx.listener(move |this, _, _, cx| {
                     this.pages.loot_list = Some(l.clone());
                     this.set_query("loot", "", cx);

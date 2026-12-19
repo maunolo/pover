@@ -14,7 +14,7 @@ use gpui::{
     ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, div, img, px,
     rgb, rgba,
 };
-use pover_core::build_guide::notes::{self, NoteLine};
+use pover_core::build_guide::notes::{self, NoteLine, Run};
 use pover_core::build_guide::{self as bg, Guide, Rarity, Site, Step, StepGem, StepItem, StepTree};
 use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
 use pover_core::pob::{ItemLine, NodeKind, TreeState, WornItem};
@@ -305,6 +305,44 @@ pub(crate) fn gem_names(g: &Guide) -> Vec<String> {
     out
 }
 
+/// A roman tier numeral ("I", "II", "IV").
+fn is_tier(w: &str) -> bool {
+    !w.is_empty() && w.chars().all(|c| matches!(c, 'I' | 'V' | 'X'))
+}
+
+/// The author's words with a support's tier put back where they named it without one: in 1.0 a support is "Chain I",
+/// "Chain II"..., so "Chain" alone is no gem's name. Only when this guide has exactly one gem of that name (the one
+/// the page shows), and never inside a longer name ("Chain Lightning") or a link.
+fn with_tiers(text: &str, gems: &[String]) -> String {
+    if text.contains("://") {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    for bare in gems.iter().filter(|g| !g.split(' ').next_back().is_some_and(is_tier)) {
+        let mut tiered = gems.iter().filter(|g| {
+            g.strip_prefix(bare.as_str()).and_then(|t| t.strip_prefix(' ')).is_some_and(is_tier)
+        });
+        let (Some(full), None) = (tiered.next(), tiered.next()) else { continue };
+        let mut from = 0;
+        while let Some(at) = out[from..].find(bare.as_str()).map(|a| a + from) {
+            let end = at + bare.len();
+            let before = out[..at].chars().next_back();
+            let after = &out[end..];
+            let next_word = after.strip_prefix(' ').map(|a| a.split([' ', ',', '.', ';', ':', ')']).next().unwrap_or(""));
+            let whole = !before.is_some_and(char::is_alphanumeric) && !after.chars().next().is_some_and(char::is_alphanumeric);
+            // Already tiered, or the start of a longer name: left as written.
+            let longer = next_word.is_some_and(|w| w.chars().next().is_some_and(char::is_uppercase));
+            if whole && !longer {
+                out.replace_range(at..end, full);
+                from = at + full.len();
+            } else {
+                from = end;
+            }
+        }
+    }
+    out
+}
+
 /// Where the gem names `gems` stand in `text` as whole words, outside `taken`.
 fn gem_spans(text: &str, gems: &[String], taken: &[Range<usize>]) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = Vec::new();
@@ -327,6 +365,11 @@ fn gem_spans(text: &str, gems: &[String], taken: &[Range<usize>]) -> Vec<Range<u
 /// A line of the author's notes in their colours (a heading bolder), its links opening in the browser, and the
 /// guide's gem names (`gems`) picked out where the author left them plain.
 pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[String]) -> AnyElement {
+    let tiered = NoteLine {
+        runs: line.runs.iter().map(|r| Run { text: with_tiers(&r.text, gems), color: r.color }).collect(),
+        heading: line.heading,
+    };
+    let line = &tiered;
     let text = line.text();
     if text.trim().is_empty() {
         return div().h(px(8.)).into_any_element();
@@ -404,6 +447,28 @@ pub(crate) fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
         part.remove(0);
     }
     part
+}
+
+/// For a step the notes have no part for, before the first step they do: the author's general levelling part
+/// ("Levelling", "Leveling tips"), with its heading. Step 1 is when a new player needs the author's opening advice.
+pub(crate) fn levelling_note(g: &Guide, i: usize) -> Option<(String, Vec<NoteLine>)> {
+    let lines = notes::parse(&g.notes);
+    let has_part = |k: usize| {
+        !g.steps[k].notes.trim().is_empty() || notes::step_part(&lines, &g.steps[k].title).is_some()
+    };
+    if has_part(i) || (0..i).any(has_part) {
+        return None;
+    }
+    let heads = notes::headings(&lines);
+    let at = heads.iter().position(|(_, h)| {
+        let h = h.to_lowercase();
+        h.starts_with("levelling") || h.starts_with("leveling")
+    })?;
+    let (start, title) = heads[at].clone();
+    let end = heads.get(at + 1).map_or(lines.len(), |(k, _)| *k);
+    let mut part: Vec<NoteLine> = lines[start + 1..end].to_vec();
+    part.retain(|l| !l.is_blank());
+    (!part.is_empty()).then_some((title, part))
 }
 
 impl MainWindow {
@@ -1095,17 +1160,24 @@ fn base_line(base: &str) -> Option<String> {
 impl MainWindow {
     /// The author's note for the step, under the columns, and All notes (the build's whole notes).
     fn guide_note(&mut self, g: &Guide, i: usize, cx: &mut Context<Self>) -> Option<Div> {
-        let lines = step_note(g, i);
+        let mut lines = step_note(g, i);
         let all = !g.notes.trim().is_empty();
         if lines.is_empty() && !all {
             return None;
         }
-        let more = lines.len() > NOTE_LINES;
         let gems = gem_names(g);
         let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
         if lines.is_empty() {
-            body = body.child(small(tr!("No note for this step."), theme::faint()));
+            match levelling_note(g, i) {
+                // No part of its own: the author's general levelling advice, said to be that.
+                Some((title, part)) => {
+                    body = body.child(small(tr!("From the author's \"{}\" notes:", title), theme::muted()));
+                    lines = part;
+                }
+                None => body = body.child(small(tr!("No note for this step."), theme::faint())),
+            }
         }
+        let more = lines.len() > NOTE_LINES;
         for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
             body = body.child(note_line(("guide-note", k), line, &gems));
         }
@@ -1320,5 +1392,24 @@ impl MainWindow {
             .child(row)
             .children(to_go.map(|t| small(t, theme::faint()).flex_none()))
             .map(|d| div().child(d))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_tiers;
+
+    #[test]
+    fn a_support_named_without_its_tier_gets_the_guides_tier() {
+        let gems: Vec<String> =
+            ["Chain I", "Chain", "Rapid Attacks I", "Rapid Attacks II", "Rapid Attacks"].map(String::from).to_vec();
+        assert_eq!(
+            with_tiers("Lightning Spear: Rapid Attacks, Elemental Penetration, Chain.", &gems),
+            "Lightning Spear: Rapid Attacks, Elemental Penetration, Chain I."
+        );
+        // Already tiered, part of a longer name, or in a link: as written.
+        assert_eq!(with_tiers("Link Chain I to it", &gems), "Link Chain I to it");
+        assert_eq!(with_tiers("Use Chain Lightning", &gems), "Use Chain Lightning");
+        assert_eq!(with_tiers("see https://x.io/Chain", &gems), "see https://x.io/Chain");
     }
 }

@@ -239,7 +239,8 @@ struct Card {
     name: String,
     name_color: u32,
     base: Option<String>,
-    badge: Option<(String, u32)>,
+    /// Its verdict ("WORSE OVERALL · -7.5%"), its colour, and what the number is made of (on hover).
+    badge: Option<(String, u32, Option<String>)>,
     middle: Option<Div>,
     /// A weapon's DPS: all of it, physical, elemental.
     dps: Option<(f64, f64, f64)>,
@@ -282,17 +283,29 @@ impl Card {
                             .min_w(px(0.))
                             .flex()
                             .flex_col()
+                            // The verdict on its own line under the name and base: beside the name it cut long
+                            // rare names mid-word ("Onslaught Kno"). A name still too long ends in "…", whole on
+                            // hover.
                             .child(
                                 div()
+                                    .id("name")
                                     .truncate()
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(self.name_color))
+                                    .tooltip(tip(vec![self.name.clone().into()]))
                                     .child(self.name),
                             )
-                            .children(self.base.map(|b| div().truncate().child(small(b, theme::muted())))),
-                    )
-                    .children(self.badge.map(|(t, c)| chip(t, c))),
+                            .children(self.base.map(|b| div().truncate().child(small(b, theme::muted()))))
+                            .children(self.badge.map(|(t, c, why)| {
+                                div()
+                                    .id("verdict")
+                                    .pt(px(3.))
+                                    .flex()
+                                    .child(chip(t, c))
+                                    .when_some(why, |d, why| d.tooltip(tip(vec![why.into()])))
+                            })),
+                    ),
             )
             .children(self.middle)
             .children(self.dps.map(dps_line))
@@ -653,7 +666,7 @@ impl MainWindow {
                 base: w.base.clone().filter(|b| *b != name),
                 name,
                 name_color: rarity(w),
-                badge: Some((tr!("You wear").to_uppercase(), theme::muted())),
+                badge: Some((tr!("You wear").to_uppercase(), theme::muted(), None)),
                 middle: None,
                 lines: w.lines.iter().map(|l| (l.text.clone(), l.kind.clone(), l.unsupported)).collect(),
                 dps: w.dps.map(|d| (d.total, d.physical, d.elemental)),
@@ -837,19 +850,22 @@ impl MainWindow {
             // Better or worse overall, said the same way, with the overall score the ranking uses (the rule is in the
             // "?" above the cards): a card losing effective HP can still be better, and says by how much. The cards
             // come best first, so the order is the rank.
-            badge: match up.score(focus) {
-                // One that takes a resistance under its cap keeps its place, but is never called better: "mixed",
-                // in amber, with the resistance in red under its gains.
-                Some(s) if s > 0.0 && !under.is_empty() => {
-                    Some((format!("{} · {}", tr!("mixed").to_uppercase(), overall(s)), theme::warn()))
+            // On hover: what the percentage adds up, in the weighing "Look for" picked.
+            badge: up.score(focus).map(|s| {
+                let why = Some(tr!("Overall: {}, as \"Look for\" weighs them.", focus_rule(focus)));
+                match s {
+                    // One that takes a resistance under its cap keeps its place, but is never called better: "mixed",
+                    // in amber, with the resistance in red under its gains.
+                    s if s > 0.0 && !under.is_empty() => {
+                        (format!("{} · {}", tr!("mixed").to_uppercase(), overall(s)), theme::warn(), why)
+                    }
+                    s if s > 0.0 => {
+                        (format!("{} · {}", tr!("better overall").to_uppercase(), overall(s)), theme::accent(), why)
+                    }
+                    // "Worse overall": its gains and losses together, as the weighing picked counts them.
+                    s => (format!("{} · {}", tr!("worse overall").to_uppercase(), overall(s)), theme::faint(), why),
                 }
-                Some(s) if s > 0.0 => {
-                    Some((format!("{} · {}", tr!("better overall").to_uppercase(), overall(s)), theme::accent()))
-                }
-                // "Worse overall": its gains and losses together, as the weighing picked counts them.
-                Some(s) => Some((format!("{} · {}", tr!("worse overall").to_uppercase(), overall(s)), theme::faint())),
-                None => None,
-            },
+            }),
             middle,
             lines: l
                 .item
@@ -1049,7 +1065,8 @@ fn nice_changes(slot: &SlotCompare) -> Vec<StatChange> {
     // Chaos Inoculation (1 Life, energy shield): life leech and life gained on hit do nothing for it.
     let before = &slot.boss.before;
     let ci = before.get("Life").is_some_and(|l| l <= 1.) && before.get("EnergyShield").is_some_and(|e| e > 0.);
-    slot.boss_changes
+    let list = slot
+        .boss_changes
         .iter()
         .filter(|ch| {
             let l = ch.label.to_lowercase();
@@ -1064,7 +1081,16 @@ fn nice_changes(slot: &SlotCompare) -> Vec<StatChange> {
             }?;
             Some(StatChange { label: change_label(&ch.label), diff, percent: ch.percent, better: ch.better })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    // PoB's "Combined total damage" equals "Average damage" (or the DPS) when the skill has one part: the same
+    // change twice under two names. Kept only when it says something the others don't.
+    let tenth = |p: Option<f64>| p.map(|p| (p * 10.).round() as i64);
+    let same = |a: &StatChange, b: &StatChange| a.diff == b.diff && tenth(a.percent) == tenth(b.percent);
+    let dup: Vec<bool> = list
+        .iter()
+        .map(|c| c.label.to_lowercase().starts_with("combined") && list.iter().any(|o| !std::ptr::eq(o, c) && same(o, c)))
+        .collect();
+    list.into_iter().zip(dup).filter(|(_, d)| !d).map(|(c, _)| c).collect()
 }
 
 /// A change PoB lists: the difference coloured, the stat, the change in percent.

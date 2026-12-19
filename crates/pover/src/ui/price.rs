@@ -655,18 +655,23 @@ fn pob_hint(p: &PriceCheck, s: &Pover, st: &Entity<Pover>) -> Option<(AnyElement
     }
     let open = p.pob_help;
     let flip = st.clone();
+    // The toolbar's neutral chip look: an accent outline there means "set to other than the default", and this
+    // chip changes nothing until its help is open.
     let chip = div()
         .id("pc-pob-help")
+        .h(px(24.))
+        .px(px(7.))
+        .flex()
         .flex_none()
-        .px(px(6.))
-        .py(px(1.))
-        .rounded(px(3.))
+        .items_center()
+        .rounded(px(4.))
         .border_1()
-        .border_color(rgb(if open { theme::accent() } else { theme::accent_dim() }))
-        .text_size(px(10.5))
-        .text_color(rgb(theme::accent()))
+        .border_color(rgb(if open { theme::accent_dim() } else { theme::border() }))
+        .bg(if open { rgba(theme::with_alpha(theme::accent(), 0.12)) } else { rgb(theme::panel()) })
+        .text_size(px(11.))
+        .text_color(rgb(if open { theme::accent_hi() } else { theme::muted() }))
         .cursor_pointer()
-        .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.14))))
+        .hover(|d| d.border_color(rgb(theme::border_hi())).text_color(rgb(theme::text())))
         .child(tr!("⚔ Use my build"))
         .tooltip(crate::ui::widgets::tip(vec![
             tr!("Path of Building can start this check with the lines your build uses.").into(),
@@ -1982,18 +1987,25 @@ fn tool_chip(
 }
 
 /// A square of the options toolbar holding an icon, ringed in `ring` when it filters something.
+///
+/// `label`: a short word after the icon while it narrows the search ("Rare", "Not corrupted"), so the state reads
+/// without a hover; the icon alone at its default.
 fn icon_toggle(
     id: &'static str,
     ring: Option<u32>,
     icon: AnyElement,
+    label: Option<SharedString>,
     tip: Vec<SharedString>,
     on_click: Option<OnClick>,
 ) -> Stateful<Div> {
     let clickable = on_click.is_some();
+    let labelled = label.is_some();
     div()
         .id(id)
         .relative()
-        .size(px(24.))
+        .h(px(24.))
+        .when(!labelled, |d| d.w(px(24.)))
+        .when(labelled, |d| d.pl(px(3.)).pr(px(7.)).gap(px(4.)))
         .flex()
         .flex_none()
         .items_center()
@@ -2007,6 +2019,11 @@ fn icon_toggle(
         })
         .when(clickable, |d| d.cursor_pointer().hover(|d| d.border_color(rgb(theme::border_hi()))))
         .child(icon)
+        .when_some(label, |d, l| {
+            // The ring's colour, a step lighter when the ring is the dim accent (dim text reads as disabled).
+            let c = ring.map(|c| if c == theme::accent_dim() { theme::accent_hi() } else { c });
+            d.child(div().text_size(px(11.)).text_color(rgb(c.unwrap_or(theme::muted()))).child(l))
+        })
         .tooltip(crate::ui::widgets::tip(tip))
         .when_some(on_click, |d, f| d.on_click(f))
 }
@@ -2053,7 +2070,14 @@ fn rarity_toggle(q: &pover_core::trade::PriceQuery, item_unique: bool, st: &Enti
             q.next_rarity(item_unique);
         }
     }));
-    icon_toggle("pc-rarity", ring, icon, vec![now, then], click)
+    // The rarity in words once it narrows the search ("Rare"), in its colour.
+    let label = ring.and(shown).map(|(en, _)| {
+        let w = i18n::game_word(&en.to_lowercase());
+        let mut c = w.chars();
+        let word: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+        SharedString::from(word)
+    });
+    icon_toggle("pc-rarity", ring, icon, label, vec![now, then], click)
 }
 
 /// The corrupted filter as the Vaal Orb: grey for any, ringed red for only corrupted, struck through for only
@@ -2111,7 +2135,12 @@ fn corrupted_toggle(state: Option<bool>, pic: Option<std::path::PathBuf>, st: &E
             q.next_corrupted();
         }
     });
-    icon_toggle("pc-corr", ring, icon, vec![now, then], Some(click))
+    let label: Option<SharedString> = match state {
+        None => None,
+        Some(true) => Some(tr!("Corrupted").into()),
+        Some(false) => Some(tr!("Not corrupted").into()),
+    };
+    icon_toggle("pc-corr", ring, icon, label, vec![now, then], Some(click))
 }
 
 fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut LineCtx) -> Div {
@@ -2192,7 +2221,7 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     if q.has_quality20() {
         bar = bar.child(tool_chip(
             "pc-q20",
-            tr!("Q20").to_string(),
+            tr!("20% quality").to_string(),
             q.at_quality20,
             vec![
                 tr!("DPS and defences searched as if the item had 20% quality.").into(),
@@ -2338,8 +2367,13 @@ fn exalted_hint(market: &Market, amount: f64, currency: &str) -> Option<String> 
 
 fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let now = (now_ms() / 1000) as i64;
-    // Instant buyout only: every row is, so no row says it.
-    let all_instant = p.status == ListingStatus::Securable;
+    // Instant buyout only: every row is, so no row says it. Read from the rows shown (not the filter as it is
+    // now): a filter changed since the search must not change how the last search's rows are laid out.
+    let all_instant = !p.listings.is_empty() && p.listings.iter().all(|l| l.instant || l.own);
+    // The filters changed since: these are the last search's, their text dimmed until it's made again (the seller
+    // dots keep their colours, so the key under the rows still matches them).
+    let stale = p.dirty;
+    let dim = move |d: Div| d.when(stale, |d| d.opacity(0.5));
     // Cheapest first, by the exalted value of each price: the trade site's order puts "1 regal" (≈ 0.9 ex) and
     // "1 alch" (≈ 1.2 ex) before "1 ex" rows, so its top row isn't the floor. Ties (and prices with no rate) keep
     // the site's order; rows with no price go last.
@@ -2377,7 +2411,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .rounded(px(3.))
             .cursor_pointer()
             .hover(|d| d.bg(rgb(theme::panel_hi())))
-            .child(
+            .child(dim(
                 div()
                     .w(px(78.))
                     .flex_none()
@@ -2388,8 +2422,8 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .text_color(rgb(if own { theme::faint() } else { theme::gold() }))
                     .when(own, |d| d.line_through())
                     .child(price),
-            )
-            .child(
+            ))
+            .child(dim(
                 div()
                     .w(px(58.))
                     .flex_none()
@@ -2397,36 +2431,36 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .text_size(px(10.5))
                     .text_color(rgb(theme::muted()))
                     .children(ex),
-            )
+            ))
             // Instant buyout: the seller needn't be there, so no status dot (and no key for it under the rows).
             .child(if all_instant { div().w(px(6.)).flex_none() } else { status_dot(l.status) })
             // The seller, whole: "yours" goes in the last column, where the player's own listing has no button.
-            .child(
+            .child(dim(
                 div()
                     .flex_1()
                     .min_w(px(0.))
                     .flex()
                     .items_center()
                     .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who)),
-            )
+            ))
             // Fixed columns, so every row lines up (yours or not).
-            .child(
+            .child(dim(
                 div()
                     .w(px(30.))
                     .flex_none()
                     .flex()
                     .justify_end()
                     .children(l.ilvl.map(|lv| small(lv.to_string(), theme::muted()))),
-            )
-            .when(l.corrupted, |d| d.child(small("corr.", theme::danger())))
-            .child(
+            ))
+            .when(l.corrupted, |d| d.child(dim(small("corr.", theme::danger()))))
+            .child(dim(
                 div()
                     .w(px(34.))
                     .flex_none()
                     .flex()
                     .justify_end()
                     .child(small(age_label(&l.indexed, now), theme::muted())),
-            );
+            ));
         // The last column: how to buy it (nothing on the player's own). A fixed width, so the item level and age
         // columns line up on every row whatever the badge.
         let last: gpui::AnyElement = if l.own {
@@ -2444,7 +2478,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         } else {
             small("offline", theme::faint()).into_any_element()
         };
-        line = line.child(div().w(px(64.)).flex_none().flex().justify_end().child(last));
+        line = line.child(dim(div().w(px(64.)).flex_none().flex().justify_end().child(last)));
         line = line
             .when(open, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
             .on_click(view(st, move |p| {
@@ -2476,8 +2510,6 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             act(st, |s, cx| s.price_more(cx)),
         )));
     }
-    // The filters changed since: these are the last search's, dimmed until it's made again.
-    let stale = p.dirty;
     // Column names over the rows, at the rows' widths.
     let head = |label: &'static str, w: Option<f32>, end: bool| {
         let d = small(label, theme::muted()).text_size(px(10.5));
@@ -2491,7 +2523,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .items_center()
         .gap(px(8.))
         .px(px(4.))
-        .child(head(if stale { tr!("From the last search") } else { tr!("Price") }, Some(78. + 8. + 58.), false))
+        .child(head(tr!("Price"), Some(78. + 8. + 58.), false))
         .child(div().w(px(6.)).flex_none())
         .child(head(tr!("Seller"), None, false))
         .child(head(tr!("ilvl"), Some(30.), true))
@@ -2519,10 +2551,22 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .flex()
         .flex_col()
         .gap(px(2.))
+        // The same columns fresh or stale; a stale table only gets this caption over it.
+        .when(stale, |d| {
+            d.child(
+                small(tr!("From the last search · search again for new listings"), theme::warn())
+                    .text_size(px(10.5))
+                    .px(px(4.)),
+            )
+        })
         .child(header)
-        .child(div().when(stale, |d| d.opacity(0.5)).child(list))
+        .child(list)
         .child(legend)
 }
+
+/// A bulk offer row's height, and how many show before the list scrolls.
+const OFFER_ROW: f32 = 25.;
+const OFFER_ROWS: usize = 11;
 
 fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let Some(bulk) = &p.bulk else { return div() };
@@ -2664,7 +2708,9 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 .items_center()
                 .gap(px(8.))
                 .px(px(4.))
-                .py(px(2.))
+                // A fixed height, and a list exactly OFFER_ROWS rows tall: no row is ever cut in half at its edge.
+                .h(px(OFFER_ROW))
+                .flex_none()
                 .rounded(px(3.))
                 .hover(|d| d.bg(rgb(theme::panel_hi())))
                 .child(
@@ -2724,7 +2770,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .opacity(0.75)
                         .group_hover("pc-xrow", |d| d.opacity(1.))
                         .when_some(o.whisper.clone().filter(|_| o.status != SellerStatus::Offline), |d, w| {
-                            d.child(small_button(("pc-xw", i), tr!("Buy"), whisper(st, w)).tooltip(
+                            d.child(small_button(("pc-xw", i), tr!("Whisper"), whisper(st, w)).tooltip(
                                 crate::ui::widgets::tip(vec![
                                     tr!("Whispers this seller in game to buy from them.").into(),
                                 ]),
@@ -2758,9 +2804,9 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         // More rows than fit: a count line under them says so, as the augment list does (a faded last row read as
         // a disabled one).
         view = view.child(
-            div().id("pc-offers").max_h(px(320.)).overflow_y_scroll().flex().flex_col().children(rows),
+            div().id("pc-offers").max_h(px(OFFER_ROW * OFFER_ROWS as f32)).overflow_y_scroll().flex().flex_col().children(rows),
         );
-        if shown > 11 {
+        if shown > OFFER_ROWS {
             view = view.child(
                 div()
                     .px(px(4.))

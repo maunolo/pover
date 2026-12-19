@@ -61,15 +61,17 @@ fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String
     }
 }
 
-/// A category name in sentence case, as the app's other labels ("Soul cores", "Forgemarks & bloodmarks").
+/// A category name in sentence case, as the app's other labels ("Soul cores", "Forgemarks & Bloodmarks"). The game's
+/// own item names keep their capital, as in game.
 fn sentence_case(label: &str) -> String {
+    const NAMES: [&str; 2] = ["Bloodmarks", "Forgemarks"];
     label
         .split(' ')
         .enumerate()
         .map(|(i, w)| {
             let mut c = w.chars();
             match c.next() {
-                Some(f) if i > 0 => f.to_lowercase().chain(c).collect(),
+                Some(f) if i > 0 && !NAMES.contains(&w) => f.to_lowercase().chain(c).collect(),
                 _ => w.to_string(),
             }
         })
@@ -857,11 +859,17 @@ impl MainWindow {
                             .justify_end()
                             .gap(px(3.))
                             .text_size(px(11.))
-                            // Only on the row under the mouse (and the one open): the same link on every row was
-                            // noise, and the header and the note under the table say a row opens its history.
-                            .text_color(if on { rgb(theme::accent()) } else { rgba(0) })
+                            // A quiet "›" on every row, so the column under its header is never blank; the word
+                            // and the accent only on the row under the mouse (and the one open), where a link on
+                            // every row was noise.
+                            .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
                             .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
-                            .child(div().child(tr!("History")))
+                            .child(
+                                div()
+                                    .text_color(if on { rgb(theme::accent()) } else { rgba(0) })
+                                    .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
+                                    .child(tr!("History")),
+                            )
                             .child(div().text_size(px(13.)).child("›")),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {

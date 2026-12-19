@@ -604,5 +604,7 @@
   "{}% crit": "{}% de crítico",
   "{} APS": "{} APS",
   "{}: nothing at this step": "{}: nada nesta etapa",
-  "{}% block": "{}% de bloqueio"
+  "{}% block": "{}% de bloqueio",
+  "Overall: {}, as \"Look for\" weighs them.": "No geral: {}, como \"Priorizar\" os pesa.",
+  "From the author's \"{}\" notes:": "Das notas \"{}\" do autor:"
 }

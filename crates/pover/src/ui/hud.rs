@@ -84,7 +84,14 @@ impl Render for Hud {
                         .window_control_area(WindowControlArea::Drag)
                         // The handle in the muted grey (faint, it was all but invisible: nothing said the HUD can be
                         // moved); it and the act never shrink, a long area name is cut instead.
-                        .child(div().flex_none().text_color(rgb(theme::muted())).text_size(sz(11.)).child("⋮⋮"))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgb(theme::mix(theme::muted(), theme::text(), 0.45)))
+                                .text_size(sz(12.5))
+                                .font_weight(FontWeight::BOLD)
+                                .child("⋮⋮"),
+                        )
                         .children(act.map(|a| {
                             div()
                                 .flex_none()
@@ -148,7 +155,9 @@ impl Render for Hud {
                             .map_or(0, |a| a.len());
                         if skip < r.len() { r.start + skip..r.end } else { r }
                     });
-                let title = gpui::StyledText::new(gpui::SharedString::from(step.title.clone())).with_highlights(
+                // "Defeat the Bloated Miller", as the Campaign page words it (the same length: the boss's range holds).
+                let shown = crate::ui::main_window::running_text(&step.title);
+                let title = gpui::StyledText::new(gpui::SharedString::from(shown)).with_highlights(
                     range.filter(|r| r.end <= step.title.len() && r.start < r.end).map(|r| {
                         (
                             r,

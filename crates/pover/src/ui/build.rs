@@ -300,9 +300,27 @@ impl MainWindow {
         let stats = stats_column(&summary, preview.as_ref(), clear);
         // A guide's step opened here: which one, and the way back.
         let strip = self.guide_build_strip(cx);
-        page.children(strip)
+        // A fade over the window's bottom edge, as on the Regex page: the page scrolls, and a modifier row cut there
+        // (the hand editor, the upgrades) reads as more below, not as the item's end. The padding under the last
+        // row keeps it clear of the fade once scrolled to the end.
+        // Not on the passive tree: it is sized to the window and has its own canvas edge.
+        let fade = self.pages.pob_view != BuildView::Tree;
+        let page = page
+            .when(fade, |d| d.pb(px(30.)))
+            .children(strip)
             .children(changes)
-            .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace))
+            .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace));
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .when(fade, |d| {
+                d.child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(gpui::rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                    gpui::linear_color_stop(rgb(theme::bg()), 1.),
+                )))
+            })
             .into_any_element()
     }
 

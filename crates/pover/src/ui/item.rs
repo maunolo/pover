@@ -342,6 +342,7 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
                 })),
         )
         // At most two lines (a long Portuguese label made one tile taller than the others); the whole label on hover.
+        // The game's longest one has a short form that fits ("Chance de obtenção de Pedra-guia" was cut mid-word).
         .child(
             div()
                 .id(SharedString::from(format!("stat-{label}")))
@@ -353,11 +354,16 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
                 .text_ellipsis()
                 .text_color(rgb(theme::faint()))
                 .tooltip(tip(vec![label.clone().into()]))
-                .child(label),
+                .child(short_label(&label)),
         )
 }
 
 /// A waystone property in the words of the waystone's tooltip.
+/// A tile's label in at most two lines of a 90 px tile: "Chance de obtenção de Pedra-guia" → "Chance de Pedra-guia".
+fn short_label(label: &str) -> String {
+    if label.chars().count() > 26 { label.replace(" de obtenção de ", " de ") } else { label.to_string() }
+}
+
 fn prop_label(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
     // The waystone's own words: as the game client writes them, beside its modifiers in that language.
@@ -391,10 +397,44 @@ fn hit_text(s: &Pover, hit: &MapModHit) -> String {
     s.data.map_mods.iter().find(|d| d.id == hit.id).and_then(|d| d.game_text()).unwrap_or_else(|| hit.label.clone())
 }
 
+/// A modifier's line as the game prints it: the item's numbers put in the template's `#` slots ("#% increased Gold
+/// found in this Area" with "20%" → "20% increased Gold found in this Area"). When the numbers don't fit the slots
+/// (a modifier found twice, "10% + 20%"), the template with its numbers after it.
+fn fill_value(label: &str, value: &str) -> String {
+    if value.is_empty() {
+        return label.to_string();
+    }
+    let slots = label.matches('#').count();
+    let parts: Vec<&str> = if value.contains(" + ") { Vec::new() } else { value.split('/').collect() };
+    if slots == 0 || parts.len() != slots {
+        return format!("{label} ({value})");
+    }
+    let mut out = String::new();
+    let mut rest = label;
+    for part in parts {
+        let i = rest.find('#').unwrap_or(rest.len());
+        let (before, after) = rest.split_at(i);
+        out.push_str(before);
+        let mut v = part;
+        // The template's own sign and % stay; the number's are dropped ("+#%" with "+20%" → "+20%").
+        if before.ends_with(['+', '-']) {
+            v = v.trim_start_matches(['+', '-']);
+        }
+        let after = &after[1.min(after.len())..];
+        if after.starts_with('%') {
+            v = v.trim_end_matches('%');
+        }
+        out.push_str(v);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn mod_line(s: &Pover, hit: &MapModHit, color: u32) -> Div {
     let n = skulls(hit.rank);
     let label = hit_text(s, hit);
-    let text = if hit.value.is_empty() { label } else { format!("{} ({})", label, hit.value) };
+    let text = fill_value(&label, &hit.value);
     // Its danger as the Maps page rates it: one skull and the number (1–3) in a small chip, readable over the game,
     // in a column of its own so every line's text starts in one place.
     div()
@@ -636,14 +676,37 @@ fn waystone(
     let inline = more <= 2;
     if more > 0 {
         if expanded || inline {
-            card = card
-                .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
-                .children(neutral.iter().map(|h| mod_line(s, h, theme::faint())))
-                .children(
-                    info.unknown
-                        .iter()
-                        .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
+            // Each kind under its own heading: a neutral line under "1 dangerous modifier" read as a second danger.
+            let heading = |text: String| {
+                div().pt(px(2.)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::muted())).child(text)
+            };
+            if !v.rest.is_empty() || !neutral.is_empty() {
+                card = card
+                    .child(heading(tr!("Other modifiers").to_string()))
+                    .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
+                    .children(neutral.iter().map(|h| mod_line(s, h, theme::muted())));
+            }
+            if !info.unknown.is_empty() {
+                card = card.child(heading(tr!("Not rated · rate it on the Maps page").to_string())).children(
+                    info.unknown.iter().map(|l| {
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .child(
+                                div()
+                                    .w(px(34.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::warn()))
+                                    .child("?"),
+                            )
+                            .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::muted())).child(l.clone()))
+                    }),
                 );
+            }
         }
     }
     if more > 0 && !inline {
@@ -1010,5 +1073,29 @@ impl Render for ItemPopup {
             )
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_value;
+
+    #[test]
+    fn a_waystone_line_gets_its_numbers_in_place() {
+        assert_eq!(fill_value("#% increased Gold found in this Area", "20%"), "20% increased Gold found in this Area");
+        assert_eq!(
+            fill_value("Ouro encontrado nesta área aumentado em #%", "20%"),
+            "Ouro encontrado nesta área aumentado em 20%"
+        );
+        assert_eq!(fill_value("+#% to Monster Elemental Resistances", "+30%"), "+30% to Monster Elemental Resistances");
+        assert_eq!(
+            fill_value("Monsters deal #% of Damage as Extra Fire", "25%"),
+            "Monsters deal 25% of Damage as Extra Fire"
+        );
+        assert_eq!(fill_value("Adds # to # Fire Damage", "10/20"), "Adds 10 to 20 Fire Damage");
+        // No number, or numbers that don't fit the slots.
+        assert_eq!(fill_value("Players are Cursed with Temporal Chains", ""), "Players are Cursed with Temporal Chains");
+        assert_eq!(fill_value("#% more Monster Life", "10% + 20%"), "#% more Monster Life (10% + 20%)");
+        assert_eq!(fill_value("Item Rarity", "+30%"), "Item Rarity (+30%)");
     }
 }

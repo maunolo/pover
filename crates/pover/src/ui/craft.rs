@@ -53,6 +53,23 @@ const BUILD_VALUE_KEY: &str = "pob-val-";
 const DEFAULT_ILVL: u32 = 82;
 
 pub(crate) const DESECRATED: u32 = 0xd88a6a;
+/// Desecrated in a theme whose accent is close to the terracotta above (Ember's copper, an orange accent of the
+/// player's): a dusty rose, so a desecrated line never reads as a picked chip or a link.
+const DESECRATED_ALT: u32 = 0xe0909a;
+
+/// The colour of desecrated modifiers in the current theme: [`DESECRATED`], or [`DESECRATED_ALT`] when the accent
+/// would look the same.
+pub(crate) fn desecrated() -> u32 {
+    let distance = |a: u32, b: u32| -> i32 {
+        [16, 8, 0].iter().map(|s| ((a >> s & 0xff) as i32 - (b >> s & 0xff) as i32).abs()).sum()
+    };
+    let accent = theme::accent();
+    if distance(accent, DESECRATED) >= 120 || distance(accent, DESECRATED) >= distance(accent, DESECRATED_ALT) {
+        DESECRATED
+    } else {
+        DESECRATED_ALT
+    }
+}
 const FRACTURED: u32 = 0xc9a66b;
 pub(crate) const ESSENCE: u32 = 0xb48ad8;
 const ENCHANT: u32 = 0x9fb8e8;
@@ -2027,39 +2044,36 @@ impl MainWindow {
                 .child(div().w(px(340.)).flex_none().child(item).children(spent.map(|d| d.mt(px(8.)))))
                 .child(div().flex_1().min_w(px(360.)).child(pool)),
         );
-        // A fade over the window's bottom edge: the columns go on below (the page scrolls), and a line cut there
-        // reads as cut, not as the whole text. While there is more below, it says so in words too, in a pill over
-        // the fade (a fade alone read as the page ending there).
+        // A fade over the scroll area's bottom edge: the columns go on below (the page scrolls), and a line cut there
+        // reads as cut, not as the whole text. While there is more below, a strip under the page says so in words
+        // (a fade alone read as the page ending there). The strip is its own row, never over the page: a pill drawn
+        // over the fade covered currency names. Always the same height, so the page never jumps when it empties.
         let scroll = &self.pages.craft.scroll;
         let max = scroll.max_offset().height;
         let more = max > px(4.) && -scroll.offset().y < max - px(4.);
-        let fade = div().absolute().left_0().right_0().bottom_0().h(px(36.)).bg(gpui::linear_gradient(
+        let fade = div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
             180.,
             gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
-            gpui::linear_color_stop(rgb(theme::bg()), 0.8),
+            gpui::linear_color_stop(rgb(theme::bg()), 0.9),
         ));
         div()
-            .relative()
             .size_full()
-            .child(page)
-            .child(fade)
-            .when(more, |d| {
-                // At the bottom left, under the currency column: centred, it covered the item column's last row.
-                d.child(
-                    div().absolute().left(px(16.)).bottom(px(6.)).child(
-                        div()
-                            .px(px(10.))
-                            .py(px(2.))
-                            .rounded(px(10.))
-                            .border_1()
-                            .border_color(rgb(theme::border_hi()))
-                            .bg(rgb(theme::panel()))
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::muted()))
-                            .child(tr!("↓ Scroll for more")),
-                    ),
-                )
-            })
+            .flex()
+            .flex_col()
+            .child(div().relative().flex_1().min_h(px(0.)).child(page).when(more, |d| d.child(fade)))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(20.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .border_t_1()
+                    .border_color(rgb(if more { theme::border() } else { theme::bg() }))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .when(more, |d| d.child(tr!("↓ Scroll for more: the columns go on below"))),
+            )
             .into_any_element()
     }
 
@@ -3205,15 +3219,26 @@ impl MainWindow {
                     .text_size(px(12.))
                     .text_color(rgb(IMPLICIT))
                     // A range is the base's, not a roll: said so, as every other line shows its rolled value.
-                    // One text, the tag in a faint colour at its end, so a long line wraps (a row of two overflowed).
+                    // A wrapping row: the line wraps inside the column's width, and the tag, one piece that never
+                    // breaks, follows it or goes whole to the next line (in one text it split as "not" / "rolled").
                     .children(game_ranged(implicits, pt).into_iter().map(|l| {
                         if !(l.contains('(') && l.contains('-')) {
                             return div().child(l);
                         }
-                        let start = l.len() + 2;
-                        let text = format!("{l}  {}", tr!("not rolled"));
-                        let faint = gpui::HighlightStyle { color: Some(rgb(theme::faint()).into()), ..Default::default() };
-                        div().child(StyledText::new(text.clone()).with_highlights([(start..text.len(), faint)]))
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(px(6.))
+                            .child(div().min_w(px(0.)).child(l))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .whitespace_nowrap()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(tr!("not rolled")),
+                            )
                     })),
             ));
         }
@@ -3395,7 +3420,7 @@ impl MainWindow {
                 .flex()
                 .flex_col()
                 .gap(px(3.))
-                .child(div().text_size(px(12.)).text_color(rgb(DESECRATED)).child(side));
+                .child(div().text_size(px(12.)).text_color(rgb(desecrated())).child(side));
             col = col.child(small(
                 tr!("Pick one (the choices are a guess: the game doesn't publish them)."),
                 theme::faint(),
@@ -3413,13 +3438,13 @@ impl MainWindow {
                         .border_color(rgb(theme::border_hi()))
                         .bg(rgb(theme::panel_hi()))
                         .cursor_pointer()
-                        .hover(|s| s.border_color(rgb(DESECRATED)))
+                        .hover(|s| s.border_color(rgb(desecrated())))
                         .flex()
                         .items_center()
                         .gap(px(6.))
                         .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).children(game_ranged(&d.text, pt)))
                         .when(targets.contains(&id), |r| r.child(chip("★", theme::gold()).flex_none()))
-                        .when(!lord.is_empty(), |r| r.child(chip(lord, DESECRATED).flex_none()))
+                        .when(!lord.is_empty(), |r| r.child(chip(lord, desecrated()).flex_none()))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.craft_apply(Action::Reveal { at: i, pick }, cx)),
                         ),
@@ -3464,7 +3489,7 @@ impl MainWindow {
         let color = if m.fractured {
             FRACTURED
         } else if m.desecrated {
-            DESECRATED
+            desecrated()
         } else if def.is_some_and(|d| d.essence) {
             ESSENCE
         } else {
@@ -3483,7 +3508,7 @@ impl MainWindow {
             marks.push((i18n::game_word("fractured"), FRACTURED));
         }
         if m.desecrated {
-            marks.push((i18n::game_word("desecrated"), DESECRATED));
+            marks.push((i18n::game_word("desecrated"), desecrated()));
         }
         if def.is_some_and(|d| d.essence) {
             marks.push((i18n::game_word("essence"), ESSENCE));
@@ -4446,7 +4471,7 @@ impl MainWindow {
         ];
         if kind.bone().is_some() {
             let lords = [of(PREFIX, true, false), of(SUFFIX, true, false)].concat();
-            sections.push((tr!("Desecrated modifiers").into(), lords, Some(DESECRATED)));
+            sections.push((tr!("Desecrated modifiers").into(), lords, Some(desecrated())));
         }
         if !kind.bloodmarks.is_empty() {
             let blood = [of(PREFIX, false, true), of(SUFFIX, false, true)].concat();
@@ -4529,7 +4554,7 @@ impl MainWindow {
                             .child(text),
                     )
                     .when_some(target_tier, |d, t| d.child(chip(format!("★ T{}+", t + 1), theme::gold())))
-                    .when(!lord.is_empty(), |d| d.child(chip(lord, DESECRATED)))
+                    .when(!lord.is_empty(), |d| d.child(chip(lord, desecrated())))
                     .when_some(vial, |d, v| d.child(chip(v, MARK)))
                     .when(on_item, |d| {
                         let exact = group.tiers.iter().any(|(id, _)| item.mods.iter().any(|m| m.def == Some(*id)));

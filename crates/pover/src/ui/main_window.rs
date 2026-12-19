@@ -1989,22 +1989,12 @@ impl MainWindow {
                     .child(toggle("o-hud", tr!("Campaign HUD"), s.config.hud.enabled, flip(st, |c| &mut c.hud.enabled)))
                     .tooltip(tip(vec![tr!("The current step and the timer in a small window over the game.").into()])),
             )
-            // How to show or hide it from the game, on one line that never wraps: one control when no key is set (a
-            // dashed "Set a key" chip), the key and a "Change" link once one is.
+            // How to show or hide it from the game: the label on its own line (never cut, in any language), then one
+            // control when no key is set (a dashed "Set a key" chip), or the key and a "Change" link once one is.
             .child({
                 let open = cx.listener(|this, _, _, cx| this.open_hotkey_settings(cx));
-                let row = div()
-                    .pl(px(36.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(11.))
-                    .child(
-                        crate::ui::widgets::one_line(div().flex_shrink().min_w(px(0.)))
-                            .text_color(rgb(theme::faint()))
-                            .child(tr!("Show / hide:")),
-                    );
-                if key.trim().is_empty() {
+                let row = div().flex().items_center().gap(px(6.));
+                let control = if key.trim().is_empty() {
                     row.child(
                         div()
                             .id("o-hud-key")
@@ -2035,7 +2025,15 @@ impl MainWindow {
                             .child(key.clone()),
                     )
                     .child(crate::ui::widgets::link("o-hud-key", tr!("Change"), open).whitespace_nowrap())
-                }
+                };
+                div()
+                    .pl(px(36.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .text_size(px(11.))
+                    .child(div().text_color(rgb(theme::muted())).child(tr!("Show / hide from the game:")))
+                    .child(control)
             })
     }
 }
@@ -2304,7 +2302,7 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .text_size(px(11.))
-            .text_color(rgb(theme::faint()))
+            .text_color(rgb(theme::muted()))
             .child(div().w(px(22.)).flex_none().whitespace_nowrap().child(tr!("Key")))
             .child(div().w(px(190.)).flex_none().child(tr!("Name in the menu")))
             .child(div().flex_1().child(tr!("Sent to chat")));
@@ -2636,7 +2634,7 @@ fn macro_preview(macros: &[ChatMacro], key: &str, hideout: &str) -> Div {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("Without the menu")))
+                        .child(div().text_size(px(10.)).text_color(rgb(theme::muted())).child(tr!("Without the menu")))
                         .child(
                             div()
                                 .h(px(24.))
