@@ -469,6 +469,18 @@ pub struct DefenceValue {
     pub value: f64,
 }
 
+/// One defence's total, step by step: (base + flat) x (1 + increased %) x (1 + quality %).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DefenceBreakdown {
+    pub defence: Defence,
+    pub base: f64,
+    pub flat: f64,
+    /// Increased %, all lines added together.
+    pub increased: f64,
+    pub quality: u32,
+    pub value: f64,
+}
+
 /// What adds to the item's defences: a modifier, an enchantment or a socketed augment (by position), or the quality.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DefenceSource {
@@ -1306,6 +1318,55 @@ pub fn omens_used(action: &Action, omens: &BTreeSet<Omen>, item: &CraftItem) -> 
         .collect()
 }
 
+/// Why an omen would do nothing on `item` even when the currency it changes works there (None: it would work).
+pub fn omen_why_not(o: Omen, item: &CraftItem) -> Option<&'static str> {
+    let kind = item.kind();
+    if o.lord().is_some() && !matches!(kind.bone(), Some("Jawbone" | "Collarbone")) {
+        return Some(tr!("Works on weapons and jewellery only."));
+    }
+    if o == Omen::CatalysingExaltation && item.quality.is_none() {
+        return Some(if kind.takes_catalysts() {
+            tr!("Needs catalyst quality on the item first.")
+        } else {
+            tr!("Only rings, amulets and jewels take catalyst quality.")
+        });
+    }
+    if o == Omen::Sanctification && item.rarity != Rarity::Rare {
+        return Some(tr!("Works on rare items only."));
+    }
+    // Omens that pick a side: adding needs room on it, removing needs a modifier there that can go.
+    if item.rarity != Rarity::Normal {
+        use Omen::*;
+        let side = match o {
+            SinistralExaltation | SinistralNecromancy | SinistralErasure | SinistralAnnulment
+            | SinistralCrystallisation => Some(PREFIX),
+            DextralExaltation | DextralNecromancy | DextralErasure | DextralAnnulment | DextralCrystallisation => {
+                Some(SUFFIX)
+            }
+            _ => None,
+        };
+        if let Some(side) = side {
+            let adds = matches!(o, SinistralExaltation | DextralExaltation | SinistralNecromancy | DextralNecromancy);
+            if adds && !item.room(side) {
+                return Some(if side == PREFIX {
+                    tr!("No room for another prefix on the item.")
+                } else {
+                    tr!("No room for another suffix on the item.")
+                });
+            }
+            let allowed = if side == PREFIX { [true, false] } else { [false, true] };
+            if !adds && item.removable(allowed).is_empty() {
+                return Some(if side == PREFIX {
+                    tr!("No prefix on the item that can be removed.")
+                } else {
+                    tr!("No suffix on the item that can be removed.")
+                });
+            }
+        }
+    }
+    None
+}
+
 // ------------------------------------------------------------------ the item
 
 /// A desecrated modifier not revealed yet, with the choices the Well of Souls offers for it.
@@ -1747,17 +1808,41 @@ impl CraftItem {
         })
     }
 
-    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
-        let stats = base_stats(&self.base);
+    /// The flat and increased amounts the item's local lines add to each defence, without those of `skip`.
+    fn defence_adds(&self, skip: Option<DefenceSource>) -> ([f64; 5], [f64; 5]) {
         let mut flat = [0.0; 5];
         let mut inc = [0.0; 5];
-        let lines = self.local_lines(skip);
-        for line in &lines {
+        for line in &self.local_lines(skip) {
             for (d, f, p) in local_defence(line) {
                 flat[d as usize] += f;
                 inc[d as usize] += p;
             }
         }
+        (flat, inc)
+    }
+
+    /// How each defence's total is made: (base + flat) x (1 + increased) x (1 + quality), the way the game counts it.
+    pub fn defence_breakdown(&self) -> Vec<DefenceBreakdown> {
+        let stats = base_stats(&self.base);
+        let (flat, inc) = self.defence_adds(None);
+        let values = self.defence_values(None);
+        Defence::ALL
+            .into_iter()
+            .filter(|d| d.of(&stats) > 0.0 && *d != Defence::Block)
+            .map(|d| DefenceBreakdown {
+                defence: d,
+                base: d.of(&stats),
+                flat: flat[d as usize],
+                increased: inc[d as usize],
+                quality: self.item_quality,
+                value: values[d as usize],
+            })
+            .collect()
+    }
+
+    fn defence_values(&self, skip: Option<DefenceSource>) -> [f64; 5] {
+        let stats = base_stats(&self.base);
+        let (flat, inc) = self.defence_adds(skip);
         let quality = if skip == Some(DefenceSource::Quality) { 0 } else { self.item_quality };
         let mut out = [0.0; 5];
         for d in Defence::ALL {
@@ -1797,6 +1882,33 @@ impl CraftItem {
             }
             _ => m.lines(),
         }
+    }
+
+    /// The modifier's lines with their ranges as the catalyst quality makes them ("+(96-118)" for "+(80-99)" at
+    /// 20%), rounded down as the game does; `None` when the quality doesn't enhance it.
+    pub fn boosted_text(&self, m: &CraftMod) -> Option<Vec<String>> {
+        let (d, (_, q)) = (m.def()?, self.quality?);
+        if !self.enhanced(m) {
+            return None;
+        }
+        let boost = |v: &str, dec: usize| {
+            let scale = 10f64.powi(dec as i32);
+            let x = v.parse::<f64>().unwrap_or(0.) * (1.0 + f64::from(q) / 100.0) * scale;
+            format_value((x.abs() + 1e-9).floor().copysign(x) / scale, dec)
+        };
+        Some(
+            d.text
+                .iter()
+                .map(|l| {
+                    RANGE
+                        .replace_all(l, |c: &regex::Captures| {
+                            let dec = decimals(&c[1]).max(decimals(&c[2]));
+                            format!("({}-{})", boost(&c[1], dec), boost(&c[2], dec))
+                        })
+                        .into_owned()
+                })
+                .collect(),
+        )
     }
 
     /// Whether the catalyst quality enhances this modifier.
@@ -3443,7 +3555,36 @@ pub struct Odds {
 struct Step {
     item: CraftItem,
     spent: BTreeMap<String, u32>,
+    free: BTreeMap<FreeStep, u32>,
     omens: Vec<Omen>,
+}
+
+/// A step that used up nothing with a price: listed beside what was used, so every step shows.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FreeStep {
+    /// Quality from catalysts (game name): how many fill it depends on the item level, so they aren't counted.
+    Catalyst(String),
+    /// A desecrated modifier revealed.
+    Reveal,
+    /// The Reforging Bench.
+    Reforge,
+    /// The item changed by hand.
+    Hand,
+}
+
+impl FreeStep {
+    /// What a step that used nothing up was (`None`: it used something up).
+    fn of(action: &Action, kind: &KindDef, used: &[String]) -> Option<Self> {
+        if !used.is_empty() {
+            return None;
+        }
+        Some(match action {
+            Action::Catalyst(_) => FreeStep::Catalyst(action.item_name(kind)),
+            Action::Reveal { .. } => FreeStep::Reveal,
+            Action::Reforge => FreeStep::Reforge,
+            _ => FreeStep::Hand,
+        })
+    }
 }
 
 /// An item being crafted: its steps can be undone and redone, and what they used up is counted.
@@ -3452,6 +3593,8 @@ pub struct Session {
     pub item: CraftItem,
     /// Game name → how many.
     pub spent: BTreeMap<String, u32>,
+    /// The steps that used nothing up, by what they were → how many.
+    pub free: BTreeMap<FreeStep, u32>,
     /// The states before each step, with the omens the step used up.
     history: Vec<Step>,
     /// The states undone, the next one to redo last.
@@ -3462,16 +3605,20 @@ pub struct Session {
 
 impl Session {
     pub fn new(item: CraftItem) -> Self {
-        Self { item, spent: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
+        Self { item, spent: BTreeMap::new(), free: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
     }
 
     pub fn apply(&mut self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {
         let out = self.item.apply(action, omens, rng)?;
         let used = omens_used(action, omens, &self.item);
+        let free = FreeStep::of(action, self.item.kind(), &out.used);
         let before = std::mem::replace(&mut self.item, out.item.clone());
-        self.history.push(Step { item: before, spent: self.spent.clone(), omens: used });
+        self.history.push(Step { item: before, spent: self.spent.clone(), free: self.free.clone(), omens: used });
         for u in &out.used {
             *self.spent.entry(u.clone()).or_default() += 1;
+        }
+        if let Some(f) = free {
+            *self.free.entry(f).or_default() += 1;
         }
         self.undone.clear();
         self.version += 1;
@@ -3498,6 +3645,7 @@ impl Session {
         }
         let mut item = self.item.clone();
         let mut spent = self.spent.clone();
+        let mut free = self.free.clone();
         let mut used = Vec::new();
         let mut tries = 0;
         while tries < max {
@@ -3508,6 +3656,11 @@ impl Session {
             };
             if tries == 0 {
                 used = omens_used(action, omens, &item);
+            }
+            if tries == 0
+                && let Some(f) = FreeStep::of(action, item.kind(), &out.used)
+            {
+                *free.entry(f).or_default() += 1;
             }
             for u in &out.used {
                 *spent.entry(u.clone()).or_default() += 1;
@@ -3520,7 +3673,8 @@ impl Session {
         }
         let before = std::mem::replace(&mut self.item, item);
         let spent_before = std::mem::replace(&mut self.spent, spent);
-        self.history.push(Step { item: before, spent: spent_before, omens: used });
+        let free_before = std::mem::replace(&mut self.free, free);
+        self.history.push(Step { item: before, spent: spent_before, free: free_before, omens: used });
         self.undone.clear();
         self.version += 1;
         Ok(tries)
@@ -3532,7 +3686,8 @@ impl Session {
             return;
         }
         let before = std::mem::replace(&mut self.item, item);
-        self.history.push(Step { item: before, spent: self.spent.clone(), omens: Vec::new() });
+        self.history.push(Step { item: before, spent: self.spent.clone(), free: self.free.clone(), omens: Vec::new() });
+        *self.free.entry(FreeStep::Hand).or_default() += 1;
         self.undone.clear();
         self.version += 1;
     }
@@ -3552,6 +3707,7 @@ impl Session {
         let now = Step {
             item: std::mem::replace(&mut self.item, step.item),
             spent: std::mem::replace(&mut self.spent, step.spent),
+            free: std::mem::replace(&mut self.free, step.free),
             omens: step.omens,
         };
         self.undone.push(now);
@@ -3566,6 +3722,7 @@ impl Session {
         let before = Step {
             item: std::mem::replace(&mut self.item, step.item),
             spent: std::mem::replace(&mut self.spent, step.spent),
+            free: std::mem::replace(&mut self.free, step.free),
             omens: step.omens,
         };
         self.history.push(before);
@@ -3635,6 +3792,39 @@ mod tests {
         assert!(!lords.is_empty());
         assert!(lords.iter().all(|g| g.tiers.iter().all(|&(id, w)| w == 0 && rings.desecrated.contains(&id))));
         assert_eq!(rings.tier(rings.desecrated[0]).map(|(t, _)| t >= 1), Some(true));
+    }
+
+    /// Omens that pick a side are greyed when that side is full (adding) or has nothing removable (removing).
+    #[test]
+    fn side_omens_need_their_side() {
+        let mut rng = Rng::new(5);
+        let mut it = rare("rings", 2, &mut rng);
+        while it.count(PREFIX) < it.max(PREFIX) {
+            it = it.apply(&Action::Exalted(Grade::Normal), &with(&[Omen::SinistralExaltation]), &mut rng).unwrap().item;
+        }
+        assert!(omen_why_not(Omen::SinistralNecromancy, &it).is_some());
+        assert!(omen_why_not(Omen::SinistralExaltation, &it).is_some());
+        assert!(omen_why_not(Omen::SinistralAnnulment, &it).is_none());
+        if it.count(SUFFIX) < it.max(SUFFIX) {
+            assert!(omen_why_not(Omen::DextralNecromancy, &it).is_none());
+        }
+        if it.count(SUFFIX) == 0 {
+            assert!(omen_why_not(Omen::DextralAnnulment, &it).is_some());
+        }
+    }
+
+    /// The defence breakdown's steps give the total the item shows.
+    #[test]
+    fn defence_breakdown_adds_up() {
+        let mut rng = Rng::new(3);
+        for id in ["body_armours_str", "boots_dex", "helmets_str_int"] {
+            let Some(_) = data().kinds.iter().position(|k| k.id == id) else { continue };
+            let it = rare(id, 6, &mut rng);
+            for b in it.defence_breakdown() {
+                let raw = (b.base + b.flat) * (1.0 + b.increased / 100.0) * (1.0 + f64::from(b.quality) / 100.0);
+                assert!((raw - b.value).abs() <= 0.5 + 1e-6, "{id} {:?}: {raw} vs {}", b.defence, b.value);
+            }
+        }
     }
 
     /// The bone odds against many desecrations: how often each modifier is among the choices, and a target.
@@ -4589,8 +4779,26 @@ Twice Corrupted";
         let mut s = Session::new(body.clone());
         s.edit(magic.clone());
         assert_eq!((s.steps(), s.spent.len()), (1, 0));
+        assert_eq!(s.free.get(&FreeStep::Hand), Some(&1), "a change by hand is listed as a free step");
         s.undo();
         assert_eq!(s.item, body);
+        assert!(s.free.is_empty());
+        s.redo();
+        assert_eq!(s.free.get(&FreeStep::Hand), Some(&1));
+    }
+
+    #[test]
+    fn every_step_is_listed_spent_or_free() {
+        let mut rng = Rng::new(3);
+        let ring = data().kinds.iter().position(|k| k.id == "rings").unwrap();
+        let mut s = Session::new(CraftItem::new(ring, "Sapphire Ring", 82));
+        let none = BTreeSet::new();
+        s.apply(&Action::Alchemy, &none, &mut rng).unwrap();
+        s.apply(&Action::Catalyst(Catalyst::Flesh), &none, &mut rng).unwrap();
+        s.apply(&Action::Lock, &none, &mut rng).unwrap();
+        let counted: u32 = s.spent.values().sum::<u32>() + s.free.values().sum::<u32>();
+        assert_eq!((s.steps(), counted), (3, 3));
+        assert!(s.free.keys().any(|f| matches!(f, FreeStep::Catalyst(_))));
     }
 
     #[test]

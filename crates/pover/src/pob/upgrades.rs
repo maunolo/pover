@@ -109,7 +109,7 @@ impl Pover {
     pub fn pob_upgrade_slot(&mut self, slot: String, cx: &mut Context<Self>) {
         // poe.ninja's currency prices from the start: every listing's price is also shown in the currency picked.
         self.ensure_ninja("Currency", cx);
-        let focus = self.config.pob.upgrade_focus.get(&slot).copied().unwrap_or_default();
+        let focus = self.config.pob.upgrade_focus.get(&slot).copied().unwrap_or(UpgradeFocus::default_for(&slot));
         let u = &mut self.pob.upgrades;
         if u.slot.as_deref() == Some(slot.as_str()) {
             return;
@@ -126,7 +126,8 @@ impl Pover {
         if self.pob.upgrades.focus == focus {
             return;
         }
-        if focus == UpgradeFocus::Balanced {
+        // Kept only when it isn't the slot's default.
+        if focus == UpgradeFocus::default_for(&slot) {
             self.config.pob.upgrade_focus.remove(&slot);
         } else {
             self.config.pob.upgrade_focus.insert(slot.clone(), focus);
@@ -355,7 +356,11 @@ impl Pover {
     /// should improve for this build).
     pub(crate) fn pob_upgrades_reset(&mut self) {
         let u = &mut self.pob.upgrades;
-        let focus = u.slot.as_ref().and_then(|s| self.config.pob.upgrade_focus.get(s)).copied().unwrap_or_default();
+        let focus = u
+            .slot
+            .as_ref()
+            .map(|s| self.config.pob.upgrade_focus.get(s).copied().unwrap_or(UpgradeFocus::default_for(s)))
+            .unwrap_or_default();
         *u = Upgrades {
             slot: u.slot.take(),
             focus,

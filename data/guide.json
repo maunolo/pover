@@ -29,7 +29,7 @@
           "title": "Fale com Renly e saia para Clearfell",
           "target": "g1_2",
           "notes": [
-            "Aproveite que está na cidade e veja o que os vendedores têm."
+            "Na cidade: confira os vendedores. O menu de regex cola uma busca salva na busca deles."
           ],
           "rewards": [
             {
@@ -107,7 +107,7 @@
           ],
           "optionals": [
             {
-              "text": "Arsenal (Refined Arms)",
+              "text": "Arsenal",
               "en": "Refined Arms",
               "items": "Weapons"
             }
@@ -156,6 +156,9 @@
           "kind": "travel",
           "title": "Atravesse The Grim Tangle",
           "target": "g1_7",
+          "notes": [
+            "Siga o caminho até Cemetery of the Eternals."
+          ],
           "optionals": [
             {
               "text": "The Rotten Druid",
@@ -170,6 +173,9 @@
           "kind": "travel",
           "title": "Ative o waypoint e entre no Tomb of the Consort",
           "target": "g1_9",
+          "notes": [
+            "A tumba e o mausoléu se abrem a partir do cemitério."
+          ],
           "optionals": [
             {
               "text": "Ruína antiga (borda do mapa)",
@@ -184,9 +190,12 @@
           "kind": "boss",
           "title": "Derrote Asinia e pegue a primeira chave",
           "target": "g1_7",
+          "notes": [
+            "Depois volte ao cemitério para a segunda chave."
+          ],
           "optionals": [
             {
-              "text": "Tesouro do túmulo",
+              "text": "Tesouro da tumba",
               "en": "Tomb treasure",
               "items": "Uncut Support Gem"
             }
@@ -205,6 +214,9 @@
           "kind": "boss",
           "title": "Derrote Draven e pegue a segunda chave",
           "target": "g1_7",
+          "notes": [
+            "Com as duas chaves, volte ao portão do cemitério."
+          ],
           "optionals": [
             {
               "text": "Riquezas esquecidas",

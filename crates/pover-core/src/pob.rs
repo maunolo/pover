@@ -290,6 +290,12 @@ pub enum UpgradeFocus {
 }
 
 impl UpgradeFocus {
+    /// What a slot's upgrades look for until the player picks: damage for the main-hand weapon (a weapon upgrade is
+    /// about its damage), damage and defence for the rest.
+    pub fn default_for(slot: &str) -> Self {
+        if matches!(slot, "Weapon 1" | "Weapon 1 Swap") { UpgradeFocus::Damage } else { UpgradeFocus::Balanced }
+    }
+
     pub const ALL: [UpgradeFocus; 5] =
         [UpgradeFocus::Balanced, UpgradeFocus::Damage, UpgradeFocus::Speed, UpgradeFocus::Crit, UpgradeFocus::Defence];
 }
@@ -1038,6 +1044,28 @@ pub struct Summary {
     pub original: Option<Original>,
 }
 
+impl Summary {
+    /// The enabled groups, each skill once. A skill a passive or an item grants comes as a group of its own beside
+    /// the one the player put supports in (Herald of Chayula from the tree, Tear Through Reality from a sword): one
+    /// row per name, the main group first choice, then the one with the most supports, then PoB's first.
+    pub fn listed_groups(&self) -> Vec<&SkillGroup> {
+        let enabled: Vec<&SkillGroup> = self.groups.iter().filter(|g| g.enabled).collect();
+        let rank = |g: &SkillGroup| (self.main_group == Some(g.index), g.supports);
+        enabled
+            .iter()
+            .copied()
+            .filter(|g| {
+                // Kept unless another group of this name ranks higher (an earlier one wins a tie).
+                !enabled.iter().any(|o| {
+                    o.index != g.index
+                        && o.label == g.label
+                        && (rank(o) > rank(g) || (rank(o) == rank(g) && o.index < g.index))
+                })
+            })
+            .collect()
+    }
+}
+
 /// The build's own numbers, before the gems changed in Pover.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -1539,6 +1567,30 @@ mod skill_label_tests {
         // No ids (an older answer): numbered.
         let g = group(&["Convalescence", "Convalescence"], &[]);
         assert_eq!(g.skill_labels(), ["Convalescence", "Convalescence (2)"]);
+    }
+
+    #[test]
+    fn a_granted_copy_of_a_skill_is_listed_once() {
+        let mk = |index: u32, label: &str, supports: u32| SkillGroup {
+            index,
+            label: label.into(),
+            supports,
+            ..group(&[label], &[])
+        };
+        let summary = super::Summary {
+            main_group: Some(2),
+            groups: vec![
+                mk(1, "Herald of Chayula", 5),
+                mk(2, "Whirling Blades", 5),
+                mk(3, "Whirling Blades", 0),
+                mk(4, "Tear Through Reality", 0),
+                mk(5, "Tear Through Reality", 2),
+                mk(6, "Herald of Chayula", 0),
+            ],
+            ..Default::default()
+        };
+        let listed: Vec<u32> = summary.listed_groups().iter().map(|g| g.index).collect();
+        assert_eq!(listed, [1, 2, 5]);
     }
 }
 

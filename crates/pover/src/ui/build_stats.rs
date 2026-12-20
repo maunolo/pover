@@ -15,10 +15,26 @@ use crate::ui::build::{boss_label, delta, speed_label};
 use crate::ui::widgets::{button, section_title, tip};
 
 /// The width of the stats column.
-pub const WIDTH: f32 = 260.;
+pub const WIDTH: f32 = 280.;
 
 /// Something tried, shown in the stats as a change: what it is ("Trying in your gloves"), its name, and the
 /// build's numbers before and after.
+/// The words of a title, a gem's level numeral kept with its name ("Chain III" never splits over two lines).
+pub(crate) fn keep_numerals(title: &str) -> Vec<String> {
+    let numeral = |w: &str| !w.is_empty() && w.chars().all(|c| matches!(c, 'I' | 'V' | 'X'));
+    let mut out: Vec<String> = Vec::new();
+    for w in title.split(' ').filter(|w| !w.is_empty()) {
+        match out.last_mut() {
+            Some(prev) if numeral(w.trim_end_matches([',', '.', ')'])) => {
+                prev.push(' ');
+                prev.push_str(w);
+            }
+            _ => out.push(w.to_string()),
+        }
+    }
+    out
+}
+
 pub(crate) struct Preview {
     /// What is tried ("Trying in Ring 1"); empty: no strip (the gem changes, which their bar explains).
     pub kind: String,
@@ -53,6 +69,8 @@ enum Change {
     /// In percent like the cards above ("-8.8%"), or as the difference when there was none before (0 to 47 Armour).
     RatioOr(fn(f64) -> String),
     Plain(fn(f64) -> String),
+    /// A percentage stat: the percentage points added ("+19.9 pts").
+    Points,
 }
 
 fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> String) -> Option<(String, u32)> {
@@ -66,15 +84,35 @@ fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> Stri
             (w == 0.).then(|| (diff(n - w), if n > w { theme::good() } else { theme::danger() }))
         }),
         Change::Plain(diff) => Some((diff(n - w), if n > w { theme::good() } else { theme::danger() })),
+        // From the values as shown: "+170%" to "+212%" says "+42.0 pts", not the "+41.5" of the unrounded numbers.
+        Change::Points => {
+            let d = shown_number(&show(n)).zip(shown_number(&show(w))).map_or(n - w, |(a, b)| a - b);
+            Some((pts(d), if n > w { theme::good() } else { theme::danger() }))
+        }
     }
+}
+
+/// The number a value shows ("+170%", "28,3%", "−5%"), as read.
+fn shown_number(text: &str) -> Option<f64> {
+    let t: String = text
+        .chars()
+        .filter_map(|c| match c {
+            '0'..='9' | '.' | '-' => Some(c),
+            ',' => Some('.'),
+            '\u{2212}' => Some('-'),
+            _ => None,
+        })
+        .collect();
+    t.parse().ok()
 }
 
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
 }
 
+/// An old value, struck through: at the size of the change next to it and in the muted grey, so it still reads.
 fn struck(text: String) -> Div {
-    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::faint())).line_through().child(text)
+    div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).line_through().child(text)
 }
 
 fn whole(v: f64) -> String {
@@ -91,16 +129,10 @@ fn signed_short(d: f64) -> String {
     format!("{sign}{}", pob::short_number(d.abs()))
 }
 
-/// A change in a percentage stat (crit damage, movement speed, block): in points, not a relative percent. At the
-/// values' own precision (whole points: "+170%" to "+212%" is "+42 pts"); only a change under a point shows a
-/// decimal ("+0.8 pts").
-fn points(d: f64) -> String {
-    let n = if d.abs() >= 1. { format!("{:+}", d.round() as i64) } else { format!("{d:+.1}") };
-    tr!("{} pts", pover_core::i18n::decimal(&n))
-}
-
-/// A change in points of a stat shown with a decimal (crit chance "29.1%"): with that decimal too.
-fn tenths(d: f64) -> String {
+/// A change in a percentage stat (crit chance, crit damage, movement speed, block): the percentage points added to
+/// it ("+170%" to "+212%" is "+42.0 pts"), always with one decimal, so it never reads as a relative change like the
+/// DPS's "+41.3%".
+fn pts(d: f64) -> String {
     tr!("{} pts", pover_core::i18n::decimal(&format!("{d:+.1}")))
 }
 
@@ -128,9 +160,12 @@ fn card(title: impl Into<SharedString>, note: Option<&str>) -> Div {
 }
 
 /// A big number (the DPS, the hit) and what it is; when something is tried, the old value and the change under it.
-fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
+/// `beside_big`: a small figure next to a big one (the boss card) shares its line, so both numbers stand on one
+/// baseline: the same line height, and the smaller text lowered by the difference of their ascents.
+fn figure(label: &str, n: Numbers, key: &str, big: bool, beside_big: bool) -> Div {
     let (was, now) = n.get(key);
     let moved = change(was, now, Change::Ratio, whole);
+    let size = if big { 22. } else { 15. };
     div()
         .flex()
         .flex_col()
@@ -139,7 +174,9 @@ fn figure(label: &str, n: Numbers, key: &str, big: bool) -> Div {
         .child(
             div()
                 .font_family(theme::FONT_MONO)
-                .text_size(px(if big { 22. } else { 15. }))
+                .when(big || beside_big, |d| d.line_height(px(28.)))
+                .when(beside_big && !big, |d| d.pt(px(0.36 * (22. - 15.))))
+                .text_size(px(size))
                 .font_weight(if big { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
                 .text_color(rgb(theme::text()))
                 .child(now.map(whole).unwrap_or_else(|| "—".into())),
@@ -166,12 +203,15 @@ fn line(
     how: Change,
 ) -> Option<Div> {
     let now = now?;
-    let moved = change(was, Some(now), how, show);
+    let moved = change(was, Some(now), how, show).filter(|_| n.trying());
+    // While something is tried, a value that moved has its old value struck through before it, on the same row: the
+    // column keeps its height, so nothing under it is pushed off screen.
+    let old = moved.as_ref().and(was).map(show);
     Some(
         div()
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(5.))
             .child(
                 div()
                     .flex_1()
@@ -181,10 +221,22 @@ fn line(
                     .text_color(rgb(theme::muted()))
                     .child(label.to_string()),
             )
-            // A fixed, right-aligned value column: values stay put when the changes appear beside them.
+            // Fixed, right-aligned columns (old value while something is tried, value, change): the value and its
+            // change stay put when the changes appear, the old value takes its room from the label.
+            .when(n.trying(), |d| {
+                d.child(
+                    div()
+                        .w(px(36.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .whitespace_nowrap()
+                        .children(old.map(struck)),
+                )
+            })
             .child(
                 div()
-                    .w(px(48.))
+                    .w(px(42.))
                     .flex_none()
                     .flex()
                     .justify_end()
@@ -195,11 +247,13 @@ fn line(
                     .child(show(now)),
             )
             // The change column is always there, empty while nothing is tried: values never shift between states.
-            // Wide enough for "+20.0 pts": a change never runs into its value.
+            // Wide enough for "+19.9 pts" or "−12.5%": a change never runs into its value.
             .child({
-                let (text, c) = moved.filter(|_| n.trying()).unwrap_or_default();
+                let (text, c) = moved.unwrap_or_default();
+                let points = matches!(how, Change::Points);
                 div()
-                    .w(px(60.))
+                    .id(SharedString::from(format!("pob-change:{label}")))
+                    .w(px(58.))
                     .flex_none()
                     .whitespace_nowrap()
                     .flex()
@@ -207,7 +261,20 @@ fn line(
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(c))
-                    .child(text)
+                    .when(points && !text.is_empty(), |d| {
+                        d.tooltip(tip(vec![
+                            tr!("Percentage points: what is added to the stat, not a change in percent of it.").into(),
+                        ]))
+                    })
+                    // "pts" smaller than its figure: the figure is what's read, the unit only tells it apart from a %.
+                    .map(|d| match text.rsplit_once(' ').filter(|_| points) {
+                        Some((figure, unit)) => d
+                            .items_baseline()
+                            .gap(px(2.))
+                            .child(figure.to_string())
+                            .child(div().text_size(px(9.5)).child(unit.to_string())),
+                        None => d.child(text),
+                    })
             }),
     )
 }
@@ -240,6 +307,8 @@ fn resists(n: Numbers, ci: bool) -> Div {
         let cap = n.now.get(&format!("{key}Max")).unwrap_or(75.);
         // Every resistance with its cap ("75/75", "70/75"): the four read alike, capped or not.
         let under = !immune && now.is_some();
+        let dropped =
+            n.trying() && !immune && was.zip(now).is_some_and(|(w, v)| v < cap && w.round() > v.round());
         row = row.child(
             div()
                 .flex_1()
@@ -247,6 +316,9 @@ fn resists(n: Numbers, ci: bool) -> Div {
                 .py(px(4.))
                 .rounded(px(4.))
                 .bg(rgb(theme::panel_hi()))
+                .border_1()
+                // Outlined in red when the change tried takes it under its cap.
+                .border_color(rgb(if dropped { theme::danger() } else { theme::panel_hi() }))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -281,22 +353,30 @@ fn resists(n: Numbers, ci: bool) -> Div {
                         }),
                 )
                 .child(div().text_size(px(10.)).text_color(rgb(color)).child(if immune {
-                    tr!("Chaos (CI)").to_string()
+                    tr!("Chaos").to_string()
                 } else {
                     label.to_string()
                 }))
-                // The change as a tinted pill: green or red, never read as the element's own colour above it.
+                // The change as the other lines tell it: the old value struck through, then a tinted pill (green or
+                // red, never read as the element's own colour above it).
                 .when_some(moved.filter(|_| n.trying() && !immune), |d, (t, c)| {
                     d.child(
                         div()
                             .mt(px(2.))
-                            .px(px(4.))
-                            .rounded(px(3.))
-                            .bg(rgba(theme::with_alpha(c, 0.16)))
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(10.))
-                            .text_color(rgb(c))
-                            .child(t),
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .children(was.map(|w| struck(format!("{}", w.round() as i64)).text_size(px(10.))))
+                            .child(
+                                div()
+                                    .px(px(4.))
+                                    .rounded(px(3.))
+                                    .bg(rgba(theme::with_alpha(c, 0.16)))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(10.))
+                                    .text_color(rgb(c))
+                                    .child(t),
+                            ),
                     )
                 }),
         );
@@ -332,7 +412,10 @@ pub(crate) fn stats_column(
                             .text_size(px(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(p.title_color))
-                            .child(p.title.clone()),
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(3.5))
+                            .children(keep_numerals(&p.title).into_iter().map(|w| div().whitespace_nowrap().child(w))),
                     ),
                 )
                 .child(button("pob-preview-clear", tr!("Clear"), on_clear)),
@@ -343,15 +426,16 @@ pub(crate) fn stats_column(
     let (second, second_key) =
         if summary.per_use { (tr!("Damage per use"), "PerUse") } else { (tr!("Average hit"), "Hit") };
     let mut boss_card = card(boss_label(summary.boss_kind), None).child(
+        // Top-aligned: the two captions sit on one line, whatever the size of the numbers under them.
         div()
             .flex()
-            .items_end()
+            .items_start()
             .gap(px(14.))
-            .child(figure(tr!("DPS"), boss, "Dps", true))
-            .child(figure(second, boss, second_key, false)),
+            .child(figure(tr!("DPS"), boss, "Dps", true, false))
+            .child(figure(second, boss, second_key, false, true)),
     );
     if summary.per_use {
-        boss_card = boss_card.child(small(tr!("Hits once per use: DPS if used back to back"), theme::faint()));
+        boss_card = boss_card.child(small(tr!("Per use: one hit or cast · DPS: non-stop"), theme::faint()));
     }
     col = col.child(boss_card).child(
         card(tr!("Maps"), Some(tr!("normal monsters"))).child(
@@ -359,8 +443,8 @@ pub(crate) fn stats_column(
                 .flex()
                 .gap(px(14.))
                 // The same order as the boss card above.
-                .child(figure(tr!("DPS"), map, "Dps", false))
-                .child(figure(second, map, second_key, false)),
+                .child(figure(tr!("DPS"), map, "Dps", false, false))
+                .child(figure(second, map, second_key, false, false)),
         ),
     );
 
@@ -389,7 +473,7 @@ pub(crate) fn stats_column(
         }))
         .children(
             crits
-                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths)))
+                .then(|| line(tr!("Crit chance"), boss, crit, |v| format!("{v:.1}%"), CRIT, Change::Points))
                 .flatten(),
         )
         .children(
@@ -398,8 +482,12 @@ pub(crate) fn stats_column(
                     // Above the crit chance: crits are lucky (rolled twice, the better kept). Under it: hits that
                     // miss can't crit. Said under the line, and whole on hover.
                     let higher = effective.1.zip(crit.1).is_some_and(|(e, c)| e > c);
-                    let note = if higher { tr!("lucky crits, rolled twice · misses counted") } else { tr!("hits that miss counted") };
-                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Plain(tenths)).map(
+                    let note = if higher {
+                        tr!("crit chance rolled twice (lucky) × chance to hit")
+                    } else {
+                        tr!("crit chance × chance to hit")
+                    };
+                    line(tr!("Effective crit"), boss, effective, |v| format!("{v:.1}%"), CRIT, Change::Points).map(
                         |l| {
                             div()
                                 .id("pob-effective-crit")
@@ -427,7 +515,7 @@ pub(crate) fn stats_column(
                         (w.map(bonus), n.map(bonus)),
                         |v| format!("{:+}%", v.round() as i64),
                         CRIT,
-                        Change::Plain(points),
+                        Change::Points,
                     )
                 })
                 .flatten(),
@@ -441,7 +529,7 @@ pub(crate) fn stats_column(
                 (w.map(pc), n.map(pc)),
                 |v| format!("{:+}%", v.round() as i64),
                 theme::text(),
-                Change::Plain(points),
+                Change::Points,
             )
         });
 
@@ -449,10 +537,17 @@ pub(crate) fn stats_column(
         |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::RatioOr(signed_short));
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
-    let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
+    // Chaos Inoculation: life is 1 on purpose, so it's grey; the chaos tile says Immune.
+    // Named for it, so a bare "1" never reads as a calculation bug.
+    let life = if ci {
+        plain(tr!("Life (CI)"), "Life", theme::muted())
+    } else {
+        plain(tr!("Life"), "Life", 0xe05d5d)
+    };
     let defence = card(tr!("Defence"), None)
         .children(life)
-        .children(plain(tr!("Energy shield"), "EnergyShield", 0x8ea8ff))
+        // Energy shield a pale cyan, mana a deeper blue: two colours, not one blue twice.
+        .children(plain(tr!("Energy shield"), "EnergyShield", 0x8fd3e8))
         .children(plain(tr!("Mana"), "Mana", 0x5b8def))
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))
         // In percent like the other defences and the cards ("-8.8%"): every big number tells its change the same way;
@@ -471,7 +566,7 @@ pub(crate) fn stats_column(
                 boss.get("EffectiveBlockChance"),
                 |v| format!("{}%", v.round() as i64),
                 theme::text(),
-                Change::Plain(points),
+                Change::Points,
             )
             .filter(|_| boss.now.get("EffectiveBlockChance").is_some_and(|v| v > 0.)),
         )

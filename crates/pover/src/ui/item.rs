@@ -2,7 +2,7 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
 use pover_core::data::MapModType;
@@ -17,7 +17,7 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::build::delta;
 use crate::ui::main_window::Tab;
-use crate::ui::widgets::chip;
+use crate::ui::widgets::{chip, tip};
 use crate::win32::window::open_external;
 
 pub struct ItemPopup {
@@ -85,10 +85,10 @@ fn tile(
     div()
         .id(id)
         .h(px(30.))
-        .px(px(10.))
+        .px(px(8.))
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(6.))
         .rounded(px(4.))
         .border_1()
         .border_color(rgb(theme::border()))
@@ -170,8 +170,8 @@ fn craft_tile(state: &Entity<Pover>) -> impl IntoElement {
         .hover(|s| s.border_color(rgb(theme::accent_dim())).bg(rgb(theme::panel_hi())))
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child("⚒"))
         .child(div().flex_1().child(tr!("Simulate crafting")))
-        // In Pover: the Crafting page.
-        .child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child(tr!("in Pover")))
+        // Where it goes: Pover's Crafting page, with this item on it.
+        .child(div().text_size(px(10.5)).text_color(rgb(theme::muted())).child(tr!("opens the Crafting page")))
         .on_click(move |_, _, cx| {
             let (item, main) = {
                 let s = state.read(cx);
@@ -341,12 +341,42 @@ fn stat_box(value: String, label: String, ok: Option<bool>) -> Div {
                     div().font_family(theme::FONT_SYMBOL).text_size(px(11.)).text_color(rgb(c)).child(m)
                 })),
         )
-        .child(div().text_size(px(10.)).line_height(px(12.)).text_color(rgb(theme::faint())).child(label))
+        // At most two lines (a long Portuguese label made one tile taller than the others); the whole label on hover.
+        // The game's longest one has a short form that fits ("Chance de obtenção de Pedra-guia" was cut mid-word).
+        .child(
+            div()
+                .id(SharedString::from(format!("stat-{label}")))
+                .text_size(px(10.))
+                .line_height(px(12.))
+                .h(px(24.))
+                .overflow_hidden()
+                .line_clamp(2)
+                .text_ellipsis()
+                .text_color(rgb(theme::faint()))
+                .tooltip(tip(vec![label.clone().into()]))
+                .child(short_label(&label)),
+        )
 }
 
 /// A waystone property in the words of the waystone's tooltip.
+/// A tile's label in at most two lines of a 90 px tile: "Chance de obtenção de Pedra-guia" → "Chance de Pedra-guia".
+fn short_label(label: &str) -> String {
+    if label.chars().count() > 26 { label.replace(" de obtenção de ", " de ") } else { label.to_string() }
+}
+
 fn prop_label(prop: &str) -> &str {
     let label = MAP_PROPS.iter().find(|(id, _)| *id == prop).map_or(prop, |(_, l)| l);
+    // The waystone's own words: as the game client writes them, beside its modifiers in that language.
+    if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt {
+        let en = match label {
+            "Pack Size" => "Monster Pack Size",
+            "Monster Rarity" => "Rare Monsters",
+            l => l,
+        };
+        if let Some(pt) = pover_core::item_lang::pt_label(en) {
+            return pt;
+        }
+    }
     match label {
         "Item Rarity" => tr!("Item Rarity"),
         "Item Quantity" => tr!("Item Quantity"),
@@ -367,10 +397,44 @@ fn hit_text(s: &Pover, hit: &MapModHit) -> String {
     s.data.map_mods.iter().find(|d| d.id == hit.id).and_then(|d| d.game_text()).unwrap_or_else(|| hit.label.clone())
 }
 
+/// A modifier's line as the game prints it: the item's numbers put in the template's `#` slots ("#% increased Gold
+/// found in this Area" with "20%" → "20% increased Gold found in this Area"). When the numbers don't fit the slots
+/// (a modifier found twice, "10% + 20%"), the template with its numbers after it.
+fn fill_value(label: &str, value: &str) -> String {
+    if value.is_empty() {
+        return label.to_string();
+    }
+    let slots = label.matches('#').count();
+    let parts: Vec<&str> = if value.contains(" + ") { Vec::new() } else { value.split('/').collect() };
+    if slots == 0 || parts.len() != slots {
+        return format!("{label} ({value})");
+    }
+    let mut out = String::new();
+    let mut rest = label;
+    for part in parts {
+        let i = rest.find('#').unwrap_or(rest.len());
+        let (before, after) = rest.split_at(i);
+        out.push_str(before);
+        let mut v = part;
+        // The template's own sign and % stay; the number's are dropped ("+#%" with "+20%" → "+20%").
+        if before.ends_with(['+', '-']) {
+            v = v.trim_start_matches(['+', '-']);
+        }
+        let after = &after[1.min(after.len())..];
+        if after.starts_with('%') {
+            v = v.trim_end_matches('%');
+        }
+        out.push_str(v);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn mod_line(s: &Pover, hit: &MapModHit, color: u32) -> Div {
     let n = skulls(hit.rank);
     let label = hit_text(s, hit);
-    let text = if hit.value.is_empty() { label } else { format!("{} ({})", label, hit.value) };
+    let text = fill_value(&label, &hit.value);
     // Its danger as the Maps page rates it: one skull and the number (1–3) in a small chip, readable over the game,
     // in a column of its own so every line's text starts in one place.
     div()
@@ -422,7 +486,8 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(color)).child(symbol))
         .child(div().flex_none().text_color(rgb(theme::muted())).child(format!("{kind}:")))
         .child(div().min_w(px(0.)).overflow_hidden().text_color(rgb(theme::text())).child(name.to_string()))
-        // A button (raised): ⇄ switches to the next profile; with only one, ↗ opens the Maps page to make more.
+        // A button (raised): ⇄ switches to the next profile; with only one, › goes to the Maps page to make more (↗ is
+        // for websites, as the link tiles under it).
         .cursor_pointer()
         .bg(rgb(theme::panel_hi()))
         .border_color(rgb(theme::border_hi()))
@@ -430,8 +495,14 @@ fn profile_pill(
         .child(div().font_family(theme::FONT_SYMBOL).text_color(rgb(theme::muted())).child(if others {
             "⇄"
         } else {
-            "↗"
+            "›"
         }))
+        // What a click does, on hover: no help line under the pills on every waystone.
+        .tooltip(tip(vec![if others {
+            tr!("Next profile").into()
+        } else {
+            tr!("Make more profiles on the Maps page").into()
+        }]))
         .on_click(on_click)
 }
 
@@ -448,24 +519,44 @@ fn advice(v: &Verdict) -> &'static str {
 fn waystone(
     s: &Pover,
     info: &MapInfo,
+    rarity: &str,
     v: &Verdict,
     expanded: bool,
     profiles: impl IntoElement,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let title = match info.tier {
-        Some(t) => tr!("Waystone Tier {}", t),
+        // A Portuguese client: its own base line ("Pedra-guia (Nível 15)"), beside its own tiles and modifiers.
+        Some(t) if pover_core::i18n::game_lang() == pover_core::i18n::Lang::Pt => {
+            format!("{} (Nível {t})", pover_core::i18n::game_word("waystone"))
+        }
+        // As the game names it: "Waystone (Tier 15)".
+        Some(t) => tr!("Waystone (Tier {})", t),
         None => info.name.clone(),
     };
     // Tier 1 is area level 65, one more per tier (Tier 16: 80); then how many modifiers it has: its own lines only
     // (a starred property is a tile, not a modifier), the same count in every client language.
     let own: Vec<&MapModHit> = info.mods.iter().filter(|m| m.kind != MapModType::Props).collect();
-    let count = tr!("modifiers: {}", own.len() + info.unknown.len());
+    let n = own.len() + info.unknown.len();
+    let count = if n == 1 { tr!("1 map modifier").to_string() } else { tr!("{} map modifiers", n) };
     // Neutral modifiers (no skull, no star): not in the verdict's lists, but in "show more" so every line is there.
     let neutral: Vec<&MapModHit> = own.iter().copied().filter(|m| m.rank == 0 && m.interest == 0).collect();
     let area = Some(match info.tier.filter(|t| (1..=16).contains(t)) {
         Some(t) => format!("{} · {count}", tr!("Area level {}", 64 + t)),
         None => count,
+    });
+    // Its rarity in words too (magic waystones can still be made rare, rares desecrated), the title in its colour.
+    let rarity_word = match rarity {
+        // In the line's own language: an English line keeps "Rare" whatever the client (no "Raro · Area level").
+        "Magic" | "Rare" | "Unique" | "Normal" if pover_core::i18n::lang() == pover_core::i18n::Lang::En => {
+            Some(rarity.to_string())
+        }
+        "Magic" | "Rare" | "Unique" | "Normal" => Some(pover_core::i18n::game_word(&rarity.to_lowercase())),
+        _ => None,
+    };
+    let area = area.map(|a| match rarity_word {
+        Some(r) => format!("{r} · {a}"),
+        None => a,
     });
     // The verdict first, on a row of its own: the risk, then what to do with it, weighed against the farm. Then the
     // waystone, its tier and area level on one line.
@@ -498,55 +589,42 @@ fn waystone(
                 }),
         )
         .child(
+            // The title, then its rarity, area level and count on a line of their own: the same two lines in every
+            // client language, so the verdict below never moves.
             div()
                 .flex()
-                .flex_wrap()
-                .items_baseline()
-                .gap_x(px(8.))
-                .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .flex_col()
+                .gap(px(1.))
+                .child(
+                    div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(rarity_color(rarity))).child(title),
+                )
                 .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
         );
     card = card.child(profiles);
     let tiles: Vec<&str> = info.summary.iter().take(3).map(|st| st.prop.as_str()).collect();
     if !info.summary.is_empty() {
-        card = card.child(div().flex().gap(px(4.)).children(
-            info.summary.iter().take(3).map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
-        ));
-        // What a tile's mark means, once: a tile without one isn't a farm criterion of the profile.
-        if info.summary.iter().take(3).any(|st| st.ok.is_some()) {
-            card = card.child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!("★ met · ☆ not met · no mark: not in your farm profile")),
-            );
-        }
+        // What a tile's mark means, on hover: a tile without one isn't a farm criterion of the profile. Kept out of
+        // the card, which is read in a second.
+        let marked = info.summary.iter().take(3).any(|st| st.ok.is_some());
+        card = card.child(
+            div()
+                .id("ws-tiles")
+                .flex()
+                .gap(px(4.))
+                .children(
+                    info.summary
+                        .iter()
+                        .take(3)
+                        .map(|st| stat_box(st.value.clone(), prop_label(&st.prop).to_string(), st.ok)),
+                )
+                .when(marked, |d| {
+                    d.tooltip(crate::ui::widgets::tip(vec![
+                        tr!("★ met · ☆ not met · no mark: not in your farm profile").into(),
+                    ]))
+                }),
+        );
     }
-    if !v.key.is_empty() {
-        card = card
-            .child(
-                div()
-                    .flex()
-                    .gap(px(4.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::danger()))
-                    .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
-                    .child(if v.key.len() == 1 {
-                        tr!("1 dangerous modifier").to_string()
-                    } else {
-                        tr!("{} dangerous modifiers", v.key.len())
-                    }),
-            )
-            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())))
-            // What the number in the chip means, once (as the ★ legend does for the tiles).
-            .child(
-                div()
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .child(tr!("☠ 1–3: how much your risk profile fears it")),
-            );
-    }
+    // What it's run for first, right under the tiles that carry it; then what to watch out for.
     if v.farm_hits > 0 || !v.wanted.is_empty() {
         // A property already on a tile (with its ★) isn't listed again.
         let on_tile = |h: &&MapModHit| {
@@ -572,18 +650,66 @@ fn waystone(
             ))
             .children(listed.into_iter().map(|h| mod_line(s, h, theme::gold())));
     }
+    if !v.key.is_empty() {
+        card = card
+            .child(
+                div()
+                    .id("ws-danger")
+                    .flex()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::danger()))
+                    .child(div().font_family(theme::FONT_SYMBOL).child("☠"))
+                    .child(if v.key.len() == 1 {
+                        tr!("1 dangerous modifier").to_string()
+                    } else {
+                        tr!("{} dangerous modifiers", v.key.len())
+                    })
+                    // What the number in the chip means, on hover (as the ★ legend of the tiles).
+                    .tooltip(crate::ui::widgets::tip(vec![tr!("☠ 1–3: how much your risk profile fears it").into()])),
+            )
+            .children(v.key.iter().map(|h| mod_line(s, h, theme::text())));
+    }
     let more = v.rest.len() + neutral.len() + info.unknown.len();
+    // Two lines or fewer: shown as they are, a button to show them would take as much room.
+    let inline = more <= 2;
     if more > 0 {
-        if expanded {
-            card = card
-                .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
-                .children(neutral.iter().map(|h| mod_line(s, h, theme::faint())))
-                .children(
-                    info.unknown
-                        .iter()
-                        .map(|l| div().text_size(px(12.)).text_color(rgb(theme::faint())).child(format!("? {l}"))),
+        if expanded || inline {
+            // Each kind under its own heading: a neutral line under "1 dangerous modifier" read as a second danger.
+            let heading = |text: String| {
+                div().pt(px(2.)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::muted())).child(text)
+            };
+            if !v.rest.is_empty() || !neutral.is_empty() {
+                card = card
+                    .child(heading(tr!("Other modifiers").to_string()))
+                    .children(v.rest.iter().map(|h| mod_line(s, h, theme::muted())))
+                    .children(neutral.iter().map(|h| mod_line(s, h, theme::muted())));
+            }
+            if !info.unknown.is_empty() {
+                card = card.child(heading(tr!("Not rated · rate it on the Maps page").to_string())).children(
+                    info.unknown.iter().map(|l| {
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .child(
+                                div()
+                                    .w(px(34.))
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::warn()))
+                                    .child("?"),
+                            )
+                            .child(div().flex_1().min_w(px(0.)).text_color(rgb(theme::muted())).child(l.clone()))
+                    }),
                 );
+            }
         }
+    }
+    if more > 0 && !inline {
         card = card.child(
             div()
                 .id("ws-more")
@@ -602,10 +728,13 @@ fn waystone(
                 .child(if expanded {
                     tr!("Hide modifiers ⌃").to_string()
                 } else {
-                    if more == 1 {
-                        tr!("Show 1 more modifier ⌄").to_string()
-                    } else {
-                        tr!("Show {} more modifiers ⌄", more)
+                    // Whether the folded lines hold any danger, so the fold needn't be opened to know.
+                    let risky = v.rest.iter().filter(|h| h.rank > 0).count();
+                    match (more, risky) {
+                        (1, 0) => tr!("Show 1 more modifier (no danger) ⌄").to_string(),
+                        (1, _) => tr!("Show 1 more modifier (low danger) ⌄").to_string(),
+                        (n, 0) => tr!("Show {} more modifiers (no danger) ⌄", n),
+                        (n, r) => tr!("Show {} more modifiers ({} low danger) ⌄", n, r),
                     }
                 })
                 .on_click(toggle),
@@ -620,41 +749,31 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
     let raw = raw.to_string();
     let corrupted = item.corrupted;
     let (p1, p2) = (page.clone(), page);
+    let wiki = tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)));
+    let db = tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2)));
+    let modifiers = tile("t-mods", "≡", tr!("Modifiers"), !mods.is_empty(), {
+        let mods = mods.clone();
+        move || open_external(&poe2db_url(&mods))
+    });
+    let cell = |t: AnyElement| div().flex_1().min_w(px(0.)).child(t);
+    // A corrupted item can't be crafted any more: no Craft of Exile, and the three others on one row (a lone
+    // "Modifiers" on a second row made the popup taller and lopsided).
+    if corrupted {
+        return div()
+            .flex()
+            .gap(px(4.))
+            .child(cell(wiki.into_any_element()))
+            .child(cell(db.into_any_element()))
+            .child(cell(modifiers.into_any_element()));
+    }
+    let coe = tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw));
     div()
         .flex()
         .flex_col()
         .gap(px(4.))
+        .child(div().flex().gap(px(4.)).child(cell(wiki.into_any_element())).child(cell(db.into_any_element())))
         .child(
-            div()
-                .flex()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .flex_1()
-                        .child(tile("t-wiki", "▤", "Wiki", !p1.is_empty(), move || open_external(&wiki_url(&p1)))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .child(tile("t-db", "◫", "PoE2DB", !p2.is_empty(), move || open_external(&poe2db_url(&p2)))),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .gap(px(4.))
-                .child(div().flex_1().child(tile("t-mods", "≡", tr!("Modifiers"), !mods.is_empty(), {
-                    let mods = mods.clone();
-                    move || open_external(&poe2db_url(&mods))
-                })))
-                // A corrupted item can't be crafted any more: no Craft of Exile.
-                .when(!corrupted, |d| {
-                    d.child(
-                        div()
-                            .flex_1()
-                            .child(tile("t-coe", "◈", "Craft of Exile", true, move || open_craft_of_exile(&raw))),
-                    )
-                }),
+            div().flex().gap(px(4.)).child(cell(modifiers.into_any_element())).child(cell(coe.into_any_element())),
         )
 }
 
@@ -681,10 +800,10 @@ impl Render for ItemPopup {
             sub.push(game.and_then(|d| d.pt_class(&item.item_class)).unwrap_or(&item.item_class).to_string());
         }
         if let Some(l) = item.item_level {
-            sub.push(format!("iLvl {l}"));
+            sub.push(tr!("Item level {}", l));
         }
         if let Some(q) = item.quality {
-            sub.push(format!("Q {q}%"));
+            sub.push(tr!("Quality {}%", q));
         }
         // What the item rolled, so it needn't be opened to remember: a weapon's DPS and its first modifiers.
         let mut rolled: Vec<Div> = Vec::new();
@@ -692,11 +811,12 @@ impl Render for ItemPopup {
             let mut parts = Vec::new();
             for (v, label) in [(p, "pDPS"), (e, "eDPS"), (c, "cDPS")] {
                 if v > 0.0 {
-                    parts.push(format!("{} {label}", pover_core::trade::format_number(v.round())));
+                    // As the price check writes it (cut to the tenth): "79.9 pDPS" in both windows.
+                    parts.push(format!("{} {label}", pover_core::trade::format_number(v)));
                 }
             }
             if parts.len() > 1 {
-                parts.insert(0, format!("{} DPS", pover_core::trade::format_number((p + e + c).round())));
+                parts.insert(0, format!("{} DPS", pover_core::trade::format_number(pover_core::trade::floor_tenth(p + e + c))));
             }
             // What a buyer weighs next: the speed and the critical chance, as the tooltip writes them.
             if let Some(aps) = item.property("Attacks per Second") {
@@ -722,6 +842,56 @@ impl Render for ItemPopup {
             if !defences.is_empty() {
                 rolled.push(div().text_size(px(11.5)).text_color(rgb(theme::gold())).child(defences.join(" · ")));
             }
+        }
+        // What it needs to wear, and the room left for modifiers (a copy with tiers says which are which).
+        // Two fixed lines: the requirement, then the room left (a line that wrapped by itself left a "·" at its end).
+        let requires = item.level_req.filter(|l| *l > 0).map(|lv| {
+            if item.attr_req.is_empty() {
+                tr!("Requires Level {}", lv)
+            } else {
+                tr!("Requires Level {}, {}", lv, item.attr_req)
+            }
+        });
+        if let Some(r) = requires {
+            rolled.push(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(r));
+        }
+        let mut needs: Vec<String> = Vec::new();
+        let cap = match item.rarity.as_str() {
+            "Rare" => Some(3usize),
+            "Magic" => Some(1),
+            _ => None,
+        };
+        if let Some(cap) = cap.filter(|_| item.advanced && !item.unidentified && !item.corrupted) {
+            let count = |k: ModKind| item.mods.iter().filter(|m| m.kind == k).count();
+            let (p, sfx) = (cap.saturating_sub(count(ModKind::Prefix)), cap.saturating_sub(count(ModKind::Suffix)));
+            if p > 0 {
+                needs.push(if p == 1 { tr!("1 open prefix").to_string() } else { tr!("{} open prefixes", p) });
+            }
+            if sfx > 0 {
+                needs.push(if sfx == 1 { tr!("1 open suffix").to_string() } else { tr!("{} open suffixes", sfx) });
+            }
+        }
+        // Its augment sockets, and how many are empty: they weigh on its value and its crafting.
+        if item.sockets > 0 {
+            let filled = (item.mods.iter().filter(|m| m.kind == ModKind::Rune).count() as u32).min(item.sockets);
+            let empty = item.sockets - filled;
+            needs.push(match (item.sockets, empty) {
+                (1, 1) => tr!("1 empty socket").to_string(),
+                (n, e) if e == n => tr!("{} empty sockets", n),
+                (n, 0) => tr!("{} sockets, all filled", n),
+                (n, e) => tr!("{} sockets, {} empty", n, e),
+            });
+        }
+        if !needs.is_empty() {
+            // Each part whole: one too long for the line goes to the next, never cut in two ("2 / empty sockets"),
+            // and the "·" starts the part after it, so no line ends in one.
+            rolled.push(
+                div().flex().flex_wrap().text_size(px(11.)).text_color(rgb(theme::muted())).children(
+                    needs.into_iter().enumerate().map(|(i, n)| {
+                        div().whitespace_nowrap().child(if i > 0 { format!("\u{a0}· {n}") } else { n })
+                    }),
+                ),
+            );
         }
         if matches!(item.rarity.as_str(), "Magic" | "Rare") && !item.unidentified {
             // Each modifier's first line with its tier as the Price check writes it ("P3", "S4"), when the copy
@@ -754,11 +924,12 @@ impl Render for ItemPopup {
                         .when(tiers, |d| {
                             d.child(
                                 div()
-                                    .w(px(20.))
+                                    .w(px(22.))
                                     .flex_none()
                                     .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::muted()))
+                                    .text_size(px(10.5))
+                                    // A step brighter than other grey text: it sits over the game.
+                                    .text_color(rgb(theme::mix(theme::muted(), theme::text(), 0.4)))
                                     .children(tier.clone()),
                             )
                         })
@@ -885,15 +1056,7 @@ impl Render for ItemPopup {
                                 }
                             },
                         ));
-                    // What a click on them does, under them (a column beside them would be too narrow to read).
-                    let row = div().flex().flex_col().gap(px(2.)).child(row).child(
-                        div().text_size(px(11.)).text_color(rgb(theme::muted())).child(if risks > 1 || farms > 1 {
-                            tr!("Click a profile to judge with your next one · edit them on the Maps page")
-                        } else {
-                            tr!("The verdict uses these profiles · click one to edit it on the Maps page")
-                        }),
-                    );
-                    d.child(waystone(s, info, v, expanded, row, toggle))
+                    d.child(waystone(s, info, &card.item.rarity, v, expanded, row, toggle))
                 }
                 None => d.child(header),
             })
@@ -910,5 +1073,29 @@ impl Render for ItemPopup {
             )
             .child(links(item, &card.raw));
         overlay::fit(&self.slot, content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_value;
+
+    #[test]
+    fn a_waystone_line_gets_its_numbers_in_place() {
+        assert_eq!(fill_value("#% increased Gold found in this Area", "20%"), "20% increased Gold found in this Area");
+        assert_eq!(
+            fill_value("Ouro encontrado nesta área aumentado em #%", "20%"),
+            "Ouro encontrado nesta área aumentado em 20%"
+        );
+        assert_eq!(fill_value("+#% to Monster Elemental Resistances", "+30%"), "+30% to Monster Elemental Resistances");
+        assert_eq!(
+            fill_value("Monsters deal #% of Damage as Extra Fire", "25%"),
+            "Monsters deal 25% of Damage as Extra Fire"
+        );
+        assert_eq!(fill_value("Adds # to # Fire Damage", "10/20"), "Adds 10 to 20 Fire Damage");
+        // No number, or numbers that don't fit the slots.
+        assert_eq!(fill_value("Players are Cursed with Temporal Chains", ""), "Players are Cursed with Temporal Chains");
+        assert_eq!(fill_value("#% more Monster Life", "10% + 20%"), "#% more Monster Life (10% + 20%)");
+        assert_eq!(fill_value("Item Rarity", "+30%"), "Item Rarity (+30%)");
     }
 }

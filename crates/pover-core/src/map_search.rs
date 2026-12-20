@@ -113,50 +113,63 @@ pub fn mod_tokens(defs: &[MapModDef]) -> HashMap<String, String> {
     out
 }
 
-/// Regex for "a number ≥ n" (1–999): `45` → `(4[5-9]|[5-9]\d|\d{3})`.
+/// Regex for "a number ≥ n" (1–999): `45` → `(4[5-9]|[5-9]\d|\d{3})`. As short as it can be: every character
+/// counts against the game's 250 (`80` → `([89]\d|\d{3})`, `100` → `[1-9]\d\d`).
 pub fn at_least_num(n: u32) -> String {
+    // A digit from `a` to 9: "9", "[89]", "[5-9]".
+    let from = |a: u32| match a {
+        9 => "9".to_string(),
+        8 => "[89]".to_string(),
+        _ => format!("[{a}-9]"),
+    };
     let n = n.clamp(1, 999);
     let mut parts: Vec<String> = Vec::new();
     if n < 100 {
         let (t, u) = (n / 10, n % 10);
         if t == 0 {
-            parts.push(if u == 1 { "[1-9]".into() } else { format!("[{u}-9]") });
+            parts.push(from(u));
             parts.push(r"[1-9]\d".into());
+        } else if u == 0 {
+            parts.push(format!(r"{}\d", from(t)));
         } else {
-            parts.push(match u {
-                0 => format!(r"{t}\d"),
-                9 => format!("{t}9"),
-                _ => format!("{t}[{u}-9]"),
-            });
+            parts.push(format!("{t}{}", from(u)));
             if t < 9 {
-                parts.push(if t + 1 == 9 { r"9\d".into() } else { format!(r"[{}-9]\d", t + 1) });
+                parts.push(format!(r"{}\d", from(t + 1)));
             }
         }
         parts.push(r"\d{3}".into());
     } else if n < 200 {
         let r = n - 100;
         let (t, u) = (r / 10, r % 10);
-        parts.push(match u {
-            0 => format!(r"1{t}\d"),
-            9 => format!("1{t}9"),
-            _ => format!("1{t}[{u}-9]"),
-        });
-        if t < 9 {
-            parts.push(if t + 1 == 9 { r"19\d".into() } else { format!(r"1[{}-9]\d", t + 1) });
+        if r == 0 {
+            parts.push(r"[1-9]\d\d".into());
+        } else {
+            if u == 0 {
+                parts.push(format!(r"1{}\d", from(t)));
+            } else {
+                parts.push(format!("1{t}{}", from(u)));
+                if t < 9 {
+                    parts.push(format!(r"1{}\d", from(t + 1)));
+                }
+            }
+            parts.push(r"[2-9]\d\d".into());
         }
-        parts.push(r"[2-9]\d\d".into());
     } else {
         let (h, t, u) = (n / 100, n / 10 % 10, n % 10);
-        parts.push(match u {
-            0 => format!(r"{h}{t}\d"),
-            9 => format!("{h}{t}9"),
-            _ => format!("{h}{t}[{u}-9]"),
-        });
-        if t < 9 {
-            parts.push(if t + 1 == 9 { format!(r"{h}9\d") } else { format!(r"{h}[{}-9]\d", t + 1) });
-        }
-        if h < 9 {
-            parts.push(if h + 1 == 9 { r"9\d\d".into() } else { format!(r"[{}-9]\d\d", h + 1) });
+        if t == 0 && u == 0 {
+            parts.push(format!(r"{}\d\d", from(h)));
+        } else {
+            if u == 0 {
+                parts.push(format!(r"{h}{}\d", from(t)));
+            } else {
+                parts.push(format!("{h}{t}{}", from(u)));
+                if t < 9 {
+                    parts.push(format!(r"{h}{}\d", from(t + 1)));
+                }
+            }
+            if h < 9 {
+                parts.push(format!(r"{}\d\d", from(h + 1)));
+            }
         }
         parts.push(r"\d{4}".into());
     }
@@ -287,14 +300,18 @@ mod tests {
     fn numbers_at_least() {
         let cases = [
             (1, r"([1-9]|[1-9]\d|\d{3})"),
-            (9, r"([9-9]|[1-9]\d|\d{3})"),
+            (9, r"(9|[1-9]\d|\d{3})"),
             (45, r"(4[5-9]|[5-9]\d|\d{3})"),
-            (50, r"(5\d|[6-9]\d|\d{3})"),
+            (50, r"([5-9]\d|\d{3})"),
+            (80, r"([89]\d|\d{3})"),
+            (82, r"(8[2-9]|9\d|\d{3})"),
             (90, r"(9\d|\d{3})"),
             (99, r"(99|\d{3})"),
-            (100, r"(10\d|1[1-9]\d|[2-9]\d\d)"),
+            (100, r"[1-9]\d\d"),
+            (120, r"(1[2-9]\d|[2-9]\d\d)"),
             (199, r"(199|[2-9]\d\d)"),
-            (200, r"(20\d|2[1-9]\d|[3-9]\d\d|\d{4})"),
+            (200, r"([2-9]\d\d|\d{4})"),
+            (380, r"(3[89]\d|[4-9]\d\d|\d{4})"),
             (385, r"(38[5-9]|39\d|[4-9]\d\d|\d{4})"),
             (999, r"(999|\d{4})"),
         ];

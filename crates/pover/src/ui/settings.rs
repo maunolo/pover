@@ -17,7 +17,7 @@ use crate::state::Pover;
 use crate::theme;
 use crate::ui::main_window::{Apply, MainWindow, chip_ok, flip};
 use crate::ui::text_input::TextInput;
-use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle};
+use crate::ui::widgets::{button, choice, link, panel, primary_button, section_title, toggle, toggle_idle};
 use crate::update::UpdateStatus;
 use crate::win32::input;
 use crate::win32::window::open_external;
@@ -103,7 +103,7 @@ pub(crate) mod section {
     pub const HUD: usize = 4;
     #[cfg_attr(not(debug_assertions), allow(dead_code))] // only the benchmark opens it
     pub const PRICE: usize = 7;
-    pub const UPDATES: usize = 8;
+    pub const UPDATES: usize = 9;
 }
 
 fn row(label: &'static str, control: impl IntoElement) -> Div {
@@ -150,7 +150,7 @@ const STASH_OFFSET: i32 = 40;
 type HotkeyField = fn(&mut Hotkeys) -> &mut String;
 
 /// (label, id, field) of every hotkey, in Pover's language.
-/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign.
+/// The hotkeys in the Help page's groups and order: prices, menus and chat, campaign, build guide.
 fn hotkey_fields() -> [(&'static str, &'static str, HotkeyField); 12] {
     [
         (tr!("Price check"), "hk-price", |h| &mut h.price_check),
@@ -174,6 +174,7 @@ fn hotkey_group(i: usize) -> Option<&'static str> {
         0 => Some(tr!("Prices")),
         4 => Some(tr!("Menus and chat")),
         7 => Some(tr!("Campaign")),
+        11 => Some(tr!("Build guide")),
         _ => None,
     }
 }
@@ -315,6 +316,9 @@ impl MainWindow {
         let conflicts = s.hotkey_conflicts.clone();
         let config_path = s.config_path();
         let (update_text, update_error) = s.update.status.describe(s.update.release.as_ref());
+        // At the top only the version (or the check's error): the whole sentence is in Updates.
+        let update_head =
+            if update_error { update_text.clone() } else { tr!("Version {}", crate::update::current()).to_string() };
         let update_to = s
             .update
             .release
@@ -411,7 +415,8 @@ impl MainWindow {
         };
         let log_panel = panel()
             .child(section_title(tr!("Game log")))
-            .child(log_status.font_family(theme::FONT_MONO).text_size(px(11.)))
+            // In the body font: a status line, not a path to copy (the path is in the box under it).
+            .child(log_status.text_size(px(12.)))
             .child(row(
                 "Client.txt",
                 div().flex().gap(px(6.)).child(div().flex_1().child(manual)).child(button(
@@ -439,9 +444,19 @@ impl MainWindow {
             .map(|(label, _, field)| (label, field(&mut c.hotkeys.clone()).trim().to_string()))
             .collect();
         let recording = self.pages.hk_recording.filter(|_| self.key_focus.is_focused(window));
+        // Each group's heading, then its hotkeys two to a line (short boxes): the three groups fit in one view.
         let mut hk_rows = Vec::new();
+        let mut hk_group: Vec<Div> = Vec::new();
+        let pairs = |rows: &mut Vec<Div>| {
+            div().flex().flex_wrap().gap_y(px(6.)).children(
+                std::mem::take(rows).into_iter().map(|r| div().w(gpui::relative(0.5)).min_w(px(0.)).pr(px(12.)).child(r)),
+            )
+        };
         for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
             if let Some(group) = hotkey_group(i) {
+                if !hk_group.is_empty() {
+                    hk_rows.push(pairs(&mut hk_group));
+                }
                 hk_rows.push(
                     div()
                         .pt(px(if i == 0 { 2. } else { 8. }))
@@ -489,7 +504,10 @@ impl MainWindow {
             };
             let key_box = div()
                 .id(ElementId::Name(format!("hk-box-{id}").into()))
-                .w(px(190.))
+                .w(px(164.))
+                .flex_none()
+                .overflow_hidden()
+                .whitespace_nowrap()
                 .h(px(28.))
                 .px_2()
                 .flex()
@@ -503,7 +521,8 @@ impl MainWindow {
                     // Muted and dashed: unset, and not the accent of a box that is listening for keys.
                     d.border_dashed().border_color(rgb(theme::border_hi())).font_family(theme::FONT_UI)
                 })
-                .text_size(px(13.))
+                // The placeholder a step smaller than a key, so it fits the box whole in every language.
+                .text_size(px(if value.is_empty() && held.is_none() { 12. } else { 13. }))
                 .text_color(rgb(shown.1))
                 .cursor_pointer()
                 .when(held.is_none(), |d| d.hover(|d| d.border_color(rgb(theme::border_hi()))))
@@ -525,7 +544,7 @@ impl MainWindow {
                     })
                 }
             };
-            hk_rows.push(row(
+            hk_group.push(row(
                 label,
                 div()
                     .flex()
@@ -555,6 +574,9 @@ impl MainWindow {
                     .children(note),
             ));
         }
+        if !hk_group.is_empty() {
+            hk_rows.push(pairs(&mut hk_group));
+        }
         let hotkeys = panel()
             .child(section_title(tr!("Hotkeys")))
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
@@ -569,32 +591,40 @@ impl MainWindow {
         let hud = panel()
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
-            // The rest only matters with the HUD on: dimmed (still editable) while it is off.
-            .child(
+            .when(!c.hud.enabled, |d| {
+                d.child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                    "Its other options show once it is on (they are kept)."
+                )))
+            })
+            // The rest only matters with the HUD on: folded away while it is off, so the page is shorter and a normal
+            // state shows no warning.
+            .when(c.hud.enabled, |d| d.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .when(!c.hud.enabled, |d| d.opacity(0.5))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-game",
                         tr!("Only while the game is in front"),
                         c.hud.only_with_game,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.only_with_game),
                     ))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-camp",
                         tr!("Hide outside the campaign"),
                         c.hud.hide_outside_campaign,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.hide_outside_campaign),
                     ))
-                    .child(toggle(
+                    .child(toggle_idle(
                         "h-timer",
                         tr!("Show the timer"),
                         c.hud.show_timers,
+                        !c.hud.enabled,
                         flip(&st, |c| &mut c.hud.show_timers),
                     ))
-                    .child(stepper(
+                    .child(div().flex().flex_col().gap(px(8.)).when(!c.hud.enabled, |d| d.opacity(0.5)).child(stepper(
                         "h-op",
                         tr!("Opacity"),
                         format!("{:.0}%", c.hud.opacity * 100.0),
@@ -626,15 +656,23 @@ impl MainWindow {
                                     s.config_changed(cx);
                                 })
                             })),
-                    ),
-            );
+                    )),
+            ));
 
         // ---- timer
+        // How long without a key or mouse input counts as away: usual amounts, from a short break to a long one.
+        const AFK: [u32; 9] = [10, 20, 30, 60, 120, 300, 600, 900, 1800];
+        let afk_label = match c.timer.afk_seconds {
+            s if s < 60 => format!("{s} s"),
+            s if s % 60 == 0 => format!("{} min", s / 60),
+            s => format!("{} min {} s", s / 60, s % 60),
+        };
         let afk_minus = {
             let st = st.clone();
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 st.update(cx, |s, cx| {
-                    s.config.timer.afk_seconds = s.config.timer.afk_seconds.saturating_sub(30).max(30);
+                    let now = s.config.timer.afk_seconds;
+                    s.config.timer.afk_seconds = AFK.iter().rev().copied().find(|v| *v < now).unwrap_or(AFK[0]);
                     s.config_changed(cx);
                 })
             }
@@ -643,7 +681,8 @@ impl MainWindow {
             let st = st.clone();
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 st.update(cx, |s, cx| {
-                    s.config.timer.afk_seconds = (s.config.timer.afk_seconds + 30).min(1800);
+                    let now = s.config.timer.afk_seconds;
+                    s.config.timer.afk_seconds = AFK.iter().copied().find(|v| *v > now).unwrap_or(AFK[AFK.len() - 1]);
                     s.config_changed(cx);
                 })
             }
@@ -671,7 +710,12 @@ impl MainWindow {
             ))
             .child(toggle("t-afk", tr!("Pause when away"), c.timer.pause_afk, flip(&st, |c| &mut c.timer.pause_afk)))
             .when(c.timer.pause_afk, |d| {
-                d.child(stepper("t-afks", tr!("Away after"), format!("{} s", c.timer.afk_seconds), afk_minus, afk_plus))
+                d.child(stepper("t-afks", tr!("Away after"), afk_label, afk_minus, afk_plus)).child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Away: no key or mouse input in that time.")),
+                )
             });
 
         // ---- items
@@ -682,7 +726,7 @@ impl MainWindow {
             .child(section_title(tr!("Items & waystones")))
             .child(toggle(
                 "i-on",
-                tr!("Item popup after a copy in game (Ctrl+C)"),
+                tr!("Item popup when you copy an item in game (Ctrl+C or the omnikey)"),
                 c.item_info.enabled,
                 flip(&st, |c| &mut c.item_info.enabled),
             ))
@@ -704,10 +748,13 @@ impl MainWindow {
 
         // ---- trade
         let mut league_picks = vec![
-            choice("tr-auto", tr!("Auto ({})", league_label(&auto_league)), c.trade.league.is_empty(), {
+            // Not the league's name, which the chip of that league beside it already shows: the two read as a
+            // duplicate. Its name is on hover.
+            choice("tr-auto", tr!("Auto: current league"), c.trade.league.is_empty(), {
                 let st = st.clone();
                 move |_, _, cx| st.update(cx, |s, cx| s.set_trade_league(String::new(), cx))
             })
+            .tooltip(crate::ui::widgets::tip(vec![tr!("The current league: {}", league_label(&auto_league)).into()]))
             .into_any_element(),
         ];
         for (i, id) in leagues.iter().enumerate() {
@@ -822,7 +869,19 @@ impl MainWindow {
                     .child(row(tr!("Listings"), div().flex().child(segmented("tr-st", statuses))))
                     .child(row(tr!("Listed"), div().flex().child(segmented("tr-ls", listed))))
                     .child(row(tr!("Priced in"), div().flex().child(segmented("tr-pr", priced))))
-                    .child(row(tr!("Filters start at"), div().flex().child(crate::ui::widgets::segmented("tr-spread", spreads))))
+                    .child(row(
+                        tr!("Filters start at"),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(crate::ui::widgets::segmented("tr-spread", spreads))
+                            // What the pick does to a line, worked out.
+                            .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                                "e.g. +42% to Fire Resistance searches min {}",
+                                trade::format_number((42.0 * (1.0 - f64::from(c.trade.spread) / 100.0)).floor())
+                            ))),
+                    ))
                     .child(row(tr!("Bulk items priced in"), div().flex().child(segmented("tr-pay", pays))))
                     .child(toggle(
                         "tr-build",
@@ -831,50 +890,38 @@ impl MainWindow {
                         flip(&st, |c| &mut c.trade.build_lines),
                     ))
                     .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "Rare and magic equipment: your Path of Building weighs each line for the build on the Build page, and the check starts with the ones that matter, marked ⚔. Without a build there, or when nothing on the item helps it, checks start as usual."
+                        "Rare and magic gear: the check starts with the lines your build on the Build page values most. Without a build there, it starts as usual."
                     )))
-                    // A feature of its own: a rule above, and its name as a section's.
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .pt(px(10.))
-                            .border_t_1()
-                            .border_color(rgb(theme::border()))
-                            .child(section_title(tr!("Stash prices"))),
-                    )
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
-                        tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
-                    } else {
-                        tr!(
-                            "Hold {} in your stash: each slot of the special tab you pick at the top (currency, fragments, essences, runes and more) shows its poe.ninja price. Nothing is read from the screen, so pick the tab you have open; the three most valuable stand out.",
-                            stash_key
-                        )
-                    }))
-                    .child(stepper("st-min", tr!("Hide prices under"), min_label, min_minus, min_plus))
-                    .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
-                    .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
-                    .child(toggle(
-                        "st-remnant",
-                        tr!("Read the Remnant reward window (reads the screen)"),
-                        c.stash.read_remnant,
-                        flip(&st, |c| &mut c.stash.read_remnant),
-                    ))
-                    .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
-                        "With the Runeshape Combinations window open, the same key shows each reward's poe.ninja price beside its line. When the key goes down, Pover copies only that part of the screen, reads it with Windows' text recognition and drops the picture at once: nothing is kept or saved. Off by default: GGG's overlay rules allow reading the screen once per key press, but don't promise any tool stays allowed."
-                    )))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                                "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
-                            )))
-                            .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
-                                refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
-                            })),
-                    )
             });
+
+        // ---- stash prices and Remnants: a feature of its own, with the price check's poe.ninja prices.
+        let stash = panel()
+            .child(section_title(tr!("Stash prices & Remnants")))
+            .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(if stash_key.is_empty() {
+                tr!("Set its hotkey above to show poe.ninja prices over the special stash tabs.").to_string()
+            } else {
+                tr!(
+                    "Hold {} in your stash: each slot of the special tab you pick shows its poe.ninja price, the three most valuable marked. Nothing is read from the screen: pick the tab you have open.",
+                    stash_key
+                )
+            }))
+            .when(!c.trade.enabled, |d| {
+                d.child(div().text_size(px(12.)).text_color(rgb(theme::warn())).child(tr!(
+                    "Needs the price check on (poe.ninja prices)."
+                )))
+            })
+            .child(stepper("st-min", tr!("Hide prices under (ex)"), min_label, min_minus, min_plus))
+            .child(stepper("st-x", tr!("Prices sideways"), format!("{ox} px"), x_minus, x_plus))
+            .child(stepper("st-y", tr!("Prices up or down"), format!("{oy} px"), y_minus, y_plus))
+            .child(toggle(
+                "st-remnant",
+                tr!("Read the Remnant reward window (reads the screen)"),
+                c.stash.read_remnant,
+                flip(&st, |c| &mut c.stash.read_remnant),
+            ))
+            .child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::faint())).child(tr!(
+                "With the Runeshape Combinations window open, the same key prices each reward. Pover copies only that part of the screen once per key press, reads it with Windows' text recognition and keeps nothing. Off by default: GGG's rules allow it, but don't promise any tool stays allowed."
+            )));
 
         // ---- window
         let title = self.field(
@@ -968,6 +1015,22 @@ impl MainWindow {
                 c.window.check_updates,
                 flip(&st, |c| &mut c.window.check_updates),
             ))
+            // The trade site's data: refreshed on its own once a day, downloaded again here.
+            .child(
+                div()
+                    .pt(px(6.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
+                        "Leagues, modifiers and item names come from the trade site once a day (cache folder next to the settings)."
+                    )))
+                    .child(button("tr-refresh", tr!("Download again"), move |_, _, cx| {
+                        refresh.update(cx, |s, cx| s.ensure_trade_data(true, cx))
+                    })),
+            )
             .child(folder);
 
         // ---- appearance
@@ -985,7 +1048,9 @@ impl MainWindow {
                 .rounded(px(4.))
                 .overflow_hidden()
                 .border_1()
-                .border_color(rgb(pal.border))
+                // The current theme's border on every thumbnail: High contrast's own white one read as a second
+                // selection beside the accent-outlined card.
+                .border_color(rgb(theme::border()))
                 .child(
                     div()
                         .w(px(20.))
@@ -1140,6 +1205,25 @@ impl MainWindow {
                             .child(tr!("now {}", theme::to_hex(theme::accent()))),
                     ),
             )))
+            // A picked accent close to the warning or danger colour: those stand out less.
+            .when_some(
+                (!own_on)
+                    .then(|| {
+                        let a = theme::accent();
+                        if theme::close_hues(a, theme::danger(), 35.) {
+                            Some(tr!("This colour is close to the red of dangers: warnings may stand out less."))
+                        } else if theme::close_hues(a, theme::warn(), 20.) {
+                            Some(tr!("This colour is close to the yellow of warnings: they may stand out less."))
+                        } else if theme::close_hues(a, 0xaf6025, 12.) || theme::close_hues(a, 0xffff77, 8.) {
+                            // The game's unique orange and rare yellow: buttons could pass for item names.
+                            Some(tr!("This colour is close to the game's unique or rare item colours: buttons may look like item names."))
+                        } else {
+                            None
+                        }
+                    })
+                    .flatten(),
+                |d, note| d.child(div().text_size(px(12.)).text_color(rgb(theme::warn())).child(note)),
+            )
             .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
                 "Colours change at once, in this window and the in-game overlays. The dot marks the theme's own accent. Item rarities keep the game's colours."
             )));
@@ -1184,16 +1268,18 @@ impl MainWindow {
             )));
 
         // An index that stays on top: each name scrolls to its section (the scroll's children, in order).
-        // (Two sections share a row: the entry names both.)
-        let sections: [&'static str; 9] = [
+        // (Two sections share a row: the entry names both.) The two longest names are shortened, so the index stays
+        // on one row in every language.
+        let sections: [&'static str; 10] = [
             tr!("Appearance"),
             tr!("Language"),
             tr!("Game log"),
             tr!("Hotkeys"),
-            tr!("Campaign HUD & timer"),
+            tr!("HUD & timer"),
             tr!("Build guide"),
-            tr!("Items & window"),
+            tr!("Items, waystones & window"),
             tr!("Price check"),
+            tr!("Stash & Remnants"),
             tr!("Updates"),
         ];
         // The section at the top of the view (scroll spy); at the very bottom the one picked, which may not reach
@@ -1246,6 +1332,7 @@ impl MainWindow {
             .child(build_guide)
             .child(div().flex().gap(px(8.)).child(column(items)).child(column(win)))
             .child(trade)
+            .child(stash)
             // Rarely changed: last, with a note at the top when there is an update.
             .child(updates);
         div()
@@ -1282,6 +1369,23 @@ impl MainWindow {
                                         cx.notify();
                                     }),
                                 ))
+                            })
+                            // No update: only a failed check shows at the top (the title bar already has the
+                            // version; the whole sentence is in Updates, the last section).
+                            .when(update_to.is_none() && update_error, |d| {
+                                d.child(div().flex_1()).child(
+                                    link(
+                                        "settings-update-state",
+                                        update_head,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.pages.settings_section = Some(section::UPDATES);
+                                            this.pages.settings_scroll.scroll_to_top_of_item(section::UPDATES);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .text_size(px(11.))
+                                    .text_color(rgb(if update_error { theme::danger() } else { theme::faint() })),
+                                )
                             }),
                     )
                     .child(index),

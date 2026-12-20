@@ -47,18 +47,25 @@ impl LevelInfo {
     pub fn state_label(&self) -> &'static str {
         match self.state {
             LevelState::None => tr!("No level data"),
+            // Over the area inside the safe range: full experience, and the area is behind you, so move on.
+            LevelState::Ok if self.diff.unwrap_or(0) > 0 => tr!("Ahead: you can move on"),
             LevelState::Ok => tr!("Good level"),
             LevelState::Edge => tr!("On the edge"),
-            _ if self.diff.unwrap_or(0) > 0 => tr!("Above the area level"),
+            _ if self.diff.unwrap_or(0) > 0 => tr!("Too far ahead: less experience"),
             _ => tr!("Below the area level"),
         }
     }
+
+    /// What being over the area means, short, for a line that already has the levels ("1 over · you can move
+    /// on"): `None` when you aren't over it.
+    pub fn pace_hint(&self) -> Option<&'static str> {
+        self.diff.filter(|d| *d > 0).map(|_| tr!("you can move on"))
+    }
 }
 
+/// The same safe range on both sides, as the game's experience penalty has it: under or over the area by more
+/// than 3 + level/16 costs experience.
 fn level_state(diff: i32, char_level: u32) -> LevelState {
-    if diff > 0 {
-        return if diff == 1 { LevelState::Warn } else { LevelState::Danger };
-    }
     let gap = 3 + (char_level / 16) as i32 - diff.abs();
     match gap {
         g if g > 0 => LevelState::Ok,
@@ -78,8 +85,12 @@ mod tests {
         assert_eq!(LevelInfo::new(Some(10), Some(13)).state, LevelState::Edge);
         assert_eq!(LevelInfo::new(Some(10), Some(14)).state, LevelState::Warn);
         assert_eq!(LevelInfo::new(Some(10), Some(16)).state, LevelState::Danger);
-        assert_eq!(LevelInfo::new(Some(11), Some(10)).state, LevelState::Warn);
-        assert_eq!(LevelInfo::new(Some(13), Some(10)).state, LevelState::Danger);
+        // Over the area: the same range (1 over at level 31 is fine, 7 over costs experience).
+        assert_eq!(LevelInfo::new(Some(11), Some(10)).state, LevelState::Ok);
+        assert_eq!(LevelInfo::new(Some(31), Some(30)).state, LevelState::Ok);
+        assert_eq!(LevelInfo::new(Some(13), Some(10)).state, LevelState::Edge);
+        assert_eq!(LevelInfo::new(Some(14), Some(10)).state, LevelState::Warn);
+        assert_eq!(LevelInfo::new(Some(40), Some(33)).state, LevelState::Danger);
         assert_eq!(LevelInfo::new(Some(10), None).state, LevelState::None);
         // The area against you: 2 below.
         assert_eq!(LevelInfo::new(Some(12), Some(10)).diff_label(), "-2");

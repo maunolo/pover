@@ -82,6 +82,11 @@ icons![
     "tablets",
     "relics",
     "item-bases",
+    // The price check's rarity filter (drawn for Pover): a gem in the rarity's colour, an outline for any.
+    "rarity",
+    "rarity-any",
+    // A diagonal stroke drawn over an icon: "not" (the price check's "not corrupted").
+    "slash",
 ];
 
 /// The icon of an item class, tablet or relic type ("Body Armours", "Breach Tablet") or tab ("item-bases"), as

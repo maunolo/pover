@@ -59,6 +59,8 @@ fn kind_id(kind: ModKind) -> &'static str {
 thread_local! {
     /// "What each piece finds" is open under the search.
     static SHOW_PIECES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The item base list is open after a base was picked (it folds to one line until Change).
+    static BASES_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Keys of the inputs.
@@ -254,7 +256,7 @@ impl MainWindow {
         let intro = match kind {
             ModKind::Base => tr!("Pick an item class and its bases, then the modifiers to look for."),
             ModKind::Tablet => tr!("Pick tablet types, then the modifiers to look for."),
-            ModKind::Relic => tr!("Pick relic types, then the modifiers to look for."),
+            ModKind::Relic => tr!("Pick Trial of the Sekhemas relic types, then the modifiers to look for."),
         };
         let view = div().flex().flex_col().gap(px(8.)).child(
             div()
@@ -302,12 +304,32 @@ impl MainWindow {
                         cx.listener(move |this, _, _, cx| this.mr_set_class(id, cx)),
                     )
                 });
+                // Time-Lost jewels have their own modifiers, with no Portuguese wording or tiers in the base
+                // data: the Vendor builder searches them, so the row says where.
+                let time_lost = (*g == "Jewels & flasks").then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .h(px(26.))
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Time-Lost Jewels:"))
+                        .child(link(
+                            "mr-timelost",
+                            tr!("in Vendor"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.regex_view = RegexView::Vendor;
+                                cx.notify();
+                            }),
+                        ))
+                });
                 div()
                     .flex()
                     .items_start()
                     .gap(px(8.))
                     .child(small_label(group_name(g)).w(px(100.)).flex_none().pt(px(4.)))
-                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips))
+                    .child(div().flex_1().flex().flex_wrap().gap(px(4.)).children(chips).children(time_lost))
             })
             .collect();
         panel().child(section_title(tr!("Item class"))).children(rows)
@@ -328,7 +350,34 @@ impl MainWindow {
             .when(!sel.bases.is_empty(), |d| d.child(chip(sel.bases.len().to_string(), theme::accent())));
         let mut p = panel().child(header);
         let mut query = String::new();
-        if kind == ModKind::Base {
+        // Picked bases fold to one line, so the modifiers are in view; Change opens the list again.
+        let folded = kind == ModKind::Base
+            && !sel.bases.is_empty()
+            && !BASES_OPEN.with(|o| o.get())
+            && self.query(&base_query_key(kind), cx).is_empty();
+        if folded {
+            let all = sel.file().map(|f| f.data.bases.as_slice()).unwrap_or_default();
+            let names: Vec<String> = sel
+                .bases
+                .iter()
+                .map(|en| all.iter().find(|b| &b.en == en).map_or_else(|| en.clone(), |b| b.name(lang()).to_string()))
+                .collect();
+            p = p.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).child(names.join(", ")))
+                    .child(link(
+                        "mr-bases-change",
+                        tr!("Change"),
+                        cx.listener(|_, _, _, cx| {
+                            BASES_OPEN.with(|o| o.set(true));
+                            cx.notify();
+                        }),
+                    )),
+            );
+        } else if kind == ModKind::Base {
             let attrs = sel.attrs();
             if !attrs.is_empty() {
                 let any = [("", tr!("Any"))].into_iter().chain(attrs);
@@ -344,11 +393,25 @@ impl MainWindow {
                     )
                 })));
             }
-            p = p.child(self.search_input(&base_query_key(kind), tr!("Search bases…"), cx));
+            let search = self.search_input(&base_query_key(kind), tr!("Search bases…"), cx);
+            p = p.child(div().flex().items_center().gap(px(8.)).child(div().flex_1().child(search)).when(
+                !sel.bases.is_empty(),
+                |d| {
+                    d.child(link(
+                        "mr-bases-done",
+                        tr!("Done"),
+                        cx.listener(|this, _, _, cx| {
+                            BASES_OPEN.with(|o| o.set(false));
+                            this.set_query(&base_query_key(ModKind::Base), "", cx);
+                            cx.notify();
+                        }),
+                    ))
+                },
+            ));
             query = self.query(&base_query_key(kind), cx);
         }
         // Tablet and relic types with their icons; item bases (many) by name.
-        let list = sel.base_list(&query, lang());
+        let list = if folded { Vec::new() } else { sel.base_list(&query, lang()) };
         let chips: Vec<_> = list
             .into_iter()
             .map(|b| {
@@ -357,6 +420,8 @@ impl MainWindow {
                 let on = sel.bases.contains(&b.en);
                 let click = cx.listener(move |this, _, _, cx| {
                     this.pages.mod_regex.sel_mut(kind).toggle_base(&en);
+                    // Picking: the list stays open for the next one.
+                    BASES_OPEN.with(|o| o.set(true));
                     cx.notify();
                 });
                 if kind == ModKind::Base {
@@ -366,7 +431,9 @@ impl MainWindow {
                 }
             })
             .collect();
-        p = if chips.is_empty() {
+        p = if folded {
+            p
+        } else if chips.is_empty() {
             p.child(small_label(tr!("No base matches.")).py(px(4.)))
         } else {
             // Long base lists scroll on their own, so the modifiers stay close.
@@ -533,7 +600,15 @@ impl MainWindow {
         }
         for l in sel.picked() {
             let min = sel.mods[&l.key];
-            let text = if min > 0 { tr!("{} (min. {})", l.text(lang()), min) } else { l.text(lang()).to_string() };
+            // Every numbered line says its minimum, "any" included, so only the ones with a minimum aren't a guess.
+            let line = l.text(lang());
+            let text = if min > 0 {
+                tr!("{} (min. {})", line, min)
+            } else if line.contains('#') {
+                tr!("{} (any)", line)
+            } else {
+                line.to_string()
+            };
             chips.push((format!("m:{}", l.key), text, theme::muted()));
         }
         // Many picks: the first ones and "+N more", so the search, Copy and Save stay in view under them.
@@ -632,16 +707,11 @@ impl MainWindow {
                         .child(regex_text(&search.text)),
                 )
                 .when(over, |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(theme::danger()))
-                            .child(tr!(
-                                "{} characters over the game's {}: take out a modifier or a base.",
-                                search.len().saturating_sub(SEARCH_LIMIT),
-                                SEARCH_LIMIT
-                            )),
-                    )
+                    d.child(div().text_size(px(11.)).text_color(rgb(theme::danger())).child(tr!(
+                        "{} characters over the game's {}: take out a modifier or a base.",
+                        search.len().saturating_sub(SEARCH_LIMIT),
+                        SEARCH_LIMIT
+                    )))
                 })
         };
         let can_save = !search.is_empty() && !search.over;
@@ -685,30 +755,12 @@ impl MainWindow {
                 )))
                 .children(rows)
         });
-        panel()
-            // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
-            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
-                sel.has_selection(),
-                |d| {
-                    d.child(link(
-                        "mr-clear",
-                        tr!("Clear selection"),
-                        cx.listener(move |this, _, _, cx| this.mr_reset(kind, cx)),
-                    ))
-                },
-            ))
-            // The search first, as on the Vendor builder; what it finds and is made of under it.
-            .child(card)
-            .children(pieces)
-            .child(small_label(hint))
-            .when(
-                !sel.bases.is_empty()
-                    || !sel.rarity.is_empty()
-                    || !sel.mods.is_empty()
-                    || sel.min_uses > 0
-                    || sel.min_item_level > 0,
-                |d| d.child(chips),
-            )
+        // Like the Vendor builder: the name and Save (or Update, Save as new and Cancel) right under the title, above
+        // the search, so they stay in view and sit in the same place on every builder.
+        let save_block = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
             .when_some(editing.as_ref(), |d, old| {
                 d.child(
                     div()
@@ -726,55 +778,82 @@ impl MainWindow {
                                 .text_size(px(11.))
                                 .text_color(rgb(theme::accent_hi()))
                                 .child(tr!("Editing \"{}\" from the library.", old.name)),
-                        )
-                        .child(link(
-                            "mr-stop-edit",
-                            tr!("Stop editing"),
-                            cx.listener(|this, _, _, cx| {
-                                this.pages.mod_regex.editing = None;
-                                cx.notify();
-                            }),
-                        )),
+                        ),
                 )
             })
             // A new search: the name and Save on one line, so Save stays in view on a long panel. Editing: the name
             // on its own line, Update and Save as new under it. Left empty, the name proposed is said in full (it
             // can be longer than the box).
             .child(if can_save && editing.is_none() {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().flex_1().min_w(px(0.)).child(name_input))
-                    .child(primary_button(
+                div().flex().items_center().gap(px(6.)).child(div().flex_1().min_w(px(0.)).child(name_input)).child(
+                    primary_button(
                         "mr-save",
                         tr!("Save"),
                         cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
-                    ))
+                    ),
+                )
             } else {
                 div().child(name_input)
             })
             .when(can_save && !typed_name, |d| {
                 d.child(small_label(tr!("Saved as \"{}\" unless you type a name.", suggested)))
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(6.))
-                    .when(can_save && editing.is_some(), |d| {
-                        d.child(primary_button(
-                            "mr-update",
-                            tr!("Update"),
-                            cx.listener(move |this, _, _, cx| this.mr_save(kind, true, cx)),
-                        ))
-                        .child(button(
-                            "mr-save",
-                            tr!("Save as new"),
-                            cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
-                        ))
-                    })
+            .when(editing.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(6.))
+                        .when(can_save && editing.is_some(), |d| {
+                            d.child(primary_button(
+                                "mr-update",
+                                tr!("Update"),
+                                cx.listener(move |this, _, _, cx| this.mr_save(kind, true, cx)),
+                            ))
+                            .child(button(
+                                "mr-save",
+                                tr!("Save as new"),
+                                cx.listener(move |this, _, _, cx| this.mr_save(kind, false, cx)),
+                            ))
+                        })
+                        // As in the library's editor: Cancel leaves the search as it was saved.
+                        .when(editing.is_some(), |d| {
+                            d.child(button(
+                                "mr-cancel",
+                                tr!("Cancel"),
+                                cx.listener(|this, _, _, cx| {
+                                    this.pages.mod_regex.editing = None;
+                                    cx.notify();
+                                }),
+                            ))
+                        }),
+                )
+            });
+        panel()
+            // "SEARCH", the noun: "Search" alone is the verb of the buttons elsewhere (section titles are upper case).
+            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("SEARCH")))).when(
+                sel.has_selection(),
+                |d| {
+                    d.child(link(
+                        "mr-clear",
+                        tr!("Clear selection"),
+                        cx.listener(move |this, _, _, cx| this.mr_reset(kind, cx)),
+                    ))
+                },
+            ))
+            .child(save_block)
+            // Then the search, what it finds and is made of.
+            .child(card)
+            .children(pieces)
+            .child(small_label(hint))
+            .when(
+                !sel.bases.is_empty()
+                    || !sel.rarity.is_empty()
+                    || !sel.mods.is_empty()
+                    || sel.min_uses > 0
+                    || sel.min_item_level > 0,
+                |d| d.child(chips),
             )
     }
 

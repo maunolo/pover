@@ -139,7 +139,9 @@ fn item_lines_tiered<'a>(
                 .pt(px(2.))
                 .when(hybrid, |d| d.border_l_2().border_color(rgb(theme::border_hi())).pl(px(5.)))
                 .flex()
-                .items_baseline()
+                // Tags and tiers beside the line's first line, also when a long line wraps (a baseline would put
+                // them beside its last line).
+                .items_start()
                 .gap(px(6.))
                 .child(
                     div()
@@ -147,7 +149,8 @@ fn item_lines_tiered<'a>(
                         .min_w(px(0.))
                         .text_size(px(size))
                         .text_color(rgb(if unsupported { theme::faint() } else { line_color(kind) }))
-                        .child(text.to_string()),
+                        // A skill it names as the Skills tab writes it ("Engulf in Darkness").
+                        .child(pover_core::inventory::gem_names_cased(text).into_owned()),
                 )
                 .children(
                     match (line_tag(kind), unsupported) {
@@ -155,11 +158,19 @@ fn item_lines_tiered<'a>(
                         (None, true) => Some(tr!("not counted").to_string()),
                         (t, false) => t,
                     }
-                    .map(|t| div().flex_none().text_size(px(9.5)).text_color(rgb(theme::faint())).child(t)),
+                    .map(|t| {
+                        div()
+                            .flex_none()
+                            .pt(px((size - 9.5) * 0.75))
+                            .text_size(px(9.5))
+                            .text_color(rgb(theme::faint()))
+                            .child(t)
+                    }),
                 )
                 .children(badge.map(|t| {
                     div()
                         .flex_none()
+                        .mt(px((size - 9.5) * 0.4))
                         .px(px(3.))
                         .rounded(px(2.))
                         .bg(rgb(theme::panel_hi()))
@@ -303,23 +314,10 @@ pub(crate) fn slot_box(
     let inner: AnyElement = match (file, item, icon) {
         (Some(f), _, _) => img(f).size_full().object_fit(ObjectFit::Contain).into_any_element(),
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
-        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item), and "empty"
-        // under it when there's room: never taken for a picture that didn't load.
+        // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item). Every empty
+        // slot the same way, big or small: a caption fit only the big ones, and the rest read as missing pictures.
         (None, None, Some(p)) => {
-            let outline =
-                svg().path(p).size(px(side * 0.5)).text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)));
-            if side >= 40. {
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(3.))
-                    .child(outline)
-                    .child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).child(tr!("empty")))
-                    .into_any_element()
-            } else {
-                outline.into_any_element()
-            }
+            svg().path(p).size(px(side * 0.5)).text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6))).into_any_element()
         }
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
@@ -330,7 +328,7 @@ pub(crate) fn slot_box(
     let border = match item {
         // The slot picked: a plain light ring, so the accent never reads as one of the legend's colours.
         _ if on => rgba(theme::with_alpha(theme::text(), 0.9)),
-        Some(i) => rgba(theme::with_alpha(rarity(i), 0.45)),
+        Some(i) => rgba(theme::with_alpha(rarity(i), 0.75)),
         None => rgba(theme::with_alpha(theme::border_hi(), 1.0)),
     };
     div()
@@ -383,7 +381,15 @@ impl MainWindow {
     /// The card of the item clicked: its mods, and Find upgrades with what the upgrade should improve.
     fn pob_item_card(&mut self, summary: &Summary, item: &WornItem, cx: &mut Context<Self>) -> Div {
         let upgradable = summary.gear.iter().any(|g| g.slot == item.slot);
-        let focus = self.state.read(cx).config.pob.upgrade_focus.get(&item.slot).copied().unwrap_or_default();
+        let focus = self
+            .state
+            .read(cx)
+            .config
+            .pob
+            .upgrade_focus
+            .get(&item.slot)
+            .copied()
+            .unwrap_or(pover_core::pob::UpgradeFocus::default_for(&item.slot));
         let speed_kind = summary.speed_kind.clone();
         let mut card = div()
             .w(px(CARD_W))

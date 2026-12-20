@@ -92,12 +92,17 @@ const EMBER: Palette = Palette {
     text: 0xf2ece5,
     muted: 0xb0a596,
     faint: 0x94887a,
-    // A light apricot: apart from the brown-orange of unique items and the red of danger, and softer than the
-    // gold of prices and the yellow of rare items.
-    accent: 0xf29e4c,
-    accent_hi: 0xf8c08a,
-    accent_ink: 0x2a1604,
-    accent_dim: 0xa8661f,
+    // Copper: well off the pale lemon of warnings and the rare items' yellow (an amber accent read as both), and
+    // far lighter than the uniques' dark brown-orange (0xaf6025); game names in text use a pale tint of it
+    // ([`highlight`]). Picked controls carry a ✓ or a bar as well, so the hue never has to tell them apart alone.
+    // Prices keep a pale cream gold, near grey in hue.
+    accent: 0xf0883e,
+    accent_hi: 0xf6ad74,
+    accent_ink: 0x2a1204,
+    accent_dim: 0xa85a22,
+    gold: 0xf3e4b8,
+    // Warnings a pale lemon: lighter and greener than the accent.
+    warn: 0xfef08a,
     ..SLATE
 };
 
@@ -213,9 +218,18 @@ pub fn palette(preset: &str, accent: Option<u32>) -> Palette {
         p.accent_dim = mix(a, 0x000000, 0.38);
         // Text on the accent: near black on a light accent, near white on a dark one.
         p.accent_ink = if luminance(a) > 0.18 { mix(a, 0x000000, 0.86) } else { mix(a, 0xffffff, 0.92) };
+        // A pink or magenta accent next to the danger red: the red moves to a warmer, orange-red hue, so an alert
+        // and a picked control (or "Back to my step") never look alike.
+        let (hue, _) = hue_sat(a);
+        if hue >= 290. && close_hues(a, p.danger, 40.) {
+            p.danger = WARM_DANGER;
+        }
     }
     p
 }
+
+/// The danger colour beside a pink accent: still read as an alert, a quarter turn of hue away from pink.
+const WARM_DANGER: u32 = 0xff7043;
 
 /// The palette the settings ask for.
 pub fn from_config(c: &pover_core::config::AppearanceConfig) -> Palette {
@@ -263,6 +277,31 @@ pub fn luminance(c: u32) -> f32 {
     0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
+/// Hue in degrees (0–360) and saturation (0–1) of a colour.
+fn hue_sat(c: u32) -> (f32, f32) {
+    let [r, g, b] = channels(c).map(|v| v / 255.);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    if d < 1e-6 {
+        return (0., 0.);
+    }
+    let h = if max == r {
+        60. * (((g - b) / d).rem_euclid(6.))
+    } else if max == g {
+        60. * ((b - r) / d + 2.)
+    } else {
+        60. * ((r - g) / d + 4.)
+    };
+    (h, d / max)
+}
+
+/// Whether two saturated colours have about the same hue (`within` degrees), so one could pass for the other.
+pub fn close_hues(a: u32, b: u32, within: f32) -> bool {
+    let ((ha, sa), (hb, sb)) = (hue_sat(a), hue_sat(b));
+    let d = (ha - hb).abs();
+    sa > 0.35 && sb > 0.35 && d.min(360. - d) <= within
+}
+
 macro_rules! colours {
     ($($(#[$m:meta])* $name:ident),* $(,)?) => {
         $( $(#[$m])* pub fn $name() -> u32 { current().$name } )*
@@ -277,6 +316,16 @@ colours!(
 /// Whether chips and tags have an outline (high contrast).
 pub fn outlines() -> bool {
     current().outlines
+}
+
+/// The game's unique-item orange, which a game name in the text must not pass for.
+const UNIQUE_ORANGE: u32 = 0xaf6025;
+
+/// Game names picked out in a text (a boss, an area to reach): the bright accent, unless its hue is the uniques'
+/// orange (Ember, a custom copper), where a boss name would read as a unique item: then a pale tint of it.
+#[allow(dead_code)] // For the campaign page's game names (main_window.rs).
+pub fn highlight() -> u32 {
+    if close_hues(accent(), UNIQUE_ORANGE, 25.) { mix(accent_hi(), text(), 0.6) } else { accent_hi() }
 }
 
 /// Selection behind text in inputs (RGBA): the accent, a quarter opaque.
@@ -310,7 +359,29 @@ mod tests {
         // A light accent gets dark text.
         assert!(luminance(p.accent_ink) < 0.05);
         assert_eq!(palette("nope", None), SLATE);
-        assert_eq!(palette("ember", None).accent, 0xf29e4c);
+        assert_eq!(palette("ember", None).accent, 0xf0883e);
+    }
+
+    #[test]
+    fn close_hues_are_told() {
+        // Amber against the warning yellow, pink against the danger red: close. Teal against either: not.
+        assert!(close_hues(0xf5a524, SLATE.warn, 20.));
+        assert!(close_hues(0xf472b6, SLATE.danger, 35.));
+        assert!(!close_hues(0x2dd4bf, SLATE.warn, 20.));
+        assert!(!close_hues(0xcbd5e1, SLATE.danger, 35.), "a grey has no hue to mix up");
+    }
+
+    #[test]
+    fn a_pink_accent_moves_the_danger_red_away() {
+        let p = palette("slate", Some(0xf472b6));
+        assert_eq!(p.danger, WARM_DANGER);
+        assert!(!close_hues(p.accent, p.danger, 35.));
+        // Other accents keep the preset's red.
+        assert_eq!(palette("slate", Some(0x60a5fa)).danger, SLATE.danger);
+        // The Ember accent is told from its warnings and the rare items' yellow.
+        let e = palette("ember", None);
+        assert!(!close_hues(e.accent, e.warn, 20.));
+        assert!(!close_hues(e.accent, 0xffff77, 20.));
     }
 
     #[test]

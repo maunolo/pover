@@ -539,18 +539,25 @@ pub fn number_at_least(n: u32) -> String {
     }
     let s = n.to_string();
     let len = s.len();
-    let digit = |i: usize| u32::from(s.as_bytes()[i] - b'0');
+    // Trailing zeros are any digits: 80 is "[89]\d", not "8[0-9]|9\d" (every character counts against the 250).
+    let t = s.trim_end_matches('0');
+    let (tl, zeros) = (t.len(), len - t.len());
+    let digit = |i: usize| u32::from(t.as_bytes()[i] - b'0');
     let digits = |k: usize| match k {
         0 => String::new(),
         1 => r"\d".into(),
         k => format!(r"\d{{{k}}}"),
     };
-    let range = |a: u32| if a == 9 { "9".to_string() } else { format!("[{a}-9]") };
-    let mut parts = vec![format!("{}{}", &s[..len - 1], range(digit(len - 1)))];
-    for i in (0..len - 1).rev() {
+    let range = |a: u32| match a {
+        9 => "9".to_string(),
+        8 => "[89]".to_string(),
+        _ => format!("[{a}-9]"),
+    };
+    let mut parts = vec![format!("{}{}{}", &t[..tl - 1], range(digit(tl - 1)), digits(zeros))];
+    for i in (0..tl - 1).rev() {
         let d = digit(i);
         if d < 9 {
-            parts.push(format!("{}{}{}", &s[..i], range(d + 1), digits(len - 1 - i)));
+            parts.push(format!("{}{}{}", &t[..i], range(d + 1), digits(len - 1 - i)));
         }
     }
     parts.push(format!(r"\d{{{},}}", len + 1));
@@ -621,6 +628,30 @@ fn held_words(all: &[RegexBase], picked: &[&RegexBase], lang: Lang) -> Vec<Strin
         }
     }
     words
+}
+
+/// The words to leave out as one term, their shared start written once: `!rune(forged|mastered)` and not
+/// `"!runeforged" "!runemastered"` (every character counts against the game's 250).
+fn exclude_words(words: &[String]) -> Option<String> {
+    match words {
+        [] => None,
+        [w] => Some(format!("!{w}")),
+        [first, rest @ ..] => {
+            let mut len = first.len();
+            for w in rest {
+                len = first.bytes().zip(w.bytes()).take(len).take_while(|(a, b)| a == b).count();
+            }
+            while !first.is_char_boundary(len) {
+                len -= 1;
+            }
+            let tails: Vec<&str> = words.iter().map(|w| &w[len..]).collect();
+            if len >= 2 && tails.iter().all(|t| !t.is_empty()) {
+                Some(format!("!{}({})", &first[..len], tails.join("|")))
+            } else {
+                Some(format!("!{}", words.join("|")))
+            }
+        }
+    }
 }
 
 pub fn build_mod_search(required: &[String], picked: &[Picked], mode: ModMode, tokens: &ModTokens) -> ModSearch {
@@ -723,6 +754,23 @@ pub fn file_ids() -> impl Iterator<Item = &'static str> {
     FILES.iter().map(|(id, _)| *id)
 }
 
+/// Highest roll of a modifier line on a Vendor builder item type, from the base data of its class (`None` when that
+/// data does not know it: Time-Lost jewels, or no tier value).
+pub fn highest_roll(type_id: &str, line: &str) -> Option<f64> {
+    let id = match type_id {
+        "quarterstaves" => "qstaves",
+        "mace1" => "maces1",
+        "mace2" => "maces2",
+        "sword1" => "swords1",
+        "sword2" => "swords2",
+        "lifeflasks" => "lflasks",
+        "manaflasks" => "mflasks",
+        "timelost" => return None,
+        other => other,
+    };
+    file(id)?.lines.iter().find(|l| l.en == line).map(|l| l.max).filter(|m| *m > 0.)
+}
+
 // ---------------------------------------------------------------- what the player picks
 
 /// Which builder.
@@ -810,7 +858,14 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("boots", "Armour", "Boots", "Botas", "s: boo", "m: bo"),
     // 1.0 split Shields into Tower Shields, Crest Shields and Targes: the pattern matches all of them and the old
     // class.
-    c("shields", "Off-hand", "Tower & Crest Shields, Targes", "Escudos (torre e brasão) e Tarjas", "s: (sh|tow|cre|targ)", "m: (esc|tarj)"),
+    c(
+        "shields",
+        "Off-hand",
+        "Tower & Crest Shields, Targes",
+        "Escudos (torre e brasão) e Tarjas",
+        "s: (sh|tow|cre|targ)",
+        "m: (esc|tarj)",
+    ),
     c("bucklers", "Off-hand", "Bucklers", "Broquéis", "s: bu", "m: br"),
     c("foci", "Off-hand", "Foci", "Focos", "s: fo", "m: fo"),
     c("quivers", "Off-hand", "Quivers", "Aljavas", "s: qui", "m: al"),
@@ -831,14 +886,14 @@ pub const BASE_CLASSES: [Choice; 29] = [
     c("amulets", "Jewellery", "Amulets", "Amuletos", "s: am", "m: am"),
     c("rings", "Jewellery", "Rings", "Anéis", "s: ri", "m: an"),
     c("belts", "Jewellery", "Belts", "Cintos", "s: be", "m: ci"),
-    c("jewels", "Other", "Jewels", "Joias", "s: je", "m: jo"),
-    c("lflasks", "Other", "Life Flasks", "Frascos de Vida", "s: life f", "m: frascos de v"),
-    c("mflasks", "Other", "Mana Flasks", "Frascos de Mana", "s: mana f", "m: frascos de m"),
-    c("charms", "Other", "Charms", "Patuás", "s: char", "m: patu"),
+    c("jewels", "Jewels & flasks", "Jewels", "Joias", "s: je", "m: jo"),
+    c("lflasks", "Jewels & flasks", "Life Flasks", "Frascos de Vida", "s: life f", "m: frascos de v"),
+    c("mflasks", "Jewels & flasks", "Mana Flasks", "Frascos de Mana", "s: mana f", "m: frascos de m"),
+    c("charms", "Jewels & flasks", "Charms", "Patuás", "s: char", "m: patu"),
 ];
 
 /// Groups of [`BASE_CLASSES`], in order.
-pub const CLASS_GROUPS: [&str; 6] = ["Armour", "Off-hand", "One-handed", "Two-handed", "Jewellery", "Other"];
+pub const CLASS_GROUPS: [&str; 6] = ["Armour", "Off-hand", "One-handed", "Two-handed", "Jewellery", "Jewels & flasks"];
 
 /// Armour attributes that split the bases of a class.
 pub const ATTRS: [&str; 6] = ["str", "dex", "int", "str_dex", "str_int", "dex_int"];
@@ -1048,7 +1103,7 @@ impl ModSelection {
             required.push(bases.iter().map(|b| tokens.base(&b.en)).collect::<Vec<_>>().join("|"));
             // A base whose name holds a picked one ("Runeforged Lizardscale Boots") would light up too: its extra
             // word is left out ("!runeforged"), unless a picked base has that word.
-            required.extend(held_words(&f.data.bases, &bases, lang).into_iter().map(|w| format!("!{w}")));
+            required.extend(exclude_words(&held_words(&f.data.bases, &bases, lang)));
         }
         // A base token is only unique inside its class ("gold" is also in other items), so the class always goes
         // along.
@@ -1097,7 +1152,8 @@ impl ModSelection {
             let what = if self.kind == ModKind::Base { b.name(lang).to_string() } else { type_name(b, lang) };
             (tokens.base(&b.en), what)
         });
-        let mods = self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
+        let mods =
+            self.picked().into_iter().map(|l| (tokens.term(&l.key, self.mods[&l.key]), l.text(lang).to_string()));
         bases.chain(mods).filter(|(t, _)| !t.is_empty()).collect()
     }
 
@@ -1200,6 +1256,21 @@ mod tests {
 
     const LANGS: [Lang; 2] = [Lang::En, Lang::Pt];
 
+    #[test]
+    fn vendor_types_find_their_highest_roll() {
+        // Every Vendor type but Time-Lost jewels has base data, so most of its modifiers get an "up to".
+        let catalog = crate::item_search::catalog();
+        for t in &catalog.types {
+            let known = t.mods.iter().filter(|m| highest_roll(&t.id, &m.text).is_some()).count();
+            if t.id == "timelost" {
+                assert_eq!(known, 0);
+            } else {
+                assert!(known > 0, "{}: no highest roll", t.id);
+            }
+        }
+        assert!(highest_roll("boots", "#% increased Movement Speed").is_some_and(|m| m >= 25.));
+    }
+
     /// Does the term, read like the game does (any case), find the text?
     fn matches(term: &str, text: &str) -> bool {
         thread_local! {
@@ -1225,11 +1296,13 @@ mod tests {
         assert_eq!(number_at_least(0), r"\d+");
         assert_eq!(number_at_least(1), r"([1-9]|\d{2,})");
         assert_eq!(number_at_least(9), r"(9|\d{2,})");
-        assert_eq!(number_at_least(10), r"(1[0-9]|[2-9]\d|\d{3,})");
+        assert_eq!(number_at_least(10), r"([1-9]\d|\d{3,})");
+        assert_eq!(number_at_least(75), r"(7[5-9]|[89]\d|\d{3,})");
+        assert_eq!(number_at_least(80), r"([89]\d|\d{3,})");
         assert_eq!(number_at_least(99), r"(99|\d{3,})");
-        assert_eq!(number_at_least(100), r"(10[0-9]|1[1-9]\d|[2-9]\d{2}|\d{4,})");
+        assert_eq!(number_at_least(100), r"([1-9]\d{2}|\d{4,})");
         assert_eq!(number_at_least(250_000), number_at_least(99_999));
-        for n in [1, 7, 10, 45, 99, 100, 109, 250, 999, 1000, 4321] {
+        for n in [1, 7, 10, 45, 75, 80, 99, 100, 109, 180, 250, 300, 800, 999, 1000, 1200, 4321] {
             let re = Regex::new(&format!("^{}$", number_at_least(n))).unwrap();
             for v in (0..2000).chain([9999, 10_000, 123_456]) {
                 assert_eq!(re.is_match(&v.to_string()), v >= n, "{v} against ≥ {n}");
@@ -1323,6 +1396,9 @@ mod tests {
         let find = |en: &str| f.data.bases.iter().find(|b| b.en == en).unwrap();
         let plain = find("Lizardscale Boots");
         assert_eq!(held_words(&f.data.bases, &[plain], Lang::En), ["runeforged", "runemastered"]);
+        let words = held_words(&f.data.bases, &[plain], Lang::En);
+        assert_eq!(exclude_words(&words).as_deref(), Some("!rune(forged|mastered)"));
+        assert_eq!(exclude_words(&words[..1]).as_deref(), Some("!runeforged"));
         assert_eq!(held_words(&f.data.bases, &[plain], Lang::Pt), ["runiforj", "runimor"]);
         let rune = find("Runeforged Lizardscale Boots");
         assert_eq!(held_words(&f.data.bases, &[plain, rune], Lang::En), ["runemastered"]);
@@ -1428,7 +1504,7 @@ mod tests {
         let s = sel.search(Lang::En);
         let ring = file("rings").unwrap().tokens(Lang::En).base("Gold Ring");
         assert_eq!(s.text, format!(r#""{ring}" "s: ri" "y: r" "m level: {}""#, number_at_least(75)));
-        assert_eq!(number_at_least(75), r"(7[5-9]|[8-9]\d|\d{3,})");
+        assert_eq!(number_at_least(75), r"(7[5-9]|[89]\d|\d{3,})");
         sel.toggle_mod("+# to maximum Life");
         sel.mods.insert("+# to maximum Life".into(), 60);
         sel.toggle_mod("+#% to Fire Resistance");

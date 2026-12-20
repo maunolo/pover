@@ -13,13 +13,14 @@ use pover_core::item_search::{
     ItemType, ModPick, ModSource, TypeSearch, catalog, joined_search, level_terms, saved_search,
 };
 use pover_core::map_search::SEARCH_LIMIT;
+use pover_core::mod_regex::highest_roll;
 use pover_core::tr;
 
 use crate::theme;
 use crate::ui::icons::icon;
 use crate::ui::main_window::{MainWindow, RegexView};
 use crate::ui::widgets::{
-    button, chip, choice, icon_choice, link, panel, primary_button, regex_text, section_title, tip,
+    button, chip, choice, icon_choice, link, panel, primary_button, regex_term_lines, section_title, tip,
 };
 
 /// What the builder holds while the window lives. Save turns it into saved searches, which keep these picks so
@@ -43,7 +44,7 @@ pub(crate) struct BuilderState {
 }
 
 /// Chips shown before "+N more".
-const CHIPS_SHOWN: usize = 6;
+const CHIPS_SHOWN: usize = 8;
 
 thread_local! {
     /// "What each piece finds" is open under the searches.
@@ -59,7 +60,8 @@ pub(crate) fn pick_chips(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let n = chips.len();
-    let more = n.saturating_sub(CHIPS_SHOWN);
+    // Never "+1 more": hiding one chip saves nothing, so that one is shown too.
+    let more = Some(n.saturating_sub(CHIPS_SHOWN)).filter(|m| *m > 1).unwrap_or(0);
     let shown = if all { n } else { n.min(CHIPS_SHOWN) };
     let mut row = div().flex().flex_wrap().gap(px(4.)).children(chips.into_iter().take(shown));
     if more > 0 {
@@ -118,6 +120,16 @@ impl BuilderState {
             }
         }
         added
+    }
+
+    /// The other picked types that can roll a modifier and don't have it yet (what "add everywhere" would add to).
+    pub fn missing_on(&self, text: &str) -> Vec<&'static ItemType> {
+        self.types
+            .iter()
+            .filter_map(|id| catalog().get(id))
+            .filter(|t| t.index_of(text).is_some())
+            .filter(|t| !self.picks.get(&t.id).is_some_and(|l| l.iter().any(|m| m == text)))
+            .collect()
     }
 
     /// Picked modifiers of a type that it can roll (a search saved with older data may name others).
@@ -198,9 +210,9 @@ pub(crate) fn pick_line(
         .on_click(on_click)
 }
 
-/// Title of the joined search: "Boots + Rings", or how many types.
+/// Title of the joined search: "Boots, Rings" (the name it is saved under), or how many types.
 fn joined_title(types: &[&str]) -> String {
-    if types.len() <= 3 { types.join(" + ") } else { tr!("{} item types", types.len()) }
+    if types.len() <= 3 { types.join(", ") } else { tr!("{} item types", types.len()) }
 }
 
 /// Name of a group of item types or classes ("Armour", "One-handed"...) in Pover's language.
@@ -574,8 +586,6 @@ impl MainWindow {
                 tr!("Any: items with at least one pick. All: items with every pick.").into(),
                 tr!("No prefix-and-suffix choice here: the modifiers of these item types aren't split into prefixes and suffixes in Pover's list.").into(),
             ]));
-        let sources = t.mods.iter().any(|m| m.source != ModSource::Normal);
-
         let mut list = div().flex().flex_col().gap(px(1.));
         let mut group = None;
         let mut shown = 0;
@@ -617,25 +627,14 @@ impl MainWindow {
                     t.name
                 )))
             })
+            // What Any or All finds, beside the switch (the searches column stays short enough for its first view).
+            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(if all {
+                tr!("All: items with every picked modifier.")
+            } else {
+                tr!("Any: items with at least one picked modifier.")
+            }))
             .when(multi, |d| d.child(tabs))
             .child(filter)
-            // What the tags on some lines mean.
-            .when(sources, |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(chip(tr!("essence"), theme::info()))
-                        .child(tr!("only from an essence"))
-                        .child(chip(tr!("desecrated"), theme::tag_town()))
-                        .child(tr!("only from desecrating (Abyss)"))
-                        .child(tr!("· the search finds them like any other line.")),
-                )
-            })
             .child(list)
     }
 
@@ -654,9 +653,21 @@ impl MainWindow {
         );
         let mut row =
             div().flex().items_center().gap(px(6.)).min_h(px(22.)).child(div().flex_1().min_w(px(0.)).child(check));
+        // What the tag means on hover: the search finds these lines like any other.
+        let tag = |what: &str, label: &'static str, color: u32, why: &'static str| {
+            div()
+                .id(ElementId::Name(format!("bsrc:{}:{i}:{what}", t.id).into()))
+                .child(chip(label, color))
+                .tooltip(tip(vec![why.into(), tr!("The search finds it like any other line.").into()]))
+        };
         row = match m.source {
-            ModSource::Desecrated => row.child(chip(tr!("desecrated"), theme::tag_town())),
-            ModSource::Essence => row.child(chip(tr!("essence"), theme::info())),
+            ModSource::Desecrated => row.child(tag(
+                "d",
+                tr!("desecrated"),
+                theme::tag_town(),
+                tr!("Only from desecrating with an abyssal bone (Abyss)."),
+            )),
+            ModSource::Essence => row.child(tag("e", tr!("essence"), theme::info(), tr!("Only from an essence."))),
             ModSource::Normal => row,
         };
         if !on {
@@ -666,40 +677,133 @@ impl MainWindow {
         // pick makes is listed under the searches ("What each piece finds"), not on every row.
         // A minimum: "≥" before the box, empty for any (as every level and minimum box on the page says).
         let mut min = div().w(px(78.)).flex_none().flex().items_center().gap(px(4.));
+        // "up to" the highest roll, as the Item bases, Tablets and Relics builders say (blank when not known).
+        let mut up_to = div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint()));
         if t.min_token(i, 1).is_some() {
             min = min
                 .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child("≥"))
                 .child(div().flex_1().child(self.search_input(&min_key(&t.id, &m.text), tr!("any"), cx)));
+            if let Some(max) = highest_roll(&t.id, &m.text) {
+                let max = if max.fract() == 0. { format!("{max:.0}") } else { format!("{max}") };
+                up_to = up_to.child(tr!("up to {}", max));
+            }
         }
-        row = row.child(min);
-        // A small action, framed like one: it adds the modifier to the other types picked (its name on hover).
-        let mut everywhere = div().w(px(28.)).flex_none();
+        row = row.child(min).child(up_to);
+        // A small action, framed like one: it adds the modifier to the other picked types that can roll it, named
+        // ("+ Rings") or counted; once it is on all of them, a quiet "✓ on 2 types".
+        let mut everywhere = div().w(px(92.)).flex_none().flex().justify_end();
         if multi {
-            let text = m.text.clone();
-            everywhere = everywhere.child(
-                button(
-                    ElementId::Name(format!("ball:{}:{i}", t.id).into()),
-                    "⇉",
-                    cx.listener(move |this, _, _, cx| {
-                        let n = this.pages.builder.add_everywhere(&text);
-                        let msg = match n {
-                            0 => tr!("Already on every picked type that can roll it.").to_string(),
-                            1 => tr!("Added to 1 more type.").to_string(),
-                            n => tr!("Added to {} more types.", n),
-                        };
-                        this.toast(msg, if n == 0 { theme::muted() } else { theme::good() }, cx);
-                        cx.notify();
-                    }),
-                )
-                .text_size(px(12.))
-                .px(px(6.))
-                .py(px(1.))
-                .tooltip(tip(vec![
-                    tr!("Add to all types").into(),
-                    tr!("Picks this modifier on every other picked type that can roll it (without its minimum).")
-                        .into(),
-                ])),
-            );
+            let missing = self.pages.builder.missing_on(&m.text);
+            let here_min = self.query(&min_key(&t.id, &m.text), cx).trim().to_string();
+            if missing.is_empty() {
+                // Said as what it is: picked on these types (named on hover, each with its own minimum), every picked
+                // one that can roll it. Each type keeps its own minimum, so when they differ the row says so and
+                // offers to use this one everywhere.
+                let b = &self.pages.builder;
+                let on: Vec<(String, String)> = b
+                    .types
+                    .iter()
+                    .filter_map(|id| catalog().get(id))
+                    .filter(|x| b.picked(&x.id).contains(&m.text))
+                    .map(|x| (x.id.clone(), type_label(x)))
+                    .collect();
+                let mins: Vec<String> =
+                    on.iter().map(|(id, _)| self.query(&min_key(id, &m.text), cx).trim().to_string()).collect();
+                let same = mins.iter().all(|v| *v == here_min);
+                let mut lines = vec![SharedString::from(tr!("Picked on:"))];
+                for ((_, name), v) in on.iter().zip(&mins) {
+                    let min = if v.is_empty() { tr!("any").to_string() } else { format!("≥ {v}") };
+                    lines.push(format!("{name}: {min}").into());
+                }
+                lines.push(tr!("Each type keeps its own minimum.").into());
+                // This minimum fits on every type (none of them rolls lower at most).
+                let fits = here_min.parse::<f64>().is_ok_and(|v| {
+                    on.iter().all(|(id, _)| highest_roll(id, &m.text).is_none_or(|max| max >= v))
+                });
+                if on.len() > 1 && !same && fits {
+                    let ids: Vec<String> = on.iter().map(|(id, _)| id.clone()).collect();
+                    let (text, value) = (m.text.clone(), here_min.clone());
+                    everywhere = everywhere.child(
+                        button(
+                            ElementId::Name(format!("ball:{}:{i}", t.id).into()),
+                            tr!("Use {} on all types", here_min),
+                            cx.listener(move |this, _, _, cx| {
+                                for id in &ids {
+                                    this.search_input(&min_key(id, &text), tr!("any"), cx);
+                                    this.set_query(&min_key(id, &text), &value, cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .text_size(px(11.))
+                        .px(px(6.))
+                        .py(px(1.))
+                        .tooltip(tip(lines)),
+                    );
+                } else {
+                    let label = if on.len() <= 1 {
+                        tr!("✓ only here").to_string()
+                    } else if same {
+                        tr!("✓ on {} types", on.len())
+                    } else {
+                        tr!("own minimums").to_string()
+                    };
+                    everywhere = everywhere.child(
+                        div()
+                            .id(ElementId::Name(format!("ball:{}:{i}", t.id).into()))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
+                            .child(label)
+                            .tooltip(tip(lines)),
+                    );
+                }
+            } else {
+                let names: Vec<SharedString> = missing.iter().map(|t| SharedString::from(type_label(t))).collect();
+                let label = match missing.as_slice() {
+                    [one] if type_label(one).chars().count() <= 9 => format!("+ {}", type_label(one)),
+                    [_] => tr!("+ 1 type").to_string(),
+                    more => tr!("+ {} types", more.len()),
+                };
+                let text = m.text.clone();
+                let mut lines = vec![SharedString::from(tr!("Also pick it on:"))];
+                lines.extend(names);
+                // The same minimum goes with it where the type can roll that high (any value elsewhere).
+                let v = here_min.parse::<f64>().ok();
+                let ids: Vec<String> = missing
+                    .iter()
+                    .filter(|x| v.is_some_and(|v| highest_roll(&x.id, &m.text).is_none_or(|max| max >= v)))
+                    .map(|x| x.id.clone())
+                    .collect();
+                lines.push(if ids.is_empty() {
+                    tr!("With any value.").into()
+                } else {
+                    tr!("With the same minimum (≥ {}) where it can roll that high.", here_min).into()
+                });
+                let value = here_min.clone();
+                everywhere = everywhere.child(
+                    button(
+                        ElementId::Name(format!("ball:{}:{i}", t.id).into()),
+                        label,
+                        cx.listener(move |this, _, _, cx| {
+                            for id in &ids {
+                                this.search_input(&min_key(id, &text), tr!("any"), cx);
+                                this.set_query(&min_key(id, &text), &value, cx);
+                            }
+                            let n = this.pages.builder.add_everywhere(&text);
+                            let msg = match n {
+                                1 => tr!("Added to 1 more type.").to_string(),
+                                n => tr!("Added to {} more types.", n),
+                            };
+                            this.toast(msg, theme::good(), cx);
+                            cx.notify();
+                        }),
+                    )
+                    .text_size(px(11.))
+                    .px(px(6.))
+                    .py(px(1.))
+                    .tooltip(tip(lines)),
+                );
+            }
         }
         row.child(everywhere)
     }
@@ -717,6 +821,8 @@ impl MainWindow {
         let text = s.text.clone();
         let len = s.len();
         let over = len.saturating_sub(SEARCH_LIMIT);
+        // At the limit or close to it: the next pick may not fit.
+        let near = !s.too_long() && len + 10 >= SEARCH_LIMIT;
         let border = if s.too_long() {
             theme::danger()
         } else if card == Card::Active {
@@ -751,9 +857,33 @@ impl MainWindow {
                         div()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(10.))
-                            .text_color(rgb(if s.too_long() { theme::danger() } else { theme::faint() }))
+                            .text_color(rgb(if s.too_long() {
+                                theme::danger()
+                            } else if near {
+                                theme::warn()
+                            } else {
+                                theme::faint()
+                            }))
                             .child(format!("{len}/{SEARCH_LIMIT}")),
                     )
+                    // At the limit: said beside the count, in the card's first line (a line under the text would fall
+                    // below the window's edge with the editing controls open), the whole of it on hover.
+                    .when(near, |d| {
+                        d.child(
+                            div()
+                                .id(ElementId::Name(format!("{id}:near").into()))
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(rgb(theme::warn()))
+                                .child(tr!("at the limit"))
+                                .tooltip(tip(vec![if card == Card::Joined {
+                                    tr!("At the game's limit: one more pick will make it too long, then split it into a search per type.")
+                                } else {
+                                    tr!("At the game's limit: one more pick will make it too long.")
+                                }
+                                .into()])),
+                        )
+                    })
                     // Over the limit the game cuts the search: copying it is still possible, but said plainly.
                     .child(button(
                         ElementId::Name(id.into()),
@@ -770,8 +900,12 @@ impl MainWindow {
                     .font_family(theme::FONT_MONO)
                     .text_size(px(11.))
                     .text_color(rgb(theme::accent_hi()))
-                    .child(regex_text(&s.text)),
+                    .child(regex_term_lines(&s.text)),
             )
+            // At the limit but not over: the whole of every pick is in it (the builder never drops one to fit).
+            .when(near, |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Nothing left out: every pick fits.")))
+            })
             .when(s.mods == 0, |d| d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(none)))
             // How far over, what to drop, and (joined) the way out: a search per type.
             .when(s.too_long(), |d| {
@@ -827,10 +961,15 @@ impl MainWindow {
             .child(level(tr!("Max required level"), self.search_input(REQ_KEY, tr!("any"), cx)));
         let editing = self.builder_editing(cx);
         let b = &self.pages.builder;
-        let (all, joined, multi) = (b.all, b.joins(), b.types.len() > 1);
+        let (joined, multi) = (b.joins(), b.types.len() > 1);
         let searches = self.builder_searches(cx);
         // A joined search over the game's limit can't be saved: pasted, the game would cut its end off.
         let blocked = self.builder_joined(cx).is_some_and(|s| s.too_long());
+        // Left empty, the name it gets, as the other builders say it.
+        let suggested = (!searches.is_empty() && self.query("builder-name", cx).trim().is_empty()).then(|| {
+            let names: Vec<&str> = searches.iter().map(|(t, _)| t.name.as_str()).collect();
+            save_name("", &names)
+        });
         let switch = |a: (&'static str, &'static str, bool),
                       b: (&'static str, &'static str, bool),
                       set: fn(&mut BuilderState, bool),
@@ -857,21 +996,18 @@ impl MainWindow {
                     }),
                 ))
         };
+        // What each way does, on hover: the cards under it show the result (one per type, or one for all).
         let join = switch(
             ("bld-each", tr!("Separate"), !joined),
             ("bld-joined", tr!("Joined"), joined),
             |b, on| b.joined = on,
             cx,
-        );
-        let mut hint = if all {
-            tr!("Items with every picked modifier.")
-        } else {
-            tr!("Items with at least one picked modifier.")
-        }
-        .to_string();
-        if joined {
-            hint = format!("{hint} {}", tr!("One search for every type, each with its own modifiers."));
-        }
+        )
+        .id("bld-join")
+        .tooltip(tip(vec![
+            tr!("Separate: a search for each type.").into(),
+            tr!("Joined: one search for every type, each with its own modifiers.").into(),
+        ]));
         let active = b.active.clone();
         let cards: Vec<Div> = match self.builder_joined(cx) {
             Some(s) => {
@@ -881,18 +1017,14 @@ impl MainWindow {
                 vec![self.search_card("bcopy:joined".into(), title, &s, none, Card::Joined, cx)]
             }
             None => {
-                // The type whose modifiers are listed comes first, outlined: the search just changed is in view.
-                let mut order: Vec<&(&'static ItemType, TypeSearch)> = searches.iter().collect();
-                order.sort_by_key(|(t, _)| active.as_deref() != Some(t.id.as_str()));
-                order
-                    .into_iter()
+                // In the types' own order, as the name and the chips list them: the type whose modifiers are listed
+                // is outlined where it is (cards that jumped to the top on each pick were hard to find again).
+                searches
+                    .iter()
                     .map(|(t, s)| {
                         let none = tr!("No modifiers picked: this finds every {}.", t.name.to_lowercase());
-                        let card = if multi && active.as_deref() == Some(t.id.as_str()) {
-                            Card::Active
-                        } else {
-                            Card::Plain
-                        };
+                        let card =
+                            if multi && active.as_deref() == Some(t.id.as_str()) { Card::Active } else { Card::Plain };
                         self.search_card(format!("bcopy:{}", t.id), type_label(t), s, none, card, cx)
                     })
                     .collect()
@@ -906,6 +1038,7 @@ impl MainWindow {
             for p in picks {
                 let text = match p.min {
                     Some(n) => tr!("{} (min. {})", p.text, n),
+                    None if p.text.contains('#') => tr!("{} (any)", p.text),
                     None => p.text.clone(),
                 };
                 picked.push((format!("m:{}:{}", t.id, p.text), text, theme::muted()));
@@ -1000,14 +1133,6 @@ impl MainWindow {
                         .text_color(rgb(theme::accent_hi()))
                         .child(tr!("Editing \"{}\" from the library.", old.name)),
                 )
-                .child(link(
-                    "bld-stop-edit",
-                    tr!("Stop editing"),
-                    cx.listener(|this, _, _, cx| {
-                        this.pages.builder.editing = None;
-                        cx.notify();
-                    }),
-                ))
         });
         // As on the other builders: the searches at the top, what they find and are made of, then the name and Save.
         panel()
@@ -1032,13 +1157,12 @@ impl MainWindow {
                         .child(join),
                 )
             })
-            // The search first (what the page makes, and what is wrong with it), its levels, then name and Save.
-            .children(cards)
+            // The levels and the name with Save before the searches: with several types the cards are tall, and Save
+            // must stay in the first view. The cards follow, then what they find and are made of.
             .child(levels)
             .children(editing_line)
-            .child(name_input)
             .when(blocked, |d| {
-                d.child(
+                d.child(name_input.clone()).child(
                     div()
                         .flex()
                         .items_center()
@@ -1053,36 +1177,53 @@ impl MainWindow {
                         )),
                 )
             })
-            .when(!blocked, |d| {
-                d.child(
+            // Editing: the name on its own line, then Update, Save as new and Cancel, as in the library's editor.
+            .when(!blocked && editing.is_some(), |d| {
+                d.child(name_input.clone()).child(
                     div()
                         .flex()
                         .items_center()
                         .justify_end()
                         .gap(px(6.))
-                        .when(editing.is_some(), |d| {
-                            d.child(primary_button(
-                                "bld-update",
-                                tr!("Update"),
-                                cx.listener(|this, _, _, cx| this.builder_update(cx)),
-                            ))
-                            .child(button(
-                                "bld-save",
-                                tr!("Save as new"),
-                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                            ))
-                        })
-                        .when(editing.is_none(), |d| {
-                            d.child(primary_button(
-                                "bld-save",
-                                tr!("Save"),
-                                cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
-                            ))
-                        }),
+                        .child(primary_button(
+                            "bld-update",
+                            tr!("Update"),
+                            cx.listener(|this, _, _, cx| this.builder_update(cx)),
+                        ))
+                        .child(button(
+                            "bld-save",
+                            tr!("Save as new"),
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        ))
+                        .child(button(
+                            "bld-cancel",
+                            tr!("Cancel"),
+                            cx.listener(|this, _, _, cx| {
+                                this.pages.builder.editing = None;
+                                cx.notify();
+                            }),
+                        )),
                 )
             })
-            // What the searches find and are made of, under Save (which stays near the top, in view).
-            .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hint))
+            // A new search: the name and Save on one line.
+            .when(!blocked && editing.is_none(), |d| {
+                d.child(
+                    div().flex().items_center().gap(px(6.)).child(div().flex_1().min_w_0().child(name_input)).child(
+                        primary_button(
+                            "bld-save",
+                            tr!("Save"),
+                            cx.listener(|this, _, _, cx| this.builder_save(false, cx)),
+                        ),
+                    ),
+                )
+                .children(suggested.map(|name| {
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("Saved as \"{}\" unless you type a name.", name))
+                }))
+            })
+            .children(cards)
             .child(pieces)
             .child(picked_chips)
             .when(multi && !joined, |d| {

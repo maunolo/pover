@@ -13,11 +13,11 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, Focusable, FontWeight,
     InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, StyledImage, StyledText, Window, anchored, deferred, div, img, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, StyledImage, StyledText, Window, div, img, px, rgb, rgba,
 };
 use pover_core::augment;
 use pover_core::craft::{
-    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, Grade,
+    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, FreeStep, Grade,
     KindDef, Mark, MetaRune, Odds, Omen, OmenFor, PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
 };
 use pover_core::i18n::{self, Lang};
@@ -53,6 +53,23 @@ const BUILD_VALUE_KEY: &str = "pob-val-";
 const DEFAULT_ILVL: u32 = 82;
 
 pub(crate) const DESECRATED: u32 = 0xd88a6a;
+/// Desecrated in a theme whose accent is close to the terracotta above (Ember's copper, an orange accent of the
+/// player's): a dusty rose, so a desecrated line never reads as a picked chip or a link.
+const DESECRATED_ALT: u32 = 0xe0909a;
+
+/// The colour of desecrated modifiers in the current theme: [`DESECRATED`], or [`DESECRATED_ALT`] when the accent
+/// would look the same.
+pub(crate) fn desecrated() -> u32 {
+    let distance = |a: u32, b: u32| -> i32 {
+        [16, 8, 0].iter().map(|s| ((a >> s & 0xff) as i32 - (b >> s & 0xff) as i32).abs()).sum()
+    };
+    let accent = theme::accent();
+    if distance(accent, DESECRATED) >= 120 || distance(accent, DESECRATED) >= distance(accent, DESECRATED_ALT) {
+        DESECRATED
+    } else {
+        DESECRATED_ALT
+    }
+}
 const FRACTURED: u32 = 0xc9a66b;
 pub(crate) const ESSENCE: u32 = 0xb48ad8;
 const ENCHANT: u32 = 0x9fb8e8;
@@ -238,7 +255,7 @@ fn lower_first(text: &str) -> String {
                 && text
                     .split(' ')
                     .next()
-                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This"].contains(&w)) =>
+                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This", "Needs", "Works", "Can't", "Not"].contains(&w)) =>
         {
             f.to_lowercase().chain(c).collect()
         }
@@ -250,6 +267,22 @@ fn lower_first(text: &str) -> String {
 const TEMPLE: [Action; 2] = [Action::Architect, Action::Sacrifice];
 /// The currency sections folded at first (their ids).
 const FOLDED: [&str; 5] = ["cr-alloys", "cr-liquids", "cr-catalysts", "cr-fluxes", "cr-runes"];
+
+/// A currency section: open, its title and `body` under the others; folded, its title only, on the shared row.
+fn shelve(
+    secs: Div,
+    shelf: &mut Vec<Stateful<Div>>,
+    head: Stateful<Div>,
+    folded: bool,
+    body: impl FnOnce(Div) -> Div,
+) -> Div {
+    if folded {
+        shelf.push(head);
+        secs
+    } else {
+        body(secs.child(head))
+    }
+}
 
 /// The item has a mark the Reforging Bench can reforge (not one a Fracturing Orb fractured).
 fn has_marks(item: &CraftItem) -> bool {
@@ -402,6 +435,8 @@ pub(crate) struct HandState {
     add_as: AddAs,
     /// Pool groups showing their tiers.
     pub open: HashSet<usize>,
+    /// The editor just opened: the Crafting page scrolls it into view once it is drawn.
+    pub reveal: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 /// The groups of the currency list's rune list.
@@ -472,10 +507,14 @@ pub(crate) struct CraftState {
     pub refocus: bool,
     /// The currency sections with nothing usable on the item are shown too.
     pub show_unusable: bool,
+    /// The "Odds for" chips the item can't take are shown (struck out) too, not only counted.
+    show_unusable_odds: bool,
     /// The currency sections folded to their title (a click on it opens them again).
     folded: HashSet<&'static str>,
     rng: Rng,
     odds: Option<(OddsKey, Option<Odds>)>,
+    /// The page's scroll, to bring an editor that opens below the window's edge into view.
+    pub scroll: gpui::ScrollHandle,
 }
 
 impl Default for CraftState {
@@ -498,10 +537,12 @@ impl Default for CraftState {
             base_filter: None,
             refocus: false,
             show_unusable: false,
+            show_unusable_odds: false,
             // The ones that only fix the item or add a known modifier start folded: the orbs, essences, bones and
             // omens stay in view.
             folded: FOLDED.into_iter().collect(),
             rng: Rng::from_time(),
+            scroll: gpui::ScrollHandle::new(),
             odds: None,
         }
     }
@@ -533,9 +574,29 @@ fn class_name(cls: &str) -> String {
 /// Lines with values, in the game client's language when its lists are loaded.
 pub(crate) fn game_lines(lines: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
-        Some(d) => lines.iter().map(|l| d.pt_stat(l, None)).collect(),
-        None => lines.to_vec(),
+        Some(d) => lines.iter().map(|l| pt_decimals(&d.pt_stat(l, None))).collect(),
+        None => lines.iter().map(|l| singular(l)).collect(),
     }
+}
+
+/// The game data writes a few lines in the plural whatever the number ("Can have 1 additional Crafted Modifiers"
+/// for Astrid's Creativity): with 1, the singular.
+fn singular(line: &str) -> String {
+    match line.strip_suffix("Modifiers") {
+        Some(head) if head.starts_with("Can have 1 additional ") => format!("{head}Modifier"),
+        _ => line.to_string(),
+    }
+}
+
+/// The Portuguese client writes decimals with a comma ("a cada 0,5 segundo"): the numbers Pover fills in follow it.
+fn pt_decimals(line: &str) -> String {
+    let c: Vec<char> = line.chars().collect();
+    (0..c.len())
+        .map(|i| {
+            let between = i > 0 && i + 1 < c.len() && c[i - 1].is_ascii_digit() && c[i + 1].is_ascii_digit();
+            if c[i] == '.' && between { ',' } else { c[i] }
+        })
+        .collect()
 }
 
 /// Lines with their roll ranges, in the game client's language when its lists are loaded.
@@ -546,7 +607,7 @@ fn hybrid(lines: Vec<String>) -> Div {
 
 pub(crate) fn game_ranged(text: &[String], pt: Option<&PtDicts>) -> Vec<String> {
     match pt.filter(|d| d.has_stats()) {
-        Some(d) => craft::pt_ranged(text, d),
+        Some(d) => craft::pt_ranged(text, d).iter().map(|l| pt_decimals(l)).collect(),
         None => text.to_vec(),
     }
 }
@@ -562,35 +623,93 @@ fn kind_label(k: &KindDef) -> String {
     }
 }
 
+/// A heading of the augment list, in its order.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum AugmentSection {
+    /// Raises the item's defences in this socket.
+    Defence,
+    Runes,
+    Ancient,
+    Warding,
+    /// Runes with a name ("Craiceann's Rune of Warding", "Legacy of …").
+    Named,
+    /// Soul cores, idols…: by the kind's place in the list.
+    Kind(usize, String),
+}
+
+impl AugmentSection {
+    fn label(&self) -> String {
+        match self {
+            Self::Defence => tr!("Raise this item's defences").to_string(),
+            Self::Runes => crate::ui::price::kind_label("Rune").to_string(),
+            Self::Ancient => tr!("Ancient runes").to_string(),
+            Self::Warding => tr!("Warding runes").to_string(),
+            Self::Named => tr!("Named runes").to_string(),
+            Self::Kind(_, kind) => crate::ui::price::kind_label(kind).to_string(),
+        }
+    }
+}
+
+/// Where an augment goes in the list, with its family and tier there ("Greater Body Rune" → runes, "Body Rune",
+/// 2), from its name: Lesser, plain, Greater and Perfect in that order.
+fn augment_section(kind: &str, name: &str, defence: bool) -> (AugmentSection, String, u8) {
+    let (family, tier) = [("Lesser ", 0u8), ("Greater ", 2), ("Perfect ", 3)]
+        .iter()
+        .find_map(|(p, t)| name.strip_prefix(p).map(|rest| (rest.to_string(), *t)))
+        .unwrap_or_else(|| (name.to_string(), 1));
+    let section = if kind != "Rune" {
+        let order = ["Rune", "Soul Core", "Idol", "Abyssal Eye"].iter().position(|k| *k == kind).unwrap_or(9);
+        AugmentSection::Kind(order, kind.to_string())
+    } else if name.contains('\'') || name.starts_with("Legacy of ") {
+        AugmentSection::Named
+    } else if name.starts_with("Ancient ") {
+        AugmentSection::Ancient
+    } else if name.starts_with("Warding Rune") {
+        AugmentSection::Warding
+    } else {
+        AugmentSection::Runes
+    };
+    let section = if defence { AugmentSection::Defence } else { section };
+    // Out of the rune families, the list's own order (the strongest first) is kept.
+    match section {
+        AugmentSection::Runes | AugmentSection::Defence if kind == "Rune" => (section, family, tier),
+        _ => (section, String::new(), 0),
+    }
+}
+
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
     div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
 }
 
-/// A poe.ninja value as the page writes it: in exalted under a divine, the language's decimal mark ("≈ 5,07 div").
-fn money(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
-    i18n::decimal(&value_label(divine, rates))
-}
-
-/// A cost estimate, so two items' costs compare in one unit: exalted under a divine, else divines with the exalted
-/// beside them ("3.59 div · 883 ex": no brackets, it often sits inside some).
+/// A poe.ninja value as the page writes it, prices and costs alike: whole exalted (decimals only under one), with
+/// the divines beside them from one divine up ("883 ex · 3.6 div": no brackets, it often sits inside some), in the
+/// language's decimal mark. Without the exalted rate, divines.
 fn cost(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
+    use pover_core::trade::format_amount;
     match rates {
-        Some(r) if divine >= 1.0 && r.exalted > 0.0 => i18n::decimal(&format!(
-            "{} div · {} ex",
-            pover_core::trade::format_amount(divine),
-            pover_core::trade::format_amount(divine * r.exalted)
-        )),
-        _ => money(divine, rates),
+        Some(r) if r.exalted > 0.0 => {
+            let ex = divine * r.exalted;
+            let ex = if ex >= 1.0 { format_amount(ex.round()) } else { format_amount(ex) };
+            if divine >= 1.0 {
+                i18n::decimal(&format!("{ex} ex · {} div", format_amount((divine * 10.0).round() / 10.0)))
+            } else {
+                i18n::decimal(&format!("{ex} ex"))
+            }
+        }
+        _ => i18n::decimal(&value_label(divine, rates)),
     }
 }
 
-fn percent(p: f64) -> String {
+
+/// A chance in the pool's columns: always two decimals, so the column's decimal points line up ("2.60%" over
+/// "12.50%").
+fn column_percent(p: f64) -> String {
     if p <= 0.0 {
         "—".into()
-    } else if p < 0.001 {
-        pover_core::i18n::decimal("<0.1%")
+    } else if p < 0.00005 {
+        pover_core::i18n::decimal("<0.01%")
     } else {
-        pover_core::i18n::decimal(&format!("{}%", format_number(p * 100.0)))
+        pover_core::i18n::decimal(&format!("{:.2}%", p * 100.0))
     }
 }
 
@@ -826,8 +945,15 @@ fn initials(en: &str) -> String {
 }
 
 /// A chance for the summary line, 0% included.
+/// Always one decimal ("13.5%", "5.2%", "16.7%"), so the headlines read alike.
 fn chance_text(p: f64) -> String {
-    if p <= 0.0 { "0%".into() } else { percent(p) }
+    if p <= 0.0 {
+        "0%".into()
+    } else if p < 0.001 {
+        pover_core::i18n::decimal("<0.1%")
+    } else {
+        pover_core::i18n::decimal(&format!("{:.1}%", p * 100.0))
+    }
 }
 
 /// A currency's picture, or a few letters of its name.
@@ -1423,6 +1549,7 @@ impl MainWindow {
         let Some(version) = self.hand_item(host).map(|(_, v)| v) else { return };
         self.hand_mut(host).editing = (!open).then_some((at, version));
         if !open {
+            self.hand_mut(host).reveal.set(true);
             self.hand_show_values(host, cx);
         }
         cx.notify();
@@ -1532,7 +1659,7 @@ impl MainWindow {
             a => a,
         };
         let mut ways =
-            vec![(AddAs::Normal, i18n::game_word("normal")), (AddAs::Fractured, i18n::game_word("fractured"))];
+            vec![(AddAs::Normal, tr!("Plain").to_string()), (AddAs::Fractured, i18n::game_word("fractured"))];
         if bones {
             ways.push((AddAs::Desecrated, i18n::game_word("desecrated")));
         }
@@ -1729,6 +1856,7 @@ impl MainWindow {
         c.session = Some(s);
         c.menu = None;
         c.hand.editing = editing.map(|i| (i, version));
+        c.hand.reveal.set(editing.is_some());
         if page == "craft-edit" {
             self.hand_show_values(Host::Craft, cx);
             // The pool filtered to the Armour modifiers, their tiers open.
@@ -1829,8 +1957,16 @@ impl MainWindow {
         })
     }
 
-    pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = div().id("craft-page").size_full().overflow_y_scroll().p(px(10.)).flex().flex_col().gap(px(8.));
+    pub(crate) fn craft_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let page = div()
+            .id("craft-page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.pages.craft.scroll)
+            .p(px(10.))
+            .flex()
+            .flex_col()
+            .gap(px(8.));
         let header = div()
             .flex_none()
             .flex()
@@ -1850,7 +1986,7 @@ impl MainWindow {
             .child(button("craft-new", tr!("Start over"), cx.listener(|this, _, _, cx| this.craft_reset(None, cx))));
         let page = page.child(header);
         if craft::data().kinds.is_empty() || self.pages.craft.session.is_none() {
-            return page.child(small(tr!("Couldn't read the modifiers."), theme::danger()));
+            return page.child(small(tr!("Couldn't read the modifiers."), theme::danger())).into_any_element();
         }
 
         // The typed item level applies to the item at once.
@@ -1874,22 +2010,71 @@ impl MainWindow {
         });
         let pt = if pt_game() { self.state.read(cx).market.pt.clone() } else { None };
         let pt = pt.as_deref();
+        // One picked currency for the whole page: with none picked, the one whose odds the pool shows is (its
+        // details, Repeat and a double-click on the left use it).
+        {
+            let c = &mut self.pages.craft;
+            if c.selected.is_none()
+                && let Some(s) = c.session.as_ref()
+            {
+                let item = &s.item;
+                let o = c.odds_for.unwrap_or_else(|| OddsFor::natural(item));
+                let a = o.action(c.grade);
+                if OddsFor::choices(item).contains(&o) && item.check(&a, &c.omens).is_ok() {
+                    c.odds_for = Some(o);
+                    c.selected = Some(a);
+                }
+            }
+        }
         let pics = self.craft_pictures(cx);
         let setup = self.craft_setup(&pics, cx);
         let currency = self.craft_currency(&pics, cx);
         let item = self.craft_item(&pics, pt, cx);
         let spent = self.craft_spent(&pics, cx);
         let pool = self.craft_pool(pt, cx);
-        page.child(setup).child(
+        let page = page.pb(px(28.)).child(setup).child(
             div()
                 .flex()
                 .flex_wrap()
                 .items_start()
                 .gap(px(8.))
                 .child(div().w(px(292.)).flex_none().child(currency))
-                .child(div().w(px(340.)).flex_none().flex().flex_col().gap(px(8.)).child(item).children(spent))
+                // Block layout, not a flex column: a flex column sized the card from a narrower first measure and left
+                // a blank under it, which pushed "Used so far" off the window.
+                .child(div().w(px(340.)).flex_none().child(item).children(spent.map(|d| d.mt(px(8.)))))
                 .child(div().flex_1().min_w(px(360.)).child(pool)),
-        )
+        );
+        // A fade over the scroll area's bottom edge: the columns go on below (the page scrolls), and a line cut there
+        // reads as cut, not as the whole text. While there is more below, a strip under the page says so in words
+        // (a fade alone read as the page ending there). The strip is its own row, never over the page: a pill drawn
+        // over the fade covered currency names. Always the same height, so the page never jumps when it empties.
+        let scroll = &self.pages.craft.scroll;
+        let max = scroll.max_offset().height;
+        let more = max > px(4.) && -scroll.offset().y < max - px(4.);
+        let fade = div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+            180.,
+            gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+            gpui::linear_color_stop(rgb(theme::bg()), 0.9),
+        ));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().relative().flex_1().min_h(px(0.)).child(page).when(more, |d| d.child(fade)))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(20.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .border_t_1()
+                    .border_color(rgb(if more { theme::border() } else { theme::bg() }))
+                    .text_size(px(11.))
+                    .text_color(rgb(theme::muted()))
+                    .when(more, |d| d.child(tr!("↓ Scroll for more: the columns go on below"))),
+            )
+            .into_any_element()
     }
 
     /// The item picker: its type and base, each a select box with a searchable menu, and the item level.
@@ -2154,9 +2339,9 @@ impl MainWindow {
         let colour = if selected {
             theme::gold()
         } else if usable {
-            theme::muted()
+            theme::text()
         } else {
-            theme::faint()
+            theme::muted()
         };
         let label = if mark {
             div()
@@ -2169,8 +2354,16 @@ impl MainWindow {
                 .text_color(rgb(colour))
                 .child(mark_label(&action, kind))
         } else {
+            // A little wider than the tile (into the gaps beside it), so whole short names fit: "Transmute",
+            // "Preserved", "Ampliação". Longer ones have a deliberate short form ending in a period ("Conserv.").
             one_line(
-                div().w(px(SLOT)).text_center().text_size(px(9.)).text_color(rgb(colour)).child(slot_label(&action, kind)),
+                div()
+                    .w(px(SLOT + 6.))
+                    .mx(px(-3.))
+                    .text_center()
+                    .text_size(px(9.5))
+                    .text_color(rgb(colour))
+                    .child(slot_label(&action, kind)),
             )
         };
         div()
@@ -2322,7 +2515,8 @@ impl MainWindow {
         )
     }
 
-    /// An omen's switch; `usable`: the currency it changes works on the item now (else it's dimmed, and says so).
+    /// An omen's switch; `usable`: the currency it changes works on the item now. An omen that would do nothing (that
+    /// currency unusable, or the omen itself, as Catalysing Exaltation on boots) is dimmed, and says why.
     fn craft_omen(
         &self,
         o: Omen,
@@ -2332,10 +2526,12 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let name = game_name(o.name());
+        let own = self.pages.craft.session.as_ref().and_then(|s| craft::omen_why_not(o, &s.item));
+        let usable = usable && own.is_none();
         let hint = match (on, usable) {
             (true, _) => tr!("On: the next step it changes uses it up."),
             (false, true) => tr!("Click to switch it on."),
-            (false, false) => tr!("The currency it changes can't be used on the item now."),
+            (false, false) => own.unwrap_or(tr!("The currency it changes can't be used on the item now.")),
         };
         div()
             .id(ElementId::Name(format!("cr-omen:{o:?}").into()))
@@ -2350,7 +2546,8 @@ impl MainWindow {
             .border_1()
             .border_color(rgb(if on { theme::gold() } else { theme::border() }))
             .bg(rgba(if on { theme::with_alpha(theme::gold(), 0.12) } else { theme::with_alpha(theme::panel(), 1.0) }))
-            .when(!usable && !on, |d| d.opacity(0.6))
+            // Not usable now: a ⊘ says so (a dim chip alone read as unselected or broken); the reason is on hover.
+            .when(!usable && !on, |d| d.opacity(0.7))
             .cursor_pointer()
             .hover(|s| s.border_color(rgb(theme::border_hi())))
             .child(icon(file, o.name(), 20.))
@@ -2360,6 +2557,7 @@ impl MainWindow {
                     .text_color(rgb(if on { theme::gold() } else { theme::muted() }))
                     .child(short_omen(&name)),
             )
+            .when(!usable && !on, |d| d.child(div().text_size(px(10.)).text_color(rgb(theme::faint())).child("⊘")))
             .tooltip(tip(vec![name.into(), hint.into()]))
             .on_click(cx.listener(move |this, _, _, cx| this.craft_toggle_omen(o, cx)))
     }
@@ -2394,8 +2592,17 @@ impl MainWindow {
             )
             .child(section_title(title))
             // The note wraps inside the column (on a line of its own when it doesn't fit beside the title).
-            .children(note.map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))))
-            .tooltip(tip(vec![if folded { tr!("Click to open") } else { tr!("Click to fold") }.into()]))
+            // Folded on the shared row, the note goes to the tooltip.
+            .children(
+                note.clone().filter(|_| !folded).map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))),
+            )
+            .tooltip(tip(
+                note.filter(|_| folded)
+                    .map(SharedString::from)
+                    .into_iter()
+                    .chain([SharedString::from(if folded { tr!("Click to open") } else { tr!("Click to fold") })])
+                    .collect(),
+            ))
             .on_click(cx.listener(move |this, _, _, cx| {
                 let f = &mut this.pages.craft.folded;
                 if !f.remove(id) {
@@ -2440,7 +2647,8 @@ impl MainWindow {
             .child(small(tr!("Orb version"), theme::faint()).pr(px(4.)))
             .children(Grade::ALL.map(|g| {
                 let label = match g {
-                    Grade::Normal => tr!("Normal"),
+                    // Not "Normal": that is a rarity, a few rows down.
+                    Grade::Normal => tr!("Regular"),
                     Grade::Greater => tr!("Greater"),
                     Grade::Perfect => tr!("Perfect"),
                 };
@@ -2564,15 +2772,19 @@ impl MainWindow {
                 theme::faint(),
             ),
         };
+        // On an item no orb works on (corrupted), the orb grid and its version fold away with the other sections:
+        // the column starts with what can still be used.
+        let orbs_dead = dead(&orbs(grade), &tr!("Orbs"));
         let mut p = panel()
             .child(section_title(i18n::game_word("currency")))
-            .child(grades)
-            .child(orb_slots)
+            .when(!orbs_dead, |p| p.child(grades).child(orb_slots))
             .child(info)
             .children(near_omens);
 
         // The sections after the orbs: the line naming those folded away goes over them.
         let mut secs = div().flex().flex_col().gap_2();
+        // Folded sections: their titles share one row, so the column stays short.
+        let mut shelf: Vec<Stateful<Div>> = Vec::new();
         let crafted: [(Crafted, String, &str); 3] = [
             (Crafted::Essence, i18n::game_word_plural("essence"), "cr-essences"),
             (Crafted::Alloy, tr!("Alloys").to_string(), "cr-alloys"),
@@ -2604,7 +2816,7 @@ impl MainWindow {
                             EssenceTier::Lesser => tr!("Lesser"),
                             EssenceTier::Greater => tr!("Greater"),
                             EssenceTier::Perfect => tr!("Perfect"),
-                            EssenceTier::Plain if graded => tr!("Normal"),
+                            EssenceTier::Plain if graded => tr!("Regular"),
                             EssenceTier::Plain => tr!("Others"),
                         };
                         col = col.child(small(caption, theme::faint())).child(slots(list, self, cx));
@@ -2614,16 +2826,18 @@ impl MainWindow {
                     slots(tiers.into_iter().flat_map(|(_, l)| l).collect(), self, cx)
                 };
                 let fold = self.craft_fold(id, has);
-                secs = secs
-                    .child(self.craft_fold_head(id, title.into(), None, fold, cx))
-                    .when(!fold, |d| d.child(div().id(id).max_h(px(236.)).overflow_y_scroll().child(grid)));
+                let head = self.craft_fold_head(id, title.into(), None, fold, cx);
+                secs = shelve(secs, &mut shelf, head, fold, |d| {
+                    d.child(div().id(id).max_h(px(236.)).overflow_y_scroll().child(grid))
+                });
             }
         }
         let bone_title = i18n::game_word_plural("abyssal_bone");
         if kind.bone().is_some() && !dead(&Bone::ALL.map(Action::Desecrate), &bone_title) {
             let bones = slots(Bone::ALL.map(Action::Desecrate).to_vec(), self, cx);
             let fold = self.craft_fold("cr-bones", picked(&Bone::ALL.map(Action::Desecrate)));
-            secs = secs.child(self.craft_fold_head("cr-bones", bone_title.into(), None, fold, cx)).when(!fold, |d| d.child(bones));
+            let head = self.craft_fold_head("cr-bones", bone_title.into(), None, fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(bones));
         }
         // Conquerors of Wraeclast: marks on modifiers, then the Reforging Bench.
         let marks = kind.marks();
@@ -2646,30 +2860,28 @@ impl MainWindow {
             );
             let fold = self.craft_fold("cr-marks", picked(&mark_list));
             let note = tr!("marks on modifiers, reforged at the {}", bench).to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-marks", tr!("Conquerors of Wraeclast").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(list).child(div().flex().child(reforge)));
+            let head = self.craft_fold_head("cr-marks", tr!("Conquerors of Wraeclast").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list).child(div().flex().child(reforge)));
         }
         if !dead(&TEMPLE, &tr!("Atziri's Temple")) {
             let temple = slots(TEMPLE.to_vec(), self, cx);
             let fold = self.craft_fold("cr-temple", picked(&TEMPLE));
             let note = tr!("Vaal currency for corrupted items").to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-temple", tr!("Atziri's Temple").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(temple));
+            let head = self.craft_fold_head("cr-temple", tr!("Atziri's Temple").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(temple));
         }
         if kind.takes_catalysts() && !dead(&Catalyst::ALL.map(Action::Catalyst), &tr!("Catalysts")) {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             let fold = self.craft_fold("cr-catalysts", picked(&Catalyst::ALL.map(Action::Catalyst)));
             let note = tr!("fill the quality to 20%, not counted").to_string();
-            secs = secs
-                .child(self.craft_fold_head("cr-catalysts", tr!("Catalysts").into(), Some(note), fold, cx))
-                .when(!fold, |d| d.child(list));
+            let head = self.craft_fold_head("cr-catalysts", tr!("Catalysts").into(), Some(note), fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list));
         }
         if !kind.flux.is_empty() && !dead(&Element::ALL.map(Action::Flux), &tr!("Fluxes")) {
             let list = slots(Element::ALL.map(Action::Flux).to_vec(), self, cx);
             let fold = self.craft_fold("cr-fluxes", picked(&Element::ALL.map(Action::Flux)));
-            secs = secs.child(self.craft_fold_head("cr-fluxes", tr!("Fluxes").into(), None, fold, cx)).when(!fold, |d| d.child(list));
+            let head = self.craft_fold_head("cr-fluxes", tr!("Fluxes").into(), None, fold, cx);
+            secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list));
         }
         let rune_title = i18n::game_word_plural("rune");
         if kind.takes_runes() {
@@ -2680,9 +2892,8 @@ impl MainWindow {
                 let any_rune = matches!(selected, Some(Action::Rune(_)));
                 let fold = self.craft_fold("cr-runes", picked(&list) || any_rune);
                 let list = slots(list, self, cx);
-                secs = secs
-                    .child(self.craft_fold_head("cr-runes", rune_title.into(), None, fold, cx))
-                    .when(!fold, |d| d.child(list).children(others));
+                let head = self.craft_fold_head("cr-runes", rune_title.into(), None, fold, cx);
+                secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list).children(others));
             }
         }
         // Omens, by the step they change.
@@ -2760,25 +2971,42 @@ impl MainWindow {
                     )),
             );
         }
-        p = p.child(secs);
-
-        if live_groups.is_empty() {
-            return p;
+        // The omens last: with them folded, their title joins the others'.
+        let mut omen_list = None;
+        if !live_groups.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(5.));
+            for (on, label) in live_groups {
+                let usable = works(on);
+                let toggles: Vec<Stateful<Div>> = Omen::TOGGLES
+                    .into_iter()
+                    .filter(|o| o.works_on() == on)
+                    .map(|o| self.craft_omen(o, omens.contains(&o), usable, currency_pic(pics, o.name()), cx))
+                    .collect();
+                list = list
+                    .child(small(label, theme::faint()))
+                    .child(div().flex().flex_wrap().gap(px(4.)).children(toggles));
+            }
+            let fold = self.craft_fold("cr-omens", false);
+            let note = tr!("on until the orb they change is used").to_string();
+            let head = self.craft_fold_head("cr-omens", omen_title.into(), Some(note), fold, cx);
+            omen_list = Some(shelve(div().flex().flex_col().gap_2(), &mut shelf, head, fold, |d| d.child(list)));
         }
-        let mut list = div().flex().flex_col().gap(px(5.));
-        for (on, label) in live_groups {
-            let usable = works(on);
-            let toggles: Vec<Stateful<Div>> = Omen::TOGGLES
-                .into_iter()
-                .filter(|o| o.works_on() == on)
-                .map(|o| self.craft_omen(o, omens.contains(&o), usable, currency_pic(pics, o.name()), cx))
-                .collect();
-            list =
-                list.child(small(label, theme::faint())).child(div().flex().flex_wrap().gap(px(4.)).children(toggles));
+        p = p.child(secs).children(omen_list);
+        if !shelf.is_empty() {
+            p = p.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(12.))
+                    .gap_y(px(4.))
+                    .pt(px(6.))
+                    .border_t_1()
+                    .border_color(rgb(theme::border()))
+                    .children(shelf),
+            );
         }
-        let fold = self.craft_fold("cr-omens", false);
-        let note = tr!("on until the orb they change is used").to_string();
-        p.child(self.craft_fold_head("cr-omens", omen_title.into(), Some(note), fold, cx)).when(!fold, |d| d.child(list))
+        p
     }
 
     /// The item in the middle, with its picture: currency is dropped on it. Its modifiers show their tiers; an
@@ -2878,12 +3106,16 @@ impl MainWindow {
             },
             theme::faint(),
         );
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(frame)
-            .child(div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts));
+        // The targets picked in the pool, counted where the card starts: the goal of the craft in view.
+        let (have, wanted) = item.targets_met(&targets);
+        let goal = (wanted > 0).then(|| {
+            let done = have == wanted;
+            let text = tr!("Targets on the item: {} of {}", have, wanted);
+            div().pt(px(2.)).flex().child(if done { chip(format!("✓ {text}"), theme::good()) } else { chip(text, theme::gold()) })
+        });
+        let head = div().flex().items_center().gap(px(10.)).child(frame).child(
+            div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts).children(goal),
+        );
         let mut card = panel()
             .on_drop(cx.listener(|this, d: &Dragged, _, cx| this.craft_apply(d.0.clone(), cx)))
             .drag_over::<Dragged>(|s, _, _, _| s.border_color(rgb(theme::accent_dim())))
@@ -2931,7 +3163,39 @@ impl MainWindow {
         }
         card = card.child(self.hand_props(Host::Craft, &item, true, pt, cx));
         if let Some(d) = craft_defences(&item) {
-            card = card.child(d);
+            // Each line's chip is what the item would lose without it; increases multiply each other, so with two
+            // or more the chips add up to less than the total: said once, under the totals.
+            let gains = (0..item.mods.len())
+                .filter(|&i| {
+                    item.defence_gain(DefenceSource::Mod(i)).iter().any(|(_, v)| v.abs() >= 0.5)
+                        || item.dps_gain(DefenceSource::Mod(i)).abs() >= 0.05
+                })
+                .count();
+            // How each total is made, in numbers that add up exactly: (base + added) x increased x quality.
+            // Named only when the item has two defences (armour and evasion): the row above names a single one.
+            let steps: Vec<craft::DefenceBreakdown> = item
+                .defence_breakdown()
+                .into_iter()
+                .filter(|b| b.flat.abs() >= 0.5 || b.increased.abs() >= 0.5 || b.quality > 0)
+                .collect();
+            let named = item.defence_breakdown().len() > 1;
+            let sums: Vec<Div> = steps
+                .iter()
+                .map(|b| {
+                    let text = defence_sum(b);
+                    let text = if named { format!("{}: {}", i18n::game_word(b.defence.word()), text) } else { text };
+                    small(text, theme::faint())
+                })
+                .collect();
+            card = card.child(d.children(sums).when(gains > 1, |d| {
+                d.child(
+                    small(
+                        tr!("A line's green + is what the item would lose without it: increases multiply, so the +s don't add up to the total."),
+                        theme::faint(),
+                    )
+                    .pt(px(2.)),
+                )
+            }));
         }
         // The item's other properties, each a labelled row under Rarity, Quality and Sockets.
         let mut rows: Vec<Div> = Vec::new();
@@ -2954,7 +3218,28 @@ impl MainWindow {
                     .flex_col()
                     .text_size(px(12.))
                     .text_color(rgb(IMPLICIT))
-                    .children(game_ranged(implicits, pt).into_iter().map(|l| div().child(l))),
+                    // A range is the base's, not a roll: said so, as every other line shows its rolled value.
+                    // A wrapping row: the line wraps inside the column's width, and the tag, one piece that never
+                    // breaks, follows it or goes whole to the next line (in one text it split as "not" / "rolled").
+                    .children(game_ranged(implicits, pt).into_iter().map(|l| {
+                        if !(l.contains('(') && l.contains('-')) {
+                            return div().child(l);
+                        }
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(px(6.))
+                            .child(div().min_w(px(0.)).child(l))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .whitespace_nowrap()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(tr!("not rolled")),
+                            )
+                    })),
             ));
         }
         if !item.enchants.is_empty() {
@@ -2988,18 +3273,21 @@ impl MainWindow {
                     .when(!gains.is_empty(), |d| d.child(div().flex().child(chip(gains, theme::good())))),
             ));
         }
-        if let Some(v) = item.vaal {
-            rows.push(info_row(i18n::game_word("corrupted"), text_line(vaal_text(v), CORRUPTED)));
-        }
-        // The latest corruption last: what the item is now.
-        if item.twice {
-            rows.push(info_row(
-                i18n::game_word("corrupted"),
-                text_line(
-                    tr!("{}: twice corrupted, only an Orb of Sacrifice changes it now", game_name("Architect's Orb")),
-                    CORRUPTED,
-                ),
-            ));
+        // One "Corrupted" row, the latest corruption last: what the item is now. Red once (the first line); the
+        // second corruption's line in the card's text colour, so the card isn't a stack of red.
+        if item.vaal.is_some() || item.twice {
+            let lines = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .children(item.vaal.map(|v| text_line(vaal_text(v), CORRUPTED)))
+                .when(item.twice, |d| {
+                    d.child(text_line(
+                        tr!("{}: twice corrupted, only an Orb of Sacrifice changes it now", game_name("Architect's Orb")),
+                        if item.vaal.is_some() { theme::text() } else { CORRUPTED },
+                    ))
+                });
+            rows.push(info_row(i18n::game_word("corrupted"), lines));
         }
         if !rows.is_empty() {
             card = card.child(div().flex().flex_col().gap(px(4.)).children(rows));
@@ -3019,6 +3307,41 @@ impl MainWindow {
                 tr!("No modifiers yet: add one with a currency, or with + in the pool.").to_string()
             };
             card = card.child(small(next, theme::muted()).py(px(4.)));
+            // A fresh item: the page's flow in three steps.
+            if item.rarity == Rarity::Normal && targets.is_empty() && !can_undo {
+                let steps = [
+                    tr!("Star (☆) the tiers you want in the pool: they become targets."),
+                    tr!("Click a currency on the left: the pool shows each modifier's chance."),
+                    tr!("Double-click it, or drag it onto the item, to use it. Undo takes the step back."),
+                ];
+                card = card.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .p(px(8.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(rgb(theme::border()))
+                        .child(section_title(tr!("How it works")))
+                        .children(steps.into_iter().enumerate().map(|(i, t)| {
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .w(px(16.))
+                                        .flex_none()
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(theme::accent()))
+                                        .child(format!("{}", i + 1)),
+                                )
+                                .child(div().flex_1().min_w(px(0.)).child(small(t, theme::muted())))
+                        })),
+                );
+            }
         }
         if marking {
             card = card.child(small(tr!("Click a modifier to put the mark on it."), theme::accent()));
@@ -3033,21 +3356,10 @@ impl MainWindow {
                 card = card.children(self.hand_mod_editor(Host::Craft, &item, i, pt, cx));
             }
         }
-        let (have, wanted) = item.targets_met(&targets);
-        if wanted > 0 {
-            let done = have == wanted;
-            card = card.child(
-                small(
-                    tr!("Targets on the item: {} of {}", have, wanted),
-                    if done { theme::good() } else { theme::muted() },
-                )
-                .when(done, |d| d.font_weight(FontWeight::SEMIBOLD)),
-            );
-        }
         // How to use a currency is in the Currency column: here only what the card itself does.
         card.child(small(
-            tr!("Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y takes it again."),
-            theme::faint(),
+            tr!("Click a modifier to change it, ✕ removes it. Ctrl+Z undoes a step, Ctrl+Y redoes it."),
+            theme::muted(),
         ))
     }
 
@@ -3108,7 +3420,7 @@ impl MainWindow {
                 .flex()
                 .flex_col()
                 .gap(px(3.))
-                .child(div().text_size(px(12.)).text_color(rgb(DESECRATED)).child(side));
+                .child(div().text_size(px(12.)).text_color(rgb(desecrated())).child(side));
             col = col.child(small(
                 tr!("Pick one (the choices are a guess: the game doesn't publish them)."),
                 theme::faint(),
@@ -3126,13 +3438,23 @@ impl MainWindow {
                         .border_color(rgb(theme::border_hi()))
                         .bg(rgb(theme::panel_hi()))
                         .cursor_pointer()
-                        .hover(|s| s.border_color(rgb(DESECRATED)))
+                        .hover(|s| s.border_color(rgb(desecrated())))
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).children(game_ranged(&d.text, pt)))
+                        // The lord's name goes under the modifier in small text, so it never squeezes the line.
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .flex()
+                                .flex_col()
+                                .child(div().text_size(px(12.)).children(game_ranged(&d.text, pt)))
+                                .when(!lord.is_empty(), |c| {
+                                    c.child(div().text_size(px(10.)).text_color(rgb(desecrated())).child(lord))
+                                }),
+                        )
                         .when(targets.contains(&id), |r| r.child(chip("★", theme::gold()).flex_none()))
-                        .when(!lord.is_empty(), |r| r.child(chip(lord, DESECRATED).flex_none()))
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.craft_apply(Action::Reveal { at: i, pick }, cx)),
                         ),
@@ -3177,7 +3499,7 @@ impl MainWindow {
         let color = if m.fractured {
             FRACTURED
         } else if m.desecrated {
-            DESECRATED
+            desecrated()
         } else if def.is_some_and(|d| d.essence) {
             ESSENCE
         } else {
@@ -3196,7 +3518,7 @@ impl MainWindow {
             marks.push((i18n::game_word("fractured"), FRACTURED));
         }
         if m.desecrated {
-            marks.push((i18n::game_word("desecrated"), DESECRATED));
+            marks.push((i18n::game_word("desecrated"), desecrated()));
         }
         if def.is_some_and(|d| d.essence) {
             marks.push((i18n::game_word("essence"), ESSENCE));
@@ -3250,7 +3572,10 @@ impl MainWindow {
             }
             None => (game_lines(&item.lines_of(m), pt), color, None),
         };
-        let range = def.map(|d| game_ranged(&d.text, pt));
+        // With catalyst quality, the range the quality makes (the value is boosted too), the base one under it.
+        let boosted = item.boosted_text(m).map(|t| game_ranged(&t, pt));
+        let base_range = boosted.as_ref().and(def).map(|d| game_ranged(&d.text, pt));
+        let range = boosted.or_else(|| def.map(|d| game_ranged(&d.text, pt)));
         row.flex()
             .items_start()
             .gap(px(6.))
@@ -3264,11 +3589,14 @@ impl MainWindow {
                     .flex_col()
                     .child(div().text_size(px(12.)).text_color(rgb(color)).children(lines))
                     .when_some(range, |d, r| {
-                        d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(hybrid(r)))
+                        d.child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(hybrid(r)))
                     })
-                    .when_some(note, |d, n| d.child(small(n, theme::faint())))
+                    .when_some(base_range, |d, r| {
+                        d.child(small(tr!("without quality: {}", r.join(" / ")), theme::muted()))
+                    })
+                    .when_some(note, |d, n| d.child(small(n, theme::muted())))
                     .when(def.is_none() && m.mark.is_none(), |d| {
-                        d.child(small(tr!("Not in the modifier list"), theme::faint()))
+                        d.child(small(tr!("Not in the modifier list"), theme::muted()))
                     })
                     .when(!marks.is_empty(), |d| {
                         d.child(
@@ -3388,26 +3716,26 @@ impl MainWindow {
         let lords = kind.desecrated.contains(&id);
         let blood = !d.blood.is_empty();
         let (fractured, desecrated) = (m.fractured, m.desecrated);
+        // One of Plain / Fractured / Desecrated, as the pool's "Add as" row: the one the modifier has is lit.
         let mut states = div().flex().flex_wrap().gap(px(4.));
-        if !blood {
-            states = states.child(choice(
-                "cr-ed-fractured",
-                i18n::game_word("fractured"),
-                fractured,
-                cx.listener(move |this, _, _, cx| {
-                    this.hand_edit(host, |it, _| it.with_marks(at, !fractured, desecrated), cx);
-                }),
-            ));
-        }
-        if !lords && item.can_desecrate(id) {
-            states = states.child(choice(
-                "cr-ed-desecrated",
-                i18n::game_word("desecrated"),
-                desecrated,
-                cx.listener(move |this, _, _, cx| {
-                    this.hand_edit(host, |it, _| it.with_marks(at, fractured, !desecrated), cx);
-                }),
-            ));
+        if !blood && !lords {
+            let mut options = vec![
+                ("cr-ed-plain", tr!("Plain").to_string(), !fractured && !desecrated, (false, false)),
+                ("cr-ed-fractured", i18n::game_word("fractured"), fractured && !desecrated, (true, false)),
+            ];
+            if item.can_desecrate(id) || desecrated {
+                options.push(("cr-ed-desecrated", i18n::game_word("desecrated"), desecrated, (false, true)));
+            }
+            for (key, label, on, (f, d)) in options {
+                states = states.child(choice(
+                    key,
+                    label,
+                    on,
+                    cx.listener(move |this, _, _, cx| {
+                        this.hand_edit(host, |it, _| it.with_marks(at, f, d), cx);
+                    }),
+                ));
+            }
         }
         let fixed = if lords {
             Some(tr!("An Abyssal Lord's modifier: always desecrated."))
@@ -3422,6 +3750,33 @@ impl MainWindow {
             tr!("State"),
             div().flex().flex_col().gap(px(3.)).child(states).children(fixed.map(|f| small(f, theme::faint()))),
         ));
+        // On the Crafting page an editor that opens past the window's edge scrolls into view once drawn (the page
+        // scrolls as a whole; the 36 px leave room for the bottom fade).
+        if host == Host::Craft {
+            let reveal = self.pages.craft.hand.reveal.clone();
+            let scroll = self.pages.craft.scroll.clone();
+            body = body.relative().child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        if !reveal.replace(false) {
+                            return;
+                        }
+                        let view = scroll.bounds();
+                        let over = bounds.bottom() + px(36.) - view.bottom();
+                        if over > px(0.) {
+                            let off = scroll.offset();
+                            scroll.set_offset(gpui::point(off.x, off.y - over));
+                            window.refresh();
+                        }
+                    },
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            );
+        }
         Some(body)
     }
 
@@ -3517,9 +3872,11 @@ impl MainWindow {
                 .items_center()
                 .gap(px(4.))
                 .child(step_button("cr-sock-down", "−", n > 0, count(n.saturating_sub(1), cx)))
-                .child(div().w(px(36.)).flex().justify_center().text_size(px(12.)).child(format!("{n}/{most}")))
-                .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)));
-            let mut list_host = None;
+                // The count alone between − and +, the most it can take after them: "3/4" read as "3 of 4 filled".
+                .child(div().w(px(24.)).flex().justify_center().text_size(px(12.)).child(format!("{n}")))
+                .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)))
+                .child(div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("up to {}", most)));
+            let mut picker: Option<Div> = None;
             for s in 0..n {
                 let aug = item.sockets[s].and_then(|a| augment::all().get(a));
                 let (name, color) = match aug {
@@ -3534,27 +3891,23 @@ impl MainWindow {
                 }
                 lines.push(tr!("Click to change it.").into());
                 let on = open == Some(s);
-                // The open socket's augment list opens beside the card, over the modifier pool: the card's
-                // numbers it changes (defences, rune lines) stay in view.
-                let popover = on.then(|| {
+                // The open socket's augment list opens under the sockets row, inside the item's column, its top
+                // edge in the chip's accent: it covers neither the item's totals nor the modifier pool beside it.
+                if on {
                     let list = self.hand_augment_list(host, item, s, pt, cx);
-                    div().h(px(0.)).child(
-                        deferred(
-                            anchored().snap_to_window_with_margin(px(8.)).child(
-                                div().pt(px(4.)).child(
-                                    menu_panel()
-                                        .w(px(320.))
-                                        .occlude()
-                                        .on_mouse_down_out(
-                                            cx.listener(move |this, _, _, cx| this.hand_close_socket(host, cx)),
-                                        )
-                                        .child(list),
-                                ),
-                            ),
-                        )
-                        .with_priority(2),
-                    )
-                });
+                    picker = Some(
+                        div()
+                            .mt(px(4.))
+                            .p(px(4.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_t_2()
+                            .border_color(rgb(theme::accent_dim()))
+                            .bg(rgb(theme::panel_hi()))
+                            .on_mouse_down_out(cx.listener(move |this, _, _, cx| this.hand_close_socket(host, cx)))
+                            .child(list),
+                    );
+                }
                 let chip = div()
                         .id(ElementId::Name(format!("cr-sock:{s}").into()))
                         .max_w(px(150.))
@@ -3564,26 +3917,19 @@ impl MainWindow {
                         .items_center()
                         .rounded(px(3.))
                         .border_1()
-                        .border_color(rgb(if on { theme::accent_dim() } else { theme::border_hi() }))
+                        .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
                         .bg(rgb(if on { theme::panel_hi() } else { theme::panel() }))
                         .text_size(px(11.))
                         .text_color(rgb(color))
                         .cursor_pointer()
                         .hover(|d| d.border_color(rgb(theme::accent_dim())))
                         .child(div().truncate().child(name))
+                        .when(on, |d| d.child(div().pl(px(4.)).text_size(px(9.)).text_color(rgb(theme::accent())).child("▾")))
                         .tooltip(tip(lines))
                         .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx)));
-                if popover.is_some() {
-                    list_host = popover;
-                }
                 row = row.child(chip);
             }
-            // At the right edge of the card's value column, level with the chips.
-            let host_at = list_host.map(|p| div().absolute().top(px(-4.)).right(px(-14.)).w(px(0.)).child(p));
-            props = props.child(prop_row(
-                tr!("Sockets"),
-                div().relative().flex().flex_col().gap(px(4.)).child(row).children(host_at),
-            ));
+            props = props.child(prop_row(tr!("Sockets"), div().flex().flex_col().child(row).children(picker)));
         }
         props
     }
@@ -3603,9 +3949,9 @@ impl MainWindow {
         let search = self.search_input(key, tr!("Find an augment…"), cx);
         let query = self.query(key, cx).trim().to_lowercase();
         let entry =
-            |key: String, name: String, color: u32, effect: String, pick: Option<usize>, cx: &mut Context<Self>| {
+            |key: String, name: String, color: u32, effect: String, gain: String, pick: Option<usize>, cx: &mut Context<Self>| {
                 let on = current == pick;
-                let lines: Vec<SharedString> = [name.clone(), effect.clone()]
+                let lines: Vec<SharedString> = [name.clone(), effect.clone(), gain.clone()]
                     .into_iter()
                     .filter(|l| !l.is_empty())
                     .map(SharedString::from)
@@ -3621,28 +3967,54 @@ impl MainWindow {
                     .cursor_pointer()
                     .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
                     .hover(|d| d.bg(rgb(theme::panel_hi())))
-                    .child(div().text_size(px(11.)).text_color(rgb(color)).child(name))
-                    .when(!effect.is_empty(), |d| d.child(small(effect, theme::muted())))
+                    // What it adds to the item's defences in a right-aligned column, so the tiers compare at a glance.
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(color)).child(name))
+                            .when(!gain.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .flex_none()
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(px(11.))
+                                        .text_color(rgb(theme::good()))
+                                        .child(gain.clone()),
+                                )
+                            }),
+                    )
+                    // The list is narrow: the three defences in one shorter phrase, so "Shield" never wraps alone
+                    // (the tooltip keeps the game's full wording).
+                    .when(!effect.is_empty(), |d| {
+                        let short = effect
+                            .replace("Armour, Evasion and Energy Shield", "Armour, Evasion and ES")
+                            .replace("Armadura, Evasão e Escudo de Energia", "Armadura, Evasão e ES");
+                        d.child(small(short, theme::muted()))
+                    })
                     .tooltip(tip(lines))
                     .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
             };
         let mut list: Vec<AnyElement> = Vec::new();
         if query.is_empty() {
             list.push(
-                entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::faint(), String::new(), None, cx)
+                entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::faint(), String::new(), String::new(), None, cx)
                     .into_any_element(),
             );
         }
-        // By kind under a heading, the strongest first; typed words keep the ones whose name or effect has them.
+        // Under headings: first the ones that raise this item's defences in the socket, then the runes by family
+        // (Lesser → Perfect), the Ancient, Warding and named runes apart, then the other kinds, the strongest
+        // first. Typed words keep the ones whose name or effect has them.
         let mut choices = item.augment_choices();
         sort_augments(&mut choices);
-        let mut last_kind: Option<&str> = None;
-        for a in choices {
+        let mut rows: Vec<(AugmentSection, String, u8, usize, usize, String, String, String)> = Vec::new();
+        for (order, a) in choices.into_iter().enumerate() {
             let x = &augment::all()[a];
             let name = game_name(&x.name);
             let lines: Vec<String> =
                 augment::lines_on(x, cls).into_iter().filter(|l| !l.contains('[')).map(str::to_string).collect();
-            let mut effect = game_lines(&lines, pt).join(" · ");
+            let effect = game_lines(&lines, pt).join(" · ");
             if !query.is_empty()
                 && !name.to_lowercase().contains(&query)
                 && !x.name.to_lowercase().contains(&query)
@@ -3651,27 +4023,32 @@ impl MainWindow {
                 continue;
             }
             // What it adds to the item's defences in this socket ("+28 Armour").
-            if let Ok(with) = item.with_augment(socket, Some(a)) {
-                let gains = gains_text(&with.defence_gain(DefenceSource::Socket(socket)));
-                if !gains.is_empty() {
-                    effect = if effect.is_empty() { gains } else { format!("{effect} → {gains}") };
-                }
-            }
-            if last_kind != Some(x.kind.as_str()) {
-                last_kind = Some(x.kind.as_str());
+            let gain = item
+                .with_augment(socket, Some(a))
+                .map(|with| gains_text(&with.defence_gain(DefenceSource::Socket(socket))))
+                .unwrap_or_default();
+            let (section, family, tier) = augment_section(&x.kind, &x.name, !gain.is_empty());
+            rows.push((section, family, tier, order, a, name, effect, gain));
+        }
+        rows.sort_by(|p, q| (&p.0, &p.1, p.2, p.3).cmp(&(&q.0, &q.1, q.2, q.3)));
+        let mut last: Option<AugmentSection> = None;
+        for (section, _, _, _, a, name, effect, gain) in rows {
+            let x = &augment::all()[a];
+            if last.as_ref() != Some(&section) {
                 list.push(
                     div()
                         .px(px(5.))
                         .pt(px(4.))
-                        .text_size(px(10.))
+                        .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::faint()))
-                        .child(crate::ui::price::kind_label(&x.kind).to_uppercase())
+                        .text_color(rgb(theme::muted()))
+                        .child(section.label().to_uppercase())
                         .into_any_element(),
                 );
+                last = Some(section);
             }
             list.push(
-                entry(format!("cr-aug:{a}"), name, augment_color(&x.kind), effect, Some(a), cx).into_any_element(),
+                entry(format!("cr-aug:{a}"), name, augment_color(&x.kind), effect, gain, Some(a), cx).into_any_element(),
             );
         }
         if list.is_empty() {
@@ -3696,10 +4073,11 @@ impl MainWindow {
     /// What the steps used up, and what it would have cost at poe.ninja's prices.
     fn craft_spent(&mut self, pics: &Pics, cx: &mut Context<Self>) -> Option<Div> {
         let s = self.pages.craft.session.as_ref()?;
-        if s.spent.is_empty() {
+        if s.steps() == 0 {
             return None;
         }
         let spent = s.spent.clone();
+        let free = s.free.clone();
         let steps = s.steps();
         let st = self.state.read(cx);
         let mut total = 0.0;
@@ -3727,17 +4105,50 @@ impl MainWindow {
                     .child(icon(currency_pic(pics, name), name, 20.))
                     .child(div().flex_1().text_size(px(12.)).child(game_name(name)))
                     .child(match value {
-                        Some(v) => small(money(v, st.market.rates), theme::muted()),
+                        Some(v) => small(cost(v, st.market.rates), theme::muted()),
                         None => small(tr!("no price"), theme::faint()),
                     })
             })
             .collect();
+        // The steps that used nothing with a price, under them: every step is a row, so the count above matches.
+        let free_rows = free.iter().map(|(f, n)| {
+            let (pic, label, note) = match f {
+                FreeStep::Catalyst(name) => {
+                    (Some(icon(currency_pic(pics, name), name, 20.)), game_name(name), tr!("quality, not counted"))
+                }
+                FreeStep::Reveal => (None, tr!("Desecrated modifier revealed").to_string(), tr!("free")),
+                FreeStep::Reforge => (None, i18n::game_word("reforging_bench"), tr!("free")),
+                FreeStep::Hand => (None, tr!("Changed by hand").to_string(), tr!("free")),
+            };
+            let glyph = || {
+                div()
+                    .size(px(20.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
+                    .child("✎")
+                    .into_any_element()
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(rgb(theme::muted()))
+                .child(div().w(px(30.)).flex_none().font_family(theme::FONT_MONO).text_size(px(12.)).child(format!("{n}×")))
+                .child(pic.unwrap_or_else(glyph))
+                .child(div().flex_1().text_size(px(12.)).child(label))
+                .child(small(note, theme::faint()))
+        });
+        let rows: Vec<Div> = rows.into_iter().chain(free_rows).collect();
         let rates = st.market.rates;
         let loading = !st.market.tables_loading.is_empty();
         let steps = if steps == 1 { tr!("1 step").to_string() } else { tr!("{} steps", steps) };
         // No price at all: still loading, or poe.ninja's tables aren't there (prices off, or no connection).
         let enabled = st.config.trade.enabled;
-        let none = (total <= 0.0).then(|| {
+        let none = (total <= 0.0 && !spent.is_empty()).then(|| {
             if !enabled {
                 tr!("prices are off in Settings")
             } else if loading {
@@ -3853,7 +4264,7 @@ impl MainWindow {
         // The choices in fixed rows (rarity orbs, modifier orbs, bones, the bench): each stays where it is from item
         // to item, whichever of them the item takes.
         let mut rows: Vec<Vec<OddsFor>> = vec![Vec::new(); 4];
-        for o in choices {
+        for &o in &choices {
             let row = match o {
                 OddsFor::Transmutation | OddsFor::Augmentation | OddsFor::Regal | OddsFor::Alchemy => 0,
                 OddsFor::Exalted | OddsFor::Chaos => 1,
@@ -3876,16 +4287,53 @@ impl MainWindow {
                     cx.notify();
                 }),
             )
-            .when(!ok, |d| d.opacity(0.7))
+            .when(!ok, |d| d.opacity(0.6).line_through())
             .when_some(item.check(&o.action(grade), &omens).err(), |d, why| {
                 d.tooltip(tip(vec![action_label(&o.action(grade), kind).into(), why.into()]))
             })
         };
+        // The ones the item can't take are counted on one "+N not usable" link (a click shows them, struck out), so
+        // the chips the player can use and the answer under them stay at the top.
+        let show_all = c.show_unusable_odds;
+        let not_usable = choices.iter().filter(|o| !usable(**o)).count();
+        let rows: Vec<Vec<OddsFor>> = rows
+            .into_iter()
+            .map(|r| r.into_iter().filter(|o| show_all || usable(*o) || *o == odds_for).collect::<Vec<_>>())
+            .filter(|r| !r.is_empty())
+            .collect();
+        let toggle = (not_usable > 0).then(|| {
+            let label = if show_all { tr!("Hide the {} not usable", not_usable) } else { tr!("+{} not usable", not_usable) };
+            div()
+                .id("cr-odds-unusable")
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(4.))
+                .border_1()
+                .border_dashed()
+                .border_color(rgb(theme::border_hi()))
+                .text_size(px(11.))
+                .text_color(rgb(theme::muted()))
+                .cursor_pointer()
+                .hover(|s| s.text_color(rgb(theme::text())))
+                .child(label)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let c = &mut this.pages.craft;
+                    c.show_unusable_odds = !c.show_unusable_odds;
+                    cx.notify();
+                }))
+        });
         let mut lines = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(4.));
-        for row in rows.into_iter().filter(|r| !r.is_empty()) {
+        let last = rows.len().saturating_sub(1);
+        let mut toggle = toggle;
+        for (i, row) in rows.into_iter().enumerate() {
             let chips: Vec<Stateful<Div>> = row.into_iter().map(|o| chip_of(o, cx)).collect();
-            lines = lines.child(div().flex().flex_wrap().gap(px(4.)).children(chips));
+            let mut line = div().flex().flex_wrap().gap(px(4.)).children(chips);
+            if i == last {
+                line = line.children(toggle.take());
+            }
+            lines = lines.child(line);
         }
+        let greyed = greyed && show_all;
         let chooser = div()
             .flex()
             .flex_col()
@@ -3911,10 +4359,10 @@ impl MainWindow {
                         .children(counted.iter().map(|o| chip(game_name(o.name()), theme::info()))),
                 )
             })
+            // Why the struck-out ones can't be used is on each chip's tooltip: one short line says so, so the
+            // answer stays right under the chips.
             .when(greyed, |d| {
-                d.child(
-                    small(tr!("Greyed: not usable on the item now (hover one for why)."), theme::faint()).pl(px(74.)),
-                )
+                d.child(small(tr!("Struck out: can't be used on the item now (hover one for why)."), theme::muted()).pl(px(74.)))
             });
         let orb_name = action_label(&action, kind);
         let gold = |text: String| {
@@ -3965,7 +4413,7 @@ impl MainWindow {
             (Some(o), false) if all_on => {
                 let risk = if o.lost > 0.0 {
                     tr!(
-                        "{}: {} to remove one, {} to add another",
+                        "{}: {} to remove a target, {} to add another target",
                         orb_name,
                         chance_text(o.lost),
                         chance_text(o.any)
@@ -4040,7 +4488,7 @@ impl MainWindow {
         ];
         if kind.bone().is_some() {
             let lords = [of(PREFIX, true, false), of(SUFFIX, true, false)].concat();
-            sections.push((tr!("Desecrated modifiers").into(), lords, Some(DESECRATED)));
+            sections.push((tr!("Desecrated modifiers").into(), lords, Some(desecrated())));
         }
         if !kind.bloodmarks.is_empty() {
             let blood = [of(PREFIX, false, true), of(SUFFIX, false, true)].concat();
@@ -4071,7 +4519,8 @@ impl MainWindow {
                     .child(section_title(title))
                     .child(small(groups.len().to_string(), theme::faint()))
                     .child(div().flex_1())
-                    .child(small(tr!("share"), theme::muted()).w(px(44.)).flex_none().flex().justify_end())
+                    // A group's row shows its tier range there; "share" heads the opened group's tiers.
+                    .child(small(tr!("tiers"), theme::muted()).w(px(44.)).flex_none().flex().justify_end())
                     .child(small(tr!("chance"), theme::muted()).w(px(56.)).flex_none().flex().justify_end())
                     .child(div().w(px(18.)).flex_none()),
             );
@@ -4122,9 +4571,12 @@ impl MainWindow {
                             .child(text),
                     )
                     .when_some(target_tier, |d, t| d.child(chip(format!("★ T{}+", t + 1), theme::gold())))
-                    .when(!lord.is_empty(), |d| d.child(chip(lord, DESECRATED)))
+                    .when(!lord.is_empty(), |d| d.child(chip(lord, desecrated())))
                     .when_some(vial, |d, v| d.child(chip(v, MARK)))
-                    .when(on_item, |d| d.child(chip(tr!("on item"), theme::muted())))
+                    .when(on_item, |d| {
+                        let exact = group.tiers.iter().any(|(id, _)| item.mods.iter().any(|m| m.def == Some(*id)));
+                        d.child(taken_chip(format!("cr-taken:{g}"), exact))
+                    })
                     .child(small(span, theme::muted()).flex_none())
                     .child(
                         div()
@@ -4135,7 +4587,7 @@ impl MainWindow {
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
                             .text_color(rgb(if chance > 0.0 { theme::accent_hi() } else { theme::faint() }))
-                            .child(percent(chance)),
+                            .child(column_percent(chance)),
                     )
                     .child(div().w(px(18.)).flex_none())
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -4156,13 +4608,25 @@ impl MainWindow {
                             .gap(px(6.))
                             .pl(px(16.))
                             .min_h(px(16.))
-                            .text_size(px(10.))
-                            .text_color(rgb(theme::faint()))
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::muted()))
                             .child(div().w(px(14.)).flex_none())
                             .child(div().w(px(24.)).flex_none().child(tr!("tier")))
                             .child(div().w(px(46.)).flex_none().child(tr!("level")))
                             .child(div().flex_1().min_w(px(0.)).child(tr!("modifier")))
-                            .child(div().w(px(44.)).flex_none().flex().justify_end().child(tr!("share")))
+                            .child(
+                                div()
+                                    .id(ElementId::Name(format!("cr-share-head:{g}").into()))
+                                    .w(px(44.))
+                                    .flex_none()
+                                    .flex()
+                                    .justify_end()
+                                    .child(tr!("share"))
+                                    .tooltip(tip(vec![
+                                        tr!("Share of the group's weight: how often this tier is the one that rolls when the group does.")
+                                            .into(),
+                                    ])),
+                            )
                             .child(div().w(px(56.)).flex_none().flex().justify_end().child(tr!("chance")))
                             .child(div().w(px(18.)).flex_none()),
                     );
@@ -4202,7 +4666,7 @@ impl MainWindow {
                                         .text_color(rgb(tier_color(t as u8 + 1)))
                                         .child(format!("T{}", t + 1)),
                                 )
-                                .child(div().w(px(46.)).flex_none().child(tr!("lvl {}", d.lvl)))
+                                .child(div().w(px(46.)).flex_none().child(d.lvl.to_string()))
                                 .child(
                                     div()
                                         .flex_1()
@@ -4222,7 +4686,7 @@ impl MainWindow {
                                 .child(
                                     div().w(px(44.)).flex_none().flex().justify_end().font_family(theme::FONT_MONO).child(
                                         if can && total > 0 {
-                                            percent(f64::from(w) / f64::from(total))
+                                            column_percent(f64::from(w) / f64::from(total))
                                         } else {
                                             "—".into()
                                         },
@@ -4236,7 +4700,7 @@ impl MainWindow {
                                         .justify_end()
                                         .font_family(theme::FONT_MONO)
                                         .text_color(rgb(if p > 0.0 { theme::accent_hi() } else { theme::faint() }))
-                                        .child(percent(p)),
+                                        .child(column_percent(p)),
                                 )
                                 .child(add_button(Host::Craft, id, cx)),
                         );
@@ -4303,7 +4767,10 @@ impl MainWindow {
                                 )
                                 .when(!from.is_empty(), |c| c.child(small(from, theme::faint()))),
                         )
-                        .when(on_item, |r| r.child(chip(tr!("on item"), theme::muted())))
+                        .when(on_item, |r| {
+                            let exact = item.mods.iter().any(|m| m.def == Some(id));
+                            r.child(taken_chip(format!("cr-crafted-taken:{id}"), exact))
+                        })
                         .child(add_button(Host::Craft, id, cx))
                         .tooltip(tip(lines)),
                 );
@@ -4321,9 +4788,9 @@ impl MainWindow {
             tr!("Open a group for its tiers: level, share of the group's weight and chance.")
         };
         let sampled_note = if reforge {
-            tr!("Counted over 40,000 tries (several marks have too many ways to count).")
+            tr!("Estimated from 40,000 simulated reforges.")
         } else {
-            tr!("Counted over 4000 tries (four modifiers have too many ways to count).")
+            tr!("Estimated from 4000 simulated tries.")
         };
         let temple_odds = temple_shown.map(|shown| {
             let mut chips = div().flex().flex_wrap().gap(px(4.));
@@ -4339,7 +4806,11 @@ impl MainWindow {
                             cx.notify();
                         }),
                     )
-                    .when(!ok, |d| d.opacity(0.7)),
+                    // Struck out as the other currencies the item can't take, why on its tooltip.
+                    .when(!ok, |d| d.opacity(0.6).line_through())
+                    .when_some(item.check(&a, &omens).err(), |d, why| {
+                        d.tooltip(tip(vec![action_label(&a, kind).into(), why.into()]))
+                    }),
                 );
             }
             let row = div()
@@ -4348,7 +4819,11 @@ impl MainWindow {
                 .gap(px(6.))
                 .child(small(tr!("Odds for"), theme::faint()).w(px(68.)).flex_none().pt(px(4.)))
                 .child(chips);
-            let body = if shown == Action::Sacrifice { sacrifice_odds(&item, pt) } else { architect_odds(&item) };
+            let body = if shown == Action::Sacrifice {
+                sacrifice_odds(&item, &targets, pt)
+            } else {
+                architect_odds(&item, &targets)
+            };
             (row, body)
         });
         panel()
@@ -4377,14 +4852,25 @@ impl MainWindow {
                     ))
                 }
             })
-            .when(sampled && any_usable, |d| d.child(small(sampled_note, theme::faint())))
-            .child(small(note, theme::faint()))
+            .when(sampled && any_usable, |d| d.child(small(sampled_note, theme::muted())))
+            .child(small(note, theme::muted()))
             .child(add_row)
             .child(list)
     }
 }
 
 /// A pool modifier's +: puts it on the item, as "Add as" says.
+/// Why a pool row is greyed: "on item" when the item has this very modifier, "family taken" when another modifier of
+/// its family is there (the item can't have both).
+fn taken_chip(key: String, exact: bool) -> Stateful<Div> {
+    let (label, why) = if exact {
+        (tr!("on item"), tr!("The item has this modifier."))
+    } else {
+        (tr!("family taken"), tr!("Another modifier of the same family is on the item: an item can't have both."))
+    };
+    div().id(ElementId::Name(key.into())).flex_none().child(chip(label, theme::muted())).tooltip(tip(vec![why.into()]))
+}
+
 pub(crate) fn add_button(host: Host, id: usize, cx: &mut Context<MainWindow>) -> Stateful<Div> {
     step_button(
         ElementId::Name(format!("cr-add:{id}").into()),
@@ -4473,6 +4959,23 @@ fn weapon_rows(item: &CraftItem) -> Vec<Div> {
 
 /// The item's own defences (those its base has), or a weapon's damage: the base's value and the item's, with its
 /// modifiers, augments and quality. `None` for items without any (jewellery).
+/// "Armour: (45 base + 14 added) × (1 + 142% increased) × (1 + 20% quality) = 171", in the game's own words, leaving
+/// out the steps the item doesn't have.
+fn defence_sum(b: &craft::DefenceBreakdown) -> String {
+    let mut s = if b.flat.abs() >= 0.5 {
+        tr!("({} base + {} added)", b.base.round(), b.flat.round()).to_string()
+    } else {
+        tr!("{} base", b.base.round()).to_string()
+    };
+    if b.increased.abs() >= 0.5 {
+        s = tr!("{} × (1 + {}% increased)", s, b.increased.round()).to_string();
+    }
+    if b.quality > 0 {
+        s = tr!("{} × (1 + {}% quality)", s, b.quality).to_string();
+    }
+    format!("{} = {}", s, b.value.round())
+}
+
 pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
     let values = item.defences();
     let weapon = weapon_rows(item);
@@ -4506,23 +5009,44 @@ pub(crate) fn craft_defences(item: &CraftItem) -> Option<Div> {
 
 /// What Hinekora's Lock shows: the item after the currency picked, its new modifiers marked.
 /// An Orb of Sacrifice's odds: one upgradable enchantment and one removable modifier, each picked evenly.
-fn sacrifice_odds(item: &CraftItem, pt: Option<&PtDicts>) -> Div {
+fn sacrifice_odds(item: &CraftItem, targets: &BTreeSet<usize>, pt: Option<&PtDicts>) -> Div {
     let (up, remove) = item.sacrifice_choices();
+    let is_target = |i: usize| item.mods[i].def.is_some_and(|d| targets.contains(&d));
+    let hit = remove.iter().filter(|&&i| is_target(i)).count();
     let name = game_name(item.kind().sacrifice_name());
     let one_in = |n: usize| if n == 1 { tr!("certain").to_string() } else { tr!("1 in {}", n).to_string() };
     let line = |lines: Vec<String>, color: u32| {
         div().flex_1().min_w(px(0.)).text_size(px(12.)).text_color(rgb(color)).child(lines.join(" / "))
     };
-    let mut out = div().flex().flex_col().gap(px(3.)).child(
-        div()
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(theme::gold()))
-            .child(tr!("{}: upgrades one enchantment and removes one modifier", name)),
-    );
+    let effect = tr!("{}: upgrades one enchantment and removes one modifier", name).to_string();
+    let headline = |text: String| {
+        div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::gold())).child(text)
+    };
+    // With a target on the item, the answer leads (the chance the modifier it takes is a target), what the orb does
+    // under it; with none, what it does is the headline.
+    let mut out = div().flex().flex_col().gap(px(3.));
+    if hit > 0 {
+        let lost = hit as f64 / remove.len() as f64;
+        out = out.child(headline(tr!("{} to remove a target", chance_text(lost)).to_string())).child(small(effect, theme::muted()));
+    } else {
+        out = out.child(headline(effect));
+    }
     out = out.child(small(tr!("Upgraded, each {}", one_in(up.len())), theme::faint()).pt(px(2.)));
+    let kind = item.kind();
     for i in up {
-        out = out.child(div().flex().pl(px(8.)).child(line(game_lines(&item.enchants[i].lines(), pt), ENCHANT)));
+        // What it would become: the upgrade's range.
+        let to = item.enchants[i]
+            .def
+            .and_then(|d| kind.upgrade_of(d))
+            .map(|u| game_ranged(&craft::data().mods[u].text, pt).join(" / "));
+        out = out.child(
+            div()
+                .flex()
+                .flex_col()
+                .pl(px(8.))
+                .child(div().flex().child(line(game_lines(&item.enchants[i].lines(), pt), ENCHANT)))
+                .children(to.map(|t| small(tr!("→ becomes {}", t), theme::muted()).pl(px(10.)))),
+        );
     }
     if remove.is_empty() {
         out = out.child(small(tr!("No modifier it can remove (fractured and marked ones stay)."), theme::muted()));
@@ -4533,10 +5057,20 @@ fn sacrifice_odds(item: &CraftItem, pt: Option<&PtDicts>) -> Div {
             out = out.child(
                 div()
                     .flex()
+                    .items_center()
                     .gap(px(6.))
                     .pl(px(8.))
                     .child(small(affix_tag(m.affix), theme::faint()).w(px(12.)).flex_none())
-                    .child(line(game_lines(&item.lines_of(m), pt), theme::text())),
+                    // The line takes only its own width, so a "target" tag sits right after it.
+                    .child(
+                        div()
+                            .flex_initial()
+                            .min_w(px(0.))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::text()))
+                            .child(game_lines(&item.lines_of(m), pt).join(" / ")),
+                    )
+                    .when(is_target(i), |d| d.child(chip(tr!("target"), theme::gold()).flex_none())),
             );
         }
     }
@@ -4544,8 +5078,9 @@ fn sacrifice_odds(item: &CraftItem, pt: Option<&PtDicts>) -> Div {
 }
 
 /// An Architect's Orb's odds on a corrupted item: destroyed or corrupted again, half and half.
-fn architect_odds(item: &CraftItem) -> Div {
+fn architect_odds(item: &CraftItem, targets: &BTreeSet<usize>) -> Div {
     let name = game_name(&Action::Architect.item_name(item.kind()));
+    let (have, _) = item.targets_met(targets);
     div()
         .flex()
         .flex_col()
@@ -4557,6 +5092,10 @@ fn architect_odds(item: &CraftItem) -> Div {
                 .text_color(rgb(theme::gold()))
                 .child(tr!("{}: {} destroyed, {} corrupted again", name, chance_text(0.5), chance_text(0.5))),
         )
+        // Destroyed takes every target with it.
+        .when(have > 0, |d| {
+            d.child(small(tr!("{} to lose every target with the item", chance_text(0.5)), theme::warn()))
+        })
         .child(small(
             tr!(
                 "Corrupted again: one more corruption enchantment, of another kind than the item's. Half and half is a community estimate: the game doesn't publish the odds."

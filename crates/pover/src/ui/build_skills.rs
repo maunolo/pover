@@ -256,10 +256,13 @@ impl MainWindow {
             // to look at; then the one adding the least.
             let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
             let least = supports.first();
+            // What the numbers say, not advice to swap: a support Path of Building can't measure (Chain, Ricochet: clear,
+            // not boss damage) may still be the build's core. Then the weakest one it measures.
             let first = match (dashed.is_empty(), least) {
                 (false, Some(g)) => Some(
+                    // No parentheses: a wrapped line never starts with a lone ")".
                     tr!(
-                        "Where to look first: {} add no damage Path of Building can count. Start there, or with {} ({}), the support adding the least.",
+                        "Not measured: {} (Path of Building can't put a number on them: judge them yourself). Weakest measured: {}, {}.",
                         dashed.join(", "),
                         g.name,
                         percent(g.adds_dps).0
@@ -267,10 +270,14 @@ impl MainWindow {
                     .to_string(),
                 ),
                 (false, None) => Some(
-                    tr!("Where to look first: {} add no damage Path of Building can count.", dashed.join(", ")).to_string(),
+                    tr!(
+                        "Not measured: {} (Path of Building can't put a number on them: judge them yourself).",
+                        dashed.join(", ")
+                    )
+                    .to_string(),
                 ),
                 (true, Some(g)) => Some(
-                    tr!("Where to look first: {}, the support adding the least boss DPS ({}).", g.name, percent(g.adds_dps).0)
+                    tr!("Weakest support: {}, {} boss DPS.", g.name, percent(g.adds_dps).0)
                         .to_string(),
                 ),
                 (true, None) => None,
@@ -287,7 +294,7 @@ impl MainWindow {
                     .border_color(rgb(theme::accent_dim()))
                     .bg(rgba(theme::with_alpha(theme::accent(), 0.06)))
                     .child(text(
-                        tr!("Click a support on the left to see what could go in its place, best first for boss damage. Try one in the stats, then keep it."),
+                        tr!("Click a support to rank what could replace it, best first for boss damage."),
                         theme::text(),
                     ))
                     .children(first.map(|t| small(t, theme::muted()))),
@@ -295,7 +302,13 @@ impl MainWindow {
         }
         // The build's other skills: their gems a click away (the menu above does the same).
         let main = summary.main_group;
-        let others: Vec<_> = summary.groups.iter().filter(|g| g.enabled && Some(g.index) != shown).take(8).collect();
+        // Each skill once (a granted copy beside the one with supports), and not the one shown.
+        let shown_label = summary.groups.iter().find(|g| Some(g.index) == shown).map(|g| g.label.as_str());
+        let others: Vec<_> = summary
+            .listed_groups()
+            .into_iter()
+            .filter(|g| Some(g.index) != shown && Some(g.label.as_str()) != shown_label)
+            .collect();
         if !others.is_empty() {
             let any_buff = others.iter().any(|g| g.buff);
             let mut list = div().flex().flex_col().gap(px(2.)).child(section_title(tr!("Other skills of the build")));
@@ -455,9 +468,10 @@ impl MainWindow {
                 tr!("None of these supports changes this skill's boss or map DPS in Path of Building: they help in other ways (area, chaining, projectiles, speed of use)."),
                 theme::faint(),
             ));
-        } else if flat_count * 2 > count {
+        } else if flat_count * 2 > count && !gems.editable {
+            // Editable: the hint on the right already names the supports with a dash and what it means.
             out = out.child(small(
-                tr!("A dash: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
+                tr!("No dmg: Path of Building counts no boss or map DPS from it ({} of these supports). They can still help in ways it doesn't measure (area, chaining, projectiles): hover one for more.", flat_count),
                 theme::faint(),
             ));
         }
@@ -511,8 +525,10 @@ impl MainWindow {
         let index = g.index;
         let name = g.name.clone();
         let none = flat(g);
-        let (adds, color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_dps) };
-        let (adds_map, map_color) = if none { ("—".into(), theme::faint()) } else { percent(g.adds_map) };
+        // No damage Path of Building can count: said once in words across both columns (a lone dash read like the −
+        // buttons above it, the same words twice like a failed calculation); the row's hover says why.
+        let (adds, color) = if none { (String::new(), theme::faint()) } else { percent(g.adds_dps) };
+        let (adds_map, map_color) = if none { (String::new(), theme::faint()) } else { percent(g.adds_map) };
         let why = if none {
             vec![
                 SharedString::from(tr!("Path of Building counts no boss or map DPS from {}.", g.name)),
@@ -545,8 +561,8 @@ impl MainWindow {
             .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.08)) } else { rgb(theme::panel_hi()) })
             .when(!g.enabled, |d| d.opacity(0.5))
             .when(editable, |d| {
-                d.cursor_pointer()
-                    .hover(|d| d.border_color(rgb(if on { theme::accent() } else { theme::muted() })))
+                // Hover tints the row; only the support picked carries an outline.
+                d.cursor_pointer().hover(|d| if on { d } else { d.bg(rgb(theme::raised())) })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
@@ -565,28 +581,42 @@ impl MainWindow {
             )
             .when(g.lineage, |d| d.child(chip(tr!("Lineage"), theme::gold())))
             .when(!g.enabled, |d| d.child(chip(tr!("off"), theme::faint())))
-            .child(
-                div()
-                    .w(px(SUPPORT_COL))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(12.))
-                    .text_color(rgb(color))
-                    .child(adds),
-            )
-            .child(
-                div()
-                    .w(px(SUPPORT_COL))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(12.))
-                    .text_color(rgb(map_color))
-                    .child(adds_map),
-            )
+            .when(none, |d| {
+                d.child(
+                    div()
+                        .w(px(SUPPORT_COL * 2. + 7.))
+                        .flex_none()
+                        .flex()
+                        .justify_center()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("not measured")),
+                )
+            })
+            .when(!none, |d| {
+                d.child(
+                    div()
+                        .w(px(SUPPORT_COL))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(color))
+                        .child(adds),
+                )
+                .child(
+                    div()
+                        .w(px(SUPPORT_COL))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .text_color(rgb(map_color))
+                        .child(adds_map),
+                )
+            })
             .when(editable, |d| {
                 d.child(
                     div()
@@ -750,7 +780,7 @@ impl MainWindow {
         let shown = self.state.read(cx).pob.skills.group.or(summary.main_group);
         let main = summary.main_group;
         let mut list = div().flex().flex_col().gap(px(1.));
-        for g in summary.groups.iter().filter(|g| g.enabled) {
+        for g in summary.listed_groups() {
             let index = g.index;
             let note = (Some(index) == main).then(|| SharedString::from(tr!("main skill")));
             list = list.child(

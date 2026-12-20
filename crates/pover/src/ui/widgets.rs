@@ -91,6 +91,24 @@ pub fn toggle(
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    toggle_idle(id, label, on, false, on_click)
+}
+
+/// A switch whose setting is kept but doesn't apply now (the feature it belongs to is off): a dimmed copy of its
+/// real state (on: a faded accent track, knob right; off: grey, knob left), so what applies once the feature is
+/// back on stays readable. Still clickable.
+pub fn toggle_idle(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    idle: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let (track_bg, knob) = match (on, idle) {
+        (true, false) => (theme::accent(), 0xffffff),
+        (true, true) => (theme::mix(theme::raised(), theme::accent(), 0.5), theme::mix(theme::raised(), 0xffffff, 0.7)),
+        (false, _) => (theme::raised(), if idle { theme::faint() } else { theme::muted() }),
+    };
     let track = div()
         .w(px(28.))
         .h(px(16.))
@@ -99,8 +117,9 @@ pub fn toggle(
         .p(px(2.))
         .flex()
         .when(on, |d| d.justify_end())
-        .bg(rgb(if on { theme::accent() } else { theme::raised() }))
-        .child(div().size(px(12.)).rounded_full().bg(rgb(if on { 0xffffff } else { theme::muted() })));
+        .bg(rgb(track_bg))
+        .when(idle && !on, |d| d.border_1().border_color(rgb(theme::border_hi())).p(px(1.)))
+        .child(div().size(px(12.)).rounded_full().bg(rgb(knob)));
     div()
         .id(id.into())
         .flex()
@@ -109,7 +128,7 @@ pub fn toggle(
         .py_1()
         .cursor_pointer()
         .text_size(px(13.))
-        .text_color(rgb(theme::text()))
+        .text_color(rgb(if idle { theme::muted() } else { theme::text() }))
         .child(track)
         .child(label.into())
         .on_click(on_click)
@@ -170,7 +189,14 @@ pub fn choice(
     on: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    choice_frame(id, on, on_click).child(label.into())
+    // The picked one says so with a ✓ as well as its colour: in themes whose accent sits near a game colour
+    // (Ember's copper, a custom accent) the shape still tells picked from not.
+    choice_frame(id, on, on_click)
+        .gap(px(4.))
+        .when(on, |d| {
+            d.child(div().font_family(theme::FONT_SYMBOL).text_size(px(10.)).text_color(rgb(theme::accent())).child("✓"))
+        })
+        .child(label.into())
 }
 
 fn choice_frame(
@@ -191,7 +217,7 @@ fn choice_frame(
         .border_color(rgb(if on { theme::accent() } else { theme::border() }))
         .bg(if on {
             // A fill strong enough to tell on blue (Frost) and violet (Twilight) surfaces too, not only the border.
-            rgba(theme::with_alpha(theme::accent(), 0.24))
+            rgba(theme::with_alpha(theme::accent(), 0.32))
         } else {
             rgba(theme::with_alpha(theme::panel(), 1.0))
         })
@@ -289,14 +315,21 @@ pub fn segmented(id: &'static str, options: Vec<Segment>) -> Div {
         row = row.child(
             div()
                 .id((id, i))
+                .relative()
                 .h_full()
                 .px(px(10.))
                 .flex()
                 .items_center()
                 .when(i < last, |d| d.border_r_1().border_color(rgb(theme::border_hi())))
-                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.24)) } else { rgba(0) })
+                .bg(if on { rgba(theme::with_alpha(theme::accent(), 0.38)) } else { rgba(0) })
+                // The picked one also gets an accent bar along its bottom: a fill alone barely shows on the violet
+                // (Twilight) and blue (Frost) surfaces.
+                .when(on, |d| {
+                    d.child(div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(rgb(theme::accent())))
+                })
                 .text_size(px(12.))
-                .text_color(rgb(if on { theme::accent_hi() } else { theme::muted() }))
+                // White on the fill (not the accent's light tint): the picked one reads brightest in every theme.
+                .text_color(rgb(if on { theme::text() } else { theme::muted() }))
                 .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .cursor_pointer()
                 .hover(|d| d.text_color(rgb(theme::text())))
@@ -513,6 +546,21 @@ pub fn regex_pieces(text: &str) -> Vec<String> {
 /// A search shown in a box: it wraps only between its terms or "or"s (see `regex_pieces`), never inside one.
 pub fn regex_text(text: &str) -> Div {
     div().flex().flex_wrap().children(regex_pieces(text).into_iter().map(|p| div().whitespace_nowrap().child(p)))
+}
+
+/// A search shown term by term: each quoted term starts its own line, and a term too long for one line goes on
+/// indented, so a line that breaks after an "or" (`|`) reads as the same term going on, not a new one.
+pub fn regex_term_lines(text: &str) -> Div {
+    div().flex().flex_col().children(crate::ui::library::regex_terms(text).into_iter().map(|term| {
+        let pieces = regex_pieces(&term);
+        // Hanging indent: the row is indented and its first piece pulled back, so only the lines after it sit in.
+        div().flex().flex_wrap().pl(px(14.)).children(
+            pieces
+                .into_iter()
+                .enumerate()
+                .map(|(i, p)| div().whitespace_nowrap().when(i == 0, |d| d.ml(px(-14.))).child(p)),
+        )
+    }))
 }
 
 /// One line cut with "…" where it runs out of room. GPUI's `truncate()` measures a no-wrap text once, before its

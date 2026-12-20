@@ -229,9 +229,55 @@ pub fn gem_art(name: &str) -> Option<&'static str> {
     GEMS.get(name).map(String::as_str)
 }
 
+/// The gem names with a small word inside ("Engulf in Darkness", "Rain of Arrows"): the ones an item's line can
+/// write in another case ("Trigger Engulf In Darkness on Hit").
+static SMALL_WORD_GEMS: LazyLock<Vec<(String, &'static str)>> = LazyLock::new(|| {
+    GEMS.keys()
+        .filter(|n| n.split(' ').skip(1).any(|w| w.chars().next().is_some_and(char::is_lowercase)))
+        .map(|n| (n.to_lowercase(), n.as_str()))
+        .collect()
+});
+
+/// An item's line with each gem it names written as the gem's own name, as the Skills tab shows it ("Trigger Engulf
+/// In Darkness" → "Trigger Engulf in Darkness"). Only the case changes: for display, never for searching.
+pub fn gem_names_cased(line: &str) -> std::borrow::Cow<'_, str> {
+    let lower = line.to_lowercase();
+    // Lowercasing changes no byte lengths for the game's ASCII names; anything else is left as it is.
+    if lower.len() != line.len() {
+        return line.into();
+    }
+    let mut out: Option<String> = None;
+    for (name_lower, name) in SMALL_WORD_GEMS.iter() {
+        let mut from = 0;
+        while let Some(i) = lower[from..].find(name_lower.as_str()) {
+            let at = from + i;
+            let end = at + name_lower.len();
+            let bounded = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+            let text = out.as_deref().unwrap_or(line);
+            if bounded(lower[..at].chars().next_back()) && bounded(lower[end..].chars().next()) && &text[at..end] != *name
+            {
+                let mut s = text.to_string();
+                s.replace_range(at..end, name);
+                out = Some(s);
+            }
+            from = end;
+        }
+    }
+    out.map_or(line.into(), Into::into)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gem_names_take_the_gems_case() {
+        assert_eq!(
+            gem_names_cased("Trigger Engulf In Darkness on Hit with Chaos Skills"),
+            "Trigger Engulf in Darkness on Hit with Chaos Skills"
+        );
+        assert_eq!(gem_names_cased("+2 to Level of all Chaos Skills"), "+2 to Level of all Chaos Skills");
+    }
 
     const ONE: Layout = Layout { weapon_set: 1, two_charm_rows: false };
     const TWO: Layout = Layout { weapon_set: 2, two_charm_rows: false };

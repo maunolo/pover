@@ -34,7 +34,8 @@ pub enum ListingStatus {
 }
 
 impl ListingStatus {
-    pub const ALL: [ListingStatus; 4] = [Self::Available, Self::Securable, Self::Online, Self::Any];
+    /// Strict to loose, the default first.
+    pub const ALL: [ListingStatus; 4] = [Self::Securable, Self::Available, Self::Online, Self::Any];
 
     fn option(self) -> &'static str {
         match self {
@@ -450,15 +451,31 @@ pub fn format_number(v: f64) -> String {
 
 // ---------------------------------------------------------------- item → query
 
-/// A DPS as the line shows it: whole, as the trade site's minimum box takes it ("83" for 83.7), so the line and
-/// the exact minimum under it show the same number.
+/// A DPS as the trade site lists it: whole, or with its tenth ("80", "83.8"), cut and not rounded, so the
+/// minimum under it never asks for more than the item has.
 fn dps_number(v: f64) -> String {
-    format!("{:.0}", v.floor())
+    let t = floor_tenth(v);
+    if t.fract() == 0.0 { format!("{t:.0}") } else { format!("{t:.1}") }
+}
+
+/// Down to the tenth: 79.95 → 79.9. A hair of slack keeps 72.0 (stored as 71.99999…) whole.
+pub fn floor_tenth(v: f64) -> f64 {
+    (v * 10.0 + 1e-6).floor() / 10.0
 }
 
 /// A weapon's damage line as the game writes it, with the DPS its filter searches: "Physical Damage: 40-80 · 72 pDPS".
 fn damage_text(label: &str, hits: &str, field: &str, dps: f64) -> String {
     format!("{label}: {hits} · {} {}", dps_number(dps), if field == "pdps" { "pDPS" } else { "eDPS" })
+}
+
+/// The summed average hit of damage ranges as `physical_hits` writes them ("45-84, 10-20" → 79.5).
+fn hits_avg(hits: &str) -> f64 {
+    hits.split(", ")
+        .filter_map(|r| {
+            let (a, b) = r.split_once('-')?;
+            Some((a.trim().parse::<f64>().ok()? + b.trim().parse::<f64>().ok()?) / 2.0)
+        })
+        .sum()
 }
 
 /// The physical damage ranges of a weapon ("40-80"), each end times `factor`.
@@ -578,7 +595,8 @@ pub fn weapon_dps(item: &ParsedItem) -> Option<(f64, f64, f64)> {
             ele += avg;
         }
     }
-    let r = |v: f64| (v * aps * 10.0).round() / 10.0;
+    // Cut to the tenth, not rounded: a 79.95 pDPS bow searched at "80" would miss its own exact search.
+    let r = |v: f64| floor_tenth(v * aps);
     Some((r(phys), r(ele), r(chaos)))
 }
 
@@ -671,6 +689,9 @@ impl PriceQuery {
         self.corrupted = old.corrupted;
         if old.name.is_some() && self.unique_choices.len() > 1 {
             self.name = old.name.clone();
+        } else if old.name.is_none() && self.unique_choices.len() <= 1 {
+            // A unique's base searched (its name clicked) stays so.
+            self.name = None;
         }
         for t in &mut self.toggles {
             if let Some(o) = old.toggles.iter().find(|o| o.field == t.field) {
@@ -747,6 +768,71 @@ impl PriceQuery {
             }
         }
         true
+    }
+
+    /// The search is limited to the item's base, any name (not a unique by name, not the whole category).
+    pub fn searches_base(&self) -> bool {
+        self.name.is_none() && self.by_base && !self.base.is_empty()
+    }
+
+    /// A click on the item's name can switch the search between its base and the wider default: a unique by name
+    /// and any item on its base, or a base and its whole category. `unique` is the unique's name to search again
+    /// (`None` for other items). Not for gems and waystones, whose base is the item.
+    pub fn can_switch_base(&self, unique: Option<&str>) -> bool {
+        let fixed = self.category.as_deref().is_some_and(|c| c.starts_with("gem.") || c.starts_with("map."))
+            || self.filters.iter().any(|f| matches!(f.target, Target::Prop { field: "map_tier", .. }));
+        !self.base.is_empty() && !fixed && (self.name.is_some() || unique.is_some() || self.category.is_some())
+    }
+
+    /// Switches as [`PriceQuery::can_switch_base`] says: a unique by name → any item on its base (the rarity can
+    /// then change) → the unique again; other items between their base and their category.
+    pub fn switch_base(&mut self, unique: Option<&str>) {
+        if !self.can_switch_base(unique) {
+            return;
+        }
+        if self.name.is_some() {
+            self.name = None;
+            self.by_base = true;
+        } else if let Some(name) = unique {
+            self.name = Some(name.to_string());
+            self.rarity = Some("unique");
+            self.by_base = true;
+        } else if self.category.is_some() {
+            self.by_base = !self.by_base;
+        }
+    }
+
+    /// The rarity a click on the rarity icon searches next. Not while a unique is searched by name. Others: any
+    /// non-unique → normal → magic → rare; a unique's base also goes through unique and any rarity at all.
+    pub fn next_rarity(&mut self, item_unique: bool) {
+        if self.name.is_some() {
+            return;
+        }
+        self.rarity = if item_unique {
+            match self.rarity {
+                Some("unique") => None,
+                None => Some("normal"),
+                Some("normal") => Some("magic"),
+                Some("magic") => Some("rare"),
+                _ => Some("unique"),
+            }
+        } else {
+            match self.rarity {
+                Some("nonunique") | None => Some("normal"),
+                Some("normal") => Some("magic"),
+                Some("magic") => Some("rare"),
+                _ => Some("nonunique"),
+            }
+        };
+    }
+
+    /// Corrupted: any → only corrupted → only not corrupted → any.
+    pub fn next_corrupted(&mut self) {
+        self.corrupted = match self.corrupted {
+            None => Some(true),
+            Some(true) => Some(false),
+            Some(false) => None,
+        };
     }
 
     /// The item can take more quality, which would raise its DPS or defences.
@@ -1092,7 +1178,12 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         f.lower_better = true;
         f.max = Some(lvl as f64);
         f.section = Section::Item;
-        f.text = format!("Requires: Level {lvl}");
+        // The attributes too, as the tooltip writes them: the filter itself is on the level only.
+        f.text = if item.attr_req.is_empty() {
+            format!("Requires: Level {lvl}")
+        } else {
+            format!("Requires: Level {lvl}, {}", item.attr_req)
+        };
         props.push(f);
     }
     if item.sockets > 0 && !gem {
@@ -1281,8 +1372,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         for f in &mut props {
             let (Target::Prop { field, .. }, Some(v)) = (&f.target, f.value) else { continue };
             let raised = match (*field, pdps) {
-                ("pdps", _) => (at20(v, increased[0]) * 10.0).round() / 10.0,
-                ("dps", Some(p)) => ((v - p + at20(p, increased[0])) * 10.0).round() / 10.0,
+                ("pdps", _) => floor_tenth(at20(v, increased[0])),
+                ("dps", Some(p)) => floor_tenth(v - p + at20(p, increased[0])),
                 ("ar", _) => at20(v, increased[1]).round(),
                 ("ev", _) => at20(v, increased[2]).round(),
                 ("es", _) => at20(v, increased[3]).round(),
@@ -1294,10 +1385,14 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 // hit raised as the DPS is.
                 let shown = if matches!(*field, "pdps" | "dps") { dps_number(raised) } else { format_number(raised) };
                 let hits = if *field == "pdps" { physical_hits(item, raised / v) } else { String::new() };
+                // The DPS beside the raised hits is worked out from those same (rounded) hits, so the line adds up as
+                // the player reads it; the search keeps the exact figure.
                 let line = if hits.is_empty() {
                     format!("{label}: {shown}")
                 } else {
-                    damage_text(label, &hits, "pdps", raised)
+                    let aps = item.property("Attacks per Second").and_then(first_number);
+                    let of_hits = aps.map(|aps| hits_avg(&hits) * aps).filter(|v| *v > 0.0).unwrap_or(raised);
+                    damage_text(label, &hits, "pdps", of_hits)
                 };
                 // The price window tags the line "at 20% quality" while it searches the raised value.
                 f.quality_swap = Some((raised, line));
@@ -1324,7 +1419,8 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
                 f.min = Some(open as f64);
                 f.enabled = false;
                 f.section = Section::Total;
-                f.mark = "Σ".into();
+                // Not a total's "Σ": the slot it counts, as the tier column marks prefixes and suffixes.
+                f.mark = if kind == ModKind::Prefix { "P+" } else { "S+" }.into();
                 pseudo.push(f);
             }
         }
@@ -2094,6 +2190,22 @@ Corrupted";
     }
 
     #[test]
+    fn dps_min_never_above_the_item() {
+        // 43-80 at 1.30 attacks per second is 79.95 pDPS: cut to 79.9, never rounded up to 80, so an exact
+        // search still finds the item itself.
+        let bow = BOW.replace("Physical Damage: 40-80 (augmented)\nCold Damage: 10-20 (augmented)\nAttacks per Second: 1.20",
+            "Physical Damage: 43-80 (augmented)\nAttacks per Second: 1.30");
+        let item = parse_item(&bow).unwrap();
+        assert_eq!(weapon_dps(&item), Some((79.9, 0.0, 0.0)));
+        let q = build_query(&item, &data(), 0.0);
+        let pdps = q.filters.iter().find(|f| matches!(&f.target, Target::Prop { field: "pdps", .. })).unwrap();
+        assert!(pdps.min.unwrap() <= 79.95, "{:?}", pdps.min);
+        assert_eq!(pdps.text, "Physical Damage: 43-80 · 79.9 pDPS");
+        assert_eq!(floor_tenth(72.0), 72.0);
+        assert_eq!(floor_tenth(83.85), 83.8);
+    }
+
+    #[test]
     fn listing_age_and_currency() {
         let q = build_query(&parse_item(RING).unwrap(), &data(), 0.1);
         let body = q.search_body(ListingStatus::Securable);
@@ -2133,7 +2245,7 @@ Corrupted";
         assert!(q.has_quality20());
         assert_eq!(
             prop(&q, "pdps").quality_swap,
-            Some((76.5, "Physical Damage: 43-85 · 76 pDPS".into()))
+            Some((76.5, "Physical Damage: 43-85 · 76.8 pDPS".into()))
         );
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
@@ -2142,7 +2254,7 @@ Corrupted";
         let pdps = prop(&q, "pdps");
         assert_eq!(
             (pdps.value, pdps.min, pdps.text.as_str()),
-            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76 pDPS")
+            (Some(76.5), Some(68.0), "Physical Damage: 43-85 · 76.8 pDPS")
         );
         let body = q.search_body(ListingStatus::Available);
         assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"], 68.0);
@@ -2228,6 +2340,59 @@ Item Level: 80
         assert_eq!(open_affixes(&rare("Amulets", "Absent Amulet", &absent)), Some([0, 1]));
         // A basic copy doesn't say which lines are prefixes.
         assert_eq!(open_affixes(&rare("Jewels", "Emerald", "+12 to maximum Life")), None);
+    }
+
+    #[test]
+    fn name_click_switches_the_base_search() {
+        let d = data();
+        let filters = |b: &Value| b["query"]["filters"]["type_filters"]["filters"].clone();
+        // A unique: by name → any unique on its base → by name again.
+        let ring = parse_item("Item Class: Rings\nRarity: Unique\nAndvarius\nGold Ring\n--------\nItem Level: 50\n--------\n+40 to maximum Life").unwrap();
+        let mut q = build_query(&ring, &d, 0.1);
+        assert!(q.can_switch_base(Some("Andvarius")) && !q.searches_base());
+        q.next_rarity(true);
+        assert_eq!(q.rarity, Some("unique"), "fixed while the unique is searched by name");
+        q.switch_base(Some("Andvarius"));
+        assert!(q.searches_base());
+        let body = q.search_body(ListingStatus::Securable);
+        assert!(body["query"]["name"].is_null());
+        assert_eq!(body["query"]["type"], "Gold Ring");
+        assert_eq!(filters(&body)["rarity"]["option"], "unique");
+        assert!(filters(&body)["category"].is_null());
+        // Its rarity can change now: any rarity, then normal...
+        q.next_rarity(true);
+        assert_eq!(q.rarity, None);
+        assert!(filters(&q.search_body(ListingStatus::Securable))["rarity"].is_null());
+        q.next_rarity(true);
+        assert_eq!(q.rarity, Some("normal"));
+        q.switch_base(Some("Andvarius"));
+        assert_eq!((q.name.as_deref(), q.rarity), (Some("Andvarius"), Some("unique")));
+
+        // A rare: its category → its base → its category.
+        let mut q = build_query(&parse_item(RING).unwrap(), &d, 0.1);
+        assert!(q.can_switch_base(None) && !q.searches_base());
+        q.switch_base(None);
+        let body = q.search_body(ListingStatus::Securable);
+        assert!(q.searches_base() && filters(&body)["category"].is_null() && body["query"]["type"].is_string());
+        q.switch_base(None);
+        assert!(!q.searches_base());
+        // The rarity cycles through the non-unique ones.
+        let seen: Vec<_> = (0..4)
+            .map(|_| {
+                q.next_rarity(false);
+                q.rarity
+            })
+            .collect();
+        assert_eq!(seen, vec![Some("normal"), Some("magic"), Some("rare"), Some("nonunique")]);
+        // Corrupted: any → yes → no → any.
+        q.corrupted = None;
+        let seen: Vec<_> = (0..3)
+            .map(|_| {
+                q.next_corrupted();
+                q.corrupted
+            })
+            .collect();
+        assert_eq!(seen, vec![Some(true), Some(false), None]);
     }
 
     #[test]

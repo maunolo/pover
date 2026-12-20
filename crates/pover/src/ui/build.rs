@@ -37,8 +37,6 @@ pub(crate) enum BuildMenu {
     Build,
     /// The main skill.
     Skill,
-    /// What an upgrade should improve.
-    Focus,
     /// The group whose gems the Skills tab shows.
     Gems,
 }
@@ -193,7 +191,10 @@ pub(crate) fn pob_steps(s: &crate::state::Pover, ticks: bool) -> Div {
                     d.child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::good())).child(tr!("✓ done")))
                 })
                 .when(get, |d| {
-                    d.child(button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| open_external(POB_SITE)))
+                    // The first thing to do: the page's main action.
+                    d.child(primary_button("pob-site", tr!("Get Path of Building (PoE2)"), |_, _, _| {
+                        open_external(POB_SITE)
+                    }))
                 }),
         );
     }
@@ -235,7 +236,8 @@ impl MainWindow {
         let s = self.state.read(cx);
         if s.pob.install.is_none() {
             let title = div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Build"));
-            return page.child(title).child(self.pob_setup(cx)).into_any_element();
+            // A card of a readable width, not a bar across the whole page.
+            return page.child(title).child(self.pob_setup(cx).max_w(px(900.))).into_any_element();
         }
         // The Skills tab's gems, and the Passive tree tab's tree, are asked for while they show.
         let skills = self.pages.pob_view == BuildView::Skills;
@@ -298,9 +300,27 @@ impl MainWindow {
         let stats = stats_column(&summary, preview.as_ref(), clear);
         // A guide's step opened here: which one, and the way back.
         let strip = self.guide_build_strip(cx);
-        page.children(strip)
+        // A fade over the window's bottom edge, as on the Regex page: the page scrolls, and a modifier row cut there
+        // (the hand editor, the upgrades) reads as more below, not as the item's end. The padding under the last
+        // row keeps it clear of the fade once scrolled to the end.
+        // Not on the passive tree: it is sized to the window and has its own canvas edge.
+        let fade = self.pages.pob_view != BuildView::Tree;
+        let page = page
+            .when(fade, |d| d.pb(px(30.)))
+            .children(strip)
             .children(changes)
-            .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace))
+            .child(div().flex().items_start().gap(px(10.)).child(stats).child(workspace));
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .when(fade, |d| {
+                d.child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(gpui::rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
+                    gpui::linear_color_stop(rgb(theme::bg()), 1.),
+                )))
+            })
             .into_any_element()
     }
 
@@ -380,7 +400,21 @@ impl MainWindow {
         let (count, last) = s.pob_changes();
         if count == 0 {
             self.pages.pob_save_confirm = false;
-            return None;
+            // Changing an item by hand: where the changes will show, said before the first one.
+            return (self.pages.pob_view == BuildView::Hand).then(|| {
+                div()
+                    .id("pob-changes")
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(theme::border_hi()))
+                    .child(small(
+                        tr!("No changes yet: click a modifier to change it, or + on a tier in the pool. Each change shows here."),
+                        theme::faint(),
+                    ))
+            });
         }
         let last = last.unwrap_or_default();
         let busy = s.pob.busy || self.pages.pob_saving;
@@ -630,7 +664,9 @@ impl MainWindow {
             ))
             .child(div().pt(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("How to connect it")))
             .child(steps)
-            .child(div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Its folder")))
+            .child(
+                div().pt(px(8.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Already installed?")),
+            )
             .children(error.map(|(e, c)| text(e, c)))
             .child(
                 div()
@@ -996,7 +1032,7 @@ impl MainWindow {
                     .child(div().flex_1())
                     .child(link(
                         "pob-rescan",
-                        tr!("Refresh list"),
+                        tr!("Refresh builds"),
                         cx.listener(|this, _, _, cx| this.state.update(cx, |s, cx| s.pob_find(cx))),
                     )),
             )
@@ -1007,7 +1043,15 @@ impl MainWindow {
             })
             .when(builds.len() > 8, |d| d.child(filter_input))
             // A long list scrolls in its own box: the header, the filter and the import below stay in view.
-            .child(div().id("pob-builds-list").max_h(px(27. * rows as f32 - 1.)).overflow_y_scroll().child(list))
+            // A thin bar on its right says the list goes on.
+            .child(
+                div()
+                    .id("pob-builds-list")
+                    .max_h(px(27. * rows as f32 - 1.))
+                    .overflow_y_scroll()
+                    .when(more > 0, |d| d.border_r_2().border_color(rgb(theme::border_hi())))
+                    .child(list),
+            )
             .when(more > 0, |d| {
                 d.child(div().px(px(8.)).child(small(tr!("{} more: scroll or filter", more), theme::faint())))
             })
@@ -1119,7 +1163,7 @@ impl MainWindow {
                         if listing {
                             tr!("Listing…")
                         } else if list.is_some() {
-                            tr!("Refresh list")
+                            tr!("Refresh characters")
                         } else {
                             tr!("List my characters")
                         },
@@ -1138,7 +1182,7 @@ impl MainWindow {
         let filter_input = self.search_input("pob-skills", tr!("Filter skills…"), cx);
         let filter = self.query("pob-skills", cx).to_lowercase();
         let Some(summary) = self.state.read(cx).pob.summary.clone() else { return div() };
-        let groups: Vec<_> = summary.groups.iter().filter(|g| g.enabled).collect();
+        let groups = summary.listed_groups();
         let many = groups.len() > 12;
         let mut list = div()
             .id("pob-skill-menu")
@@ -1181,7 +1225,16 @@ impl MainWindow {
             );
             if g.skills.len() > 1 {
                 // A name the group has twice is told apart: "Living Lightning (attack)", "Living Lightning (spell)".
-                for (i, label) in g.skill_labels().into_iter().enumerate() {
+                // Parts of one name side by side ("Living Bolt (attack)", "Living Bolt (spell)"), names in the order
+                // they first come; each keeps its own number for the selection.
+                let mut labelled: Vec<(usize, String)> = g.skill_labels().into_iter().enumerate().collect();
+                let name_of = |l: &str| l.rsplit_once(" (").map_or(l, |(n, _)| n).to_string();
+                let first: Vec<String> = labelled.iter().map(|(_, l)| name_of(l)).collect();
+                labelled.sort_by_key(|(i, l)| {
+                    let name = name_of(l);
+                    (first.iter().position(|f| *f == name).unwrap_or(*i), *i)
+                });
+                for (i, label) in labelled {
                     let n = i as u32 + 1;
                     list = list.child(
                         menu_row(
@@ -1397,7 +1450,12 @@ impl MainWindow {
             "build-skills-edited" => Some("use"),
             _ => None,
         };
-        self.state.update(cx, |s, _| s.pob.skills.demo = demo);
+        self.state.update(cx, |s, _| {
+            s.pob.skills.demo = demo;
+            // These pages wait for Path of Building longer than the game's grace period: the status bar keeps
+            // telling the game as the quicker pages do ("in background"), not "not found".
+            s.game.last_seen = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+        });
         // The Passive tree tab: a notable next to the tree pointed at, or planned.
         let demo = match page {
             "build-tree-hover" => Some("hover"),

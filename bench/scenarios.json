@@ -26,6 +26,12 @@
    "note": "Runs page: campaign speed-run history and splits"
   },
   {
+   "id": "runs-history",
+   "group": "runs",
+   "demo": "page:runs-history",
+   "note": "Runs page with three finished runs (one the record) and a run paused in Act 3: the act table against the record, the chart and the past runs"
+  },
+  {
    "id": "maps",
    "group": "maps",
    "demo": "page:maps",
@@ -496,6 +502,13 @@
    "size": "1280x1200"
   },
   {
+   "id": "help-end",
+   "group": "help",
+   "demo": "page:help-end",
+   "note": "Help page scrolled to its end: what each page is for (a name opens the page), the links and the settings folder",
+   "size": "1280x1200"
+  },
+  {
    "id": "settings",
    "group": "settings",
    "demo": "page:settings",
@@ -556,6 +569,13 @@
    "group": "overlay-price",
    "demo": "price,q20",
    "note": "Price check with listing age, currency and 20% quality changed",
+   "wait": 8000
+  },
+  {
+   "id": "price-filters",
+   "group": "overlay-price",
+   "demo": "price,filters",
+   "note": "Price check with the toolbar's filters changed: the item's name clicked to search its base only (\"same base\" tag), the rarity icon on Rare, the Vaal Orb on \"not corrupted\" and the sellers on instant + online (not searched again yet)",
    "wait": 8000
   },
   {

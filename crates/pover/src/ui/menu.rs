@@ -35,8 +35,8 @@ impl Render for QuickMenu {
         let entries = s.menu_entries(kind);
         let title = match kind {
             MenuKind::Macros => tr!("Macros"),
-            MenuKind::Regex if s.config.regex.quick.only_favorites => tr!("Favorite searches"),
-            MenuKind::Regex => tr!("Searches"),
+            // The name its hotkey has in Settings and the guide ("the regex menu").
+            MenuKind::Regex => tr!("Regex menu"),
         };
         // The key that opens it, after its name: "Macros · F3".
         let key = match kind {
@@ -89,10 +89,12 @@ impl Render for QuickMenu {
                                 .text_color(rgb(theme::text()))
                                 .child(capitalized(&e.label)),
                         )
-                        // A search's text under its name, as code: two lines cut with "…", and all of it on the
-                        // one picked, wrapped where a search may break, to check before pasting.
+                        // A search's text under its name, as code: one line (a wrap at a space read as two terms),
+                        // cut with "…" and whole on hover; all of it on the one picked, wrapped where a search may
+                        // break, to check before pasting.
                         .when(kind == MenuKind::Regex, |d| {
                             let code = div()
+                                .id(("menu-code", i))
                                 .mt(px(2.))
                                 .px(px(4.))
                                 .py(px(1.))
@@ -104,78 +106,114 @@ impl Render for QuickMenu {
                             d.child(if selected {
                                 code.child(crate::ui::widgets::regex_text(&e.detail))
                             } else {
-                                code.overflow_hidden().line_clamp(2).text_ellipsis().child(e.detail.clone())
+                                // Cut by count, with "…": the column is a fixed width in a fixed-width font (GPUI's
+                                // own ellipsis measured no width here and left a bare "…", and without one the menu's
+                                // edge cut the text mid-term).
+                                code.overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .tooltip(crate::ui::widgets::tip(vec![e.detail.clone().into()]))
+                                    .child(cut_code(&e.detail))
                             })
                         }),
                 )
                 .child(match kind {
                     // The hideout has a key of its own, shown on its row: no need to open this menu for it.
+                    // Three fixed columns: the key chip (most rows have none), the command, left-aligned so every
+                    // command starts at the same place, and the Enter glyph.
                     MenuKind::Macros => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .when(!hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"), |d| {
-                            d.child(
-                                div()
-                                    .px(px(4.))
-                                    .rounded(px(3.))
-                                    .border_1()
-                                    .border_color(rgb(theme::border_hi()))
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(10.))
-                                    .text_color(rgb(theme::muted()))
-                                    .child(hideout.clone()),
-                            )
-                        })
+                        .child(div().w(px(34.)).flex_none().flex().justify_end().when(
+                            !hideout.is_empty() && e.detail.trim().eq_ignore_ascii_case("/hideout"),
+                            |d| {
+                                d.child(
+                                    div()
+                                        .px(px(4.))
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(rgb(theme::border_hi()))
+                                        .font_family(theme::FONT_MONO)
+                                        .text_size(px(10.))
+                                        .text_color(rgb(theme::muted()))
+                                        .child(hideout.clone()),
+                                )
+                            },
+                        ))
+                        // A fixed width: every command starts at the same place, with a key chip or without.
                         .child(
                             div()
+                                .w(px(112.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(11.))
-                                .text_color(rgb(theme::text()))
+                                // The picked row's command bright, the others a step back.
+                                .text_color(rgb(if selected { theme::text() } else { theme::muted() }))
                                 .child(e.detail.clone()),
                         )
                         .child(
-                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
-                                "↵"
-                            } else {
-                                ""
-                            }),
+                            // A fixed box: the glyph on the picked row doesn't push its command left.
+                            div()
+                                .w(px(14.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::accent()))
+                                .child(if selected { "↵" } else { "" }),
                         ),
-                    // How long the search is against the game's box (250): red when it doesn't fit. Then Enter on
-                    // the one picked.
+                    // How long the search is against the game's box (250), right-aligned: faint, amber once it
+                    // nears the limit, red when it doesn't fit. Then Enter on the one picked.
                     MenuKind::Regex => div()
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .child(
+                        .child({
+                            let n = e.detail.chars().count();
                             div()
+                                .w(px(44.))
+                                .flex()
+                                .justify_end()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(px(10.))
-                                .text_color(rgb(if e.detail.len() > 250 { theme::danger() } else { theme::faint() }))
-                                .child(format!("{}/250", e.detail.len())),
-                        )
+                                .text_color(rgb(match n {
+                                    n if n > 250 => theme::danger(),
+                                    n if n > 200 => theme::warn(),
+                                    _ => theme::faint(),
+                                }))
+                                .child(format!("{n}/250"))
+                        })
                         .child(
-                            div().w(px(12.)).text_size(px(12.)).text_color(rgb(theme::accent())).child(if selected {
-                                "↵"
-                            } else {
-                                ""
-                            }),
+                            // A fixed box: the glyph on the picked row doesn't push its command left.
+                            div()
+                                .w(px(14.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .text_size(px(12.))
+                                .text_color(rgb(theme::accent()))
+                                .child(if selected { "↵" } else { "" }),
                         ),
+                })
+                // A search cut on a row not picked: the whole of it on hover (↑↓ picks it, which wraps it too).
+                .when(kind == MenuKind::Regex && !selected, |d| {
+                    d.tooltip(crate::ui::widgets::tip(vec![e.detail.clone().into()]))
                 })
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.menu_pick(i, cx)))
         });
         let hint = match kind {
-            MenuKind::Macros => tr!("1-9 send · ↑↓ Enter · Esc close"),
-            MenuKind::Regex => tr!("1-9 paste · ↑↓ Enter · Esc close"),
+            MenuKind::Macros => tr!("1–9 send · ↑↓ Enter · Esc close"),
+            MenuKind::Regex => tr!("1–9 paste · ↑↓ Enter · Esc close"),
         };
         let goes_to = match kind {
             MenuKind::Macros => tr!("sends to chat"),
             MenuKind::Regex => tr!("pastes in the search box"),
         };
-        // A free number below the last search: how to fill it.
+        // Room below the last search: how to fill it.
         let empty_slot = (kind == MenuKind::Regex && entries.len() < 9).then(|| {
             let text = if s.config.regex.quick.only_favorites {
-                tr!("Star a search on the Regex page to add it here")
+                tr!("Add a search to the quick menu on the Regex page")
             } else {
                 tr!("Save a search on the Regex page to add it here")
             };
@@ -189,6 +227,7 @@ impl Render for QuickMenu {
                 .border_1()
                 .border_dashed()
                 .border_color(rgb(theme::border()))
+                // A "+", not a number: it is no search, and its number pastes nothing.
                 .child(
                     div()
                         .size(px(18.))
@@ -196,9 +235,9 @@ impl Render for QuickMenu {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(11.))
+                        .text_size(px(14.))
                         .text_color(rgb(theme::faint()))
-                        .child(format!("{}", entries.len() + 1)),
+                        .child("+"),
                 )
                 .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(text))
         });
@@ -287,10 +326,23 @@ impl Render for QuickMenu {
     }
 }
 
-/// A name with its first letter in capitals ("+ level of skills" → "+ Level of skills"), as the others are.
+/// A name with its first letter in capitals ("hideout" → "Hideout"), as the others are. A name that starts with a
+/// sign keeps the game's own case after it ("+ to Level of skills", as the game writes "+1 to Level of …").
+/// A search as one line of the quick menu: at most 32 characters (what the column holds in its code font), cut
+/// with "…" so a cut search never reads as complete.
+fn cut_code(text: &str) -> String {
+    const MAX: usize = 32;
+    if text.chars().count() <= MAX {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(MAX - 1).collect();
+    out.push('…');
+    out
+}
+
 fn capitalized(name: &str) -> String {
-    match name.char_indices().find(|(_, c)| c.is_alphabetic()) {
-        Some((i, c)) if c.is_lowercase() => format!("{}{}{}", &name[..i], c.to_uppercase(), &name[i + c.len_utf8()..]),
+    match name.chars().next() {
+        Some(c) if c.is_lowercase() => format!("{}{}", c.to_uppercase(), &name[c.len_utf8()..]),
         _ => name.to_string(),
     }
 }

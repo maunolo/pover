@@ -52,10 +52,17 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
   until Enter or ESC, then gives it back to the game). A fractured, desecrated or crafted line that can also roll
   as a normal modifier (not the Abyssal Lords' modifiers) is searched as that modifier of any type; click its tag
-  to search it only fractured (desecrated, crafted), only as a normal modifier, or of any type again. Pick the
-  rarity, the base or the whole category, how far below the item's rolls the filters start (at its exact values by
-  default; 5% to 30% below to find items with lower values, also in Settings), which listings show (instant buyout
-  by default; online sellers too, or anyone), and search again.
+  to search it only fractured (desecrated, crafted), only as a normal modifier, or of any type again. Pick how far
+  below the item's rolls the filters start (at its exact values by default; 5% to 30% below to find items with lower
+  values, also in Settings), and search again.
+- **The search's options**, all in one toolbar under the estimate (each with a tooltip; outlined in the accent when
+  set to other than the default): a gem icon for the rarity, in the game's colours (grey normal, blue magic, gold
+  rare, orange unique; an outline for any), a click for the next one; the **Vaal Orb** for corrupted items (grey:
+  either, ringed red: only corrupted, struck through: only not corrupted); then short chips for the sellers
+  (instant buyout by default; online sellers too, in person, or anyone), the listing age, the currency asked for,
+  20% quality and the item's states (mirrored, sanctified...). **Click the item's name** to search its base only
+  (a "same base" tag says so) or, again, any base of its kind; on a unique, a click searches any item on its base
+  (its rarity can then change), and another the unique again.
 - **The lines your build uses**: with a build picked on the Build page, a rare or magic piece of equipment starts
   with the modifiers that matter to that build, marked ⚔, and the others off. Path of Building weighs each line
   alone on a blank item of that base, in the slot it fits, as its own trade search does (DPS, and half as much

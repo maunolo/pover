@@ -14,7 +14,7 @@ use pover_core::tr;
 use crate::overlay::{self, Slot};
 use crate::state::Pover;
 use crate::theme;
-use crate::ui::widgets::{check_line, highlighted, icon_button, kind_tag, level_color, reward_chip, title_target};
+use crate::ui::widgets::{check_line, icon_button, kind_tag, level_color, reward_chip, title_target};
 
 pub struct Hud {
     slot: Slot,
@@ -82,15 +82,25 @@ impl Render for Hud {
                         .gap(sz(6.))
                         .overflow_hidden()
                         .window_control_area(WindowControlArea::Drag)
-                        .child(div().text_color(rgb(theme::faint())).text_size(sz(11.)).child("⋮⋮"))
+                        // The handle in the muted grey (faint, it was all but invisible: nothing said the HUD can be
+                        // moved); it and the act never shrink, a long area name is cut instead.
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgb(theme::mix(theme::muted(), theme::text(), 0.45)))
+                                .text_size(sz(12.5))
+                                .font_weight(FontWeight::BOLD)
+                                .child("⋮⋮"),
+                        )
                         .children(act.map(|a| {
                             div()
+                                .flex_none()
                                 .text_size(sz(12.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(theme::text()))
                                 .child(tr!("Act {}", a))
                         }))
-                        .child(div().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
+                        .child(div().min_w(px(0.)).truncate().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
                             format!("· {area_name}")
                         } else {
                             area_name
@@ -98,7 +108,7 @@ impl Render for Hud {
                 )
                 .child(
                     // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
-                    div().font_family(theme::FONT_MONO).text_size(sz(10.)).text_color(rgb(theme::faint())).child({
+                    div().font_family(theme::FONT_MONO).text_size(sz(10.5)).text_color(rgb(theme::muted())).child({
                         let act_now = view.current.map(|st| st.act);
                         let in_act: Vec<usize> = view
                             .steps
@@ -133,7 +143,32 @@ impl Render for Hud {
         let mut body = div().px(sz(10.)).py(sz(8.)).flex().flex_col().gap(sz(4.));
         match view.current {
             Some(step) if !view.finished => {
-                let range = title_target(&step.title, step.target.as_deref());
+                // As on the Campaign page: a boss's name only (not its article), bold, in a pale tint of the BOSS
+                // tag's red; a place in a travel step's title stays plain. The accent means a link or a button.
+                let range = title_target(&step.title, step.target.as_deref())
+                    .filter(|_| step.kind == pover_core::data::StepKind::Boss)
+                    .map(|r| {
+                        let part = &step.title[r.clone()];
+                        let skip = ["o ", "a ", "os ", "as ", "the ", "The "]
+                            .iter()
+                            .find(|a| part.starts_with(**a))
+                            .map_or(0, |a| a.len());
+                        if skip < r.len() { r.start + skip..r.end } else { r }
+                    });
+                // "Defeat the Bloated Miller", as the Campaign page words it (the same length: the boss's range holds).
+                let shown = crate::ui::main_window::running_text(&step.title);
+                let title = gpui::StyledText::new(gpui::SharedString::from(shown)).with_highlights(
+                    range.filter(|r| r.end <= step.title.len() && r.start < r.end).map(|r| {
+                        (
+                            r,
+                            gpui::HighlightStyle {
+                                color: Some(rgb(theme::mix(theme::text(), theme::danger(), 0.35)).into()),
+                                font_weight: Some(FontWeight::BOLD),
+                                ..Default::default()
+                            },
+                        )
+                    }),
+                );
                 body = body.child(
                     div().flex().items_start().gap(sz(6.)).child(kind_tag(&step.kind).flex_none().mt(sz(1.))).child(
                         div()
@@ -142,21 +177,48 @@ impl Render for Hud {
                             .line_height(sz(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::text()))
-                            .child(highlighted(&step.title, range)),
+                            .child(title),
                     ),
                 );
                 let line = |text: String, color: u32| {
                     div().text_size(sz(12.)).line_height(sz(16.)).text_color(rgb(color)).child(text)
                 };
                 // The character well past the step's area (a guide left behind, a new character on an old run):
-                // say so, and how to catch up.
-                let area_top =
-                    s.data.area(&step.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32);
-                if let (Some(c), Some(top)) = (level.char_level, area_top)
+                // say so, and one click to the first step whose area fits the character.
+                let top_of = |st: &pover_core::data::Step| {
+                    s.data.area(&st.area).and_then(|a| a.level_max.or(a.level_min)).map(|l| l.ceil() as u32)
+                };
+                if let (Some(c), Some(top)) = (level.char_level, top_of(step))
                     && c >= top + 6
                 {
-                    body = body
-                        .child(line(tr!("Level {}: this step is for level {} · › to catch up", c, top), theme::warn()));
+                    let fits = view.steps.iter().skip(view.index + 1).find(|st| {
+                        top_of(st).is_some_and(|t| pover_core::level::LevelInfo::new(Some(c), Some(t)).diff.is_some_and(|d| d < 3 + c as i32 / 16))
+                    });
+                    body = body.child(line(tr!("You're level {}, this step is for level {}.", c, top), theme::warn()));
+                    if let Some(to) = fits {
+                        let (id, state) = (to.id.clone(), self.state.clone());
+                        // Its own size, not the HUD's width: a button, not a banner.
+                        body = body.child(div().flex().child(
+                            div()
+                                .id("hud-jump")
+                                .flex()
+                                .items_center()
+                                .gap(sz(6.))
+                                .px(sz(8.))
+                                .py(sz(3.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(rgba(theme::with_alpha(theme::accent(), 0.6)))
+                                .bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
+                                .text_size(sz(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::accent()))
+                                .cursor_pointer()
+                                .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.2))))
+                                .child(tr!("Jump to my level (Act {})", to.act))
+                                .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx))),
+                        ));
+                    }
                 }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.
                 let check = |id: (&'static str, usize), key: String, text: String, color: u32| {
@@ -268,7 +330,8 @@ impl Render for Hud {
             .border_color(rgb(theme::border()))
             .font_family(theme::FONT_MONO)
             .text_size(sz(12.))
-            .when(show_timer, |d| {
+            // A timer not started has no time to show: its state says it once, at the right.
+            .when(show_timer && status != TimerStatus::Idle, |d| {
                 let running = status == TimerStatus::Running;
                 d.child(
                     div()
@@ -281,7 +344,7 @@ impl Render for Hud {
                         div()
                             .flex()
                             .gap(sz(4.))
-                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::faint())).child(tr!("Act")))
+                            .child(div().font_family(theme::FONT_UI).text_color(rgb(theme::muted())).child(tr!("Act")))
                             .child(
                                 div()
                                     .text_color(rgb(theme::muted()))
@@ -293,13 +356,17 @@ impl Render for Hud {
             .when(level.char_level.is_some(), |d| {
                 let c = level.char_level.unwrap_or(0);
                 // The gap in words ("1 over": you're a level above the area), coloured as the Campaign page's verdict.
+                // Over the area is a pacing hint for a speedrun (the area gives less than the next one would), not
+                // an experience penalty: said as what to do.
                 let text = match (level.area_level, level.diff) {
-                    (Some(a), Some(d)) if d > 0 => tr!("Lv. {} · area {} · {} over", c, a, d),
-                    (Some(a), Some(d)) if d < 0 => tr!("Lv. {} · area {} · {} under", c, a, -d),
-                    (Some(a), _) => tr!("Lv. {} · area {}", c, a),
-                    (None, _) => tr!("Lv. {}", c),
+                    // As the Campaign page says it ("Ahead: move on").
+                    (Some(a), Some(d)) if d > 0 => tr!("Level {} · area {} · {}", c, a, level.state_label()),
+                    (Some(a), Some(d)) if d < 0 => tr!("Level {} · area {} · {} under", c, a, -d),
+                    (Some(a), _) => tr!("Level {} · area {}", c, a),
+                    (None, _) => tr!("Level {}", c),
                 };
-                d.child(div().text_color(rgb(level_color(&level.state))).child(text))
+                // Words in the UI font (the timer's figures stay monospaced): the line fits the HUD's width.
+                d.child(div().font_family(theme::FONT_UI).text_color(rgb(level_color(&level.state))).child(text))
             })
             .child(div().flex_1())
             .when(show_timer, |d| {
@@ -308,7 +375,7 @@ impl Render for Hud {
                     (TimerStatus::Paused, Some(r)) => Some((r.label().to_string(), theme::warn())),
                     (TimerStatus::Paused, None) => Some((tr!("Paused").into(), theme::warn())),
                     (TimerStatus::Finished, _) => Some((tr!("Finished").into(), theme::accent())),
-                    (TimerStatus::Idle, _) => Some((tr!("Not started").into(), theme::faint())),
+                    (TimerStatus::Idle, _) => Some((format!("⏱ {}", tr!("Not started")), theme::muted())),
                 };
                 // A status in words, not a button: it can't be clicked.
                 d.children(

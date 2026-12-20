@@ -3,7 +3,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement,
     Styled, div, px, rgb, rgba,
 };
 use pover_core::price_log::PriceRecord;
@@ -14,7 +15,7 @@ use crate::state::now_ms;
 use crate::theme;
 use crate::ui::item::rarity_color;
 use crate::ui::main_window::MainWindow;
-use crate::ui::widgets::{button, chip, choice, link, panel, section_title};
+use crate::ui::widgets::{button, chip, choice, panel, section_title, tip};
 use crate::win32::shell::local_time;
 use crate::win32::window::open_external;
 
@@ -80,7 +81,7 @@ pub(crate) fn month_name(m: u32) -> &'static str {
 
 /// A line searched, its bounds written as the price check shows them: "+42% to Critical Damage Bonus  min 38"
 /// rather than "(38+)".
-fn searched_line(line: &str) -> Div {
+fn searched_line(line: &str, width: f32) -> Div {
     let split = line.trim_end().strip_suffix(')').and_then(|l| {
         let at = l.rfind(" (")?;
         let inner = &l[at + 2..];
@@ -99,14 +100,34 @@ fn searched_line(line: &str) -> Div {
     });
     match split {
         // The text in a column of its own, so every bound starts at the same x.
-        Some((text, bound)) => div()
-            .flex()
-            .items_baseline()
-            .gap(px(8.))
-            .child(small(text, theme::text()).w(px(420.)).flex_none())
-            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::accent())).child(bound)),
+        Some((text, bound)) => {
+            div().flex().items_baseline().gap(px(8.)).child(small(text, theme::text()).w(px(width)).flex_none()).child(
+                // A value, not a link: in the text colour (the accent is for actions).
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::text()))
+                    .child(bound),
+            )
+        }
         None => small(line.to_string(), theme::text()),
     }
+}
+
+/// The width of the lines' column: the longest line's (about 6 px a character at this size), so each bound sits
+/// close after its line.
+fn lines_width(lines: &[String]) -> f32 {
+    let longest = lines.iter().map(|l| l.rfind(" (").map_or(l.len(), |at| at)).max().unwrap_or(0);
+    (longest as f32 * 5.6 + 12.).clamp(160., 460.)
+}
+
+/// When a check ran, as the day headers say days: "Friday, 18 December, 13:43" (the year when it isn't this one).
+fn checked_at(ms: u64, now: u64) -> String {
+    let Some((y, m, d, h, mi)) = local_time(ms) else { return String::new() };
+    let date = tr!("{}, {} {}", weekday_name(weekday(y.into(), m.into(), d.into())), d, month_name(m.into()));
+    let year = (local_time(now).map(|t| t.0) != Some(y)).then(|| format!(" {y}")).unwrap_or_default();
+    format!("{date}{year}, {h:02}:{mi:02}")
 }
 
 fn clock(ms: u64) -> String {
@@ -157,16 +178,27 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(tr!("Price checks")))
-            // How many are kept, and the most there can be: the oldest go past it.
+            // How many there are, and how many are kept at most (the oldest go past it).
             .when(total > 0, |d| {
-                d.child(chip(tr!("{} of {} kept", total, pover_core::price_log::KEEP), theme::muted()))
+                d.child(chip(
+                    if total == 1 {
+                        tr!("1 check · the last {} are kept", pover_core::price_log::KEEP)
+                    } else {
+                        tr!("{} checks · the last {} are kept", total, pover_core::price_log::KEEP)
+                    },
+                    theme::muted(),
+                ))
             })
             .child(div().flex_1())
             .when(total > 0, |d| {
                 d.child(
                     button(
                         "history-clear",
-                        if clear_armed { tr!("Clear every check? Click again") } else { tr!("Clear all") },
+                        if clear_armed {
+                            tr!("Delete all {} checks? Click again", total)
+                        } else {
+                            tr!("Clear all").to_string()
+                        },
                         cx.listener(move |this, _, _, cx| {
                             if this.confirmed("history-clear", cx) {
                                 this.pages.history_open.clear();
@@ -174,9 +206,15 @@ impl MainWindow {
                             }
                         }),
                     )
-                    // A danger action: red text, a red frame once armed.
+                    // Small, with its words in the danger colour like "Delete this check" (it can't be taken back);
+                    // the question it asks once more gets the danger border too.
+                    .text_size(px(11.))
                     .text_color(rgb(theme::danger()))
-                    .when(clear_armed, |b| b.border_color(rgb(theme::danger()))),
+                    .when(clear_armed, |b| b.text_color(rgb(theme::danger())).border_color(rgb(theme::danger())))
+                    .tooltip(tip(vec![
+                        tr!("Deletes every price check kept here").into(),
+                        tr!("Asks once more before it deletes.").into(),
+                    ])),
                 )
             });
         let page = page.child(header);
@@ -266,18 +304,18 @@ impl MainWindow {
             about.push(r.item_class.clone());
         }
         if let Some(l) = r.item_level {
-            about.push(format!("iLvl {l}"));
+            // As the game writes it.
+            about.push(tr!("Item Level {}", l));
         }
         // The league only when it isn't the one played now (Standard, another league): then it stands out, as a tag.
         let other_league = (!r.league.is_empty() && r.league != league).then(|| r.league.clone());
         let mut facts: Vec<Div> = Vec::new();
-        // A bulk check prices one of the currency: "each" says so, first; then the stack copied, and its worth.
-        if r.bulk && r.value.is_some() {
-            facts.push(small(tr!("each"), theme::muted()));
-            if let (Some(n), Some(total)) = (r.stack, r.stack_total()) {
-                facts.push(small(tr!("×{} = {} total", n, total), theme::text()));
-            }
-        }
+        // A bulk check prices one of the currency ("each", beside the price); under it, on a line of its own, the
+        // stack copied and its worth, so the facts after it keep to one line.
+        let stack_line = (r.bulk && r.value.is_some())
+            .then(|| r.stack.zip(r.stack_total()))
+            .flatten()
+            .map(|(n, total)| small(tr!("×{} = {} total", n, total), theme::muted()));
         if let Some(range) = r.range_label() {
             facts.push(small(range, theme::muted()));
         }
@@ -303,13 +341,32 @@ impl MainWindow {
             facts.push(small(text, theme::faint()));
         }
         let mut facts_row = div().flex().flex_wrap().items_center().gap(px(6.));
+        // Each "·" goes with the fact after it: a wrapped line starts with "· 37 offers", never ends on a lone "·".
         for (n, f) in facts.into_iter().enumerate() {
-            if n > 0 {
-                facts_row = facts_row.child(small("·", theme::faint()));
-            }
-            facts_row = facts_row.child(f);
+            facts_row = facts_row.child(if n > 0 {
+                div().flex().items_center().gap(px(6.)).child(small("·", theme::faint())).child(f)
+            } else {
+                f
+            });
         }
         let value_color = if r.value.is_some() { theme::gold() } else { theme::faint() };
+        // The first two lines searched, their text only ("+42% to Critical Damage Bonus"), then how many more. A
+        // unique is found by its name: that comes first.
+        let mut searched: Vec<String> = Vec::new();
+        if r.rarity == "Unique" && !r.name.is_empty() && r.name != r.base {
+            searched.push(tr!("By name: {}", r.name));
+        }
+        let mut all_lines: Vec<SharedString> = Vec::new();
+        if !r.bulk {
+            let texts: Vec<&str> = r.lines.iter().map(|l| l.rfind(" (").map_or(l.as_str(), |at| &l[..at])).collect();
+            all_lines = r.lines.iter().map(|l| SharedString::from(l.clone())).collect();
+            searched.extend(texts.iter().take(2).map(|t| t.to_string()));
+            if texts.len() > 2 {
+                if let Some(last) = searched.last_mut() {
+                    *last = tr!("{} · +{} more", last, texts.len() - 2);
+                }
+            }
+        }
         let url = r.url.clone();
         let del = st.clone();
         // Delete sits in the opened row, away from the row's link and chevron, and asks once more: a check
@@ -366,7 +423,8 @@ impl MainWindow {
             )
             .child(
                 div()
-                    .flex_1()
+                    .w(px(300.))
+                    .flex_none()
                     .min_w(px(0.))
                     .flex()
                     .flex_col()
@@ -376,15 +434,37 @@ impl MainWindow {
                     // listed", "private league") as a quiet tag.
                     .child(if r.value.is_some() {
                         div()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(value_color))
-                            .child(r.value_label())
+                            .flex()
+                            .items_baseline()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(value_color))
+                                    .child(r.value_label()),
+                            )
+                            .when(r.bulk, |d| d.child(small(tr!("each"), theme::muted())))
                     } else {
                         chip(r.value_label(), theme::muted())
                     })
+                    .children(stack_line)
                     .child(facts_row),
+            )
+            // What was searched, in short (its first lines, without their bounds): two checks of the same base read
+            // apart without opening them. The whole list is in the opened row.
+            .child(
+                div()
+                    .id(ElementId::Name(format!("hist-lines-{id}").into()))
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(1.))
+                    .children(searched.into_iter().map(|l| small(l, theme::muted()).truncate()))
+                    // Every line searched on hover (the "+N more" ones too), as the opened row lists them.
+                    .when(all_lines.len() > 2, |d| d.tooltip(tip(all_lines.clone()))),
             )
             .child(
                 div()
@@ -392,7 +472,17 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(2.))
-                    .child(link(("hist-site", id as usize), tr!("Trade site ↗"), move |_, _, _| open_external(&url)))
+                    // Quiet: the prices are what this page is read for; the link lights up under the mouse.
+                    .child(
+                        div()
+                            .id(("hist-site", id as usize))
+                            .text_size(px(12.))
+                            .text_color(rgb(theme::muted()))
+                            .cursor_pointer()
+                            .hover(|d| d.text_color(rgb(theme::accent())).underline())
+                            .child(tr!("Trade site ↗"))
+                            .on_click(move |_, _, _| open_external(&url)),
+                    ),
             )
             .child(
                 div()
@@ -418,14 +508,28 @@ impl MainWindow {
             .overflow_hidden()
             .child(summary);
         if open {
+            // The lines under a header naming their two columns: the item's line, and what the search asked of it.
+            let width = lines_width(&r.lines);
+            let bounded = !r.bulk && r.lines.iter().any(|l| l.trim_end().ends_with(')'));
             let lines = if r.lines.is_empty() {
                 vec![small(tr!("Searched by base and rarity only."), theme::muted())]
             } else {
-                r.lines.iter().map(|l| searched_line(l)).collect()
+                r.lines.iter().map(|l| searched_line(l, width)).collect()
+            };
+            let lines_head = if bounded {
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(8.))
+                    .pt(px(4.))
+                    .child(small(tr!("Lines searched"), theme::faint()).w(px(width)).flex_none())
+                    .child(small(tr!("Searched for"), theme::faint()))
+            } else {
+                small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()).pt(px(4.))
             };
             // What the search was: its lines (the item's roll, then the bound asked for), the settings it ran with,
             // and where and when. (The row has the estimate and the trade site link already.)
-            let mut search = vec![tr!("Checked {}", crate::win32::shell::date_time(r.at))];
+            let mut search = vec![tr!("Checked {}", checked_at(r.at, now_ms()))];
             if !r.league.is_empty() {
                 search.push(tr!("in {}", r.league));
             }
@@ -448,11 +552,11 @@ impl MainWindow {
                     .pt(px(2.))
                     .border_t_1()
                     .border_color(rgb(theme::border()))
-                    .child(small(if r.bulk { tr!("Exchange") } else { tr!("Lines searched") }, theme::faint()).pt(px(4.)))
+                    .child(lines_head)
                     .children(lines)
                     .when(!r.bulk && r.lines.iter().any(|l| l.ends_with("+)")), |d| {
                         d.child(small(
-                            tr!("Each line is the item's own roll, then the minimum this search asked for."),
+                            tr!("Each line shows the item's own roll; after it, the minimum this search asked for."),
                             theme::faint(),
                         ))
                     })
@@ -466,16 +570,27 @@ impl MainWindow {
                             .gap(px(8.))
                             .pt(px(2.))
                             .child(small(search.join(" · "), theme::muted()).flex_1())
-                            .child(div().text_color(rgb(theme::danger())).child(link(
-                                ("hist-del", id as usize),
-                                if del_armed { tr!("Delete? Click again") } else { tr!("Delete this check") },
-                                cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    if this.confirmed(&del_key, cx) {
-                                        del.update(cx, |s, cx| s.delete_price_record(id, cx));
-                                    }
-                                }),
-                            ))),
+                            // In the danger colour: it can't be taken back.
+                            .child(
+                                div()
+                                    .id(("hist-del", id as usize))
+                                    .flex_none()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(theme::danger()))
+                                    .cursor_pointer()
+                                    .hover(|d| d.underline())
+                                    .child(if del_armed {
+                                        tr!("Delete? Click again")
+                                    } else {
+                                        tr!("Delete this check")
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if this.confirmed(&del_key, cx) {
+                                            del.update(cx, |s, cx| s.delete_price_record(id, cx));
+                                        }
+                                    })),
+                            ),
                     ),
             );
         }

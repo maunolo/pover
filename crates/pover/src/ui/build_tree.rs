@@ -358,6 +358,9 @@ struct Scene {
     refund: bool,
     found: HashSet<u32>,
     class: Option<String>,
+    /// The other classes' start rings drawn too (the Build page's whole tree); the guide's small tree shows only
+    /// the player's, the one its legend names.
+    other_starts: bool,
     /// PoB's pictures read so far.
     art: Arc<Art>,
 }
@@ -562,6 +565,13 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                     radius_px(n.kind, place.zoom)
                 };
                 let origin = point(at.x - line.width / 2., at.y + px(r + 3.));
+                // A name the canvas's edge would cut ("Dis…") isn't drawn: whole names only.
+                if origin.x - px(3.) < b.left()
+                    || origin.x + line.width + px(3.) > b.right()
+                    || origin.y + px(14.) > b.bottom()
+                {
+                    continue;
+                }
                 window.paint_quad(fill(
                     Bounds::new(point(origin.x - px(3.), origin.y), gpui::size(line.width + px(6.), px(14.))),
                     rgba(theme::with_alpha(BACKDROP, 0.82)),
@@ -605,6 +615,9 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
     match n.kind {
         NodeKind::Class => {
             let here = scene.class.as_ref().is_some_and(|c| n.classes.contains(c));
+            if !here && !scene.other_starts {
+                return;
+            }
             let color = if here { theme::with_alpha(OWN, 0.7) } else { theme::with_alpha(IDLE_RING, 0.6) };
             window.paint_quad(ring_at(r, 2., color));
             return;
@@ -690,7 +703,10 @@ impl MainWindow {
                 .px(px(6.))
                 .py(px(3.))
                 .rounded(px(6.))
-                .bg(rgba(theme::with_alpha(theme::panel(), 0.85)))
+                // Solid: the faded nodes under it don't show through.
+                .bg(rgb(theme::panel()))
+                .border_1()
+                .border_color(rgb(theme::border()))
                 .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child(label.to_string()))
         };
         let options = div()
@@ -781,6 +797,7 @@ impl MainWindow {
             refund,
             found: found.clone(),
             class: now.state.class.clone(),
+            other_starts: true,
             art: art.clone(),
         };
         let v = &self.pages.pob_tree;
@@ -829,7 +846,8 @@ impl MainWindow {
         // Spent against what a level 100 character gets: the limits are the endgame's, not the build's level's,
         // so they read "max" ("Points 20 (max 123)") rather than "20/123", which looks like a level-35 build had them.
         let max = |n: i64| tr!("max {}", n);
-        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, max(p.max));
+        // Said in words for the main points: the max is a level 100 character's, whatever the build's level.
+        let mut tally = format!("{} {} ({})", tr!("Points"), p.used, tr!("max {} at level 100", p.max));
         if p.set_max > 0 || p.set1 > 0 || p.set2 > 0 || p.set3 > 0 {
             // Set III's only when the build has it.
             let sets = if p.set3 > 0 || summary.weapon_sets >= 3 { 3 } else { 2 };
@@ -1127,6 +1145,24 @@ impl MainWindow {
             None if !allocated && path.is_empty() && l != Look::Granted => None,
             None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::warn()))),
             Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::danger()))),
+            Some(Ok(t)) if [
+                (t.compare.boss.before.dps(), t.compare.boss.after.dps()),
+                (t.compare.map.before.dps(), t.compare.map.after.dps()),
+                (t.compare.boss.before.get("TotalEHP"), t.compare.boss.after.get("TotalEHP")),
+            ]
+            .into_iter()
+            .all(|(b, a)| change(b, a).0 == "0%") =>
+            {
+                // Nothing moves: one line, as the changes bar says it, not three "0%" tiles.
+                Some(
+                    div()
+                        .px(px(10.))
+                        .py(px(6.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
+                        .child(small(tr!("No change to boss DPS, map DPS or effective HP"), theme::faint())),
+                )
+            }
             Some(Ok(t)) => {
                 let c = &t.compare;
                 let cell = |label: String, (v, color): (String, u32), first: bool| {
@@ -1380,6 +1416,9 @@ impl MainWindow {
         h: f32,
         cx: &mut Context<Self>,
     ) -> Div {
+        // The buttons sit on a strip under the drawing (over it they hid passives): the drawing gives up its height.
+        const STRIP: f32 = 34.;
+        let h = (h - STRIP).max(80.);
         let v = &mut self.pages.guide.tree;
         v.size = (w, h);
         v.shown = Some((drawing.clone(), now.clone(), !art.is_empty()));
@@ -1408,6 +1447,7 @@ impl MainWindow {
             refund: false,
             found: v.picked.into_iter().collect(),
             class: now.state.class.clone(),
+            other_starts: false,
             art: art.clone(),
         };
         let cell = v.bounds.clone();
@@ -1445,17 +1485,11 @@ impl MainWindow {
         };
         let buttons = div()
             .id("guide-tree-buttons")
-            .absolute()
-            .right(px(6.))
-            .bottom(px(6.))
+            .h(px(STRIP))
             .flex()
+            .items_center()
+            .justify_end()
             .gap(px(4.))
-            // On a strip of their own: no passive shows between the buttons.
-            .p(px(3.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(rgb(theme::border()))
-            .bg(rgb(theme::panel()))
             .child(button("guide-tree-in", "+", tr!("Closer").into(), |v| v.zoom(1.5, None)))
             .child(button("guide-tree-out", "−", tr!("Further").into(), |v| v.zoom(1. / 1.5, None)))
             .child(button("guide-tree-new", "◎", tr!("This step's passives").into(), |v| v.show(Frame::Planned)))
@@ -1535,9 +1569,8 @@ impl MainWindow {
                 }
             }))
             .child(canvas)
-            .children(tooltip)
-            .child(buttons);
-        div().w(px(w)).child(body)
+            .children(tooltip);
+        div().w(px(w)).flex().flex_col().child(body).child(buttons)
     }
 }
 

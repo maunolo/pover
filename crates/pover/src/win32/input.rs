@@ -69,28 +69,39 @@ fn release_modifiers(held: Option<&Accelerator>) {
     }
 }
 
-/// Omnikey: ONE Ctrl+Alt+C to copy the item under the cursor (advanced text). Blocks for ~120 ms:
+/// Omnikey and price check: ONE Ctrl+Alt+C to copy the item under the cursor (advanced text). Blocks for ~120 ms:
 /// call it off the UI thread. The release is spaced out because the game sometimes ignores an instant release.
+///
+/// Ctrl and Alt the player is still holding (the hotkey's own, Ctrl+Alt+D or Alt+E) are left alone: pressing and
+/// releasing them here told Windows they were up while the player held them, so the next press of the hotkey's key
+/// (another item, the modifiers still held) reached the game as a bare D or E and the check did nothing. Shift is
+/// let go (Ctrl+Alt+Shift+C is not the game's copy).
 pub fn send_advanced_copy() {
-    down(VK_CONTROL);
-    sleep(Duration::from_millis(8));
-    down(VK_MENU);
-    sleep(Duration::from_millis(8));
+    let held_ctrl = is_key_down(VK_CONTROL);
+    let held_alt = is_key_down(VK_MENU);
+    if is_key_down(VK_SHIFT) {
+        up(VK_SHIFT);
+    }
+    if !held_ctrl {
+        down(VK_CONTROL);
+        sleep(Duration::from_millis(8));
+    }
+    if !held_alt {
+        down(VK_MENU);
+        sleep(Duration::from_millis(8));
+    }
     down(b'C' as u32);
     sleep(Duration::from_millis(12));
     up(b'C' as u32);
     sleep(Duration::from_millis(20));
-    up(VK_MENU);
-    sleep(Duration::from_millis(10));
-    up(VK_CONTROL);
-    sleep(Duration::from_millis(50));
-    // Safety net: release again if the player is not holding them.
-    if !is_key_down(VK_MENU) {
+    if !held_alt {
         up(VK_MENU);
+        sleep(Duration::from_millis(10));
     }
-    if !is_key_down(VK_CONTROL) {
+    if !held_ctrl {
         up(VK_CONTROL);
     }
+    log::debug!("copy keys sent (Ctrl held: {held_ctrl}, Alt held: {held_alt})");
 }
 
 /// Chat macro: Enter, Ctrl+V, Enter. Opens the chat, pastes the command we put in the clipboard and sends it.

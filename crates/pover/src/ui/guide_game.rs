@@ -25,11 +25,11 @@ use crate::ui::guide_step::{
 };
 use crate::ui::inventory::art;
 use crate::ui::main_window::{MainWindow, flip};
-use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, segmented, toggle};
+use crate::ui::widgets::{OnClick, button, choice, icon_button, section_title, segmented, toggle, toggle_idle};
 
 const CARD_W: f32 = 440.;
 /// The compact card's width: narrower, its skills a line each.
-const CARD_W_COMPACT: f32 = 380.;
+const CARD_W_COMPACT: f32 = 400.;
 const NOTICE_W: f32 = 470.;
 /// The most lines of the author's note on the card.
 const CARD_NOTE_LINES: usize = 6;
@@ -75,7 +75,7 @@ fn step_arrow(glyph: &'static str) -> Div {
 }
 
 /// The new gems a line per skill, its new supports after it ("Lightning Spear + Chain I"), so each support is seen
-/// with the skill it goes in; a skill that isn't new is named plainly.
+/// with the skill it goes in; a skill that isn't new is named in words after them ("Chain I → on Lightning Spear").
 fn new_gem_lines(step: &Step, gems: &[String], pics: &Pics) -> Div {
     let is_new = |n: &str| gems.iter().any(|g| g == n);
     let mut out = div().flex().flex_col().gap(px(4.));
@@ -87,30 +87,25 @@ fn new_gem_lines(step: &Step, gems: &[String], pics: &Pics) -> Div {
             continue;
         }
         let mut line = chips().items_center();
-        match all.iter().find(|x| !x.support) {
-            Some(skill) if is_new(&skill.name) => line = line.child(gem_chip(&skill.name, false, false, pics)),
-            Some(skill) => {
-                line = line.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .child(gem_icon(&skill.name, 16., pics))
-                        .child(small(skill.name.clone(), theme::muted())),
-                )
-            }
-            None => {}
+        let skill = all.iter().find(|x| !x.support);
+        // Only what's new as a chip: a skill already used is named after its new supports, in words ("Chain I → on
+        // Lightning Spear"); a dimmed chip of it in the NEW row read as a new gem, disabled.
+        let new_skill = skill.filter(|x| is_new(&x.name));
+        if let Some(skill) = new_skill {
+            line = line.child(gem_chip(&skill.name, false, false, pics));
         }
-        let has_skill = all.iter().any(|x| !x.support);
         for x in fresh.iter().filter(|x| x.support) {
             line = line.child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(5.))
-                    .when(has_skill, |d| d.child(small("+", theme::faint())))
+                    .when(new_skill.is_some(), |d| d.child(small("+", theme::faint())))
                     .child(gem_chip(&x.name, false, false, pics)),
             );
+        }
+        if let Some(skill) = skill.filter(|_| new_skill.is_none()) {
+            line = line.child(small(tr!("→ on {}", skill.name), theme::muted()));
         }
         placed.extend(fresh.iter().map(|x| x.name.as_str()));
         out = out.child(line);
@@ -148,7 +143,7 @@ fn key_stats(mods: &[String]) -> Vec<&'static str> {
                 tr!("added damage")
             })
         } else if l.contains("increased physical damage") {
-            Some(tr!("% physical"))
+            Some(tr!("increased physical damage"))
         } else if l.contains("level of all") {
             Some(tr!("skill levels"))
         } else if l.contains("attack speed") {
@@ -214,16 +209,19 @@ fn gem_chip(name: &str, fresh: bool, gone: bool, pics: &Pics) -> Div {
         } else {
             theme::with_alpha(theme::border_hi(), 1.)
         }))
-        .bg(rgba(if fresh { theme::with_alpha(theme::good(), 0.06) } else { theme::with_alpha(theme::panel_hi(), 1.) }))
-        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.6)))
-        // A gem leaving: a grey minus before its name, as on the Guide page (nothing dangerous, nothing to click).
+        .when(gone, |d| d.border_dashed())
+        .bg(rgba(if fresh {
+            theme::with_alpha(theme::good(), 0.06)
+        } else if gone {
+            theme::with_alpha(theme::panel(), 1.)
+        } else {
+            theme::with_alpha(theme::panel_hi(), 1.)
+        }))
+        // A gem leaving: a neutral dashed outline and a "−" before its name, in full contrast (it's what the player
+        // acts on); red stays for what can't be undone.
         .when(gone, |d| d.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child("−")))
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(rgb(if gone { theme::muted() } else { theme::text() }))
-                .child(name.to_string()),
-        )
+        .child(gem_icon(name, 16., pics).when(gone, |d| d.opacity(0.75)))
+        .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(name.to_string()))
         .when(fresh, |d| d.child(new_tag()))
 }
 
@@ -306,7 +304,7 @@ fn labeled(label: &str, body: impl IntoElement) -> Div {
 /// The labels' column, wide enough for the longest label in the language shown (a section title runs about 8 px a
 /// letter), so a long one doesn't break in two.
 fn label_w() -> f32 {
-    [tr!("Take out"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Stop using")]
+    [tr!("Also"), tr!("Note"), tr!("Passives"), tr!("Gear"), tr!("Next"), tr!("NEW"), tr!("Stop using")]
         .iter()
         .map(|t| t.chars().count() as f32 * 8.)
         .fold(64., f32::max)
@@ -498,8 +496,21 @@ fn step_card(
         }
         let supports: Vec<_> = gems.iter().filter(|x| x.support).collect();
         let only_supports = supports.len() == gems.len();
+        let all = supports.len();
         let supports: Vec<_> =
             if compact { supports.into_iter().filter(|x| is_new(&x.name)).collect() } else { supports };
+        // Compact: the supports left out are counted, so the line doesn't read as the skill dropping them.
+        let hidden = all - supports.len();
+        // Said one way on every row, as supports: "+1 support" after the new ones named, "2 supports" alone.
+        let left_out = (compact && hidden > 0).then(|| {
+            if !supports.is_empty() {
+                if hidden == 1 { tr!("+1 support").to_string() } else { tr!("+{} supports", hidden).to_string() }
+            } else if hidden == 1 {
+                tr!("1 support").to_string()
+            } else {
+                tr!("{} supports", hidden).to_string()
+            }
+        });
         let mut block = div().flex().flex_col().gap(px(5.));
         for (k, gem) in gems.iter().filter(|x| !x.support).enumerate() {
             let size = if compact { 18. } else { 22. };
@@ -518,23 +529,32 @@ fn step_card(
                             .items_center()
                             .gap(px(6.))
                             .child(
+                                // The skill's name stays whole on the compact line; its supports give way instead.
                                 div()
-                                    .flex_shrink()
-                                    .min_w(px(40.))
-                                    .truncate()
+                                    .when(inline, |d| d.flex_none())
+                                    .when(!inline, |d| d.flex_shrink().min_w(px(40.)).truncate())
                                     .text_size(px(if compact { 12.5 } else { 13. }))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(gem.name.clone()),
                             )
                             .when(is_new(&gem.name), |d| d.child(new_tag()))
-                            // Compact: the new supports on the skill's line, "+ Chain I".
+                            // Compact: the new supports on the skill's line, "+ Chain I", each with the same NEW tag
+                            // as a new skill: one marker for a new gem.
                             .when(inline, |d| {
                                 d.children(supports.iter().map(|x| {
                                     div()
-                                        .flex_none()
+                                        .flex_shrink()
+                                        .min_w(px(0.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.))
                                         .text_size(px(11.5))
-                                        .text_color(rgb(theme::good()))
-                                        .child(format!("+ {}", x.name))
+                                        .text_color(rgb(theme::muted()))
+                                        .child(div().min_w(px(0.)).truncate().child(format!("+ {}", x.name)))
+                                        .child(div().flex_none().child(new_tag()))
+                                }))
+                                .children(left_out.clone().map(|t| {
+                                    div().flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t)
                                 }))
                             }),
                     )
@@ -572,14 +592,8 @@ fn step_card(
         .child(header)
         .child(bar);
     if step.skills.iter().any(|g| g.enabled && g.gems.iter().any(|x| x.enabled)) {
-        // Named as on the Guide page, "lv" said once to be the gem's level (not one to reach).
-        let title = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(section_title(tr!("Skill gems")))
-            .child(div().flex_1())
-            .child(small(tr!("lv = gem level"), theme::faint()));
+        // Named as on the Guide page; "lv 11" beside a gem reads as its level, as in Path of Building.
+        let title = div().flex().items_center().gap(px(8.)).child(section_title(tr!("Skill gems")));
         card =
             card.child(section().flex().flex_col().gap(px(if compact { 5. } else { 7. })).child(title).child(skills));
     }
@@ -588,7 +602,7 @@ fn step_card(
         for n in &ch.gone_gems {
             row = row.child(gem_chip(n, false, true, pics));
         }
-        card = card.child(section().child(labeled(tr!("Take out"), row)));
+        card = card.child(section().child(labeled(tr!("Stop using"), row)));
     }
     let note = step_note(g, i);
     if !compact && !note.is_empty() {
@@ -620,26 +634,35 @@ fn step_card(
     if let Some(line) = passives_line(g, i, p) {
         card = card.child(section().child(labeled(tr!("Passives"), line)));
     }
-    let items = new_items(g, i);
+    // The pieces the guide names: a slot it leaves to any item has nothing to look for.
+    let items: Vec<_> = new_items(g, i).into_iter().filter(|it| !it.name.is_empty() || !it.base.is_empty()).collect();
     if !items.is_empty() {
         let mut row = chips();
         for it in items {
             row = row.child(item_chip(it, pics));
         }
         card = card.child(section().child(labeled(tr!("Gear"), row)));
+    } else if !compact {
+        // Said too when there is none: the card covers gems, passives and gear, as the Guide page does.
+        card = card.child(section().child(labeled(
+            tr!("Gear"),
+            div().pt(px(3.)).child(small(tr!("No new gear at this step"), theme::faint())),
+        )));
     }
     // The next step: what comes and when, its gems; compact leaves out the counts.
     if let Some(next) = steps.get(i + 1) {
         let nch = bg::changes(Some(step), next);
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
-                Some(count((s - l) as usize, tr!("1 level to go"), tr!("{} levels to go", s - l)))
+                Some(count((s - l) as usize, tr!("1 level away"), tr!("{} levels away", s - l)))
             }
             _ => None,
         };
         // Spaced apart, no dots: a wrapped line never ends with one.
         let mut what = div().flex().flex_wrap().items_center().gap_x(px(10.)).gap_y(px(3.)).text_size(px(12.));
-        for name in nch.new_gems.iter().take(3) {
+        // A single gem past the third is named, not "+1 more": it fits where the count would be.
+        let shown = if nch.new_gems.len() == 4 { 4 } else { 3 };
+        for name in nch.new_gems.iter().take(shown) {
             what = what.child(
                 div()
                     .flex()
@@ -650,8 +673,8 @@ fn step_card(
                     .child(name.clone()),
             );
         }
-        if nch.new_gems.len() > 3 {
-            what = what.child(small(tr!("+{} more", nch.new_gems.len() - 3), theme::faint()));
+        if nch.new_gems.len() > shown {
+            what = what.child(small(tr!("+{} more", nch.new_gems.len() - shown), theme::faint()));
         }
         // The counts on a line of their own, under the gems (never one alone on a wrapped line).
         let mut counts = Vec::new();
@@ -660,7 +683,7 @@ fn step_card(
         }
         if !nch.items.is_empty() {
             let n = nch.items.len();
-            counts.push(count(n, tr!("1 item"), tr!("{} items", n)));
+            counts.push(count(n, tr!("1 new item"), tr!("{} new items", n)));
         }
         let counts = (!counts.is_empty()).then(|| small(counts.join(" · "), theme::muted()));
         let title = match next.start() {
@@ -794,10 +817,11 @@ pub(crate) fn notice_view(
             step_sub(g, i),
         ),
         NoticeKind::Area { area_level } => (
-            tr!("This area reaches your next build step · area level {}", area_level),
+            // Short, read mid-fight: the area's level, then the step ahead.
+            tr!("Area level {} · next build step ahead", area_level),
             match (start, level) {
                 (Some(s), Some(l)) => {
-                    small(format!("{} · {}", g.name, tr!("It starts at level {}: you're {}", s, l)), theme::faint())
+                    small(format!("{} · {}", g.name, tr!("step starts at {}, you're {}", s, l)), theme::faint())
                 }
                 _ => step_sub(g, i),
             },
@@ -865,36 +889,48 @@ pub(crate) fn notice_view(
             }
         }
     }
-    if let Some(line) = passives_line(g, i, p) {
-        rows = rows.child(labeled(tr!("Passives"), line));
+    // The gems are what to act on now; the rest of the step in one line, whole on the card (the key below).
+    let mut also = Vec::new();
+    match p {
+        Some(p) if p.points + p.ascendancy > 0 => also.push(points_text(p)),
+        Some(_) => {}
+        None => {
+            let n = ch.new_nodes.len();
+            if n > 0 {
+                also.push(count(n, tr!("+1 passive"), tr!("+{} passives", n)));
+            }
+        }
     }
     if kind == NoticeKind::Level {
-        let items = new_items(g, i);
-        if !items.is_empty() {
-            let mut row = chips();
-            for it in items {
-                row = row.child(item_chip(it, pics));
-            }
-            rows = rows.child(labeled(tr!("Gear"), row));
+        let n = new_items(g, i).len();
+        if n > 0 {
+            // Worded as the Guide page and the step card count it.
+            also.push(count(n, tr!("1 new item"), tr!("{} new items", n)));
         }
-        let lines: Vec<_> = step_note(g, i).into_iter().filter(|l| !l.is_blank()).collect();
-        if let Some(first) = lines.first() {
-            // The rest of the note is on the card: say so, a line left out could be the one that matters.
-            let more = lines.len() - 1;
+    }
+    if !also.is_empty() {
+        rows = rows.child(labeled(
+            tr!("Also"),
+            div().pt(px(3.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(also.join(" · ")),
+        ));
+    }
+    // The author's note's first line itself (a heading skipped), ending in "…" when there's more: "the author's
+    // note" only said there was one, a key press away.
+    if kind == NoticeKind::Level {
+        let lines = step_note(g, i);
+        let mut said = lines.iter().filter(|l| !l.is_blank() && !l.heading);
+        if let Some(first) = said.next() {
+            let more = said.next().is_some();
+            let text = first.text().trim().trim_start_matches(['-', '•', '*']).trim().to_string();
             rows = rows.child(labeled(
                 tr!("Note"),
                 div()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(px(12.)).line_height(px(18.)).line_clamp(2).child(first.text()))
-                    .when(more > 0, |d| {
-                        let text = if more == 1 {
-                            tr!("+1 more line on the card").to_string()
-                        } else {
-                            tr!("+{} more lines on the card", more)
-                        };
-                        d.child(small(text, theme::accent_hi()))
-                    }),
+                    .pt(px(3.))
+                    .min_w(px(0.))
+                    .line_clamp(2)
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::text()))
+                    .child(if more { format!("{text} …") } else { text }),
             ));
         }
     }
@@ -930,7 +966,10 @@ pub(crate) fn notice_view(
         .child(div().px(px(12.)).pt(px(11.)).pb(px(9.)).child(header))
         .child(div().px(px(12.)).pb(px(10.)).child(rows))
         .child(footer)
-        .child(div().h(px(3.)).children(left.map(|f| div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgb(color)))))
+        // The time left before it closes on its own: thin and dim, so it never reads as a level bar.
+        .child(div().h(px(2.)).children(left.map(|f| {
+            div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgba(theme::with_alpha(color, 0.45)))
+        })))
 }
 
 /// The step's card over the game.
@@ -1029,19 +1068,24 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     let g = s.guide_followed()?;
     let i = s.guide_step_now()?;
     let step = g.steps.get(i)?;
-    // What comes next and when ("next at 33 · Chain I, Fangs of Frost +2"); the step's own name only at the last.
+    // What comes next and when ("next step at level 33 (2 levels) · 4 new gems"); the step's own name only at the
+    // last. A count, never names: the names cut off mid-word on the narrow HUD, and the card (a click) lists them.
     let next = bg::next_step(&g.steps, i).map(|n| {
-        let gems = bg::changes(Some(step), &g.steps[n]).new_gems;
-        let mut what = gems.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
-        if gems.len() > 2 {
-            what = format!("{what} {}", tr!("+{} more", gems.len() - 2));
-        }
+        let gems = bg::changes(Some(step), &g.steps[n]).new_gems.len();
+        let what = match gems {
+            0 => String::new(),
+            n => count(n, tr!("1 new gem"), tr!("{} new gems", n)),
+        };
         (g.steps[n].start(), what)
     });
     let sz = |v: f32| px(v * k);
     let state = state.clone();
+    // When, in the step's level and in levels from the character's ("next step at level 33 (2 levels)").
     let lead = match &next {
-        Some((Some(l), _)) => tr!("next at {}", l),
+        Some((Some(l), _)) => match s.game.char_level.filter(|c| c < l) {
+            Some(c) => tr!("next step at level {} ({})", l, count((l - c) as usize, tr!("1 level"), tr!("{} levels", l - c))),
+            None => tr!("next step at level {}", l),
+        },
         Some((None, _)) => tr!("next: {}", bg::short_title(&g.steps[bg::next_step(&g.steps, i)?].title)),
         None => bg::short_title(&step.title),
     };
@@ -1278,15 +1322,23 @@ impl MainWindow {
                     .flex_wrap()
                     .items_center()
                     .gap(px(10.))
-                    .child(div().when(!hud_on, |d| d.opacity(0.5)).child(toggle(
+                    .child(toggle_idle(
                         "bg-hud",
                         tr!("Show the build's step on the HUD"),
                         c.hud_line,
+                        !hud_on,
                         flip(&st, |c| &mut c.build_guide.hud_line),
-                    )))
+                    ))
                     .when(!hud_on, |d| {
                         let on = st.clone();
-                        d.child(small(tr!("The Campaign HUD is off"), theme::warn())).child(crate::ui::widgets::link(
+                        // The switch keeps its setting while the HUD is off: said in words, so "on" can't read as
+                        // "showing now".
+                        let why = if c.hud_line {
+                            tr!("Kept on: it shows once the Campaign HUD is on")
+                        } else {
+                            tr!("The Campaign HUD is off")
+                        };
+                        d.child(small(why, theme::warn())).child(crate::ui::widgets::link(
                             "bg-hud-on",
                             tr!("Turn it on"),
                             move |_, _, cx| {

@@ -61,6 +61,24 @@ fn values(divine: f64, rates: Option<Rates>, unit: u8) -> (String, Option<String
     }
 }
 
+/// A category name in sentence case, as the app's other labels ("Soul cores", "Forgemarks & Bloodmarks"). The game's
+/// own item names keep their capital, as in game.
+fn sentence_case(label: &str) -> String {
+    const NAMES: [&str; 2] = ["Bloodmarks", "Forgemarks"];
+    label
+        .split(' ')
+        .enumerate()
+        .map(|(i, w)| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) if i > 0 && !NAMES.contains(&w) => f.to_lowercase().chain(c).collect(),
+                _ => w.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Category chip for the player's starred items.
 pub(crate) const FAVORITES: &str = "favorites";
 
@@ -83,9 +101,7 @@ fn shown_items<'a>(m: &'a Market, query: &str, cat: &str, favorites: &[String], 
     // By value or change, the items too thinly traded to trust go under the others (still in their order): one
     // trade at 95 div is no reason to top the list. Sorted by what's traded, they fall last anyway.
     match sort {
-        EcoSort::Value => {
-            items.sort_by(|a, b| few_trades(a).cmp(&few_trades(b)).then(b.divine.total_cmp(&a.divine)))
-        }
+        EcoSort::Value => items.sort_by(|a, b| few_trades(a).cmp(&few_trades(b)).then(b.divine.total_cmp(&a.divine))),
         EcoSort::Change => items.sort_by(|a, b| {
             few_trades(a).cmp(&few_trades(b)).then(b.change.unwrap_or(0.0).total_cmp(&a.change.unwrap_or(0.0)))
         }),
@@ -118,13 +134,24 @@ fn bars(values: &[f64], width: f32, height: f32, color: u32) -> Div {
     chart
 }
 
-/// Like [`format_number`], with two significant digits under 0.01 (a chaos orb in divine orbs).
+/// Like [`format_amount`] (thousands grouped, as in the table), with two significant digits under 0.01 (a chaos
+/// orb in divine orbs).
 fn amount_label(v: f64) -> String {
     if v > 0.0 && v < 0.01 {
         let digits = (-v.log10()).ceil() as usize + 1;
         format!("{v:.digits$}")
     } else {
-        format_number(v)
+        format_amount(v)
+    }
+}
+
+/// A rate with its hundredths up to 100 ("11.03"): the figures beside it are worked out from it, so a reader who
+/// divides one by the other gets the same answer (246 / 11.03 = 22.3, not 246 / 11 = 22.4).
+fn rate_label(v: f64) -> String {
+    if v.abs() < 100.0 {
+        format!("{v:.2}").trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        format_amount(v)
     }
 }
 
@@ -232,12 +259,12 @@ fn detail(item: &NinjaItem, market: &Market, rates: Option<Rates>, league_slug: 
                 .child(value_label(item.divine, rates)),
         );
     if let Some(r) = rates {
-        let mut worth = vec![format!("{} div", format_number(item.divine))];
+        let mut worth = vec![format!("{} div", format_amount(item.divine))];
         if r.exalted > 0.0 && item.id != "exalted" {
-            worth.push(format!("{} ex", format_number(item.divine * r.exalted)));
+            worth.push(format!("{} ex", format_amount(item.divine * r.exalted)));
         }
         if r.chaos > 0.0 && item.id != "chaos" {
-            worth.push(format!("{} chaos", format_number(item.divine * r.chaos)));
+            worth.push(format!("{} chaos", format_amount(item.divine * r.chaos)));
         }
         card = card.child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(worth.join(" · ")));
         if item.divine > 0.0 && item.divine < 1.0 {
@@ -314,7 +341,8 @@ impl MainWindow {
     pub(crate) fn economy_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let search = self.search_input("economy", tr!("Search an item (e.g. divine, soul core, omen)"), cx);
         let query = self.query("economy", cx).trim().to_lowercase();
-        let amount_input = self.search_input("eco-amount", "1", cx);
+        // Empty, it converts 10: "1 Divine Orb" is already the first exchange rate beside it.
+        let amount_input = self.search_input("eco-amount", "10", cx);
         let typed_amount = self.query("eco-amount", cx);
         // Pictures of the rows and the base currencies, by name: the exchange's (poe.ninja's items are the
         // exchange's), else poe.ninja's own.
@@ -360,13 +388,21 @@ impl MainWindow {
         let cat = self.pages.eco_cat.clone();
 
         // ---- header
-        let updated = match m.loaded_at() {
+        // When the prices are from, as a time of day; amber once older than the half-hour refresh.
+        let (updated, stale) = match m.loaded_at() {
             Some(t) => {
-                let mins = t.elapsed().as_secs() / 60;
-                if mins == 0 { tr!("updated just now").to_string() } else { tr!("updated {} min ago", mins) }
+                let age = t.elapsed();
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as u64);
+                let at = now.saturating_sub(age.as_millis() as u64);
+                let clock = crate::win32::shell::local_time(at)
+                    .map(|(_, _, _, h, mi)| format!("{h:02}:{mi:02}"))
+                    .unwrap_or_default();
+                (tr!("updated {} · refreshed every 30 minutes", clock), age.as_secs() > 30 * 60)
             }
-            None if !m.tables_loading.is_empty() => tr!("loading…").to_string(),
-            None => String::new(),
+            None if !m.tables_loading.is_empty() => (tr!("loading…").to_string(), false),
+            None => (String::new(), false),
         };
         let refresh = st.clone();
         let header = div()
@@ -374,12 +410,12 @@ impl MainWindow {
             .items_center()
             .gap(px(8.))
             .child(title)
-            .child(chip(league.clone(), theme::info()))
+            .child(chip(league.clone(), theme::muted()))
             .child(
                 div()
                     .flex_1()
                     .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .text_color(rgb(if stale { theme::warn() } else { theme::faint() }))
                     .child(format!("poe.ninja · {updated}")),
             )
             .child(link("eco-ninja", "poe.ninja ↗", |_, _, _| open_external("https://poe.ninja/poe2/economy")))
@@ -413,12 +449,12 @@ impl MainWindow {
             line
         };
         let rate_cards = rates.filter(|r| r.exalted > 0.0).map(|r| {
-            let mut divine = vec![format!("{} ex", format_number(r.exalted))];
+            let mut divine = vec![format!("{} ex", format_amount(r.exalted))];
             if r.chaos > 0.0 {
-                divine.push(format!("{} chaos", format_number(r.chaos)));
+                divine.push(format!("{} chaos", format_amount(r.chaos)));
             }
             div().flex().flex_col().gap(px(6.)).child(rate_line("Divine Orb", divine)).when(r.chaos > 0.0, |d| {
-                d.child(rate_line("Chaos Orb", vec![format!("{} ex", format_number(r.exalted / r.chaos))]))
+                d.child(rate_line("Chaos Orb", vec![format!("{} ex", rate_label(r.exalted / r.chaos))]))
             })
         });
 
@@ -438,11 +474,12 @@ impl MainWindow {
         };
         // The last group is the league mechanics' items (Delirium, Breach, Expedition…): "Mechanics", not "League"
         // (which would read as a league picker under the league's chip). Favorites sit beside the search box.
-        let group_names = [tr!("Currency"), tr!("Socketables"), tr!("Gems"), tr!("Mechanics")];
+        let group_names = [tr!("General"), tr!("Socketables"), tr!("Gems"), tr!("Mechanics")];
         let mut grouped: [Vec<gpui::AnyElement>; 4] = Default::default();
         for (kind, label) in m.ninja_categories() {
             let loading = m.tables_loading.contains(&kind);
-            let text = if loading { format!("{label} …") } else { label.clone() };
+            let label = sentence_case(&label);
+            let text = if loading { format!("{label} …") } else { label };
             let g = group_of(&kind);
             grouped[g].push(
                 choice(ElementId::Name(format!("eco-c-{kind}").into()), text, cat == kind, {
@@ -457,23 +494,17 @@ impl MainWindow {
                 .into_any_element(),
             );
         }
-        // The first group starts the line unlabelled: its first chip already says "Currency".
+        // Every group with its label, the first one too ("General": currency, fragments, essences, omens).
         let cats = grouped.into_iter().zip(group_names).enumerate().filter(|(_, (c, _))| !c.is_empty()).map(
-            |(g, (chips, name))| {
+            |(_, (chips, name))| {
                 div()
                     .flex()
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .when(g > 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(10.))
-                                .text_color(rgb(theme::faint()))
-                                .mr(px(2.))
-                                .child(name.to_uppercase()),
-                        )
-                    })
+                    .child(
+                        div().text_size(px(10.)).text_color(rgb(theme::faint())).mr(px(2.)).child(name.to_uppercase()),
+                    )
                     .children(chips)
             },
         );
@@ -484,12 +515,14 @@ impl MainWindow {
 
         // ---- converter: an amount of one currency (or of the picked item) in the others
         let unit = self.pages.eco_unit.clone();
+        // The currencies at the rates as shown beside it ("246 ex"), so 10 div reads 2,460 ex, not 2,459.
+        let shown = |v: f64| format_amount(v).replace(',', "").parse::<f64>().ok().filter(|s| *s > 0.0).unwrap_or(v);
         let per_divine = |id: &str| -> Option<f64> {
             let r = rates.filter(|r| r.exalted > 0.0)?;
             match id {
                 "divine" => Some(1.0),
-                "exalted" => Some(1.0 / r.exalted),
-                "chaos" => (r.chaos > 0.0).then(|| 1.0 / r.chaos),
+                "exalted" => Some(1.0 / shown(r.exalted)),
+                "chaos" => (r.chaos > 0.0).then(|| 1.0 / shown(r.chaos)),
                 other => m.ninja_item(other).map(|i| i.divine).filter(|v| *v > 0.0),
             }
         };
@@ -504,12 +537,14 @@ impl MainWindow {
             }
         }
         let typed = typed_amount.trim().replace(',', ".");
-        let amount =
-            if typed.is_empty() { Some(1.0) } else { typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0) };
+        let amount = if typed.is_empty() {
+            Some(10.0)
+        } else {
+            typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a >= 0.0)
+        };
         // 1 Divine Orb is already said on the left: the answer waits for an amount, another unit or an item.
         let asked = !typed.is_empty() && typed != "1" || unit != "divine" || picked.is_some();
         let (answer, answer_color) = match (amount, per_divine(&unit)) {
-            _ if !asked => (String::new(), theme::faint()),
             (None, _) => (tr!("Type a number, like 2.5").to_string(), theme::warn()),
             (_, None) if rates.is_none() => (tr!("Loading prices…").to_string(), theme::muted()),
             (_, None) => (tr!("poe.ninja has no price for it.").to_string(), theme::faint()),
@@ -567,8 +602,9 @@ impl MainWindow {
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
-                    // Read in order: what is typed above, "=", then the answer.
-                    .when(asked, |d| d.child(
+                    // Read in order: what is typed above, "=", then the answer (1 Divine Orb before anything is
+                    // typed, so the box shows what it does).
+                    .child(
                         div()
                             .w(px(70.))
                             .flex_none()
@@ -578,34 +614,23 @@ impl MainWindow {
                             .text_size(px(13.))
                             .text_color(rgb(theme::faint()))
                             .child("="),
-                    ))
-                    .when(asked, |d| {
-                        d.child(
-                            div()
-                                .font_family(theme::FONT_MONO)
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(answer_color))
-                                .child(answer),
-                        )
-                    })
-                    .when(!asked, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::faint()))
-                                .child(tr!("Type an amount, pick a currency, or click an item in the table")),
-                        )
-                    })
-                    .when(picked.is_none() && asked, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(theme::faint()))
-                                .child(tr!("or click an item in the table")),
-                        )
-                    }),
-            );
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(answer_color))
+                            .child(answer),
+                    ),
+            )
+            .when(picked.is_none(), |d| {
+                d.child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(if asked {
+                    tr!("or click an item in the table")
+                } else {
+                    tr!("Type an amount, pick a currency, or click an item in the table")
+                }))
+            });
         let strip = panel().child(
             div()
                 .flex()
@@ -653,8 +678,9 @@ impl MainWindow {
             .child(div().w(px(18.)))
             .child(div().w(px(22.)))
             .child(div().flex_1().text_color(rgb(theme::faint())).child(tr!("Item")))
-            .child(div().w(px(60.)).flex_none())
-            .child(sort_head("eco-s-change", tr!("7 days"), EcoSort::Change, 64., cx))
+            // The trend's own header over the trend; the sortable change beside it says what it is.
+            .child(div().w(px(60.)).flex_none().flex().justify_center().text_color(rgb(theme::faint())).child(tr!("7 days")))
+            .child(sort_head("eco-s-change", tr!("% change"), EcoSort::Change, 64., cx))
             .child(
                 div()
                     .id("eco-s-volume-tip")
@@ -672,7 +698,8 @@ impl MainWindow {
                     _ => tr!("In ex / div"),
                 },
             ))
-            .child(div().w(px(58.)).flex_none());
+            // The rows open their history: said in the header, not only on a row's hover.
+            .child(div().w(px(58.)).flex_none().flex().justify_end().text_color(rgb(theme::faint())).child(tr!("History")));
         let value_unit = VALUE_UNIT.with(|v| v.get());
         let rows: Vec<_> = items
             .iter()
@@ -723,17 +750,31 @@ impl MainWindow {
                     )
                     // Too few trades to draw a trend: a dashed baseline, not a flat block of bars.
                     .child(if few {
-                        div().w(px(60.)).h(px(16.)).flex().items_end().child(
-                            div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
-                        ).into_any_element()
+                        div()
+                            .w(px(60.))
+                            .h(px(16.))
+                            .flex()
+                            .items_end()
+                            .child(
+                                div().w_full().h(px(8.)).border_b_1().border_dashed().border_color(rgb(theme::faint())),
+                            )
+                            .into_any_element()
                     } else {
                         // Faded: under 100 traded, said on hover and in the line under the table.
-                        div().id(("eco-spark", i)).child(spark_bars(&item.spark, 60., 16., trend)).when(low, |d| {
-                            d.opacity(0.45).tooltip(tip(vec![
-                                tr!("Low volume").into(),
-                                tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
-                            ]))
-                        }).into_any_element()
+                        div()
+                            .id(("eco-spark", i))
+                            .child(spark_bars(&item.spark, 60., 16., trend))
+                            .when(low, |d| {
+                                d.opacity(0.45).tooltip(tip(vec![
+                                    tr!("Low volume").into(),
+                                    tr!(
+                                        "Only {} traded: a big change can be a few trades, not the market.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
+                                ]))
+                            })
+                            .into_any_element()
                     })
                     .child(
                         div()
@@ -743,26 +784,43 @@ impl MainWindow {
                             .flex()
                             .justify_end()
                             .text_size(px(if few { 11. } else { 12. }))
-                            .text_color(rgb(color))
-                            .when(low, |d| d.opacity(0.55))
+                            // Few traded: the change in grey, not green or red (it may be a handful of trades).
+                            .text_color(rgb(if low { theme::muted() } else { color }))
                             .child(change)
                             .when(low, |d| {
                                 d.tooltip(tip(vec![
                                     tr!("Low volume").into(),
-                                    tr!("Only {} traded: a big change can be a few trades, not the market.", format_amount(count.unwrap_or_default().round())).into(),
+                                    tr!(
+                                        "Only {} traded: a big change can be a few trades, not the market.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
                                 ]))
                             }),
                     )
                     .child(
                         div()
+                            .id(("eco-traded", i))
                             .w(px(70.))
                             .flex_none()
                             .flex()
                             .justify_end()
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.))
-                            .text_color(rgb(theme::faint()))
+                            .when(low, |d| {
+                                d.tooltip(tip(vec![
+                                    tr!("Low volume").into(),
+                                    tr!(
+                                        "Only {} traded: the price may be off, a few trades can move it.",
+                                        format_amount(count.unwrap_or_default().round())
+                                    )
+                                    .into(),
+                                ]))
+                            })
+                            // Under 100 traded: the count itself in the warning colour, with a mark.
+                            .text_color(rgb(if low { theme::warn() } else { theme::faint() }))
                             .child(match count {
+                                Some(n) if low => format!("⚠ {}", format_amount(n.round())),
                                 Some(n) => format_amount(n.round()),
                                 None => "—".to_string(),
                             }),
@@ -801,11 +859,15 @@ impl MainWindow {
                             .justify_end()
                             .gap(px(3.))
                             .text_size(px(11.))
+                            // A quiet "›" on every row, so the column under its header is never blank; the word
+                            // and the accent only on the row under the mouse (and the one open), where a link on
+                            // every row was noise.
                             .text_color(rgb(if on { theme::accent() } else { theme::faint() }))
+                            .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
                             .child(
                                 div()
-                                    .when(!on, |d| d.invisible())
-                                    .group_hover("eco-row", |d| d.visible())
+                                    .text_color(if on { rgb(theme::accent()) } else { rgba(0) })
+                                    .group_hover("eco-row", |d| d.text_color(rgb(theme::accent())))
                                     .child(tr!("History")),
                             )
                             .child(div().text_size(px(13.)).child("›")),
@@ -840,66 +902,91 @@ impl MainWindow {
         } else if cat == FAVORITES {
             tr!("Favorites").to_string()
         } else {
-            m.category_label(&cat).to_string()
+            sentence_case(&m.category_label(&cat))
         };
         let unit_toggle = div().flex().gap(px(4.)).children(
             [(1u8, tr!("ex")), (2, tr!("div")), (0, tr!("Mixed"))].into_iter().map(|(u, label)| {
-                choice(("eco-vu", u as usize), label, value_unit == u, cx.listener(move |_, _, _, cx| {
-                    VALUE_UNIT.with(|v| v.set(u));
-                    cx.notify();
-                }))
+                choice(
+                    ("eco-vu", u as usize),
+                    label,
+                    value_unit == u,
+                    cx.listener(move |_, _, _, cx| {
+                        VALUE_UNIT.with(|v| v.set(u));
+                        cx.notify();
+                    }),
+                )
                 .when(u == 0, |d| {
-                    d.tooltip(tip(vec![tr!("Each row in its clearest unit: divine orbs from 1 up, exalted orbs below.").into()]))
+                    d.tooltip(tip(vec![
+                        tr!("Each row in its clearest unit: divine orbs from 1 up, exalted orbs below.").into(),
+                    ]))
                 })
             }),
         );
         let shown_count = if rows.len() == 1 { tr!("1 item").to_string() } else { tr!("{} items", rows.len()) };
-        let table =
-            panel()
-                .flex_1()
-                .min_w(px(0.))
-                .h_full()
-                .gap(px(0.))
-                .child(
+        // More rows than the card shows at the window's usual size.
+        let many = rows.len() > 12;
+        let table = panel()
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
+            .gap(px(0.))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .px(px(6.))
+                    .pb(px(4.))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count.clone()))
+                    .child(div().flex_1())
+                    .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
+                    .child(unit_toggle),
+            )
+            .child(head)
+            .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
+            .child(
+                // The rows scroll under a thin shadow at the bottom edge ("more below"): not a fade, which is how a
+                // row with few trades looks.
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .child(
+                        div()
+                            .id("eco-rows")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .flex()
+                            .flex_col()
+                            .pb(px(18.))
+                            .children(rows)
+                            .children(empty.map(|(text, color)| {
+                                div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
+                            })),
+                    )
+                    // The last rows fade into the card, solid over the lowest part: a row cut at the edge is
+                    // hidden rather than shown in half (its icon's top peeked out over the hint).
+                    .child(div().absolute().left_0().right_0().bottom_0().h(px(40.)).bg(gpui::linear_gradient(
+                        180.,
+                        gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.)), 0.),
+                        gpui::linear_color_stop(rgb(theme::panel()), 0.65),
+                    ))),
+            )
+            // Said in words too, on its own line under a rule, once the list is longer than the card shows.
+            .when(many, |d| {
+                d.child(
                     div()
+                        .pt(px(3.))
+                        .border_t_1()
+                        .border_color(rgb(theme::border()))
                         .flex()
-                        .items_baseline()
-                        .gap(px(6.))
-                        .px(px(6.))
-                        .pb(px(4.))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(shown_label))
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(shown_count))
-                        .child(div().flex_1())
-                        .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("Values in")))
-                        .child(unit_toggle),
+                        .justify_center()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::faint()))
+                        .child(tr!("↓ Scroll for more · {}", shown_count)),
                 )
-                .child(head)
-                .child(div().h(px(1.)).mb(px(2.)).bg(rgb(theme::border())))
-                .child(
-                    // The rows scroll under a fade at the bottom edge: a row cut there reads as "more below".
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_h(px(0.))
-                        .child(
-                            div()
-                                .id("eco-rows")
-                                .size_full()
-                                .overflow_y_scroll()
-                                .flex()
-                                .flex_col()
-                                .pb(px(18.))
-                                .children(rows)
-                                .children(empty.map(|(text, color)| {
-                                    div().py(px(8.)).text_size(px(12.)).text_color(rgb(color)).child(text)
-                                })),
-                        )
-                        .child(div().absolute().left_0().right_0().bottom_0().h(px(26.)).bg(gpui::linear_gradient(
-                            180.,
-                            gpui::linear_color_stop(rgba(theme::with_alpha(theme::panel(), 0.0)), 0.),
-                            gpui::linear_color_stop(rgb(theme::panel()), 1.),
-                        ))),
-                );
+            });
 
         page.child(header)
             .child(strip)
@@ -910,9 +997,9 @@ impl MainWindow {
             ))
             .child(div().text_size(px(11.)).text_color(rgb(theme::faint())).child(SharedString::from(
                 if VALUE_UNIT.with(|v| v.get()) == 0 {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Values under 1 divine are shown in exalted orbs. A faded trend: under 100 traded, so a few trades can move it.")
+                    tr!("Values under 1 divine are shown in exalted orbs. A faded trend and ⚠: under 100 traded, so a few trades can move it.")
                 } else {
-                    tr!("Prices from poe.ninja, refreshed every 30 minutes. Click a row for its history. A faded trend: under 100 traded, so a few trades can move it.")
+                    tr!("Click a row for its price history. A faded trend and ⚠: under 100 traded, so a few trades can move it.")
                 },
             )))
     }

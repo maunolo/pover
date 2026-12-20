@@ -14,7 +14,7 @@ use gpui::{
     ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, div, img, px,
     rgb, rgba,
 };
-use pover_core::build_guide::notes::{self, NoteLine};
+use pover_core::build_guide::notes::{self, NoteLine, Run};
 use pover_core::build_guide::{self as bg, Guide, Rarity, Site, Step, StepGem, StepItem, StepTree};
 use pover_core::inventory::{self, HEIGHT, Layout, Place, WIDTH};
 use pover_core::pob::{ItemLine, NodeKind, TreeState, WornItem};
@@ -36,7 +36,7 @@ pub(crate) type Pics = HashMap<Picture, PathBuf>;
 
 /// The gems' column and the gear's; the tree takes what is left, at least `TREE_MIN`.
 pub(crate) const GEMS_W: f32 = 250.;
-pub(crate) const GEAR_W: f32 = 300.;
+pub(crate) const GEAR_W: f32 = 352.;
 pub(crate) const TREE_MIN: f32 = 240.;
 /// An ascendancy's passives (their chips).
 pub(crate) const ASCENDANCY: u32 = 0xb79cff;
@@ -283,8 +283,9 @@ fn links(text: &str) -> Vec<(Range<usize>, String)> {
     out
 }
 
-/// The colour gem names are picked out in, in notes the author left plain.
-const GEM_NAME: u32 = 0x7cc4ff;
+/// The colour gem names are picked out in, in notes the author left plain: the game's gem teal (#1ba29b), a step
+/// lighter for the dark page. Blue is the magic modifiers' colour on the gear card beside the notes.
+const GEM_NAME: u32 = 0x3fc2b8;
 
 /// The names of the guide's gems to pick out in its notes, the longest first: each as the guide has it, and without
 /// its tier ("Chain I" is "Chain" in the author's words).
@@ -301,6 +302,44 @@ pub(crate) fn gem_names(g: &Guide) -> Vec<String> {
         }
     }
     out.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    out
+}
+
+/// A roman tier numeral ("I", "II", "IV").
+fn is_tier(w: &str) -> bool {
+    !w.is_empty() && w.chars().all(|c| matches!(c, 'I' | 'V' | 'X'))
+}
+
+/// The author's words with a support's tier put back where they named it without one: in 1.0 a support is "Chain I",
+/// "Chain II"..., so "Chain" alone is no gem's name. Only when this guide has exactly one gem of that name (the one
+/// the page shows), and never inside a longer name ("Chain Lightning") or a link.
+fn with_tiers(text: &str, gems: &[String]) -> String {
+    if text.contains("://") {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    for bare in gems.iter().filter(|g| !g.split(' ').next_back().is_some_and(is_tier)) {
+        let mut tiered = gems.iter().filter(|g| {
+            g.strip_prefix(bare.as_str()).and_then(|t| t.strip_prefix(' ')).is_some_and(is_tier)
+        });
+        let (Some(full), None) = (tiered.next(), tiered.next()) else { continue };
+        let mut from = 0;
+        while let Some(at) = out[from..].find(bare.as_str()).map(|a| a + from) {
+            let end = at + bare.len();
+            let before = out[..at].chars().next_back();
+            let after = &out[end..];
+            let next_word = after.strip_prefix(' ').map(|a| a.split([' ', ',', '.', ';', ':', ')']).next().unwrap_or(""));
+            let whole = !before.is_some_and(char::is_alphanumeric) && !after.chars().next().is_some_and(char::is_alphanumeric);
+            // Already tiered, or the start of a longer name: left as written.
+            let longer = next_word.is_some_and(|w| w.chars().next().is_some_and(char::is_uppercase));
+            if whole && !longer {
+                out.replace_range(at..end, full);
+                from = at + full.len();
+            } else {
+                from = end;
+            }
+        }
+    }
     out
 }
 
@@ -326,6 +365,11 @@ fn gem_spans(text: &str, gems: &[String], taken: &[Range<usize>]) -> Vec<Range<u
 /// A line of the author's notes in their colours (a heading bolder), its links opening in the browser, and the
 /// guide's gem names (`gems`) picked out where the author left them plain.
 pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[String]) -> AnyElement {
+    let tiered = NoteLine {
+        runs: line.runs.iter().map(|r| Run { text: with_tiers(&r.text, gems), color: r.color }).collect(),
+        heading: line.heading,
+    };
+    let line = &tiered;
     let text = line.text();
     if text.trim().is_empty() {
         return div().h(px(8.)).into_any_element();
@@ -335,6 +379,10 @@ pub(crate) fn note_line(id: (&'static str, usize), line: &NoteLine, gems: &[Stri
     for r in &line.runs {
         let end = at + r.text.len();
         if let Some(c) = r.color {
+            // A gem's name the author coloured (a guide site's link blue) takes the gem colour too, so a gem reads
+            // the same in every note; the author's other colours stay.
+            let gem = gems.iter().any(|g| g.eq_ignore_ascii_case(r.text.trim()));
+            let c = if gem { GEM_NAME } else { c };
             highlights.push((at..end, HighlightStyle { color: Some(rgb(c).into()), ..Default::default() }));
         }
         at = end;
@@ -399,6 +447,28 @@ pub(crate) fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
         part.remove(0);
     }
     part
+}
+
+/// For a step the notes have no part for, before the first step they do: the author's general levelling part
+/// ("Levelling", "Leveling tips"), with its heading. Step 1 is when a new player needs the author's opening advice.
+pub(crate) fn levelling_note(g: &Guide, i: usize) -> Option<(String, Vec<NoteLine>)> {
+    let lines = notes::parse(&g.notes);
+    let has_part = |k: usize| {
+        !g.steps[k].notes.trim().is_empty() || notes::step_part(&lines, &g.steps[k].title).is_some()
+    };
+    if has_part(i) || (0..i).any(has_part) {
+        return None;
+    }
+    let heads = notes::headings(&lines);
+    let at = heads.iter().position(|(_, h)| {
+        let h = h.to_lowercase();
+        h.starts_with("levelling") || h.starts_with("leveling")
+    })?;
+    let (start, title) = heads[at].clone();
+    let end = heads.get(at + 1).map_or(lines.len(), |(k, _)| *k);
+    let mut part: Vec<NoteLine> = lines[start + 1..end].to_vec();
+    part.retain(|l| !l.is_blank());
+    (!part.is_empty()).then_some((title, part))
 }
 
 impl MainWindow {
@@ -467,8 +537,13 @@ impl MainWindow {
         let step = &steps[i];
         let before = i.checked_sub(1).map(|p| &steps[p]);
         let ch = bg::changes(before, step);
-        let new: HashSet<&str> =
-            if before.is_some() { ch.new_gems.iter().map(String::as_str).collect() } else { HashSet::new() };
+        // The first step brings every gem it has: all marked NEW, as its summary ("+5 gems") and the page's promise
+        // ("the gems a step adds marked NEW") say.
+        let new: HashSet<&str> = if before.is_some() {
+            ch.new_gems.iter().map(String::as_str).collect()
+        } else {
+            step.gem_names().into_iter().collect()
+        };
         let mut list = div().flex().flex_col().gap(px(8.));
         for group in &step.skills {
             let gems: Vec<&StepGem> = group.gems.iter().filter(|x| x.enabled).collect();
@@ -558,11 +633,13 @@ impl MainWindow {
                         .py(px(2.))
                         .rounded(px(4.))
                         .border_1()
-                        .border_color(rgb(theme::border()))
-                        .child(gem_icon(name, 14., pics).opacity(0.5))
-                        // Grey with a minus, as "−3 gems" in the list: nothing to click, nothing dangerous.
-                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child("−"))
-                        .child(div().text_size(px(12.)).text_color(rgb(theme::faint())).child(name.clone())),
+                        .border_dashed()
+                        .border_color(rgb(theme::border_hi()))
+                        // Neutral, not red (red stays for what can't be undone), and readable: a "−" before the
+                        // name says it leaves, as in the notices in game.
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child("−"))
+                        .child(gem_icon(name, 14., pics).opacity(0.75))
+                        .child(div().text_size(px(12.)).text_color(rgb(theme::text())).child(name.clone())),
                 );
             }
             list = list.child(
@@ -603,7 +680,7 @@ impl MainWindow {
                     .child(small(label, theme::muted())),
             );
         }
-        column(tr!("Skill gems").into(), Some(tr!("lv = gem level").into()), list, None, GEMS_W)
+        column(tr!("Skill gems").into(), None, list, None, GEMS_W)
     }
 
     /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
@@ -696,6 +773,8 @@ impl MainWindow {
                             .text_color(rgb(color))
                             .cursor_pointer()
                             .hover(|d| d.bg(rgba(theme::with_alpha(color, 0.16))))
+                            // What a click does, said on hover: the chips read as plain labels otherwise.
+                            .tooltip(crate::ui::widgets::tip(vec![tr!("Click to find it on the tree").into()]))
                             .child(label)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.pages.guide.tree.pick(id);
@@ -720,19 +799,22 @@ impl MainWindow {
             .child(div().absolute().top(px(0.)).left(px(0.)).right(px(0.)).child(body));
         let open = g.source.code.is_some() || g.source.file.as_ref().is_some_and(|f| std::path::Path::new(f).is_file());
         let id = g.id.clone();
+        // The legend, then "Open in Build" on a row of its own (between the legend's lines it read as one of them).
+        // At the step summaries' size and grey: these lines explain the colours.
         let footer = div()
             .flex_1()
             .flex()
-            .items_center()
-            .gap(px(10.))
+            .flex_col()
+            .items_start()
+            .gap(px(6.))
             .child(
                 div()
-                    .flex_1()
                     .flex()
                     .flex_wrap()
-                    .gap(px(10.))
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::faint()))
+                    .gap_x(px(10.))
+                    .gap_y(px(3.))
+                    .text_size(px(12.))
+                    .text_color(rgb(theme::muted()))
                     // The first step has no earlier steps to tell apart.
                     .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
                     .child(dot_label(planned(), tr!("this step").into()))
@@ -783,9 +865,12 @@ impl MainWindow {
     fn guide_gear(&mut self, g: &Guide, i: usize, below: Option<f32>, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let before = i.checked_sub(1).map(|p| &g.steps[p]);
-        // The first step marks nothing new, as its gems: nothing came before it.
-        let changed: HashSet<String> =
-            if before.is_some() { bg::changes(before, step).items.into_iter().collect() } else { HashSet::new() };
+        // The first step's gear is all new: marked as every other step marks what it brings.
+        let changed: HashSet<String> = if before.is_some() {
+            bg::changes(before, step).items.into_iter().collect()
+        } else {
+            step.items.iter().map(|it| it.slot.clone()).collect()
+        };
         let items: Vec<WornItem> = step.items.iter().map(worn).collect();
         let wanted: Vec<Picture> = items.iter().filter_map(art).map(|a| Picture::Art(a.to_string())).collect();
         let pics = self.state.update(cx, |s, cx| s.pictures(&wanted, cx));
@@ -802,8 +887,9 @@ impl MainWindow {
                 .map(|it| it.slot.clone()),
         };
         let cell = match below {
-            None => (GEAR_W - 24.) / WIDTH,
-            Some(w) => ((w * 0.5 - 24.) / WIDTH).clamp(22., 34.),
+            // Less the column's padding and the picked slot's ring.
+            None => (GEAR_W - 28.) / WIDTH,
+            Some(w) => ((w * 0.5 - 28.) / WIDTH).clamp(22., 40.),
         };
         let by_slot: HashMap<&str, &WornItem> = items.iter().map(|w| (w.slot.as_str(), w)).collect();
         // The other weapon set's small slots only when the step fills them: empty, they read as cut-off boxes.
@@ -827,10 +913,12 @@ impl MainWindow {
             });
         let empty_weapon = |slot: &str, w: f32, h: f32| {
             let off = slot.starts_with("Weapon 2");
+            // Empty slots are told by their faint outline alone, the small ones as the big: only a two-handed
+            // weapon's off hand says why it's empty.
             let (icon, word) = if off && two_handed {
-                (None, tr!("two-handed"))
+                (None, Some(tr!("two-handed")))
             } else {
-                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), tr!("empty"))
+                (crate::ui::icons::icon(if off { "Shields" } else { "One Hand Swords" }), None)
             };
             div()
                 .flex()
@@ -843,7 +931,7 @@ impl MainWindow {
                         .size(px(w.min(h) * 0.5))
                         .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
                 }))
-                .when(w.min(h) >= 40., |d| {
+                .when_some(word.filter(|_| w.min(h) >= 40.), |d, word| {
                     d.child(div().text_size(px(9.5)).text_color(rgb(theme::faint())).text_center().child(word))
                 })
         };
@@ -851,11 +939,20 @@ impl MainWindow {
             let found = by_slot.get(slot).copied();
             let on = picked.as_deref() == Some(slot);
             let fresh = changed.contains(slot);
-            let b = slot_box((id, k), slot, w, h, found, &pics, on)
+            // The slot picked keeps its new/kept look; a light ring around it says it's the one in the card.
+            let b = slot_box((id, k), slot, w, h, found, &pics, false)
                 .relative()
-                .when(fresh && !on, |d| d.border_color(rgba(theme::with_alpha(theme::good(), 0.8))))
-                // Kept gear steps well back, so the new pieces read without the colour (as the legend says).
-                .when(has_before && !fresh && !on && found.is_some(), |d| d.opacity(0.32))
+                // A new piece: a thick green frame, seen at a glance even on the small slots.
+                .when(fresh, |d| d.border_2().border_color(rgb(theme::good())))
+                // The slot in the card: a white frame (the legend's "selected"), drawn over the green one; a new
+                // piece keeps its green dot. (A ring drawn as a shadow didn't show.)
+                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).border_2().border_color(rgb(theme::text())))
+                // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
+                // In a neutral frame: a magic belt's blue (its rarity) read as a fourth colour the legend lacks. The
+                // rarity is in the item's card and tooltip.
+                .when(has_before && !fresh && !on && found.is_some(), |d| {
+                    d.opacity(0.5).border_color(rgb(theme::border_hi()))
+                })
                 // A new piece: its green border and a dot in its corner, inside the slot (a tag on these small
                 // pictures covered the art or spilled over the next slot).
                 .when(fresh, |d| {
@@ -882,8 +979,12 @@ impl MainWindow {
                         }),
                     )
                 }
-                None if slot.starts_with("Weapon") => b.child(empty_weapon(slot, w, h)),
-                None => b,
+                // Empty: what the slot is, on hover (the small flask and charm boxes look alike).
+                None => {
+                    let said = tr!("{}: nothing at this step", slot);
+                    let b = b.tooltip(crate::ui::widgets::tip(vec![said.into()]));
+                    if slot.starts_with("Weapon") { b.child(empty_weapon(slot, w, h)) } else { b }
+                }
             }
         };
         let mut doll = div().relative().flex_none().w(px(WIDTH * cell)).h(px(HEIGHT * cell));
@@ -897,15 +998,26 @@ impl MainWindow {
         for (k, w) in rest.iter().enumerate() {
             extra = extra.child(slot_view(k, "guide-inv-more", &w.slot, cell * 1.2, cell * 1.2, cx));
         }
-        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step marks nothing: no legend.
-        let legend = has_before.then(|| {
+        // Kept gear is drawn dimmed: a grey dot, never the accent. The first step keeps nothing: only "new".
+        let legend = (!changed.is_empty()).then(|| {
             div()
                 .flex()
-                .gap(px(12.))
-                .text_size(px(11.))
-                .text_color(rgb(theme::faint()))
+                .flex_wrap()
+                .justify_center()
+                .gap_x(px(12.))
+                .gap_y(px(3.))
+                .text_size(px(12.))
+                .text_color(rgb(theme::muted()))
                 .child(dot_label(theme::good(), tr!("new at this step").into()))
-                .child(dot_label(theme::faint(), tr!("kept (dimmed)").into()))
+                .when(has_before, |d| d.child(dot_label(theme::faint(), tr!("kept (dimmed)").into())))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .child(div().size(px(9.)).rounded_full().border_2().border_color(rgb(theme::text())))
+                        .child(tr!("selected")),
+                )
         });
         let inventory = div()
             .flex()
@@ -929,7 +1041,7 @@ impl MainWindow {
         let right = if has_before {
             tr!("{} new · {} kept", changed.len(), step.items.len().saturating_sub(changed.len()))
         } else {
-            count(step.items.len(), tr!("1 item"), tr!("{} items", step.items.len()))
+            count(step.items.len(), tr!("1 new"), tr!("{} new", step.items.len()))
         };
         let footer = open.map(|it| {
             let text = it.to_text();
@@ -987,7 +1099,8 @@ impl MainWindow {
                 ))
         });
         match below {
-            None => column(tr!("Gear").into(), Some(right), body, footer, GEAR_W),
+            // Its own column: the buttons right under the card they act on, not at the column's foot.
+            None => column(tr!("Gear").into(), Some(right), body.children(footer), None, GEAR_W),
             Some(w) => column(tr!("Gear").into(), Some(right), body, footer, w),
         }
     }
@@ -1012,23 +1125,59 @@ fn item_box(item: &StepItem, fresh: bool) -> Div {
                 .child(div().flex_1().min_w(px(0.)).child(item_card(&worn(item))))
                 .when(fresh, |d| d.child(new_tag())),
         )
+        .children(base_line(&item.base).map(|t| small(t, theme::muted())))
         .child(small(item.slot.clone(), theme::faint()))
+}
+
+/// The base's own numbers, before any modifier ("Base: 20–38 physical · 6% crit · 1.50 APS",
+/// "Base: Evasion 49"), as the game's tooltip starts; `None` for a base the data doesn't know.
+fn base_line(base: &str) -> Option<String> {
+    let b = pover_core::craft::base_stats(base);
+    let n = |v: f64| format!("{}", v.round() as i64);
+    let mut parts: Vec<String> = Vec::new();
+    if b.aps > 0. {
+        if b.phys[1] > 0. {
+            parts.push(tr!("{}–{} physical", n(b.phys[0]), n(b.phys[1])));
+        }
+        if b.crit > 0. {
+            parts.push(tr!("{}% crit", pover_core::i18n::decimal(&format!("{}", b.crit))));
+        }
+        // "APS", as players write it: the line keeps to one row in the gear card.
+        parts.push(tr!("{} APS", pover_core::i18n::decimal(&format!("{:.2}", b.aps))));
+    } else {
+        for (v, word) in [(b.armour, tr!("Armour")), (b.evasion, tr!("Evasion")), (b.es, tr!("Energy shield"))] {
+            if v > 0. {
+                parts.push(format!("{word} {}", n(v)));
+            }
+        }
+        if b.block > 0. {
+            parts.push(tr!("{}% block", n(b.block)));
+        }
+    }
+    (!parts.is_empty()).then(|| tr!("Base: {}", parts.join(" · ")))
 }
 
 impl MainWindow {
     /// The author's note for the step, under the columns, and All notes (the build's whole notes).
     fn guide_note(&mut self, g: &Guide, i: usize, cx: &mut Context<Self>) -> Option<Div> {
-        let lines = step_note(g, i);
+        let mut lines = step_note(g, i);
         let all = !g.notes.trim().is_empty();
         if lines.is_empty() && !all {
             return None;
         }
-        let more = lines.len() > NOTE_LINES;
         let gems = gem_names(g);
         let mut body = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
         if lines.is_empty() {
-            body = body.child(small(tr!("No note for this step."), theme::faint()));
+            match levelling_note(g, i) {
+                // No part of its own: the author's general levelling advice, said to be that.
+                Some((title, part)) => {
+                    body = body.child(small(tr!("From the author's \"{}\" notes:", title), theme::muted()));
+                    lines = part;
+                }
+                None => body = body.child(small(tr!("No note for this step."), theme::faint())),
+            }
         }
+        let more = lines.len() > NOTE_LINES;
         for (k, line) in lines.iter().take(NOTE_LINES).enumerate() {
             body = body.child(note_line(("guide-note", k), line, &gems));
         }
@@ -1205,7 +1354,8 @@ impl MainWindow {
             .child(small(tr!("Next:"), theme::muted()))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::ui::guide::step_name(g, i + 1)))
             .children(next.start().map(|l| small(tr!("at level {}", l), theme::muted())));
-        let shown = 3;
+        // A single gem past the third is named, not "+1 more".
+        let shown = if ch.new_gems.len() == 4 { 4 } else { 3 };
         for name in ch.new_gems.iter().take(shown) {
             row = row.child(
                 div()
@@ -1224,11 +1374,11 @@ impl MainWindow {
         }
         if !ch.items.is_empty() {
             row =
-                row.child(small(count(ch.items.len(), tr!("1 item"), tr!("{} items", ch.items.len())), theme::muted()));
+                row.child(small(count(ch.items.len(), tr!("1 new item"), tr!("{} new items", ch.items.len())), theme::muted()));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {
-                Some(count((s - l) as usize, tr!("1 level to go"), tr!("{} levels to go", s - l)))
+                Some(count((s - l) as usize, tr!("1 level away"), tr!("{} levels away", s - l)))
             }
             _ => None,
         };
@@ -1242,5 +1392,24 @@ impl MainWindow {
             .child(row)
             .children(to_go.map(|t| small(t, theme::faint()).flex_none()))
             .map(|d| div().child(d))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_tiers;
+
+    #[test]
+    fn a_support_named_without_its_tier_gets_the_guides_tier() {
+        let gems: Vec<String> =
+            ["Chain I", "Chain", "Rapid Attacks I", "Rapid Attacks II", "Rapid Attacks"].map(String::from).to_vec();
+        assert_eq!(
+            with_tiers("Lightning Spear: Rapid Attacks, Elemental Penetration, Chain.", &gems),
+            "Lightning Spear: Rapid Attacks, Elemental Penetration, Chain I."
+        );
+        // Already tiered, part of a longer name, or in a link: as written.
+        assert_eq!(with_tiers("Link Chain I to it", &gems), "Link Chain I to it");
+        assert_eq!(with_tiers("Use Chain Lightning", &gems), "Use Chain Lightning");
+        assert_eq!(with_tiers("see https://x.io/Chain", &gems), "see https://x.io/Chain");
     }
 }

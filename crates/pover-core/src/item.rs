@@ -67,6 +67,8 @@ pub struct ParsedItem {
     pub item_level: Option<u32>,
     pub quality: Option<u32>,
     pub level_req: Option<u32>,
+    /// The attributes it needs, as the tooltip writes them after the level ("85 Str, 85 Dex"); empty for none.
+    pub attr_req: String,
     /// Augment sockets ("Sockets: S S").
     pub sockets: u32,
     pub properties: Vec<(String, String)>,
@@ -234,14 +236,25 @@ pub fn parse_item(raw: &str) -> Option<ParsedItem> {
         if let Some(rest) = first.strip_prefix("Requires: ") {
             // PoE2 single line: "Requires: Level 55, 30 Str, 20 Int"
             item.level_req = REQ_LEVEL.captures(rest).and_then(|c| c[1].parse().ok());
+            item.attr_req = rest
+                .split(", ")
+                .filter(|p| !p.trim().starts_with("Level "))
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(", ");
             continue;
         }
         if first == "Requirements:" || first.starts_with("Requires ") {
             for l in &sec[1..] {
-                if let Some(m) = REQ_LINE.captures(l)
-                    && &m[1] == "Level"
-                {
-                    item.level_req = m[2].parse().ok();
+                if let Some(m) = REQ_LINE.captures(l) {
+                    if &m[1] == "Level" {
+                        item.level_req = m[2].parse().ok();
+                    } else {
+                        if !item.attr_req.is_empty() {
+                            item.attr_req.push_str(", ");
+                        }
+                        item.attr_req.push_str(&format!("{} {}", &m[2], &m[1][..3]));
+                    }
                 }
             }
             continue;
@@ -492,7 +505,7 @@ Corrupted";
         assert_eq!(it.name, "Grim Bane");
         assert_eq!(it.base, "Expert Shortbow");
         assert_eq!(it.item_level, Some(70));
-        assert_eq!(it.level_req, Some(55));
+        assert_eq!((it.level_req, it.attr_req.as_str()), (Some(55), "30 Dex"));
         assert!(it.advanced && it.corrupted);
         assert_eq!(it.mods.len(), 2);
         assert_eq!(it.mods[0].kind, ModKind::Prefix);
