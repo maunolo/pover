@@ -1354,7 +1354,10 @@ pub fn omen_why_not(o: Omen, item: &CraftItem) -> Option<&'static str> {
     if item.rarity != Rarity::Normal {
         use Omen::*;
         let side = match o {
-            SinistralExaltation | SinistralNecromancy | SinistralErasure | SinistralAnnulment
+            SinistralExaltation
+            | SinistralNecromancy
+            | SinistralErasure
+            | SinistralAnnulment
             | SinistralCrystallisation => Some(PREFIX),
             DextralExaltation | DextralNecromancy | DextralErasure | DextralAnnulment | DextralCrystallisation => {
                 Some(SUFFIX)
@@ -1827,7 +1830,8 @@ impl CraftItem {
         let (mut inc_phys, mut inc_speed, mut inc_crit, mut flat_crit) = (0.0, 0.0, 0.0, 0.0);
         for line in self.local_lines(skip) {
             if let Some(c) = LOCAL_ADDS.captures(&line) {
-                let i = ["Physical", "Fire", "Cold", "Lightning", "Chaos"].iter().position(|t| *t == &c[3]).unwrap_or(0);
+                let i =
+                    ["Physical", "Fire", "Cold", "Lightning", "Chaos"].iter().position(|t| *t == &c[3]).unwrap_or(0);
                 added[i][0] += c[1].parse::<f64>().unwrap_or(0.0);
                 added[i][1] += c[2].parse::<f64>().unwrap_or(0.0);
             } else if let Some(c) = LOCAL_INC.captures(&line) {
@@ -3659,7 +3663,14 @@ pub struct Session {
 
 impl Session {
     pub fn new(item: CraftItem) -> Self {
-        Self { item, spent: BTreeMap::new(), free: BTreeMap::new(), history: Vec::new(), undone: Vec::new(), version: 0 }
+        Self {
+            item,
+            spent: BTreeMap::new(),
+            free: BTreeMap::new(),
+            history: Vec::new(),
+            undone: Vec::new(),
+            version: 0,
+        }
     }
 
     pub fn apply(&mut self, action: &Action, omens: &BTreeSet<Omen>, rng: &mut Rng) -> Result<Outcome, &'static str> {

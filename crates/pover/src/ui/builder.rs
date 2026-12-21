@@ -717,9 +717,9 @@ impl MainWindow {
                 }
                 lines.push(tr!("Each type keeps its own minimum.").into());
                 // This minimum fits on every type (none of them rolls lower at most).
-                let fits = here_min.parse::<f64>().is_ok_and(|v| {
-                    on.iter().all(|(id, _)| highest_roll(id, &m.text).is_none_or(|max| max >= v))
-                });
+                let fits = here_min
+                    .parse::<f64>()
+                    .is_ok_and(|v| on.iter().all(|(id, _)| highest_roll(id, &m.text).is_none_or(|max| max >= v)));
                 if on.len() > 1 && !same && fits {
                     let ids: Vec<String> = on.iter().map(|(id, _)| id.clone()).collect();
                     let (text, value) = (m.text.clone(), here_min.clone());

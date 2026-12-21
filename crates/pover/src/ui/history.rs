@@ -4,8 +4,7 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement,
-    Styled, div, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
 use pover_core::price_log::PriceRecord;
 use pover_core::tr;

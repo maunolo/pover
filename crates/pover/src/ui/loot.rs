@@ -203,7 +203,9 @@ fn describe(c: &Change, tiers: &[TierList], rows: &[ListRow]) -> String {
         Change::Move { list, base, from, to } => {
             tr!("{} · {}: {} → {}", list_heading(list, rows), base, tier(list, from), tier(list, to))
         }
-        Change::Show { list, tier: t, show: true } => tr!("{} · tier {}: shown", list_heading(list, rows), tier(list, t)),
+        Change::Show { list, tier: t, show: true } => {
+            tr!("{} · tier {}: shown", list_heading(list, rows), tier(list, t))
+        }
         Change::Show { list, tier: t, show: false } => {
             tr!("{} · tier {}: hidden", list_heading(list, rows), tier(list, t))
         }
@@ -996,7 +998,11 @@ impl MainWindow {
                                 .rounded(px(4.))
                                 .border_1()
                                 .border_color(rgb(theme::accent()))
-                                .child(readable_label(filter::tier_label(t), &t.style, t.visibility == Visibility::Hide))
+                                .child(readable_label(
+                                    filter::tier_label(t),
+                                    &t.style,
+                                    t.visibility == Visibility::Hide,
+                                ))
                                 .child(small(tr!("now"), theme::accent_hi())),
                         );
                         continue;
@@ -1247,7 +1253,11 @@ impl MainWindow {
                     .text_color(rgb(theme::accent_hi()))
                     .text_size(px(12.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(theme::accent())).border_color(rgb(theme::accent())).text_color(rgb(theme::accent_ink())))
+                    .hover(|s| {
+                        s.bg(rgb(theme::accent()))
+                            .border_color(rgb(theme::accent()))
+                            .text_color(rgb(theme::accent_ink()))
+                    })
                     .child(tr!("Move here"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pages.loot_pick = None;

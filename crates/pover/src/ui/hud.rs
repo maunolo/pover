@@ -100,11 +100,14 @@ impl Render for Hud {
                                 .text_color(rgb(theme::text()))
                                 .child(tr!("Act {}", a))
                         }))
-                        .child(div().min_w(px(0.)).truncate().text_size(sz(12.)).text_color(rgb(theme::muted())).child(if act.is_some() {
-                            format!("· {area_name}")
-                        } else {
-                            area_name
-                        })),
+                        .child(
+                            div()
+                                .min_w(px(0.))
+                                .truncate()
+                                .text_size(sz(12.))
+                                .text_color(rgb(theme::muted()))
+                                .child(if act.is_some() { format!("· {area_name}") } else { area_name }),
+                        ),
                 )
                 .child(
                     // The step within its act, as the Campaign page counts ("3/21" in Act 1), not the whole guide.
@@ -192,32 +195,38 @@ impl Render for Hud {
                     && c >= top + 6
                 {
                     let fits = view.steps.iter().skip(view.index + 1).find(|st| {
-                        top_of(st).is_some_and(|t| pover_core::level::LevelInfo::new(Some(c), Some(t)).diff.is_some_and(|d| d < 3 + c as i32 / 16))
+                        top_of(st).is_some_and(|t| {
+                            pover_core::level::LevelInfo::new(Some(c), Some(t))
+                                .diff
+                                .is_some_and(|d| d < 3 + c as i32 / 16)
+                        })
                     });
                     body = body.child(line(tr!("You're level {}, this step is for level {}.", c, top), theme::warn()));
                     if let Some(to) = fits {
                         let (id, state) = (to.id.clone(), self.state.clone());
                         // Its own size, not the HUD's width: a button, not a banner.
-                        body = body.child(div().flex().child(
-                            div()
-                                .id("hud-jump")
-                                .flex()
-                                .items_center()
-                                .gap(sz(6.))
-                                .px(sz(8.))
-                                .py(sz(3.))
-                                .rounded(px(4.))
-                                .border_1()
-                                .border_color(rgba(theme::with_alpha(theme::accent(), 0.6)))
-                                .bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
-                                .text_size(sz(12.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::accent()))
-                                .cursor_pointer()
-                                .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.2))))
-                                .child(tr!("Jump to my level (Act {})", to.act))
-                                .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx))),
-                        ));
+                        body = body.child(
+                            div().flex().child(
+                                div()
+                                    .id("hud-jump")
+                                    .flex()
+                                    .items_center()
+                                    .gap(sz(6.))
+                                    .px(sz(8.))
+                                    .py(sz(3.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(rgba(theme::with_alpha(theme::accent(), 0.6)))
+                                    .bg(rgba(theme::with_alpha(theme::accent(), 0.10)))
+                                    .text_size(sz(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::accent()))
+                                    .cursor_pointer()
+                                    .hover(|d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.2))))
+                                    .child(tr!("Jump to my level (Act {})", to.act))
+                                    .on_click(move |_, _, cx| state.update(cx, |s, cx| s.guide_go_to(&id, cx))),
+                            ),
+                        );
                     }
                 }
                 // Bonuses tick themselves when the log shows them; both lists can be ticked by hand.

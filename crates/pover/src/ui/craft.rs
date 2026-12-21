@@ -17,8 +17,8 @@ use gpui::{
 };
 use pover_core::augment;
 use pover_core::craft::{
-    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, FreeStep, Grade,
-    KindDef, Mark, MetaRune, Odds, Omen, OmenFor, PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
+    self, Action, Bone, Catalyst, CraftItem, CraftMod, Crafted, Defence, DefenceSource, Element, Faction, FreeStep,
+    Grade, KindDef, Mark, MetaRune, Odds, Omen, OmenFor, PREFIX, Rarity, Rng, SUFFIX, Session, Vaal,
 };
 use pover_core::i18n::{self, Lang};
 use pover_core::item::ParsedItem;
@@ -38,8 +38,8 @@ use crate::ui::main_window::{MainWindow, Tab};
 use crate::ui::price::{augment_color, sort_augments};
 use crate::ui::text_input::TextInput;
 use crate::ui::widgets::{
-    OnClick, button, chip, choice, highlighted, link, menu_panel, one_line, panel, picture_select_box,
-    primary_button, section_title, tip, type_icon,
+    OnClick, button, chip, choice, highlighted, link, menu_panel, one_line, panel, picture_select_box, primary_button,
+    section_title, tip, type_icon,
 };
 
 const ILVL_KEY: &str = "craft-ilvl";
@@ -252,10 +252,9 @@ fn lower_first(text: &str) -> String {
         // Keep names ("Omen of...", "Exalted Orb...") as they are: only a plain first word is lowered.
         Some(f)
             if f.is_uppercase()
-                && text
-                    .split(' ')
-                    .next()
-                    .is_some_and(|w| ["Only", "The", "No", "It", "A", "An", "This", "Needs", "Works", "Can't", "Not"].contains(&w)) =>
+                && text.split(' ').next().is_some_and(|w| {
+                    ["Only", "The", "No", "It", "A", "An", "This", "Needs", "Works", "Can't", "Not"].contains(&w)
+                }) =>
         {
             f.to_lowercase().chain(c).collect()
         }
@@ -700,7 +699,6 @@ fn cost(divine: f64, rates: Option<pover_core::ninja::Rates>) -> String {
     }
 }
 
-
 /// A chance in the pool's columns: always two decimals, so the column's decimal points line up ("2.60%" over
 /// "12.50%").
 fn column_percent(p: f64) -> String {
@@ -897,9 +895,37 @@ fn mark_label(action: &Action, kind: &KindDef) -> String {
 /// "The Runebinder's Alloy" → "Runebinder's", "Essência de Corpo Perfeita" → "Corpo".
 fn short_name(name: &str) -> String {
     const SKIP: [&str; 31] = [
-        "Lesser", "Greater", "Perfect", "Essence", "of", "the", "The", "Alloy", "Catalyst", "Refined", "Flux",
-        "Liquid", "Orb", "Bloodvial", "Essência", "de", "da", "do", "das", "dos", "Inferior", "Superior", "Perfeita",
-        "Perfeito", "Maior", "Liga", "Catalisador", "Refinado", "Fluxo", "Orbe", "Frasco",
+        "Lesser",
+        "Greater",
+        "Perfect",
+        "Essence",
+        "of",
+        "the",
+        "The",
+        "Alloy",
+        "Catalyst",
+        "Refined",
+        "Flux",
+        "Liquid",
+        "Orb",
+        "Bloodvial",
+        "Essência",
+        "de",
+        "da",
+        "do",
+        "das",
+        "dos",
+        "Inferior",
+        "Superior",
+        "Perfeita",
+        "Perfeito",
+        "Maior",
+        "Liga",
+        "Catalisador",
+        "Refinado",
+        "Fluxo",
+        "Orbe",
+        "Frasco",
     ];
     let words: Vec<&str> = name.split_whitespace().filter(|w| !SKIP.contains(w)).collect();
     if words.is_empty() { name.to_string() } else { words.join(" ") }
@@ -2613,26 +2639,25 @@ impl MainWindow {
             .items_center()
             .gap_x(px(6.))
             .cursor_pointer()
-            .child(
-                div()
-                    .w(px(10.))
-                    .text_size(px(10.))
-                    .text_color(rgb(theme::muted()))
-                    .child(if folded { "▸" } else { "▾" }),
-            )
+            .child(div().w(px(10.)).text_size(px(10.)).text_color(rgb(theme::muted())).child(if folded {
+                "▸"
+            } else {
+                "▾"
+            }))
             .child(section_title(title))
             // The note wraps inside the column (on a line of its own when it doesn't fit beside the title).
             // Folded on the shared row, the note goes to the tooltip.
             .children(
-                note.clone().filter(|_| !folded).map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))),
+                note.clone()
+                    .filter(|_| !folded)
+                    .map(|n| div().min_w(px(0.)).max_w_full().child(small(n, theme::faint()))),
             )
-            .tooltip(tip(
-                note.filter(|_| folded)
-                    .map(SharedString::from)
-                    .into_iter()
-                    .chain([SharedString::from(if folded { tr!("Click to open") } else { tr!("Click to fold") })])
-                    .collect(),
-            ))
+            .tooltip(tip(note
+                .filter(|_| folded)
+                .map(SharedString::from)
+                .into_iter()
+                .chain([SharedString::from(if folded { tr!("Click to open") } else { tr!("Click to fold") })])
+                .collect()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 let f = &mut this.pages.craft.folded;
                 if !f.remove(id) {
@@ -2959,7 +2984,8 @@ impl MainWindow {
         let omen_dead = |on: OmenFor| {
             !show_unusable && !works(on) && !Omen::TOGGLES.iter().any(|o| o.works_on() == on && omens.contains(o))
         };
-        let live_groups: Vec<(OmenFor, String)> = shown_groups.iter().filter(|(on, _)| !omen_dead(*on)).cloned().collect();
+        let live_groups: Vec<(OmenFor, String)> =
+            shown_groups.iter().filter(|(on, _)| !omen_dead(*on)).cloned().collect();
         let omen_title = if near.is_some() { tr!("Other omens").to_string() } else { i18n::game_word_plural("omen") };
         if live_groups.len() < shown_groups.len() {
             unusable += 1;
@@ -3141,11 +3167,16 @@ impl MainWindow {
         let goal = (wanted > 0).then(|| {
             let done = have == wanted;
             let text = tr!("Targets on the item: {} of {}", have, wanted);
-            div().pt(px(2.)).flex().child(if done { chip(format!("✓ {text}"), theme::good()) } else { chip(text, theme::gold()) })
+            div().pt(px(2.)).flex().child(if done {
+                chip(format!("✓ {text}"), theme::good())
+            } else {
+                chip(text, theme::gold())
+            })
         });
-        let head = div().flex().items_center().gap(px(10.)).child(frame).child(
-            div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts).children(goal),
-        );
+        let head =
+            div().flex().items_center().gap(px(10.)).child(frame).child(
+                div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.)).child(name).child(counts).children(goal),
+            );
         let mut card = panel()
             .on_drop(cx.listener(|this, d: &Dragged, _, cx| this.craft_apply(d.0.clone(), cx)))
             .drag_over::<Dragged>(|s, _, _, _| s.border_color(rgb(theme::accent_dim())))
@@ -3321,7 +3352,10 @@ impl MainWindow {
                 .children(item.vaal.map(|v| text_line(vaal_text(v), CORRUPTED)))
                 .when(item.twice, |d| {
                     d.child(text_line(
-                        tr!("{}: twice corrupted, only an Orb of Sacrifice changes it now", game_name("Architect's Orb")),
+                        tr!(
+                            "{}: twice corrupted, only an Orb of Sacrifice changes it now",
+                            game_name("Architect's Orb")
+                        ),
                         if item.vaal.is_some() { theme::text() } else { CORRUPTED },
                     ))
                 });
@@ -3913,7 +3947,9 @@ impl MainWindow {
                 // The count alone between − and +, the most it can take after them: "3/4" read as "3 of 4 filled".
                 .child(div().w(px(24.)).flex().justify_center().text_size(px(12.)).child(format!("{n}")))
                 .child(step_button("cr-sock-up", "+", n < most, count(n + 1, cx)))
-                .child(div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("up to {}", most)));
+                .child(
+                    div().pr(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!("up to {}", most)),
+                );
             let mut picker: Option<Div> = None;
             for s in 0..n {
                 let aug = item.sockets[s].and_then(|a| augment::all().get(a));
@@ -3947,24 +3983,26 @@ impl MainWindow {
                     );
                 }
                 let chip = div()
-                        .id(ElementId::Name(format!("cr-sock:{s}").into()))
-                        .max_w(px(150.))
-                        .h(px(20.))
-                        .px(px(6.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
-                        .bg(rgb(if on { theme::panel_hi() } else { theme::panel() }))
-                        .text_size(px(11.))
-                        .text_color(rgb(color))
-                        .cursor_pointer()
-                        .hover(|d| d.border_color(rgb(theme::accent_dim())))
-                        .child(div().truncate().child(name))
-                        .when(on, |d| d.child(div().pl(px(4.)).text_size(px(9.)).text_color(rgb(theme::accent())).child("▾")))
-                        .tooltip(tip(lines))
-                        .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx)));
+                    .id(ElementId::Name(format!("cr-sock:{s}").into()))
+                    .max_w(px(150.))
+                    .h(px(20.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(rgb(if on { theme::accent() } else { theme::border_hi() }))
+                    .bg(rgb(if on { theme::panel_hi() } else { theme::panel() }))
+                    .text_size(px(11.))
+                    .text_color(rgb(color))
+                    .cursor_pointer()
+                    .hover(|d| d.border_color(rgb(theme::accent_dim())))
+                    .child(div().truncate().child(name))
+                    .when(on, |d| {
+                        d.child(div().pl(px(4.)).text_size(px(9.)).text_color(rgb(theme::accent())).child("▾"))
+                    })
+                    .tooltip(tip(lines))
+                    .on_click(cx.listener(move |this, _, _, cx| this.hand_toggle_socket(host, s, cx)));
                 row = row.child(chip);
             }
             props = props.child(prop_row(tr!("Sockets"), div().flex().flex_col().child(row).children(picker)));
@@ -3986,59 +4024,72 @@ impl MainWindow {
         let key = if host == Host::Craft { "craft-aug" } else { "hand-aug" };
         let search = self.search_input(key, tr!("Find an augment…"), cx);
         let query = self.query(key, cx).trim().to_lowercase();
-        let entry =
-            |key: String, name: String, color: u32, effect: String, gain: String, pick: Option<usize>, cx: &mut Context<Self>| {
-                let on = current == pick;
-                let lines: Vec<SharedString> = [name.clone(), effect.clone(), gain.clone()]
-                    .into_iter()
-                    .filter(|l| !l.is_empty())
-                    .map(SharedString::from)
-                    .collect();
-                // The name, then what it adds below it: rune names run long ("Craiceann's Rune of Recovery").
-                div()
-                    .id(ElementId::Name(key.into()))
-                    .flex()
-                    .flex_col()
-                    .px(px(5.))
-                    .py(px(2.))
-                    .rounded(px(3.))
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
-                    .hover(|d| d.bg(rgb(theme::panel_hi())))
-                    // What it adds to the item's defences in a right-aligned column, so the tiers compare at a glance.
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(color)).child(name))
-                            .when(!gain.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .flex_none()
-                                        .font_family(theme::FONT_MONO)
-                                        .text_size(px(11.))
-                                        .text_color(rgb(theme::good()))
-                                        .child(gain.clone()),
-                                )
-                            }),
-                    )
-                    // The list is narrow: the three defences in one shorter phrase, so "Shield" never wraps alone
-                    // (the tooltip keeps the game's full wording).
-                    .when(!effect.is_empty(), |d| {
-                        let short = effect
-                            .replace("Armour, Evasion and Energy Shield", "Armour, Evasion and ES")
-                            .replace("Armadura, Evasão e Escudo de Energia", "Armadura, Evasão e ES");
-                        d.child(small(short, theme::muted()))
-                    })
-                    .tooltip(tip(lines))
-                    .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
-            };
+        let entry = |key: String,
+                     name: String,
+                     color: u32,
+                     effect: String,
+                     gain: String,
+                     pick: Option<usize>,
+                     cx: &mut Context<Self>| {
+            let on = current == pick;
+            let lines: Vec<SharedString> = [name.clone(), effect.clone(), gain.clone()]
+                .into_iter()
+                .filter(|l| !l.is_empty())
+                .map(SharedString::from)
+                .collect();
+            // The name, then what it adds below it: rune names run long ("Craiceann's Rune of Recovery").
+            div()
+                .id(ElementId::Name(key.into()))
+                .flex()
+                .flex_col()
+                .px(px(5.))
+                .py(px(2.))
+                .rounded(px(3.))
+                .cursor_pointer()
+                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
+                .hover(|d| d.bg(rgb(theme::panel_hi())))
+                // What it adds to the item's defences in a right-aligned column, so the tiers compare at a glance.
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(color)).child(name))
+                        .when(!gain.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(rgb(theme::good()))
+                                    .child(gain.clone()),
+                            )
+                        }),
+                )
+                // The list is narrow: the three defences in one shorter phrase, so "Shield" never wraps alone
+                // (the tooltip keeps the game's full wording).
+                .when(!effect.is_empty(), |d| {
+                    let short = effect
+                        .replace("Armour, Evasion and Energy Shield", "Armour, Evasion and ES")
+                        .replace("Armadura, Evasão e Escudo de Energia", "Armadura, Evasão e ES");
+                    d.child(small(short, theme::muted()))
+                })
+                .tooltip(tip(lines))
+                .on_click(cx.listener(move |this, _, _, cx| this.hand_set_augment(host, socket, pick, cx)))
+        };
         let mut list: Vec<AnyElement> = Vec::new();
         if query.is_empty() {
             list.push(
-                entry("cr-aug:none".into(), tr!("Empty socket").into(), theme::faint(), String::new(), String::new(), None, cx)
-                    .into_any_element(),
+                entry(
+                    "cr-aug:none".into(),
+                    tr!("Empty socket").into(),
+                    theme::faint(),
+                    String::new(),
+                    String::new(),
+                    None,
+                    cx,
+                )
+                .into_any_element(),
             );
         }
         // Under headings: first the ones that raise this item's defences in the socket, then the runes by family
@@ -4086,7 +4137,8 @@ impl MainWindow {
                 last = Some(section);
             }
             list.push(
-                entry(format!("cr-aug:{a}"), name, augment_color(&x.kind), effect, gain, Some(a), cx).into_any_element(),
+                entry(format!("cr-aug:{a}"), name, augment_color(&x.kind), effect, gain, Some(a), cx)
+                    .into_any_element(),
             );
         }
         if list.is_empty() {
@@ -4175,7 +4227,14 @@ impl MainWindow {
                 .items_center()
                 .gap(px(6.))
                 .text_color(rgb(theme::muted()))
-                .child(div().w(px(30.)).flex_none().font_family(theme::FONT_MONO).text_size(px(12.)).child(format!("{n}×")))
+                .child(
+                    div()
+                        .w(px(30.))
+                        .flex_none()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(px(12.))
+                        .child(format!("{n}×")),
+                )
                 .child(pic.unwrap_or_else(glyph))
                 .child(div().flex_1().text_size(px(12.)).child(label))
                 .child(small(note, theme::faint()))
@@ -4247,11 +4306,8 @@ impl MainWindow {
         let choices = OddsFor::choices(&item);
         let usable = |o: OddsFor| item.check(&o.action(c.grade), &c.omens).is_ok();
         // Hinekora's Lock: the picked currency's result, fixed, leads the panel.
-        let foreseen = item
-            .locked
-            .and(c.selected.clone())
-            .filter(|a| *a != Action::Lock)
-            .map(|a| foreseen_lead(&item, &a));
+        let foreseen =
+            item.locked.and(c.selected.clone()).filter(|a| *a != Action::Lock).map(|a| foreseen_lead(&item, &a));
         // Nothing of the list can change the item (corrupted, sanctified...): no odds to pick at all.
         let any_usable = choices.iter().any(|o| usable(*o));
         // A corrupted item: the Architect's Orb and the Orb of Sacrifice, the one picked (or the first usable)
@@ -4340,7 +4396,8 @@ impl MainWindow {
             .filter(|r| !r.is_empty())
             .collect();
         let toggle = (not_usable > 0).then(|| {
-            let label = if show_all { tr!("Hide the {} not usable", not_usable) } else { tr!("+{} not usable", not_usable) };
+            let label =
+                if show_all { tr!("Hide the {} not usable", not_usable) } else { tr!("+{} not usable", not_usable) };
             div()
                 .id("cr-odds-unusable")
                 .px(px(6.))
@@ -4400,7 +4457,10 @@ impl MainWindow {
             // Why the struck-out ones can't be used is on each chip's tooltip: one short line says so, so the
             // answer stays right under the chips.
             .when(greyed, |d| {
-                d.child(small(tr!("Struck out: can't be used on the item now (hover one for why)."), theme::muted()).pl(px(74.)))
+                d.child(
+                    small(tr!("Struck out: can't be used on the item now (hover one for why)."), theme::muted())
+                        .pl(px(74.)),
+                )
             });
         let orb_name = action_label(&action, kind);
         let gold = |text: String| {
@@ -4722,13 +4782,17 @@ impl MainWindow {
                                         .when(here, |c| c.child(chip(tr!("on item"), theme::accent_hi()))),
                                 )
                                 .child(
-                                    div().w(px(44.)).flex_none().flex().justify_end().font_family(theme::FONT_MONO).child(
-                                        if can && total > 0 {
+                                    div()
+                                        .w(px(44.))
+                                        .flex_none()
+                                        .flex()
+                                        .justify_end()
+                                        .font_family(theme::FONT_MONO)
+                                        .child(if can && total > 0 {
                                             column_percent(f64::from(w) / f64::from(total))
                                         } else {
                                             "—".into()
-                                        },
-                                    ),
+                                        }),
                                 )
                                 .child(
                                     div()
@@ -4988,9 +5052,15 @@ fn weapon_rows(item: &CraftItem) -> Vec<Div> {
         .collect();
     let total = stat_row(tr!("DPS").to_string(), one(w.dps()), Some(one(b.dps())), (w.dps() - b.dps()).abs() >= 0.05);
     rows.push(
-        div().pt(px(2.)).mt(px(2.)).border_t_1().border_color(rgb(theme::border())).child(total).when(parts.len() > 1, |d| {
-            d.child(div().flex().justify_end().child(small(parts.join(" + "), theme::faint())))
-        }),
+        div()
+            .pt(px(2.))
+            .mt(px(2.))
+            .border_t_1()
+            .border_color(rgb(theme::border()))
+            .child(total)
+            .when(parts.len() > 1, |d| {
+                d.child(div().flex().justify_end().child(small(parts.join(" + "), theme::faint())))
+            }),
     );
     rows
 }
@@ -5065,7 +5135,9 @@ fn sacrifice_odds(item: &CraftItem, targets: &BTreeSet<usize>, pt: Option<&PtDic
     let mut out = div().flex().flex_col().gap(px(3.));
     if hit > 0 {
         let lost = hit as f64 / remove.len() as f64;
-        out = out.child(headline(tr!("{} to remove a target", chance_text(lost)).to_string())).child(small(effect, theme::muted()));
+        out = out
+            .child(headline(tr!("{} to remove a target", chance_text(lost)).to_string()))
+            .child(small(effect, theme::muted()));
     } else {
         out = out.child(headline(effect));
     }

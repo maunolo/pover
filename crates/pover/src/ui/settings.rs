@@ -449,7 +449,9 @@ impl MainWindow {
         let mut hk_group: Vec<Div> = Vec::new();
         let pairs = |rows: &mut Vec<Div>| {
             div().flex().flex_wrap().gap_y(px(6.)).children(
-                std::mem::take(rows).into_iter().map(|r| div().w(gpui::relative(0.5)).min_w(px(0.)).pr(px(12.)).child(r)),
+                std::mem::take(rows)
+                    .into_iter()
+                    .map(|r| div().w(gpui::relative(0.5)).min_w(px(0.)).pr(px(12.)).child(r)),
             )
         };
         for (i, (label, id, field)) in hotkey_fields().into_iter().enumerate() {
@@ -592,72 +594,85 @@ impl MainWindow {
             .child(section_title(tr!("Campaign HUD")))
             .child(toggle("h-on", tr!("Show the HUD"), c.hud.enabled, flip(&st, |c| &mut c.hud.enabled)))
             .when(!c.hud.enabled, |d| {
-                d.child(div().pl(px(36.)).text_size(px(12.)).text_color(rgb(theme::muted())).child(tr!(
-                    "Its other options show once it is on (they are kept)."
-                )))
+                d.child(
+                    div()
+                        .pl(px(36.))
+                        .text_size(px(12.))
+                        .text_color(rgb(theme::muted()))
+                        .child(tr!("Its other options show once it is on (they are kept).")),
+                )
             })
             // The rest only matters with the HUD on: folded away while it is off, so the page is shorter and a normal
             // state shows no warning.
-            .when(c.hud.enabled, |d| d.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(toggle_idle(
-                        "h-game",
-                        tr!("Only while the game is in front"),
-                        c.hud.only_with_game,
-                        !c.hud.enabled,
-                        flip(&st, |c| &mut c.hud.only_with_game),
-                    ))
-                    .child(toggle_idle(
-                        "h-camp",
-                        tr!("Hide outside the campaign"),
-                        c.hud.hide_outside_campaign,
-                        !c.hud.enabled,
-                        flip(&st, |c| &mut c.hud.hide_outside_campaign),
-                    ))
-                    .child(toggle_idle(
-                        "h-timer",
-                        tr!("Show the timer"),
-                        c.hud.show_timers,
-                        !c.hud.enabled,
-                        flip(&st, |c| &mut c.hud.show_timers),
-                    ))
-                    .child(div().flex().flex_col().gap(px(8.)).when(!c.hud.enabled, |d| d.opacity(0.5)).child(stepper(
-                        "h-op",
-                        tr!("Opacity"),
-                        format!("{:.0}%", c.hud.opacity * 100.0),
-                        nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
-                        nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
-                    ))
-                    .child(stepper(
-                        "h-sc",
-                        tr!("Size"),
-                        format!("{:.0}%", c.hud.scale * 100.0),
-                        nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
-                        nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(theme::muted()))
-                                    .child(tr!("Drag the HUD by its top bar to move it.")),
-                            )
-                            .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
-                                reset_pos.update(cx, |s, cx| {
-                                    s.config.hud.position = None;
-                                    s.config_changed(cx);
-                                })
-                            })),
-                    )),
-            ));
+            .when(c.hud.enabled, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(toggle_idle(
+                            "h-game",
+                            tr!("Only while the game is in front"),
+                            c.hud.only_with_game,
+                            !c.hud.enabled,
+                            flip(&st, |c| &mut c.hud.only_with_game),
+                        ))
+                        .child(toggle_idle(
+                            "h-camp",
+                            tr!("Hide outside the campaign"),
+                            c.hud.hide_outside_campaign,
+                            !c.hud.enabled,
+                            flip(&st, |c| &mut c.hud.hide_outside_campaign),
+                        ))
+                        .child(toggle_idle(
+                            "h-timer",
+                            tr!("Show the timer"),
+                            c.hud.show_timers,
+                            !c.hud.enabled,
+                            flip(&st, |c| &mut c.hud.show_timers),
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(8.))
+                                .when(!c.hud.enabled, |d| d.opacity(0.5))
+                                .child(stepper(
+                                    "h-op",
+                                    tr!("Opacity"),
+                                    format!("{:.0}%", c.hud.opacity * 100.0),
+                                    nudge(&st, |c| &mut c.hud.opacity, -0.05, 0.3, 1.0),
+                                    nudge(&st, |c| &mut c.hud.opacity, 0.05, 0.3, 1.0),
+                                ))
+                                .child(stepper(
+                                    "h-sc",
+                                    tr!("Size"),
+                                    format!("{:.0}%", c.hud.scale * 100.0),
+                                    nudge(&st, |c| &mut c.hud.scale, -0.1, 0.7, 1.6),
+                                    nudge(&st, |c| &mut c.hud.scale, 0.1, 0.7, 1.6),
+                                ))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .text_size(px(12.))
+                                                .text_color(rgb(theme::muted()))
+                                                .child(tr!("Drag the HUD by its top bar to move it.")),
+                                        )
+                                        .child(button("h-pos", tr!("Reset position"), move |_, _, cx| {
+                                            reset_pos.update(cx, |s, cx| {
+                                                s.config.hud.position = None;
+                                                s.config_changed(cx);
+                                            })
+                                        })),
+                                ),
+                        ),
+                )
+            });
 
         // ---- timer
         // How long without a key or mouse input counts as away: usual amounts, from a short break to a long one.
@@ -1384,7 +1399,11 @@ impl MainWindow {
                                         }),
                                     )
                                     .text_size(px(11.))
-                                    .text_color(rgb(if update_error { theme::danger() } else { theme::faint() })),
+                                    .text_color(rgb(if update_error {
+                                        theme::danger()
+                                    } else {
+                                        theme::faint()
+                                    })),
                                 )
                             }),
                     )

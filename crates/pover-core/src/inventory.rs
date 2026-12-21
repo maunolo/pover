@@ -254,7 +254,9 @@ pub fn gem_names_cased(line: &str) -> std::borrow::Cow<'_, str> {
             let end = at + name_lower.len();
             let bounded = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
             let text = out.as_deref().unwrap_or(line);
-            if bounded(lower[..at].chars().next_back()) && bounded(lower[end..].chars().next()) && &text[at..end] != *name
+            if bounded(lower[..at].chars().next_back())
+                && bounded(lower[end..].chars().next())
+                && &text[at..end] != *name
             {
                 let mut s = text.to_string();
                 s.replace_range(at..end, name);

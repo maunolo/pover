@@ -78,7 +78,10 @@ impl MainWindow {
         };
         // The third card's kinds, each counted: resistances, life and mana, then the choices (charms, flasks…).
         let kind_count = |pick: &dyn Fn(BonusKind) -> bool| {
-            rows.iter().zip(&got).filter(|(r, _)| pick(r.kind)).fold((0, 0), |(g, t), (_, ok)| (g + usize::from(*ok), t + 1))
+            rows.iter()
+                .zip(&got)
+                .filter(|(r, _)| pick(r.kind))
+                .fold((0, 0), |(g, t), (_, ok)| (g + usize::from(*ok), t + 1))
         };
         let res = kind_count(&|k| k == BonusKind::Resist);
         let vitals = kind_count(&|k| matches!(k, BonusKind::Life | BonusKind::Mana));
@@ -136,7 +139,11 @@ impl MainWindow {
             ))
             .child(kind_card(
                 2,
-                stat_card(format!("{}/{}", spirit.0, spirit.1), total_label(tr!("Spirit from quests"), spirit.2), theme::tag_town()),
+                stat_card(
+                    format!("{}/{}", spirit.0, spirit.1),
+                    total_label(tr!("Spirit from quests"), spirit.2),
+                    theme::tag_town(),
+                ),
                 cx,
             ))
             .child(kind_card(
@@ -274,7 +281,13 @@ impl MainWindow {
                         .child(label),
                 )
                 .child(div().flex_1().h(px(1.)).bg(rgba(theme::with_alpha(theme::accent(), 0.5))))
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!("Everything below is still ahead")))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(rgb(theme::muted()))
+                        .child(tr!("Everything below is still ahead")),
+                )
         };
         let mut groups: Vec<Div> = Vec::new();
         for a in &acts {
@@ -422,22 +435,31 @@ impl MainWindow {
             // Each kind in the colour of its total card above (passive gold, Spirit purple, resistances blue, life
             // and mana green, a pick of yours pink). Unlocks and items are no permanent stat: an outline, no fill.
             // Left-aligned in a fixed column: every badge starts at the same x.
-            .child(div().id(("rw-tag", i)).w(px(84.)).flex_none().flex().justify_start().tooltip(tip(vec![kind_hint(r).into()])).child(
-                if r.kind == BonusKind::Other {
-                    div()
-                        .px(px(6.))
-                        .py(px(1.))
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(rgb(theme::border_hi()))
-                        .text_color(rgb(theme::muted()))
-                        .child(kind_label(r).to_uppercase())
-                } else {
-                    chip(kind_label(r).to_uppercase(), color)
-                }
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(10.)),
-            ))
+            .child(
+                div()
+                    .id(("rw-tag", i))
+                    .w(px(84.))
+                    .flex_none()
+                    .flex()
+                    .justify_start()
+                    .tooltip(tip(vec![kind_hint(r).into()]))
+                    .child(
+                        if r.kind == BonusKind::Other {
+                            div()
+                                .px(px(6.))
+                                .py(px(1.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(rgb(theme::border_hi()))
+                                .text_color(rgb(theme::muted()))
+                                .child(kind_label(r).to_uppercase())
+                        } else {
+                            chip(kind_label(r).to_uppercase(), color)
+                        }
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(10.)),
+                    ),
+            )
             // What you get, and under it how to get it (two lines at most; the details hold all of it).
             .child(
                 div()
@@ -461,10 +483,12 @@ impl MainWindow {
                             )
                             // A Book of Specialisation gives as many weapon set points too (the log has both lines).
                             .when(r.kind == BonusKind::Passive && b.value.is_some(), |d| {
-                                d.child(div().text_size(px(11.)).text_color(rgb(theme::gold())).child(tr!(
-                                    "+{} weapon set points",
-                                    b.value.unwrap_or(0)
-                                )))
+                                d.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(rgb(theme::gold()))
+                                        .child(tr!("+{} weapon set points", b.value.unwrap_or(0))),
+                                )
                             })
                             // What the row opens, in words, beside the title.
                             .when(more, |d| {
@@ -487,18 +511,20 @@ impl MainWindow {
                                 .text_ellipsis()
                                 .text_size(px(12.))
                                 .text_color(rgb(theme::muted()))
-                                .child(gpui::StyledText::new(if b.place.is_empty() {
-                                    running_text(&b.how)
-                                } else {
-                                    format!("{} · {}", b.place, running_text(&b.how))
-                                })
-                                .with_highlights([(
-                                    0..b.place.len(),
-                                    gpui::HighlightStyle {
-                                        color: Some(rgb(theme::text()).into()),
-                                        ..Default::default()
-                                    },
-                                )])),
+                                .child(
+                                    gpui::StyledText::new(if b.place.is_empty() {
+                                        running_text(&b.how)
+                                    } else {
+                                        format!("{} · {}", b.place, running_text(&b.how))
+                                    })
+                                    .with_highlights([(
+                                        0..b.place.len(),
+                                        gpui::HighlightStyle {
+                                            color: Some(rgb(theme::text()).into()),
+                                            ..Default::default()
+                                        },
+                                    )]),
+                                ),
                         )
                     })
                     .when(open, |d| {
@@ -522,7 +548,9 @@ impl MainWindow {
                         // A link's colour (dimmed, so ten of them stay quiet), full accent on the row of now.
                         .text_color(rgb(if r.now { theme::accent() } else { theme::accent_dim() }))
                         .group_hover("rw-row", |d| d.text_color(rgb(theme::accent())))
-                        .hover(|d| d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12))))
+                        .hover(|d| {
+                            d.text_color(rgb(theme::accent())).bg(rgba(theme::with_alpha(theme::accent(), 0.12)))
+                        })
                         .child(match step_no {
                             Some(n) => tr!("Step {} ›", n),
                             None => tr!("Guide step ›").to_string(),

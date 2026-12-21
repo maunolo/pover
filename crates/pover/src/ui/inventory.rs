@@ -247,10 +247,11 @@ fn fact_row(facts: &[String]) -> Div {
     let last = facts.len().saturating_sub(1);
     div().pt(px(3.)).flex().flex_wrap().font_family(theme::FONT_MONO).text_size(px(11.)).children(
         facts.iter().enumerate().map(|(i, f)| {
-            div()
-                .whitespace_nowrap()
-                .text_color(rgb(theme::muted()))
-                .child(if i < last { format!("{f} · ") } else { f.clone() })
+            div().whitespace_nowrap().text_color(rgb(theme::muted())).child(if i < last {
+                format!("{f} · ")
+            } else {
+                f.clone()
+            })
         }),
     )
 }
@@ -316,9 +317,11 @@ pub(crate) fn slot_box(
         (None, Some(i), Some(p)) => svg().path(p).size(px(side * 0.6)).text_color(rgb(rarity(i))).into_any_element(),
         // An empty slot: its outline, dim (a filled one, the boots, would otherwise read as an item). Every empty
         // slot the same way, big or small: a caption fit only the big ones, and the rest read as missing pictures.
-        (None, None, Some(p)) => {
-            svg().path(p).size(px(side * 0.5)).text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6))).into_any_element()
-        }
+        (None, None, Some(p)) => svg()
+            .path(p)
+            .size(px(side * 0.5))
+            .text_color(rgba(theme::with_alpha(theme::border_hi(), 0.6)))
+            .into_any_element(),
         // An item with neither: the slot's name (PoB's "Arm 2"). An empty weapon slot shows nothing.
         (None, Some(_), None) => {
             div().text_size(px(10.)).text_color(rgb(theme::faint())).child(slot.to_string()).into_any_element()
@@ -568,10 +571,12 @@ impl MainWindow {
         match (card, anchor) {
             (Some(card), Some((x, y, low))) => {
                 let corner = if low { gpui::Corner::BottomLeft } else { gpui::Corner::TopLeft };
-                doll = doll.child(div().absolute().left(px(x)).top(px(y)).child(
-                    deferred(anchored().anchor(corner).snap_to_window_with_margin(card_margins()).child(card))
-                        .with_priority(1),
-                ));
+                doll = doll.child(
+                    div().absolute().left(px(x)).top(px(y)).child(
+                        deferred(anchored().anchor(corner).snap_to_window_with_margin(card_margins()).child(card))
+                            .with_priority(1),
+                    ),
+                );
             }
             (Some(card), None) => {
                 // A jewel or an item below the inventory: its card opens above the rows.

@@ -270,42 +270,35 @@ impl Card {
                 d.cursor_pointer().hover(|d| d.border_color(rgb(if picked { theme::accent() } else { theme::muted() })))
             })
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(8.))
-                    .py(px(6.))
-                    .child(self.picture)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .flex()
-                            .flex_col()
-                            // The verdict on its own line under the name and base: beside the name it cut long
-                            // rare names mid-word ("Onslaught Kno"). A name still too long ends in "…", whole on
-                            // hover.
-                            .child(
-                                div()
-                                    .id("name")
-                                    .truncate()
-                                    .text_size(px(12.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(self.name_color))
-                                    .tooltip(tip(vec![self.name.clone().into()]))
-                                    .child(self.name),
-                            )
-                            .children(self.base.map(|b| div().truncate().child(small(b, theme::muted()))))
-                            .children(self.badge.map(|(t, c, why)| {
-                                div()
-                                    .id("verdict")
-                                    .pt(px(3.))
-                                    .flex()
-                                    .child(chip(t, c))
-                                    .when_some(why, |d, why| d.tooltip(tip(vec![why.into()])))
-                            })),
-                    ),
+                div().flex().items_center().gap(px(8.)).px(px(8.)).py(px(6.)).child(self.picture).child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        // The verdict on its own line under the name and base: beside the name it cut long
+                        // rare names mid-word ("Onslaught Kno"). A name still too long ends in "…", whole on
+                        // hover.
+                        .child(
+                            div()
+                                .id("name")
+                                .truncate()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(self.name_color))
+                                .tooltip(tip(vec![self.name.clone().into()]))
+                                .child(self.name),
+                        )
+                        .children(self.base.map(|b| div().truncate().child(small(b, theme::muted()))))
+                        .children(self.badge.map(|(t, c, why)| {
+                            div()
+                                .id("verdict")
+                                .pt(px(3.))
+                                .flex()
+                                .child(chip(t, c))
+                                .when_some(why, |d, why| d.tooltip(tip(vec![why.into()])))
+                        })),
+                ),
             )
             .children(self.middle)
             .children(self.dps.map(dps_line))
@@ -693,9 +686,21 @@ impl MainWindow {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::muted())).child(tr!("Results appear here")))
-                        .child(small(tr!("Items on trade that beat this one, best for {} first.", what), theme::faint()))
-                        .child(small(tr!("Each shows what it changes: boss DPS, map DPS and effective HP."), theme::faint()))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::muted()))
+                                .child(tr!("Results appear here")),
+                        )
+                        .child(small(
+                            tr!("Items on trade that beat this one, best for {} first.", what),
+                            theme::faint(),
+                        ))
+                        .child(small(
+                            tr!("Each shows what it changes: boss DPS, map DPS and effective HP."),
+                            theme::faint(),
+                        ))
                         .child(small(tr!("Click one to try it in the stats on the left."), theme::faint())),
                 );
             }
@@ -835,7 +840,9 @@ impl MainWindow {
                     cx.stop_propagation();
                 })
             }))
-            .when(!l.instant && l.status == SellerStatus::Offline, |d| d.child(small(tr!("Seller offline"), theme::faint())))
+            .when(!l.instant && l.status == SellerStatus::Offline, |d| {
+                d.child(small(tr!("Seller offline"), theme::faint()))
+            })
             .children(whisper.map(|w| {
                 button(("pob-up-whisper", i), tr!("Copy whisper"), move |_, _, cx| {
                     crate::win32::clipboard::write_text(&w);
@@ -967,9 +974,9 @@ impl MainWindow {
         // The slot tried, its changes open beside the modifiers, grouped; the other slots keep their link.
         let listed = shown.as_deref().and_then(|p| c.slots.iter().find(|s| s.slot == p)).and_then(changes_panel);
         let under = match (mods, listed) {
-            (Some(m), Some(l)) if width >= 700. => {
-                Some(div().flex().items_start().gap(px(10.)).child(m.flex_1().min_w(px(0.))).child(l.flex_1().min_w(px(0.))))
-            }
+            (Some(m), Some(l)) if width >= 700. => Some(
+                div().flex().items_start().gap(px(10.)).child(m.flex_1().min_w(px(0.))).child(l.flex_1().min_w(px(0.))),
+            ),
             (m, l) => Some(div().flex().flex_col().gap(px(10.)).children(m).children(l)),
         };
         body.child(head).child(grid).children(under)
@@ -982,8 +989,27 @@ fn change_group(label: &str) -> usize {
     if l.contains("resist") || l.contains(" res.") {
         2
     } else if [
-        "life", "energy shield", "mana", "armour", "evasion", "ehp", "effective hp", "block", "spirit", "max hit", "ward", "regen",
-        "recovery", "leech", "suppress", "damage taken", "hit pool", "stun", "ailment", "deflect", "evade",
+        "life",
+        "energy shield",
+        "mana",
+        "armour",
+        "evasion",
+        "ehp",
+        "effective hp",
+        "block",
+        "spirit",
+        "max hit",
+        "ward",
+        "regen",
+        "recovery",
+        "leech",
+        "suppress",
+        "damage taken",
+        "hit pool",
+        "stun",
+        "ailment",
+        "deflect",
+        "evade",
     ]
     .iter()
     .any(|w| l.contains(w))
@@ -1088,7 +1114,9 @@ fn nice_changes(slot: &SlotCompare) -> Vec<StatChange> {
     let same = |a: &StatChange, b: &StatChange| a.diff == b.diff && tenth(a.percent) == tenth(b.percent);
     let dup: Vec<bool> = list
         .iter()
-        .map(|c| c.label.to_lowercase().starts_with("combined") && list.iter().any(|o| !std::ptr::eq(o, c) && same(o, c)))
+        .map(|c| {
+            c.label.to_lowercase().starts_with("combined") && list.iter().any(|o| !std::ptr::eq(o, c) && same(o, c))
+        })
         .collect();
     list.into_iter().zip(dup).filter(|(_, d)| !d).map(|(c, _)| c).collect()
 }
@@ -1257,7 +1285,9 @@ fn slot_card(
                 }),
             ))
         })
-        .when(all && !lit, |d| d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(change_row))))
+        .when(all && !lit, |d| {
+            d.child(div().flex().flex_col().gap(px(1.)).children(changes.into_iter().map(change_row)))
+        })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.pages.pob_preview = Some(pick.clone());
             cx.notify();

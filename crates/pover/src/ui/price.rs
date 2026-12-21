@@ -1036,7 +1036,8 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
         let value_from = if prop { line.find(": ").map(|i| i + 2) } else { None };
         let mut row_tags = if n == last { tags.take().unwrap_or_default() } else { Vec::new() };
         if let Some(dps) = dps {
-            row_tags.insert(0, tag(dps.to_string(), if on { theme::accent() } else { theme::muted() }).into_any_element());
+            row_tags
+                .insert(0, tag(dps.to_string(), if on { theme::accent() } else { theme::muted() }).into_any_element());
         }
         // The tags go under the text when both don't fit on one line.
         text = text.child(
@@ -1400,7 +1401,8 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                     })),
             )
     };
-    let augment = |l: &pover_core::trade::ListedLine| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit);
+    let augment =
+        |l: &pover_core::trade::ListedLine| matches!(l.kind, ModKind::Enchant | ModKind::Rune | ModKind::Implicit);
     let tier_kind = |l: &pover_core::trade::ListedLine| l.tier.as_deref().and_then(|t| t.chars().next());
     let mut lines = it.lines.iter().peekable();
     while let Some(head) = lines.peek().copied() {
@@ -1750,16 +1752,18 @@ fn augments_row(a: &AugmentEdit, item_class: &str, st: &Entity<Pover>, lc: &mut 
                                 ))
                             }),
                     )
-                    .child(div().px(px(6.)).pt(px(3.)).pb(px(3.)).border_t_1().border_color(rgb(theme::border())).child(
-                        small(
-                            if count > 8 {
-                                tr!("{} augments · scroll for more", count)
-                            } else {
-                                tr!("{} augments", count)
-                            },
-                            theme::faint(),
+                    .child(
+                        div().px(px(6.)).pt(px(3.)).pb(px(3.)).border_t_1().border_color(rgb(theme::border())).child(
+                            small(
+                                if count > 8 {
+                                    tr!("{} augments · scroll for more", count)
+                                } else {
+                                    tr!("{} augments", count)
+                                },
+                                theme::faint(),
+                            ),
                         ),
-                    ))
+                    )
                     // A soft edge under the dropdown: a line of the item it ends over fades out instead of showing
                     // cut in half below it.
                     .child(div().absolute().left_0().right_0().bottom(px(-22.)).h(px(22.)).bg(gpui::linear_gradient(
@@ -2074,11 +2078,13 @@ fn rarity_toggle(q: &pover_core::trade::PriceQuery, item_unique: bool, st: &Enti
     };
     // Coloured only when it narrows the search; the unique's own orange stays as it is.
     let ring = shown.filter(|_| !by_name).map(|(_, c)| c);
-    let click = (!by_name).then(|| edit(st, move |p| {
-        if let Some(q) = &mut p.query {
-            q.next_rarity(item_unique);
-        }
-    }));
+    let click = (!by_name).then(|| {
+        edit(st, move |p| {
+            if let Some(q) = &mut p.query {
+                q.next_rarity(item_unique);
+            }
+        })
+    });
     // The rarity in words ("Rare"), in its colour once it narrows the search; "Any rarity" at the default.
     let label = Some(match (q.rarity, shown) {
         (_, Some((en, _))) => {
@@ -2122,9 +2128,10 @@ fn corrupted_toggle(state: Option<bool>, pic: Option<std::path::PathBuf>, st: &E
         .justify_center()
         .child(orb)
         .when(state == Some(false), |d| {
-            d.children(crate::ui::icons::icon("slash").map(|p| {
-                gpui::svg().path(p).absolute().inset_0().size(px(20.)).text_color(rgb(theme::text()))
-            }))
+            d.children(
+                crate::ui::icons::icon("slash")
+                    .map(|p| gpui::svg().path(p).absolute().inset_0().size(px(20.)).text_color(rgb(theme::text()))),
+            )
         })
         .into_any_element();
     let now: SharedString = match state {
@@ -2173,7 +2180,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     // ---- the search's options, all in view, in two rows that keep their place in every state: what the item is
     // (rarity, corrupted, quality, its states; the build's chip at the end), then which listings count (sellers, age,
     // currency). Outlined in the accent: set to other than the default.
-    let row_label = |t: String| div().w(px(52.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t);
+    let row_label =
+        |t: String| div().w(px(52.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t);
     let mut bar = div().flex().flex_wrap().items_center().gap(px(4.)).child(row_label(tr!("Item").to_string()));
     let mut sellers = div().flex().flex_wrap().items_center().gap(px(4.)).child(row_label(tr!("Listings").to_string()));
     let item_unique = p.item.rarity == "Unique";
@@ -2239,8 +2247,12 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             q.at_quality20,
             vec![
                 tr!("DPS and defences searched as if the item had 20% quality.").into(),
-                if q.at_quality20 { tr!("On: click to search the item's own quality.") } else { tr!("Off: click to turn on.") }
-                    .into(),
+                if q.at_quality20 {
+                    tr!("On: click to search the item's own quality.")
+                } else {
+                    tr!("Off: click to turn on.")
+                }
+                .into(),
             ],
             edit(st, |p| {
                 let spread = p.spread as f64 / 100.0;
@@ -2425,56 +2437,46 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .rounded(px(3.))
             .cursor_pointer()
             .hover(|d| d.bg(rgb(theme::panel_hi())))
-            .child(dim(
-                div()
-                    .w(px(78.))
-                    .flex_none()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    // The player's own listing: left out of the estimate, so its price is struck and dimmed.
-                    .text_color(rgb(if own { theme::faint() } else { theme::gold() }))
-                    .when(own, |d| d.line_through())
-                    .child(price),
-            ))
-            .child(dim(
-                div()
-                    .w(px(58.))
-                    .flex_none()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(10.5))
-                    .text_color(rgb(theme::muted()))
-                    .children(ex),
-            ))
+            .child(dim(div()
+                .w(px(78.))
+                .flex_none()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                // The player's own listing: left out of the estimate, so its price is struck and dimmed.
+                .text_color(rgb(if own { theme::faint() } else { theme::gold() }))
+                .when(own, |d| d.line_through())
+                .child(price)))
+            .child(dim(div()
+                .w(px(58.))
+                .flex_none()
+                .font_family(theme::FONT_MONO)
+                .text_size(px(10.5))
+                .text_color(rgb(theme::muted()))
+                .children(ex)))
             // Instant buyout: the seller needn't be there, so no status dot (and no key for it under the rows).
             .child(if all_instant { div().w(px(6.)).flex_none() } else { status_dot(l.status) })
             // The seller, whole: "yours" goes in the last column, where the player's own listing has no button.
-            .child(dim(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .items_center()
-                    .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who)),
-            ))
+            .child(dim(div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .items_center()
+                .child(crate::ui::widgets::one_line(div().min_w(px(0.)).text_size(px(12.))).child(who))))
             // Fixed columns, so every row lines up (yours or not).
-            .child(dim(
-                div()
-                    .w(px(30.))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .children(l.ilvl.map(|lv| small(lv.to_string(), theme::muted()))),
-            ))
+            .child(dim(div()
+                .w(px(30.))
+                .flex_none()
+                .flex()
+                .justify_end()
+                .children(l.ilvl.map(|lv| small(lv.to_string(), theme::muted())))))
             .when(l.corrupted, |d| d.child(dim(small("corr.", theme::danger()))))
-            .child(dim(
-                div()
-                    .w(px(34.))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .child(small(age_label(&l.indexed, now), theme::muted())),
-            ));
+            .child(dim(div()
+                .w(px(34.))
+                .flex_none()
+                .flex()
+                .justify_end()
+                .child(small(age_label(&l.indexed, now), theme::muted()))));
         // The last column: how to buy it (nothing on the player's own). A fixed width, so the item level and age
         // columns line up on every row whatever the badge.
         let last: gpui::AnyElement = if l.own {
@@ -2545,7 +2547,12 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .child(div().w(px(64.)).flex_none());
     // Under the rows: what the seller dots mean, the order the rows come in, and how an instant buyout is bought.
     let key = |status: SellerStatus, label: &'static str| {
-        div().flex().items_center().gap(px(4.)).child(status_dot(status)).child(small(label, theme::muted()).text_size(px(10.5)))
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(status_dot(status))
+            .child(small(label, theme::muted()).text_size(px(10.5)))
     };
     let legend = div()
         .flex()
@@ -2818,23 +2825,23 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         // More rows than fit: a count line under them says so, as the augment list does (a faded last row read as
         // a disabled one).
         view = view.child(
-            div().id("pc-offers").max_h(px(OFFER_ROW * OFFER_ROWS as f32)).overflow_y_scroll().flex().flex_col().children(rows),
+            div()
+                .id("pc-offers")
+                .max_h(px(OFFER_ROW * OFFER_ROWS as f32))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .children(rows),
         );
         if shown > OFFER_ROWS {
-            view = view.child(
-                div()
-                    .px(px(4.))
-                    .flex()
-                    .justify_center()
-                    .child(small(
-                        if shown == r.offers.len() {
-                            tr!("{} offers · scroll for more", shown)
-                        } else {
-                            tr!("{} of {} offers · scroll for more", shown, r.offers.len())
-                        },
-                        theme::muted(),
-                    )),
-            );
+            view = view.child(div().px(px(4.)).flex().justify_center().child(small(
+                if shown == r.offers.len() {
+                    tr!("{} offers · scroll for more", shown)
+                } else {
+                    tr!("{} of {} offers · scroll for more", shown, r.offers.len())
+                },
+                theme::muted(),
+            )));
         }
         // What the seller dots mean, as under an item's listings.
         if shown > 0 {

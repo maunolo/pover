@@ -80,9 +80,8 @@ fn change(was: Option<f64>, now: Option<f64>, how: Change, show: fn(f64) -> Stri
     }
     match how {
         Change::Ratio => delta(was, now),
-        Change::RatioOr(diff) => delta(was, now).or_else(|| {
-            (w == 0.).then(|| (diff(n - w), if n > w { theme::good() } else { theme::danger() }))
-        }),
+        Change::RatioOr(diff) => delta(was, now)
+            .or_else(|| (w == 0.).then(|| (diff(n - w), if n > w { theme::good() } else { theme::danger() }))),
         Change::Plain(diff) => Some((diff(n - w), if n > w { theme::good() } else { theme::danger() })),
         // From the values as shown: "+170%" to "+212%" says "+42.0 pts", not the "+41.5" of the unrounded numbers.
         Change::Points => {
@@ -224,15 +223,7 @@ fn line(
             // Fixed, right-aligned columns (old value while something is tried, value, change): the value and its
             // change stay put when the changes appear, the old value takes its room from the label.
             .when(n.trying(), |d| {
-                d.child(
-                    div()
-                        .w(px(36.))
-                        .flex_none()
-                        .flex()
-                        .justify_end()
-                        .whitespace_nowrap()
-                        .children(old.map(struck)),
-                )
+                d.child(div().w(px(36.)).flex_none().flex().justify_end().whitespace_nowrap().children(old.map(struck)))
             })
             .child(
                 div()
@@ -307,8 +298,7 @@ fn resists(n: Numbers, ci: bool) -> Div {
         let cap = n.now.get(&format!("{key}Max")).unwrap_or(75.);
         // Every resistance with its cap ("75/75", "70/75"): the four read alike, capped or not.
         let under = !immune && now.is_some();
-        let dropped =
-            n.trying() && !immune && was.zip(now).is_some_and(|(w, v)| v < cap && w.round() > v.round());
+        let dropped = n.trying() && !immune && was.zip(now).is_some_and(|(w, v)| v < cap && w.round() > v.round());
         row = row.child(
             div()
                 .flex_1()
@@ -533,17 +523,14 @@ pub(crate) fn stats_column(
             )
         });
 
-    let plain =
-        |label: &str, key: &str, color: u32| line(label, boss, boss.get(key), whole, color, Change::RatioOr(signed_short));
+    let plain = |label: &str, key: &str, color: u32| {
+        line(label, boss, boss.get(key), whole, color, Change::RatioOr(signed_short))
+    };
     // Chaos Inoculation leaves 1 life by design: not a danger sign.
     let ci = boss.get("Life").1.is_some_and(|l| l <= 1.) && boss.get("EnergyShield").1.is_some_and(|e| e > 0.);
     // Chaos Inoculation: life is 1 on purpose, so it's grey; the chaos tile says Immune.
     // Named for it, so a bare "1" never reads as a calculation bug.
-    let life = if ci {
-        plain(tr!("Life (CI)"), "Life", theme::muted())
-    } else {
-        plain(tr!("Life"), "Life", 0xe05d5d)
-    };
+    let life = if ci { plain(tr!("Life (CI)"), "Life", theme::muted()) } else { plain(tr!("Life"), "Life", 0xe05d5d) };
     let defence = card(tr!("Defence"), None)
         .children(life)
         // Energy shield a pale cyan, mana a deeper blue: two colours, not one blue twice.
@@ -552,7 +539,14 @@ pub(crate) fn stats_column(
         .children(plain(tr!("Spirit"), "Spirit", theme::text()))
         // In percent like the other defences and the cards ("-8.8%"): every big number tells its change the same way;
         // the percentage stats (crit, movement, block) in points.
-        .children(line(tr!("Effective HP"), boss, boss.get("TotalEHP"), whole, theme::text(), Change::RatioOr(signed_short)))
+        .children(line(
+            tr!("Effective HP"),
+            boss,
+            boss.get("TotalEHP"),
+            whole,
+            theme::text(),
+            Change::RatioOr(signed_short),
+        ))
         .children(
             plain(tr!("Armour"), "Armour", theme::text()).filter(|_| boss.now.get("Armour").is_some_and(|v| v > 0.)),
         )

@@ -967,9 +967,9 @@ pub(crate) fn notice_view(
         .child(div().px(px(12.)).pb(px(10.)).child(rows))
         .child(footer)
         // The time left before it closes on its own: thin and dim, so it never reads as a level bar.
-        .child(div().h(px(2.)).children(left.map(|f| {
-            div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgba(theme::with_alpha(color, 0.45)))
-        })))
+        .child(div().h(px(2.)).children(
+            left.map(|f| div().h_full().w(gpui::relative(f.clamp(0., 1.))).bg(rgba(theme::with_alpha(color, 0.45)))),
+        ))
 }
 
 /// The step's card over the game.
@@ -1083,7 +1083,9 @@ pub(crate) fn hud_line(s: &Pover, pics: &Pics, k: f32, state: &Entity<Pover>) ->
     // When, in the step's level and in levels from the character's ("next step at level 33 (2 levels)").
     let lead = match &next {
         Some((Some(l), _)) => match s.game.char_level.filter(|c| c < l) {
-            Some(c) => tr!("next step at level {} ({})", l, count((l - c) as usize, tr!("1 level"), tr!("{} levels", l - c))),
+            Some(c) => {
+                tr!("next step at level {} ({})", l, count((l - c) as usize, tr!("1 level"), tr!("{} levels", l - c)))
+            }
             None => tr!("next step at level {}", l),
         },
         Some((None, _)) => tr!("next: {}", bg::short_title(&g.steps[bg::next_step(&g.steps, i)?].title)),

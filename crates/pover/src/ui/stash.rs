@@ -156,8 +156,7 @@ impl Render for StashLayer {
             })
             // The unit's own orb needs no "1 ex" on it.
             .filter(|(slot, _, text, unit)| {
-                !(text == "1.0"
-                    && matches!((slot.ninja_id.as_str(), *unit), ("exalted", "ex") | ("divine", "div")))
+                !(text == "1.0" && matches!((slot.ninja_id.as_str(), *unit), ("exalted", "ex") | ("divine", "div")))
             })
             .collect();
         let font = tags
@@ -362,9 +361,13 @@ impl Render for StashStrip {
             );
         }
         // Nothing is read from the screen: what the tabs are for, after them.
-        row = row.child(div().pl(px(6.)).text_size(px(11.)).text_color(rgb(theme::muted())).child(tr!(
-            "← pick the tab you have open"
-        )));
+        row = row.child(
+            div()
+                .pl(px(6.))
+                .text_size(px(11.))
+                .text_color(rgb(theme::muted()))
+                .child(tr!("← pick the tab you have open")),
+        );
         // A switch: the game draws a tab in a folder lower.
         let state = self.state.clone();
         let folder = strip_toggle(("stash-folder", 0), tr!("In a folder"), in_folder)

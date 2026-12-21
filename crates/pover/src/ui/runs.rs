@@ -207,7 +207,8 @@ impl MainWindow {
                 d.child(disabled_button(
                     "runs-csv-off",
                     tr!("Export to a spreadsheet (CSV)"),
-                    tr!("No runs yet: start the timer first. The file goes to your Documents folder, under Pover.").into(),
+                    tr!("No runs yet: start the timer first. The file goes to your Documents folder, under Pover.")
+                        .into(),
                 ))
             })
             .when(has_runs, |d| {
@@ -314,7 +315,10 @@ impl MainWindow {
                         // A finished act in a dimmed accent (the bar reads as filled, not as an empty track);
                         // green and red are kept for the time differences. Every bar has the column's full length:
                         // a partial act says so in the step count.
-                        d.child(progress_bar(pct, if r.done == r.total { theme::accent_dim() } else { theme::accent() }))
+                        d.child(progress_bar(
+                            pct,
+                            if r.done == r.total { theme::accent_dim() } else { theme::accent() },
+                        ))
                     } else {
                         d.text_size(px(11.))
                             .text_color(rgb(theme::faint()))
@@ -442,28 +446,34 @@ impl MainWindow {
                 .items_center()
                 .gap(px(2.))
                 .when(v > 0.0, |d| {
-                    d.child(div().font_family(theme::FONT_MONO).text_size(px(10.)).text_color(rgb(text)).child(format_seconds(v)))
+                    d.child(
+                        div()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(10.))
+                            .text_color(rgb(text))
+                            .child(format_seconds(v)),
+                    )
                 })
                 .when(partial && v > 0.0, |d| {
-                    d.child(div().text_size(px(9.)).line_height(px(10.)).text_color(rgb(theme::muted())).child(tr!("so far")))
+                    d.child(
+                        div()
+                            .text_size(px(9.))
+                            .line_height(px(10.))
+                            .text_color(rgb(theme::muted()))
+                            .child(tr!("so far")),
+                    )
                 })
-                .child(
-                    div()
-                        .w(px(22.))
-                        .h(px(h as f32))
-                        .rounded_t(px(2.))
-                        .map(|d| {
-                            if partial {
-                                // (Only this run's bar is ever partial: its colour is the accent.)
-                                d.bg(rgba(theme::with_alpha(theme::accent(), 0.28)))
-                                    .border_1()
-                                    .border_b_0()
-                                    .border_color(rgb(theme::accent()))
-                            } else {
-                                d.bg(rgba(color))
-                            }
-                        }),
-                )
+                .child(div().w(px(22.)).h(px(h as f32)).rounded_t(px(2.)).map(|d| {
+                    if partial {
+                        // (Only this run's bar is ever partial: its colour is the accent.)
+                        d.bg(rgba(theme::with_alpha(theme::accent(), 0.28)))
+                            .border_1()
+                            .border_b_0()
+                            .border_color(rgb(theme::accent()))
+                    } else {
+                        d.bg(rgba(color))
+                    }
+                }))
         };
         // Runs but no timed act yet: what the chart will show. Before any run, Past runs says it all (one card).
         let chart_empty = (bars.is_empty() && has_runs).then(|| {
@@ -520,7 +530,10 @@ impl MainWindow {
                             let live = Some(r.act) == live_act;
                             let whole = !live && r.secs > 0.0 && r.rec > 0.0;
                             let d = r.secs - r.rec;
-                            let cell = div().font_family(theme::FONT_MONO).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD);
+                            let cell = div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::SEMIBOLD);
                             if whole {
                                 cell.text_color(rgb(diff_color(d))).child(format_signed(d))
                             } else if live && r.secs > 0.0 && r.rec > 0.0 && d < 0.0 {
@@ -562,7 +575,9 @@ impl MainWindow {
             .child(div().w(px(70.)).flex_none().flex().justify_end().child(tr!("Total")))
             .child(div().w(px(70.)).flex_none().child(tr!("Result")))
             .child(div().w(px(76.)).flex_none().flex().justify_end().child(tr!("vs record")))
-            .children((1..=last_act).map(|a| div().w(px(SPLIT_W)).flex_none().flex().justify_end().child(tr!("Act {}", a))))
+            .children(
+                (1..=last_act).map(|a| div().w(px(SPLIT_W)).flex_none().flex().justify_end().child(tr!("Act {}", a))),
+            )
             .child(div().flex_1());
         let past = history.iter().map(|r| {
             let id = r.id.clone();
@@ -595,10 +610,7 @@ impl MainWindow {
                 }))
                 // A finished run's gap to the record, so no one works it out by hand.
                 .child({
-                    let gap = best
-                        .as_ref()
-                        .filter(|b| r.finished && b.id != r.id)
-                        .map(|b| r.total() - b.total());
+                    let gap = best.as_ref().filter(|b| r.finished && b.id != r.id).map(|b| r.total() - b.total());
                     match gap {
                         Some(g) => cell(format_signed(g), 76., diff_color(g)),
                         None => cell("—", 76., theme::faint()),

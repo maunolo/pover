@@ -126,7 +126,9 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
         (
             campaign,
             Input::Mouse(tr!("Click ‹ or ›")),
-            tr!("On the Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand."),
+            tr!(
+                "On the Campaign page, its HUD and the build guide's in-game card: the previous or next step, by hand."
+            ),
         ),
         (craft, Input::Keys("Ctrl+Z / Ctrl+Y"), tr!("Undoes a step, or takes it again.")),
         (
@@ -134,18 +136,18 @@ fn other_keys(esc_on: bool) -> Vec<(&'static str, Input, &'static str)> {
             Input::Mouse(tr!("Double-click a currency")),
             tr!("Uses it on the item (or drag it onto the item). One click only shows its odds."),
         ),
-        (
-            tree,
-            Input::Mouse(tr!("Drag · wheel")),
-            tr!("Moves it, zooms in or out."),
-        ),
+        (tree, Input::Mouse(tr!("Drag · wheel")), tr!("Moves it, zooms in or out.")),
         // The tree's three view buttons, one row each: a glyph next to what it does.
         (tree, Input::Mouse("◎"), tr!("Button in the tree's corner: frames your tree.")),
         (tree, Input::Mouse("✦"), tr!("Button in the tree's corner: frames the ascendancy.")),
         (tree, Input::Mouse("⤢"), tr!("Button in the tree's corner: shows the whole tree.")),
         (tree, Input::Mouse(tr!("Right-click")), tr!("An attribute passive switches to the next attribute.")),
         (pages, Input::Mouse(tr!("Click a box")), tr!("Rewards and Campaign: ticks a bonus or an optional by hand.")),
-        (pages, Input::Mouse(tr!("Click ☆")), tr!("Regex: puts the search in the quick menu. Economy: adds the item to your Favorites.")),
+        (
+            pages,
+            Input::Mouse(tr!("Click ☆")),
+            tr!("Regex: puts the search in the quick menu. Economy: adds the item to your Favorites."),
+        ),
         (pages, Input::Mouse(tr!("Click a base")), tr!("Loot filter: pick a base, then Move here on another tier.")),
         (pages, Input::Mouse(tr!("Click ✕ twice")), tr!("Runs: deletes a past run (the first click asks).")),
     ]
@@ -272,16 +274,16 @@ fn key_row(key: Div, w: f32, name: Option<&str>, text: &str) -> Div {
         .py(px(3.))
         .child(div().w(px(w)).flex_none().flex().flex_col().items_start().child(key))
         .child(
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .flex()
-            .flex_col()
-            .when_some(name, |d, name| {
-                d.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name.to_string()))
-            })
-            .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(text.to_string())),
-    )
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .when_some(name, |d, name| {
+                    d.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name.to_string()))
+                })
+                .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(text.to_string())),
+        )
 }
 
 impl MainWindow {
@@ -341,28 +343,44 @@ impl MainWindow {
         let fixes: [(&str, &str); 4] = [
             (
                 tr!("A hotkey does nothing"),
-                tr!("Hotkeys work only while the game is in front. If the game runs as administrator, run Pover as administrator too: Windows keeps the keys from it otherwise. A key another program already uses shows as taken in Settings."),
+                tr!(
+                    "Hotkeys work only while the game is in front. If the game runs as administrator, run Pover as administrator too: Windows keeps the keys from it otherwise. A key another program already uses shows as taken in Settings."
+                ),
             ),
             (
                 tr!("The price check or the item info shows nothing"),
-                tr!("Pover presses the game's own Ctrl+Alt+C (copy the item with its full text) for you: keep that key bound in the game, and point at the item when you press the hotkey. Programs that watch every key (a chat app's shortcuts) see that Ctrl+Alt+C too: give their shortcut another key."),
+                tr!(
+                    "Pover presses the game's own Ctrl+Alt+C (copy the item with its full text) for you: keep that key bound in the game, and point at the item when you press the hotkey. Programs that watch every key (a chat app's shortcuts) see that Ctrl+Alt+C too: give their shortcut another key."
+                ),
             ),
             (
                 tr!("The guide doesn't follow you"),
-                tr!("Pover follows the game's Client.txt log. If Settings says it is still looking for it, press Detect there or paste the file's path."),
+                tr!(
+                    "Pover follows the game's Client.txt log. If Settings says it is still looking for it, press Detect there or paste the file's path."
+                ),
             ),
             (
                 tr!("A price check finds no listings"),
-                tr!("Check the league in Settings. The trade site limits how often searches run: Pover waits and says so, rather than search again."),
+                tr!(
+                    "Check the league in Settings. The trade site limits how often searches run: Pover waits and says so, rather than search again."
+                ),
             ),
         ];
         let troubleshoot = panel()
-            .child(div().flex().items_center().child(div().flex_1().child(section_title(tr!("Something not working?")))).child(
-                link("help-fix-settings", tr!("Open Settings"), cx.listener(|this, _, _, cx| {
-                    this.tab = crate::ui::main_window::Tab::Settings;
-                    cx.notify();
-                })),
-            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child(section_title(tr!("Something not working?"))))
+                    .child(link(
+                        "help-fix-settings",
+                        tr!("Open Settings"),
+                        cx.listener(|this, _, _, cx| {
+                            this.tab = crate::ui::main_window::Tab::Settings;
+                            cx.notify();
+                        }),
+                    )),
+            )
             // Across the page's width, two fixes per row.
             .child(div().flex().flex_wrap().gap_x(px(16.)).children(fixes.into_iter().map(|(problem, fix)| {
                 div()
@@ -371,7 +389,13 @@ impl MainWindow {
                     .flex_col()
                     .gap(px(1.))
                     .py(px(3.))
-                    .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::text())).child(problem))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::text()))
+                            .child(problem),
+                    )
                     .child(div().text_size(px(12.)).text_color(rgb(theme::muted())).child(fix))
             })));
 
@@ -383,7 +407,10 @@ impl MainWindow {
                     Input::Keys(keys) => key_sequence(keys),
                     Input::Mouse(m) => mouse(m),
                 };
-                first.then(|| group_head(group, k == 0)).into_iter().chain(std::iter::once(key_row(key, CLICK_W, None, text)))
+                first
+                    .then(|| group_head(group, k == 0))
+                    .into_iter()
+                    .chain(std::iter::once(key_row(key, CLICK_W, None, text)))
             }),
         );
 
@@ -410,20 +437,25 @@ impl MainWindow {
                             .text_color(rgb(theme::faint()))
                             .child(tab.glyph()),
                     )
-                    .child(link(("help-page", i), name, cx.listener(move |this, _, _, cx| {
-                        this.tab = tab;
-                        cx.notify();
-                    }))),
+                    .child(link(
+                        ("help-page", i),
+                        name,
+                        cx.listener(move |this, _, _, cx| {
+                            this.tab = tab;
+                            cx.notify();
+                        }),
+                    )),
                 KEY_W,
                 None,
                 text,
             ));
         }
         let page_list = panel().child(section_title(tr!("Pages · click one to open it"))).child(
-            div()
-                .flex()
-                .gap(px(12.))
-                .children(page_cols.into_iter().map(|col| div().flex_1().min_w(px(0.)).flex().flex_col().gap_y(px(2.)).children(col))),
+            div().flex().gap(px(12.)).children(
+                page_cols
+                    .into_iter()
+                    .map(|col| div().flex_1().min_w(px(0.)).flex().flex_col().gap_y(px(2.)).children(col)),
+            ),
         );
 
         let links = [
@@ -439,7 +471,9 @@ impl MainWindow {
             .child(section_title(tr!("Links")))
             // Three columns across the page's foot, under both columns of keys.
             .child(div().flex().flex_wrap().gap_y(px(6.)).children(links.into_iter().map(|(id, label, url)| {
-                div().w_1_3().child(link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.)))
+                div()
+                    .w_1_3()
+                    .child(link(id, format!("{label} ↗"), move |_, _, _| open_external(&url)).text_size(px(13.)))
             })))
             // The label and the button on one line, the folder on its own below (a path breaks badly).
             .child(
@@ -488,21 +522,23 @@ impl MainWindow {
             (tr!("Something not working?"), 2),
             (tr!("Links"), 3),
         ];
-        let jump_row = div().flex().items_center().gap(px(12.)).children(jumps.into_iter().enumerate().map(|(n, (label, item))| {
-            link(
-                ("help-jump", n),
-                label,
-                cx.listener(move |this, _, _, cx| {
-                    if item == 3 {
-                        this.pages.help_scroll.scroll_to_bottom();
-                    } else {
-                        this.pages.help_scroll.scroll_to_top_of_item(item);
-                    }
-                    cx.notify();
-                }),
-            )
-            .text_size(px(12.))
-        }));
+        let jump_row = div().flex().items_center().gap(px(12.)).children(jumps.into_iter().enumerate().map(
+            |(n, (label, item))| {
+                link(
+                    ("help-jump", n),
+                    label,
+                    cx.listener(move |this, _, _, cx| {
+                        if item == 3 {
+                            this.pages.help_scroll.scroll_to_bottom();
+                        } else {
+                            this.pages.help_scroll.scroll_to_top_of_item(item);
+                        }
+                        cx.notify();
+                    }),
+                )
+                .text_size(px(12.))
+            },
+        ));
         let header = div()
             .flex()
             .items_baseline()
@@ -542,18 +578,13 @@ impl MainWindow {
             .child(links);
         // Text scrolling up fades out under the header's line instead of showing half a line.
         div().size_full().flex().flex_col().child(header).child(
-            div()
-                .flex_1()
-                .min_h(px(0.))
-                .relative()
-                .flex()
-                .flex_col()
-                .child(body)
-                .child(div().absolute().left_0().right_0().top_0().h(px(14.)).bg(gpui::linear_gradient(
+            div().flex_1().min_h(px(0.)).relative().flex().flex_col().child(body).child(
+                div().absolute().left_0().right_0().top_0().h(px(14.)).bg(gpui::linear_gradient(
                     180.,
                     gpui::linear_color_stop(rgb(theme::bg()), 0.),
                     gpui::linear_color_stop(gpui::rgba(theme::with_alpha(theme::bg(), 0.0)), 1.),
-                ))),
+                )),
+            ),
         )
     }
 }

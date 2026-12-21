@@ -347,10 +347,7 @@ impl MainWindow {
                             .children(if first.is_empty() {
                                 vec![div().child(tr!("(empty)").to_string())]
                             } else {
-                                regex_terms(&first)
-                                    .into_iter()
-                                    .map(|t| one_line(div()).max_w_full().child(t))
-                                    .collect()
+                                regex_terms(&first).into_iter().map(|t| one_line(div()).max_w_full().child(t)).collect()
                             }),
                     )
                     .when(!first.is_empty(), |d| {

@@ -1255,9 +1255,7 @@ impl MainWindow {
                         .ml(px(16.))
                         // A buff or reservation skill in a group that also deals damage (Herald of Chayula beside the
                         // Dreamer's Wrath it triggers): faint on its own.
-                        .when(g.buffs.get(i).copied().unwrap_or(false) && !(on && g.active == n), |d| {
-                            d.opacity(0.55)
-                        }),
+                        .when(g.buffs.get(i).copied().unwrap_or(false) && !(on && g.active == n), |d| d.opacity(0.55)),
                     );
                 }
             }

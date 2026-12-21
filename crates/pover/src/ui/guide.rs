@@ -1251,7 +1251,9 @@ impl MainWindow {
             (Some(_), Some(l)) => Some(small(tr!("yours; the guide says {}", l), theme::faint())),
             (Some(_), None) => Some(small(tr!("yours"), theme::faint())),
             (None, Some(_)) => None,
-            (None, None) => Some(small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn())),
+            (None, None) => {
+                Some(small(tr!("The guide doesn't say: type the level this step starts at."), theme::warn()))
+            }
         };
         let reset_id = id.clone();
         let reset = own.is_some().then(|| {

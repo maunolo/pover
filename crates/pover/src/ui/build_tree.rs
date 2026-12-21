@@ -1145,13 +1145,14 @@ impl MainWindow {
             None if !allocated && path.is_empty() && l != Look::Granted => None,
             None => Some(div().px(px(10.)).py(px(6.)).child(small(tr!("Calculating…"), theme::warn()))),
             Some(Err(e)) => Some(div().px(px(10.)).py(px(6.)).child(small(e.clone(), theme::danger()))),
-            Some(Ok(t)) if [
-                (t.compare.boss.before.dps(), t.compare.boss.after.dps()),
-                (t.compare.map.before.dps(), t.compare.map.after.dps()),
-                (t.compare.boss.before.get("TotalEHP"), t.compare.boss.after.get("TotalEHP")),
-            ]
-            .into_iter()
-            .all(|(b, a)| change(b, a).0 == "0%") =>
+            Some(Ok(t))
+                if [
+                    (t.compare.boss.before.dps(), t.compare.boss.after.dps()),
+                    (t.compare.map.before.dps(), t.compare.map.after.dps()),
+                    (t.compare.boss.before.get("TotalEHP"), t.compare.boss.after.get("TotalEHP")),
+                ]
+                .into_iter()
+                .all(|(b, a)| change(b, a).0 == "0%") =>
             {
                 // Nothing moves: one line, as the changes bar says it, not three "0%" tiles.
                 Some(

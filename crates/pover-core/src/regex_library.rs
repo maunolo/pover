@@ -84,12 +84,7 @@ fn spell_classes() -> [(&'static str, &'static str, &'static str, &'static str);
     [
         ("wand", "Wand", r#""s: wa" "ell da|st sp|vel of all""#, spells),
         ("staff", "Staff", r#""s: st" "ell da|st sp|vel of all""#, spells),
-        (
-            "sceptre",
-            "Sceptre",
-            r#""s: sc" "o spi|vel of all""#,
-            tr!("Spirit, minion bonuses and +level of skills."),
-        ),
+        ("sceptre", "Sceptre", r#""s: sc" "o spi|vel of all""#, tr!("Spirit, minion bonuses and +level of skills.")),
         (
             "focus",
             "Focus",

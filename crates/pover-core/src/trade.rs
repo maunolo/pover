@@ -2193,8 +2193,10 @@ Corrupted";
     fn dps_min_never_above_the_item() {
         // 43-80 at 1.30 attacks per second is 79.95 pDPS: cut to 79.9, never rounded up to 80, so an exact
         // search still finds the item itself.
-        let bow = BOW.replace("Physical Damage: 40-80 (augmented)\nCold Damage: 10-20 (augmented)\nAttacks per Second: 1.20",
-            "Physical Damage: 43-80 (augmented)\nAttacks per Second: 1.30");
+        let bow = BOW.replace(
+            "Physical Damage: 40-80 (augmented)\nCold Damage: 10-20 (augmented)\nAttacks per Second: 1.20",
+            "Physical Damage: 43-80 (augmented)\nAttacks per Second: 1.30",
+        );
         let item = parse_item(&bow).unwrap();
         assert_eq!(weapon_dps(&item), Some((79.9, 0.0, 0.0)));
         let q = build_query(&item, &data(), 0.0);
@@ -2243,10 +2245,7 @@ Corrupted";
         assert_eq!((item.quality, item.corrupted), (Some(10), false));
         let mut q = build_query(&item, &d, 0.1);
         assert!(q.has_quality20());
-        assert_eq!(
-            prop(&q, "pdps").quality_swap,
-            Some((76.5, "Physical Damage: 43-85 · 76.8 pDPS".into()))
-        );
+        assert_eq!(prop(&q, "pdps").quality_swap, Some((76.5, "Physical Damage: 43-85 · 76.8 pDPS".into())));
         assert_eq!(prop(&q, "dps").quality_swap.map(|(v, _)| v), Some(94.5));
         assert!(prop(&q, "edps").quality_swap.is_none(), "quality adds no elemental damage");
 

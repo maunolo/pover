@@ -2,8 +2,8 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgb, rgba,
 };
 use pover_core::data::MapModType;
 use pover_core::i18n::{self, Lang};
@@ -596,7 +596,11 @@ fn waystone(
                 .flex_col()
                 .gap(px(1.))
                 .child(
-                    div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(rarity_color(rarity))).child(title),
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(rarity_color(rarity)))
+                        .child(title),
                 )
                 .children(area.map(|a| div().text_size(px(11.)).text_color(rgb(theme::muted())).child(a))),
         );
@@ -678,7 +682,12 @@ fn waystone(
         if expanded || inline {
             // Each kind under its own heading: a neutral line under "1 dangerous modifier" read as a second danger.
             let heading = |text: String| {
-                div().pt(px(2.)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme::muted())).child(text)
+                div()
+                    .pt(px(2.))
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::muted()))
+                    .child(text)
             };
             if !v.rest.is_empty() || !neutral.is_empty() {
                 card = card
@@ -772,9 +781,7 @@ fn links(item: &ParsedItem, raw: &str) -> Div {
         .flex_col()
         .gap(px(4.))
         .child(div().flex().gap(px(4.)).child(cell(wiki.into_any_element())).child(cell(db.into_any_element())))
-        .child(
-            div().flex().gap(px(4.)).child(cell(modifiers.into_any_element())).child(cell(coe.into_any_element())),
-        )
+        .child(div().flex().gap(px(4.)).child(cell(modifiers.into_any_element())).child(cell(coe.into_any_element())))
 }
 
 impl Render for ItemPopup {
@@ -816,7 +823,10 @@ impl Render for ItemPopup {
                 }
             }
             if parts.len() > 1 {
-                parts.insert(0, format!("{} DPS", pover_core::trade::format_number(pover_core::trade::floor_tenth(p + e + c))));
+                parts.insert(
+                    0,
+                    format!("{} DPS", pover_core::trade::format_number(pover_core::trade::floor_tenth(p + e + c))),
+                );
             }
             // What a buyer weighs next: the speed and the critical chance, as the tooltip writes them.
             if let Some(aps) = item.property("Attacks per Second") {
@@ -887,9 +897,10 @@ impl Render for ItemPopup {
             // and the "·" starts the part after it, so no line ends in one.
             rolled.push(
                 div().flex().flex_wrap().text_size(px(11.)).text_color(rgb(theme::muted())).children(
-                    needs.into_iter().enumerate().map(|(i, n)| {
-                        div().whitespace_nowrap().child(if i > 0 { format!("\u{a0}· {n}") } else { n })
-                    }),
+                    needs
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, n)| div().whitespace_nowrap().child(if i > 0 { format!("\u{a0}· {n}") } else { n })),
                 ),
             );
         }
@@ -1094,7 +1105,10 @@ mod tests {
         );
         assert_eq!(fill_value("Adds # to # Fire Damage", "10/20"), "Adds 10 to 20 Fire Damage");
         // No number, or numbers that don't fit the slots.
-        assert_eq!(fill_value("Players are Cursed with Temporal Chains", ""), "Players are Cursed with Temporal Chains");
+        assert_eq!(
+            fill_value("Players are Cursed with Temporal Chains", ""),
+            "Players are Cursed with Temporal Chains"
+        );
         assert_eq!(fill_value("#% more Monster Life", "10% + 20%"), "#% more Monster Life (10% + 20%)");
         assert_eq!(fill_value("Item Rarity", "+30%"), "Item Rarity (+30%)");
     }

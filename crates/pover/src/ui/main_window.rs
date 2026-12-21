@@ -30,8 +30,8 @@ use crate::ui::hud::bonus_color;
 use crate::ui::mod_regex::ModRegexState;
 use crate::ui::text_input::{InputEvent, TextInput};
 use crate::ui::widgets::{
-    button, check_line, chip, highlighted, icon_choice, kind_tag, level_color, link, one_line, panel,
-    primary_button, reward_chip, section_title, tip, title_target, toggle,
+    button, check_line, chip, highlighted, icon_choice, kind_tag, level_color, link, one_line, panel, primary_button,
+    reward_chip, section_title, tip, title_target, toggle,
 };
 use crate::update::UpdateStatus;
 
@@ -1231,16 +1231,12 @@ impl MainWindow {
             .items_center()
             .gap(px(6.))
             .child(ticks)
-            .child(
-                div()
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .text_color(rgb(theme::muted()))
-                    .child(match in_act.iter().position(|(i, _)| *i == view.index && !view.finished) {
-                        Some(k) => tr!("Step {} of {} · {} done", k + 1, in_act.len(), done_in_act.min(in_act.len())),
-                        None => tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len()),
-                    }),
-            )
+            .child(div().font_family(theme::FONT_MONO).text_size(px(11.)).text_color(rgb(theme::muted())).child(
+                match in_act.iter().position(|(i, _)| *i == view.index && !view.finished) {
+                    Some(k) => tr!("Step {} of {} · {} done", k + 1, in_act.len(), done_in_act.min(in_act.len())),
+                    None => tr!("{} of {} steps done", done_in_act.min(in_act.len()), in_act.len()),
+                },
+            ))
             .child(step_nav(
                 "step-back",
                 "‹",
@@ -1346,7 +1342,9 @@ impl MainWindow {
                                         gpui::StyledText::new(SharedString::from(title.clone())).with_highlights([(
                                             r,
                                             gpui::HighlightStyle {
-                                                color: Some(rgb(theme::mix(theme::text(), theme::danger(), 0.35)).into()),
+                                                color: Some(
+                                                    rgb(theme::mix(theme::text(), theme::danger(), 0.35)).into(),
+                                                ),
                                                 font_weight: Some(FontWeight::BOLD),
                                                 ..Default::default()
                                             },
@@ -1841,49 +1839,58 @@ impl MainWindow {
         };
         // The area's level against yours, from 4 below to 6 above: each box coloured as the verdict for it.
         let above = info.diff.map(|d| -d);
-        let scale = div()
-            .id("level-scale")
-            .flex()
-            .gap(px(2.))
-            .children((-4..=6).map(|a: i32| {
-                let on = above == Some(a)
-                    || (a == -4 && above.is_some_and(|x| x < -4))
-                    || (a == 6 && above.is_some_and(|x| x > 6));
-                let char_level = info.char_level.unwrap_or(1);
-                // Below level 1 there is no area: a blank box, not a verdict.
-                let none = (char_level as i32 + a) < 1;
-                let there = pover_core::level::LevelInfo::new(
-                    Some(char_level),
-                    Some((char_level as i32 + a).max(1) as u32),
-                );
-                let shade = if none { theme::faint() } else { level_color(&there.state) };
-                // What this gap means, in words: the colour alone doesn't say it.
-                let gap: SharedString = match a {
-                    _ if none => tr!("No area is {} levels below level {}", -a, char_level),
-                    0 => tr!("Same level as you: {}", there.state_label()),
-                    a if a > 0 => tr!("Area {} levels above you: {}", a, there.state_label()),
-                    a => tr!("Area {} levels below you: {}", -a, there.state_label()),
-                }
-                .into();
-                div()
-                    .id(("lvl-gap", (a + 4) as usize))
-                    .tooltip(tip(vec![gap, tr!("Green: full experience, at a good pace.").into()]))
-                    .flex_1()
-                    .h(px(20.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(2.))
-                    .bg(rgba(theme::with_alpha(shade, if on { 0.95 } else if none { 0.12 } else { 0.30 })))
-                    .when(on, |d| d.border_1().border_color(rgb(theme::text())))
-                    // High contrast: every cell outlined in its own colour, so the dim fills still read.
-                    .when(!on && theme::outlines(), |d| d.border_1().border_color(rgb(shade)))
-                    .font_family(theme::FONT_MONO)
-                    .text_size(px(11.))
-                    .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
-                    .text_color(rgb(if on { theme::bg() } else if none { theme::faint() } else { theme::text() }))
-                    .child(if a > 0 { format!("+{a}") } else { a.to_string() })
-            }));
+        let scale = div().id("level-scale").flex().gap(px(2.)).children((-4..=6).map(|a: i32| {
+            let on = above == Some(a)
+                || (a == -4 && above.is_some_and(|x| x < -4))
+                || (a == 6 && above.is_some_and(|x| x > 6));
+            let char_level = info.char_level.unwrap_or(1);
+            // Below level 1 there is no area: a blank box, not a verdict.
+            let none = (char_level as i32 + a) < 1;
+            let there =
+                pover_core::level::LevelInfo::new(Some(char_level), Some((char_level as i32 + a).max(1) as u32));
+            let shade = if none { theme::faint() } else { level_color(&there.state) };
+            // What this gap means, in words: the colour alone doesn't say it.
+            let gap: SharedString = match a {
+                _ if none => tr!("No area is {} levels below level {}", -a, char_level),
+                0 => tr!("Same level as you: {}", there.state_label()),
+                a if a > 0 => tr!("Area {} levels above you: {}", a, there.state_label()),
+                a => tr!("Area {} levels below you: {}", -a, there.state_label()),
+            }
+            .into();
+            div()
+                .id(("lvl-gap", (a + 4) as usize))
+                .tooltip(tip(vec![gap, tr!("Green: full experience, at a good pace.").into()]))
+                .flex_1()
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(2.))
+                .bg(rgba(theme::with_alpha(
+                    shade,
+                    if on {
+                        0.95
+                    } else if none {
+                        0.12
+                    } else {
+                        0.30
+                    },
+                )))
+                .when(on, |d| d.border_1().border_color(rgb(theme::text())))
+                // High contrast: every cell outlined in its own colour, so the dim fills still read.
+                .when(!on && theme::outlines(), |d| d.border_1().border_color(rgb(shade)))
+                .font_family(theme::FONT_MONO)
+                .text_size(px(11.))
+                .font_weight(if on { FontWeight::BOLD } else { FontWeight::NORMAL })
+                .text_color(rgb(if on {
+                    theme::bg()
+                } else if none {
+                    theme::faint()
+                } else {
+                    theme::text()
+                }))
+                .child(if a > 0 { format!("+{a}") } else { a.to_string() })
+        }));
         panel()
             .child(
                 div().flex().child(section_title(tr!("Area level"))).child(div().flex_1()).child(
@@ -1922,15 +1929,19 @@ impl MainWindow {
             })
             // Only when it says something new: not the area's own level again.
             .when_some(
-                s.game.area_id.as_deref().and_then(|a| s.data.recommended_level(a)).filter(|r| info.area_level.map(|l| l.to_string()).as_ref() != Some(r)),
+                s.game
+                    .area_id
+                    .as_deref()
+                    .and_then(|a| s.data.recommended_level(a))
+                    .filter(|r| info.area_level.map(|l| l.to_string()).as_ref() != Some(r)),
                 |d, rec| {
-                d.child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("Suggested character level: {}", rec)),
-                )
-            },
+                    d.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::faint()))
+                            .child(tr!("Suggested character level: {}", rec)),
+                    )
+                },
             )
     }
 
@@ -1969,7 +1980,11 @@ impl MainWindow {
                         .text_color(rgb(if armed { theme::danger() } else { theme::muted() }))
                         .cursor_pointer()
                         .hover(|d| d.text_color(rgb(theme::danger())))
-                        .child(if armed { tr!("Restart the guide? Click again") } else { tr!("↺ Restart the guide…") })
+                        .child(if armed {
+                            tr!("Restart the guide? Click again")
+                        } else {
+                            tr!("↺ Restart the guide…")
+                        })
                         .tooltip(tip(vec![tr!("Clears the guide's progress: asks once more before it does.").into()]))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if this.confirmed("o-reset", cx) {
@@ -2084,13 +2099,13 @@ impl MainWindow {
             .child(body);
         // A fade over the window's bottom edge: the builders go on below (the page scrolls), and a row cut there
         // reads as cut, not as the whole thing.
-        div().relative().size_full().child(page).child(
-            div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(gpui::linear_gradient(
+        div().relative().size_full().child(page).child(div().absolute().left_0().right_0().bottom_0().h(px(28.)).bg(
+            gpui::linear_gradient(
                 180.,
                 gpui::linear_color_stop(rgba(theme::with_alpha(theme::bg(), 0.0)), 0.),
                 gpui::linear_color_stop(rgb(theme::bg()), 1.),
-            )),
-        )
+            ),
+        ))
     }
 
     /// Copies every saved search as one line of text, to share.
@@ -2228,7 +2243,11 @@ impl MainWindow {
                     .when(off, |d| d.opacity(0.3))
                     .when(!off, |d| {
                         d.cursor_pointer().hover(move |d| {
-                            d.bg(rgb(theme::panel_hi())).text_color(rgb(if danger { theme::danger() } else { theme::text() }))
+                            d.bg(rgb(theme::panel_hi())).text_color(rgb(if danger {
+                                theme::danger()
+                            } else {
+                                theme::text()
+                            }))
                         })
                     })
                     .child(glyph)
@@ -2276,29 +2295,36 @@ impl MainWindow {
                                     .tooltip(tip(vec![h.into()])),
                                 None => div().id(("mc-hint", n)).w(px(MC_HINT_W)).flex_none(),
                             })
-                            .child(ctl(("mc-up", n), "↑", n == 0, false).when(n > 0, |d| d.on_click(mover(-1))).tooltip(tip(vec![
-                                tr!("Up: a key lower").into(),
-                            ])))
-                            .child(ctl(("mc-down", n), "↓", last, false).when(!last, |d| d.on_click(mover(1))).tooltip(tip(vec![
-                                tr!("Down: a key higher").into(),
-                            ])))
+                            .child(
+                                ctl(("mc-up", n), "↑", n == 0, false)
+                                    .when(n > 0, |d| d.on_click(mover(-1)))
+                                    .tooltip(tip(vec![tr!("Up: a key lower").into()])),
+                            )
+                            .child(
+                                ctl(("mc-down", n), "↓", last, false)
+                                    .when(!last, |d| d.on_click(mover(1)))
+                                    .tooltip(tip(vec![tr!("Down: a key higher").into()])),
+                            )
                             .child(div().w(px(6.)))
-                            .child(ctl(("mc-del", n), "✕", false, true).tooltip(tip(vec![tr!("Delete (Undo shows below)").into()])).on_click(cx.listener(
-                                move |this, _, _, cx| {
-                                    let gone = del.read(cx).config.macros.iter().position(|x| x.id == id);
-                                    if let Some(at) = gone {
-                                        this.pages.mc_undo = Some((at, del.read(cx).config.macros[at].clone()));
-                                    }
-                                    del.update(cx, |s, cx| {
-                                        s.config.macros.retain(|x| x.id != id);
-                                        s.config_changed(cx);
-                                    })
-                                },
-                            ))),
+                            .child(
+                                ctl(("mc-del", n), "✕", false, true)
+                                    .tooltip(tip(vec![tr!("Delete (Undo shows below)").into()]))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let gone = del.read(cx).config.macros.iter().position(|x| x.id == id);
+                                        if let Some(at) = gone {
+                                            this.pages.mc_undo = Some((at, del.read(cx).config.macros[at].clone()));
+                                        }
+                                        del.update(cx, |s, cx| {
+                                            s.config.macros.retain(|x| x.id != id);
+                                            s.config_changed(cx);
+                                        })
+                                    })),
+                            ),
                     )
-                    .children(warning.map(|(w, _)| {
-                        div().pl(px(28.)).text_size(px(12.)).text_color(rgb(theme::warn())).child(w)
-                    })),
+                    .children(
+                        warning
+                            .map(|(w, _)| div().pl(px(28.)).text_size(px(12.)).text_color(rgb(theme::warn())).child(w)),
+                    ),
             );
         }
         let head = div()

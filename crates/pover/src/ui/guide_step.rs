@@ -319,17 +319,19 @@ fn with_tiers(text: &str, gems: &[String]) -> String {
     }
     let mut out = text.to_string();
     for bare in gems.iter().filter(|g| !g.split(' ').next_back().is_some_and(is_tier)) {
-        let mut tiered = gems.iter().filter(|g| {
-            g.strip_prefix(bare.as_str()).and_then(|t| t.strip_prefix(' ')).is_some_and(is_tier)
-        });
+        let mut tiered = gems
+            .iter()
+            .filter(|g| g.strip_prefix(bare.as_str()).and_then(|t| t.strip_prefix(' ')).is_some_and(is_tier));
         let (Some(full), None) = (tiered.next(), tiered.next()) else { continue };
         let mut from = 0;
         while let Some(at) = out[from..].find(bare.as_str()).map(|a| a + from) {
             let end = at + bare.len();
             let before = out[..at].chars().next_back();
             let after = &out[end..];
-            let next_word = after.strip_prefix(' ').map(|a| a.split([' ', ',', '.', ';', ':', ')']).next().unwrap_or(""));
-            let whole = !before.is_some_and(char::is_alphanumeric) && !after.chars().next().is_some_and(char::is_alphanumeric);
+            let next_word =
+                after.strip_prefix(' ').map(|a| a.split([' ', ',', '.', ';', ':', ')']).next().unwrap_or(""));
+            let whole =
+                !before.is_some_and(char::is_alphanumeric) && !after.chars().next().is_some_and(char::is_alphanumeric);
             // Already tiered, or the start of a longer name: left as written.
             let longer = next_word.is_some_and(|w| w.chars().next().is_some_and(char::is_uppercase));
             if whole && !longer {
@@ -453,9 +455,8 @@ pub(crate) fn step_note(g: &Guide, i: usize) -> Vec<NoteLine> {
 /// ("Levelling", "Leveling tips"), with its heading. Step 1 is when a new player needs the author's opening advice.
 pub(crate) fn levelling_note(g: &Guide, i: usize) -> Option<(String, Vec<NoteLine>)> {
     let lines = notes::parse(&g.notes);
-    let has_part = |k: usize| {
-        !g.steps[k].notes.trim().is_empty() || notes::step_part(&lines, &g.steps[k].title).is_some()
-    };
+    let has_part =
+        |k: usize| !g.steps[k].notes.trim().is_empty() || notes::step_part(&lines, &g.steps[k].title).is_some();
     if has_part(i) || (0..i).any(has_part) {
         return None;
     }
@@ -946,7 +947,9 @@ impl MainWindow {
                 .when(fresh, |d| d.border_2().border_color(rgb(theme::good())))
                 // The slot in the card: a white frame (the legend's "selected"), drawn over the green one; a new
                 // piece keeps its green dot. (A ring drawn as a shadow didn't show.)
-                .when(on, |d| d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).border_2().border_color(rgb(theme::text())))
+                .when(on, |d| {
+                    d.bg(rgba(theme::with_alpha(theme::text(), 0.08))).border_2().border_color(rgb(theme::text()))
+                })
                 // Kept gear steps back, still readable, so the new pieces stand out (as the legend says).
                 // In a neutral frame: a magic belt's blue (its rarity) read as a fourth colour the legend lacks. The
                 // rarity is in the item's card and tooltip.
@@ -1373,8 +1376,10 @@ impl MainWindow {
             row = row.child(small(text, theme::muted()).whitespace_nowrap());
         }
         if !ch.items.is_empty() {
-            row =
-                row.child(small(count(ch.items.len(), tr!("1 new item"), tr!("{} new items", ch.items.len())), theme::muted()));
+            row = row.child(small(
+                count(ch.items.len(), tr!("1 new item"), tr!("{} new items", ch.items.len())),
+                theme::muted(),
+            ));
         }
         let to_go = match (level, next.start()) {
             (Some(l), Some(s)) if s > l => {

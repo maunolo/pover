@@ -199,19 +199,22 @@ impl MainWindow {
             Some((group, gem)) => {
                 let current = gems.gems.iter().find(|g| g.index == gem).map(|g| g.name.clone());
                 let skill = gems.skills().next().map(|g| g.name.clone()).unwrap_or_default();
-                self.pob_choice_list(ChoiceView {
-                    group,
-                    gem,
-                    current,
-                    skill,
-                    choices,
-                    ranking,
-                    trying,
-                    tried,
-                    filter,
-                    filter_input: filter_input.into_any_element(),
-                    pics: &pics,
-                }, cx)
+                self.pob_choice_list(
+                    ChoiceView {
+                        group,
+                        gem,
+                        current,
+                        skill,
+                        choices,
+                        ranking,
+                        trying,
+                        tried,
+                        filter,
+                        filter_input: filter_input.into_any_element(),
+                        pics: &pics,
+                    },
+                    cx,
+                )
             }
         };
         let body = if width >= 760. {
@@ -230,7 +233,13 @@ impl MainWindow {
 
     /// Beside the gems before a support is clicked: where to look first (the support adding the least, in words: the
     /// table on the left is the list), and the build's other skills, a click from their gems.
-    fn pob_skills_start(&mut self, summary: &Summary, gems: &SkillGems, shown: Option<u32>, cx: &mut Context<Self>) -> Div {
+    fn pob_skills_start(
+        &mut self,
+        summary: &Summary,
+        gems: &SkillGems,
+        shown: Option<u32>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let row = |id: (&'static str, usize)| {
             div()
                 .id(id)
@@ -254,7 +263,8 @@ impl MainWindow {
         if gems.editable && gems.supports().any(|g| g.enabled) {
             // The supports with a dash first: they add no damage Path of Building can count, so they're the first
             // to look at; then the one adding the least.
-            let dashed: Vec<String> = gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
+            let dashed: Vec<String> =
+                gems.supports().filter(|g| g.enabled && flat(g)).map(|g| g.name.clone()).collect();
             let least = supports.first();
             // What the numbers say, not advice to swap: a support Path of Building can't measure (Chain, Ricochet: clear,
             // not boss damage) may still be the build's core. Then the weakest one it measures.
@@ -342,13 +352,9 @@ impl MainWindow {
                 );
             }
             if any_buff {
-                list = list.child(
-                    div()
-                        .pt(px(4.))
-                        .text_size(px(11.))
-                        .text_color(rgb(theme::faint()))
-                        .child(tr!("Dimmed: buffs, auras and banners, no damage of their own. Still a click to see their gems.")),
-                );
+                list = list.child(div().pt(px(4.)).text_size(px(11.)).text_color(rgb(theme::faint())).child(tr!(
+                    "Dimmed: buffs, auras and banners, no damage of their own. Still a click to see their gems."
+                )));
             }
             out = out.child(list);
         }
@@ -535,11 +541,7 @@ impl MainWindow {
                 tr!("It can still help in a way the DPS doesn't show: area, chaining, more projectiles, speed of use, or a condition Path of Building can't tell.").into(),
             ]
         } else {
-            vec![SharedString::from(tr!(
-                "Without it: boss DPS {}, map DPS {}",
-                invert(g.adds_dps),
-                invert(g.adds_map)
-            ))]
+            vec![SharedString::from(tr!("Without it: boss DPS {}, map DPS {}", invert(g.adds_dps), invert(g.adds_map)))]
         };
         let remove = cx.listener(move |this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
@@ -562,11 +564,12 @@ impl MainWindow {
             .when(!g.enabled, |d| d.opacity(0.5))
             .when(editable, |d| {
                 // Hover tints the row; only the support picked carries an outline.
-                d.cursor_pointer().hover(|d| if on { d } else { d.bg(rgb(theme::raised())) })
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                d.cursor_pointer().hover(|d| if on { d } else { d.bg(rgb(theme::raised())) }).on_click(cx.listener(
+                    move |this, _, _, cx| {
                         this.pages.pob_skill_all = false;
                         this.state.update(cx, |s, cx| s.pob_skill_socket(group, index, cx));
-                    }))
+                    },
+                ))
             })
             .tooltip(tip(why))
             .child(gem_icon(&g.name, g.color.as_deref(), 22., pics))

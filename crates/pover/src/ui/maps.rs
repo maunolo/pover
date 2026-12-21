@@ -20,7 +20,8 @@ use pover_core::tr;
 use crate::theme;
 use crate::ui::main_window::{MainWindow, MapsTab, ProfileForm, RegexView, flip};
 use crate::ui::widgets::{
-    button, chip, choice, icon_button, icon_choice, link, panel, primary_button, regex_text, section_title, stat_card, tip, toggle,
+    button, chip, choice, icon_button, icon_choice, link, panel, primary_button, regex_text, section_title, stat_card,
+    tip, toggle,
 };
 
 thread_local! {
@@ -772,18 +773,13 @@ impl MainWindow {
                         // The same slot on every Find row, the input and its unit together, so the stars line up
                         // whether a modifier takes a minimum or not.
                         .when(!risk, |d| {
-                            d.child(
-                                div()
-                                    .w(px(74.))
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .when_some(min_input, |d, input| {
-                                        d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
-                                            .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
-                                    }),
-                            )
+                            d.child(div().w(px(74.)).flex_none().flex().items_center().gap(px(4.)).when_some(
+                                min_input,
+                                |d, input| {
+                                    d.child(div().w(px(60.)).flex_none().font_family(theme::FONT_MONO).child(input))
+                                        .child(div().text_size(px(11.)).text_color(rgb(theme::muted())).child("%"))
+                                },
+                            ))
                         })
                         .child(if risk { skull_buttons(id, *v, cx) } else { star_buttons(id, *v, cx) })
                         .child(icon_button(

@@ -194,7 +194,9 @@ pub fn choice(
     choice_frame(id, on, on_click)
         .gap(px(4.))
         .when(on, |d| {
-            d.child(div().font_family(theme::FONT_SYMBOL).text_size(px(10.)).text_color(rgb(theme::accent())).child("✓"))
+            d.child(
+                div().font_family(theme::FONT_SYMBOL).text_size(px(10.)).text_color(rgb(theme::accent())).child("✓"),
+            )
         })
         .child(label.into())
 }
