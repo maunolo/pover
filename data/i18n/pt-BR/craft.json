@@ -158,7 +158,7 @@
   "quality raised, up to 23%": "{g:quality:l} aumentada, até 23%",
   "a modifier added past the limit": "um modificador adicionado além do limite",
   "a modifier removed": "um modificador removido",
-  "fill the quality to 20%, not counted": "enchem a {g:quality:l} até 20%, não são contados",
+  "fill the quality to {}%, not counted": "enchem a {g:quality:l} até {}%, não são contados",
   "A Bloodmark goes in place of a suffix.": "Uma {g:bloodmark} fica no lugar de um sufixo.",
   "A desecrated modifier can't be fractured, so it can't be upgraded.": "Um modificador {g:desecrated:l} não pode ser fraturado, então não pode ser aprimorado.",
   "An item with a fractured modifier can't be marked.": "Um item com modificador {g:fractured:l} não pode ser marcado.",
@@ -335,5 +335,6 @@
   "Raise this item's defences": "Aumentam as defesas deste item",
   "Ancient runes": "Runas antigas",
   "Warding runes": "Runas de proteção",
-  "Named runes": "Runas com nome"
+  "Named runes": "Runas com nome",
+  "+{}% of {}% · {}": "+{}% de {}% · {}"
 }

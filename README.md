@@ -179,8 +179,9 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   simulated (uniques, gems, soul cores and tablets aren't crafted here, and the infusers' odds aren't known).
 - **Hinekora's Lock**: once used, pick a currency and the item card shows its result before you use it; that result
   stays the same until you use it.
-- **Catalysts** fill the item's quality to 20% (not counted in what you used) and show the enhanced values; with
-  Omen of Catalysing Exaltation the next Exalted Orb uses the quality up and favours its modifiers (5 times as likely
+- **Catalysts** fill the item's quality to 20%, or 40% with the Essence of the Breach's "+20% to Maximum Quality" (not
+  counted in what you used), and show the enhanced values, fixed ones too (+3 to Level of all Spell Skills is +4 at
+  40%); with Omen of Catalysing Exaltation the next Exalted Orb uses the quality up and favours its modifiers (5 times as likely
   at 20%, a community formula). **Omen of Sanctification** makes a Divine Orb multiply each value by 0.78 to 1.22;
   **Omen of Putrefaction** turns every modifier but the fractured ones into unrevealed desecrated ones and corrupts
   the item.

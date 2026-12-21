@@ -577,6 +577,22 @@ fn build_groups(mods: &[ModDef], kind: &mut KindDef) {
 
 static RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)").unwrap());
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+(?:\.\d+)?").unwrap());
+/// A roll range (its ends captured) or a fixed number: the values in a modifier's line.
+static VALUE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)|\d+(?:\.\d+)?").unwrap());
+
+/// A value raised by catalyst quality, rounded toward zero to its decimals as the game does.
+fn quality_boost(v: f64, quality: u32, decimals: usize) -> f64 {
+    let scale = 10f64.powi(decimals as i32);
+    let x = v * (1.0 + f64::from(quality) / 100.0) * scale;
+    (x.abs() + 1e-9).floor().copysign(x) / scale
+}
+
+/// A fixed number of a modifier's line raised by catalyst quality: "3" is "4" at 40%.
+fn boost_number(number: &str, quality: u32) -> String {
+    let dec = decimals(number);
+    format_value(quality_boost(number.parse().unwrap_or(0.), quality, dec), dec)
+}
 
 /// The roll ranges of a line as written: ["(9-12)"].
 pub fn range_texts(line: &str) -> Vec<String> {
@@ -806,7 +822,7 @@ pub enum Catalyst {
     Necrotic,
 }
 
-/// Most catalyst quality an item can have.
+/// Most catalyst quality an item can have, without "+X% to Maximum Quality" (`CraftItem::catalyst_limit`).
 pub const MAX_QUALITY: u32 = 20;
 
 /// Essences whose modifier comes fractured (1.0): the Essence of the Breach's "+20% to Maximum Quality", and the
@@ -1674,7 +1690,39 @@ impl CraftItem {
 
     /// The most quality currency gives the item (armour and weapons): 0 when it takes none.
     pub fn quality_limit(&self) -> u32 {
-        if self.kind().takes_runes() { base_stats(&self.base).quality } else { 0 }
+        if self.kind().takes_runes() { self.most_quality(base_stats(&self.base).quality) } else { 0 }
+    }
+
+    /// The most catalyst quality the item can have (rings, amulets and jewels): 20%, more with "+X% to Maximum
+    /// Quality" (the Essence of the Breach's 40%); 0 when it takes none.
+    pub fn catalyst_limit(&self) -> u32 {
+        if self.kind().takes_catalysts() { self.most_quality(MAX_QUALITY) } else { 0 }
+    }
+
+    /// The most quality, `usual` but for the item's own lines: "+N% to Maximum Quality" adds to it, "Maximum Quality
+    /// is N%" (a Legacy rune's) sets it.
+    fn most_quality(&self, usual: u32) -> u32 {
+        let number = |s: &str| s.trim_start_matches('+').parse::<i64>().ok();
+        let (mut most, mut more) = (i64::from(usual), 0);
+        for line in self.local_lines(None) {
+            if let Some(n) = line.strip_suffix("% to Maximum Quality").and_then(number) {
+                more += n;
+            } else if let Some(n) =
+                line.strip_prefix("Maximum Quality is ").and_then(|s| s.strip_suffix('%')).and_then(number)
+            {
+                most = n;
+            }
+        }
+        u32::try_from(most + more).unwrap_or(0)
+    }
+
+    /// The catalyst quality within the most the item can have now: a hand edit may take away what raised it.
+    fn quality_fitted(mut self) -> Self {
+        let most = self.catalyst_limit();
+        if let Some((_, q)) = self.quality.as_mut() {
+            *q = (*q).min(most);
+        }
+        self
     }
 
     /// The augments that do something in the item's sockets, as indexes into `augment::all()`.
@@ -1863,47 +1911,52 @@ impl CraftItem {
         self.mods.iter().filter(|m| m.def().is_some_and(|d| d.essence)).count()
     }
 
-    /// The lines of a modifier as the item shows them: with the catalyst quality's boost when it enhances it
-    /// (rounded down, as the game does).
+    /// The lines of a modifier as the item shows them: with the catalyst quality's boost when it enhances it, on its
+    /// rolled values and its fixed ones ("+3 to Level of all Spell Skills" is +4 at 40%), rounded down as the game
+    /// does.
     pub fn lines_of(&self, m: &CraftMod) -> Vec<String> {
         match (m.def(), self.quality) {
             (Some(d), Some((c, q))) if c.enhances(d) => {
-                let boosted: Vec<f64> = m
-                    .values
-                    .iter()
-                    .zip(ranges(&d.text))
-                    .map(|(v, (_, _, dec))| {
-                        let scale = 10f64.powi(dec as i32);
-                        let x = v * (1.0 + f64::from(q) / 100.0) * scale;
-                        (x.abs() + 1e-9).floor().copysign(x) / scale
-                    })
-                    .collect();
-                fill(&d.text, &boosted)
+                let mut rolled = m.values.iter();
+                let line = |l: &String| {
+                    VALUE
+                        .replace_all(l, |c: &regex::Captures| match (c.get(1), c.get(2)) {
+                            (Some(a), Some(b)) => {
+                                let dec = decimals(a.as_str()).max(decimals(b.as_str()));
+                                match rolled.next() {
+                                    Some(&v) => format_value(quality_boost(v, q, dec), dec),
+                                    None => c[0].to_string(),
+                                }
+                            }
+                            _ => boost_number(&c[0], q),
+                        })
+                        .into_owned()
+                };
+                d.text.iter().map(line).collect()
             }
             _ => m.lines(),
         }
     }
 
-    /// The modifier's lines with their ranges as the catalyst quality makes them ("+(96-118)" for "+(80-99)" at
-    /// 20%), rounded down as the game does; `None` when the quality doesn't enhance it.
+    /// The modifier's lines with their ranges and fixed values as the catalyst quality makes them ("+(96-118)" for
+    /// "+(80-99)" at 20%), rounded down as the game does; `None` when the quality doesn't enhance it.
     pub fn boosted_text(&self, m: &CraftMod) -> Option<Vec<String>> {
         let (d, (_, q)) = (m.def()?, self.quality?);
         if !self.enhanced(m) {
             return None;
         }
-        let boost = |v: &str, dec: usize| {
-            let scale = 10f64.powi(dec as i32);
-            let x = v.parse::<f64>().unwrap_or(0.) * (1.0 + f64::from(q) / 100.0) * scale;
-            format_value((x.abs() + 1e-9).floor().copysign(x) / scale, dec)
-        };
         Some(
             d.text
                 .iter()
                 .map(|l| {
-                    RANGE
-                        .replace_all(l, |c: &regex::Captures| {
-                            let dec = decimals(&c[1]).max(decimals(&c[2]));
-                            format!("({}-{})", boost(&c[1], dec), boost(&c[2], dec))
+                    VALUE
+                        .replace_all(l, |c: &regex::Captures| match (c.get(1), c.get(2)) {
+                            (Some(a), Some(b)) => {
+                                let dec = decimals(a.as_str()).max(decimals(b.as_str()));
+                                let boost = |v: &str| format_value(quality_boost(v.parse().unwrap_or(0.), q, dec), dec);
+                                format!("({}-{})", boost(a.as_str()), boost(b.as_str()))
+                            }
+                            _ => boost_number(&c[0], q),
                         })
                         .into_owned()
                 })
@@ -2383,17 +2436,18 @@ impl CraftItem {
         Ok(it)
     }
 
-    /// A catalyst: the item's quality becomes this type, filled to the most it can have (how many catalysts that takes
-    /// depends on the item level, so they aren't counted).
+    /// A catalyst: the item's quality becomes this type, filled to the most it can have, 20% or more with "+X% to
+    /// Maximum Quality" (how many catalysts that takes depends on the item level, so they aren't counted).
     fn catalyse(&self, c: Catalyst) -> Result<CraftItem, &'static str> {
         if !self.kind().takes_catalysts() {
             return Err(tr!("Catalysts only work on rings, amulets and jewels."));
         }
-        if self.quality == Some((c, MAX_QUALITY)) {
+        let most = self.catalyst_limit();
+        if self.quality.is_some_and(|(had, q)| had == c && q >= most) {
             return Err(tr!("The item already has the most quality of this type."));
         }
         let mut it = self.clone();
-        it.quality = Some((c, MAX_QUALITY));
+        it.quality = Some((c, most));
         Ok(it)
     }
 
@@ -3396,7 +3450,7 @@ impl CraftItem {
             return Err(Self::no_room(gens(g == PREFIX, g == SUFFIX)));
         }
         it.locked = None;
-        Ok(it)
+        Ok(it.quality_fitted())
     }
 
     /// The item with this modifier of its pool added by hand, its values rolled.
@@ -3459,7 +3513,7 @@ impl CraftItem {
         let mut it = self.clone();
         it.mods.remove(at);
         it.locked = None;
-        Ok(it)
+        Ok(it.quality_fitted())
     }
 
     /// The item at another rarity: a normal item has no modifiers, a magic one a prefix and a suffix at most.
@@ -4501,6 +4555,44 @@ Twice Corrupted";
         let out = jewel.apply(&contempt, &none(), &mut rng).unwrap().item;
         let m = out.mods.iter().find(|m| m.fractured).expect("a fractured modifier");
         assert!(m.def().is_some_and(|d| d.text[0].ends_with("Modifier allowed")), "{:?}", m.def().map(|d| &d.text));
+    }
+
+    #[test]
+    fn the_breach_essence_raises_the_most_quality() {
+        let mut rng = Rng::new(33);
+        let it = rare("amulets", 4, &mut rng);
+        let sibilant = Action::Catalyst(Catalyst::Sibilant);
+        let at20 = it.apply(&sibilant, &none(), &mut rng).unwrap().item;
+        assert_eq!((at20.catalyst_limit(), at20.quality), (MAX_QUALITY, Some((Catalyst::Sibilant, 20))));
+        let breach = at20.apply(&Action::Essence("Essence of the Breach".into()), &none(), &mut rng).unwrap().item;
+        assert_eq!(breach.catalyst_limit(), 40);
+        assert_eq!(breach.quality, Some((Catalyst::Sibilant, 20)), "the essence adds no quality itself");
+        let at40 = breach.apply(&sibilant, &none(), &mut rng).unwrap().item;
+        assert_eq!(at40.quality, Some((Catalyst::Sibilant, 40)));
+        assert!(at40.check(&sibilant, &none()).is_err(), "full");
+        assert_eq!(
+            at40.apply(&Action::Catalyst(Catalyst::Flesh), &none(), &mut rng).unwrap().item.quality,
+            Some((Catalyst::Flesh, 40)),
+            "another type fills to 40% too"
+        );
+        // Caster modifiers read 40% higher: a fixed +3 too, and the ranges.
+        let pool = |text: &str| {
+            it.kind().mods.iter().map(|&(id, _)| id).find(|&id| data().mods[id].text == [text]).expect(text)
+        };
+        let mut caster = at40.clone();
+        caster.mods.retain(|m| m.fractured);
+        caster.mods.push(CraftMod::new(pool("+3 to Level of all Spell Skills"), Vec::new()));
+        caster.mods.push(CraftMod::new(pool("(9-12)% increased Cast Speed"), vec![12.0]));
+        let [_, spells, speed] = &caster.mods[..] else { panic!("{:?}", caster.mods) };
+        assert_eq!(caster.lines_of(spells), ["+4 to Level of all Spell Skills"]);
+        assert_eq!(caster.boosted_text(spells).unwrap(), ["+4 to Level of all Spell Skills"]);
+        assert_eq!(caster.lines_of(speed), ["16% increased Cast Speed"]);
+        assert_eq!(caster.boosted_text(speed).unwrap(), ["(12-16)% increased Cast Speed"]);
+        let mut at20 = caster.clone();
+        at20.quality = Some((Catalyst::Sibilant, 20));
+        assert_eq!(at20.lines_of(spells), ["+3 to Level of all Spell Skills"], "3.6 rounds down");
+        // The Breach modifier taken off by hand: the quality is back within 20%.
+        assert_eq!(caster.without_mod(0).unwrap().quality, Some((Catalyst::Sibilant, 20)));
     }
 
     #[test]

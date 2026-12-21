@@ -1690,7 +1690,9 @@ impl MainWindow {
     /// "craft-edit" changed by hand (quality, runes with Astrid's Creativity, two crafted modifiers) with a modifier's
     /// editor open; "craft-sockets" the same with a socket's augment list open; "craft-runes" the same with the
     /// currency list's runes shown and one picked; "craft-try" that item tried in the build on the Build page (the
-    /// build in POVER_DEMO_BUILD, else the one Pover has).
+    /// build in POVER_DEMO_BUILD, else the one Pover has); "craft-breach" an amulet with caster quality, the Essence
+    /// of the Breach's +20% to Maximum Quality and +3 to Level of all Spell Skills, a Sibilant Catalyst picked to
+    /// fill it to 40%; "craft-breach-full" the same filled.
     #[cfg(debug_assertions)]
     pub(crate) fn craft_demo(&mut self, page: &str, cx: &mut Context<Self>) {
         let kinds = &craft::data().kinds;
@@ -1701,6 +1703,7 @@ impl MainWindow {
             "craft-vaal" | "craft-edit" | "craft-sockets" | "craft-runes" | "craft-try" => ("body_armours_str", ""),
             "craft-temple" => ("rings", "Ruby Ring"),
             "craft-forge" => ("bows", ""),
+            "craft-breach" | "craft-breach-full" => ("amulets", "Jade Amulet"),
             _ => ("boots_dex", "Lizardscale Boots"),
         };
         let Some(kind) = kinds.iter().position(|k| k.id == id) else { return };
@@ -1718,6 +1721,7 @@ impl MainWindow {
             "craft-temple" | "craft-forge" => {
                 &[Action::Alchemy, Action::Exalted(Grade::Normal), Action::Exalted(Grade::Normal)]
             }
+            "craft-breach" | "craft-breach-full" => &[Action::Alchemy, Action::Catalyst(Catalyst::Sibilant)],
             _ => &[
                 Action::Transmutation(Grade::Greater),
                 Action::Augmentation(Grade::Normal),
@@ -1735,6 +1739,31 @@ impl MainWindow {
         {
             s.edit(it);
             let _ = s.apply(&MetaRune::SerlesTriumph.action(), &none, &mut c.rng);
+        }
+        // The Essence of the Breach, then +3 to Level of all Spell Skills by hand (in place of a suffix if need be);
+        // "craft-breach-full" then fills the quality to 40%.
+        if page.starts_with("craft-breach") {
+            let _ = s.apply(&Action::Essence("Essence of the Breach".into()), &none, &mut c.rng);
+            let spells = kinds[kind]
+                .mods
+                .iter()
+                .map(|&(id, _)| id)
+                .find(|&id| craft::data().mods[id].text == ["+3 to Level of all Spell Skills"]);
+            if let Some(id) = spells {
+                let mut it = s.item.clone();
+                if it.count(SUFFIX) >= it.max(SUFFIX)
+                    && let Some(at) = it.mods.iter().position(|m| m.affix == SUFFIX && !m.fractured)
+                    && let Ok(fewer) = it.without_mod(at)
+                {
+                    it = fewer;
+                }
+                if let Ok(it) = it.with_mod(id, false, false, &mut c.rng) {
+                    s.edit(it);
+                }
+            }
+            if page == "craft-breach-full" {
+                let _ = s.apply(&Action::Catalyst(Catalyst::Sibilant), &none, &mut c.rng);
+            }
         }
         // Changed by hand: 20% quality, an Iron Rune and Astrid's Creativity, the best increased Armour and two
         // crafted modifiers (Astrid's allows the second).
@@ -1847,6 +1876,7 @@ impl MainWindow {
                 "craft-lock" => Some(Action::Chaos(Grade::Normal)),
                 "craft-temple" => Some(Action::Sacrifice),
                 "craft-runes" => Some(Action::Rune("Glacial Rune".into())),
+                "craft-breach" => Some(Action::Catalyst(Catalyst::Sibilant)),
                 _ => None,
             };
             // The odds of the currency picked, as a click on it shows them.
@@ -2873,7 +2903,7 @@ impl MainWindow {
         if kind.takes_catalysts() && !dead(&Catalyst::ALL.map(Action::Catalyst), &tr!("Catalysts")) {
             let list = slots(Catalyst::ALL.map(Action::Catalyst).to_vec(), self, cx);
             let fold = self.craft_fold("cr-catalysts", picked(&Catalyst::ALL.map(Action::Catalyst)));
-            let note = tr!("fill the quality to 20%, not counted").to_string();
+            let note = tr!("fill the quality to {}%, not counted", item.catalyst_limit()).to_string();
             let head = self.craft_fold_head("cr-catalysts", tr!("Catalysts").into(), Some(note), fold, cx);
             secs = shelve(secs, &mut shelf, head, fold, |d| d.child(list));
         }
@@ -3200,7 +3230,15 @@ impl MainWindow {
         // The item's other properties, each a labelled row under Rarity, Quality and Sockets.
         let mut rows: Vec<Div> = Vec::new();
         if let Some((cat, q)) = item.quality {
-            rows.push(info_row(i18n::game_word("quality"), text_line(tr!("+{}% · {}", q, cat.label()), QUALITY)));
+            // Below what the item can have (the Essence of the Breach's +20% to Maximum Quality): the most, as a
+            // catalyst fills it.
+            let most = item.catalyst_limit();
+            let text = if q < most {
+                tr!("+{}% of {}% · {}", q, most, cat.label())
+            } else {
+                tr!("+{}% · {}", q, cat.label())
+            };
+            rows.push(info_row(i18n::game_word("quality"), text_line(text, QUALITY)));
         }
         if item.crafted_count() > 0 || item.crafted_max() > 1 {
             rows.push(info_row(
