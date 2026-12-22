@@ -271,7 +271,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **Passive tree**: the Passive tree tab draws PoB's passive tree with your passives (drag to move, the wheel to
   zoom; ◎ your tree, ✦ your ascendancy, ⤢ the whole tree). Passives show the game's icons and frames (and sockets
   their jewel) at any zoom, read from your PoB's own files. It follows the weapon set
-  picked in the bar: that set's weapon set passives in blue, the other sets' faded. Passives an item allocates (an
+  picked in the bar: that set's weapon set passives in its colour (I blue, II violet, III pink), the other sets'
+  faded. A build guide's step draws every set's passives in its colour. Passives an item allocates (an
   amulet's anointment, a jewel socket from a helmet) show allocated too; hovering one shows what the build would lose
   without it. Hover a passive for what it gives and what planning it (with
   the passives on the way) or refunding it (with the ones that hang on it) changes: boss DPS, map hit and effective

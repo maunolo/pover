@@ -11,7 +11,7 @@ pub mod notes;
 pub mod pob_data;
 pub mod pob_xml;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::sync::LazyLock;
 
@@ -24,6 +24,10 @@ use crate::data::{BonusCategory, GameData};
 fn is_zero(v: &u64) -> bool {
     *v == 0
 }
+
+/// How this version reads a guide: 1, trees with their weapon set passives ([`StepTree::weapon_sets`]). A guide saved
+/// by an older one is read again from its code or file when loaded ([`take_weapon_sets`]).
+pub const FORMAT: u64 = 1;
 
 /// Where a guide came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +98,9 @@ pub struct Guide {
     #[serde(default)]
     pub notes: String,
     pub steps: Vec<Step>,
+    /// The [`FORMAT`] it was read in (0: before weapon set passives were kept).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub format: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -207,6 +214,17 @@ pub struct StepTree {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ascendancy: String,
     pub nodes: Vec<u32>,
+    /// The passives among `nodes` taken with a weapon set's points (Path of Building's `<WeaponSet1>`,
+    /// `<WeaponSet2>`...): node id → the set, 1 to 3. The others take the tree's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub weapon_sets: BTreeMap<u32, u8>,
+}
+
+impl StepTree {
+    /// The points passive `id` takes: 0 the tree's, 1 to 3 a weapon set's.
+    pub fn set_of(&self, id: u32) -> u8 {
+        self.weapon_sets.get(&id).copied().unwrap_or(0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -572,6 +590,21 @@ impl GuideChanges {
 
 /// What `new` (the steps and notes read again) changes from `old`. The levels the player set, and where the steps sit
 /// in a Path of Building build, are not changes.
+/// Weapon set passives from `fresh`, the same build read again, onto `steps` read before trees kept them: each step's
+/// tree takes those of the step with its title and group, when both trees have the same passives. True when any did.
+pub fn take_weapon_sets(steps: &mut [Step], fresh: &[Step]) -> bool {
+    let mut took = false;
+    for step in steps.iter_mut() {
+        let Some(tree) = step.tree.as_mut() else { continue };
+        let same = fresh.iter().find(|f| f.title == step.title && f.group == step.group).and_then(|f| f.tree.as_ref());
+        if let Some(f) = same.filter(|f| f.nodes == tree.nodes && !f.weapon_sets.is_empty()) {
+            tree.weapon_sets = f.weapon_sets.clone();
+            took = true;
+        }
+    }
+    took
+}
+
 pub fn compare(old: &[Step], old_notes: &str, new: &[Step], new_notes: &str) -> GuideChanges {
     let plain = |s: &Step| Step { level_set: None, pob_sets: None, ..s.clone() };
     let same_step = |a: &Step, b: &Step| a.title == b.title && a.group == b.group;
@@ -903,6 +936,28 @@ mod tests {
         assert_eq!(c.added, ["Early maps"]);
         assert_eq!(c.removed, ["Bossing"]);
         assert!(c.notes);
+    }
+
+    #[test]
+    fn weapon_sets_taken_from_the_build_read_again() {
+        let tree = |nodes: Vec<u32>, sets: &[(u32, u8)]| {
+            Some(StepTree { nodes, weapon_sets: sets.iter().copied().collect(), ..Default::default() })
+        };
+        let mut old = vec![step("Act 1"), step("Act 2"), step("Bossing")];
+        old[0].tree = tree(vec![1, 2], &[]);
+        old[1].tree = tree(vec![1, 2, 3, 4], &[]);
+        old[2].tree = tree(vec![1, 2, 5], &[]);
+        let mut fresh = old.clone();
+        fresh[1].tree = tree(vec![1, 2, 3, 4], &[(3, 1), (4, 2)]);
+        // Bossing changed since: its passives aren't the same, so it keeps none.
+        fresh[2].tree = tree(vec![1, 2, 6], &[(6, 1)]);
+        assert!(take_weapon_sets(&mut old, &fresh));
+        assert_eq!(old[1].tree.as_ref().unwrap().set_of(4), 2);
+        assert!(old[0].tree.as_ref().unwrap().weapon_sets.is_empty());
+        assert!(old[2].tree.as_ref().unwrap().weapon_sets.is_empty());
+        // Nothing to take: false.
+        let mut plain = vec![step("Act 1")];
+        assert!(!take_weapon_sets(&mut plain, &fresh));
     }
 
     #[test]

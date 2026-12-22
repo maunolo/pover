@@ -408,6 +408,8 @@
   "Weapon set {} passive": "Passiva do conjunto de armas {}",
   "Weapon set {} passive: counts with that set only": "Passiva do conjunto de armas {}: só conta com esse conjunto",
   "Weapon sets": "Conjuntos de armas",
+  "weapon set {}": "conjunto de armas {}",
+  "weapon sets {}": "conjuntos de armas {}",
   "Weighing the mods…": "Pesando os modificadores…",
   "What the attribute passives you plan give (right-click one you have to switch it).": "O que as passivas de atributo planejadas dão (clique com o botão direito em uma que você tem para trocá-la).",
   "Where": "Onde",

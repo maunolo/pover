@@ -87,7 +87,8 @@ struct Read {
 }
 
 impl Guides {
-    /// The guides kept in `dir`, their steps brought up to date with the game data ([`bg::refresh_levels`]).
+    /// The guides kept in `dir`, their steps brought up to date with the game data ([`bg::refresh_levels`]). One saved
+    /// by an older Pover is read again from its code or file for what it didn't keep ([`upgrade`]), and saved.
     pub fn load(dir: &Path, data: &GameData) -> Self {
         let mut list: Vec<Guide> = std::fs::read_dir(dir)
             .into_iter()
@@ -99,6 +100,17 @@ impl Guides {
                 let mut g = serde_json::from_str::<Guide>(&text)
                     .map_err(|err| log::warn!("guide {}: {err}", e.path().display()))
                     .ok()?;
+                if g.format < bg::FORMAT {
+                    upgrade(&mut g, data);
+                    match serde_json::to_string_pretty(&g) {
+                        Ok(text) => {
+                            if let Err(err) = write_whole(&e.path(), &text) {
+                                log::warn!("guide {}: {err}", e.path().display());
+                            }
+                        }
+                        Err(err) => log::warn!("guide {}: {err}", g.id),
+                    }
+                }
                 bg::refresh_levels(&mut g.steps, data);
                 Some(g)
             })
@@ -122,6 +134,22 @@ fn read_build(text: &str, data: &GameData) -> Result<Read, String> {
         steps: b.steps,
         code: (!text.starts_with('<')).then(|| text.to_string()),
     })
+}
+
+/// A guide saved by an older Pover, brought to [`bg::FORMAT`]: its trees take their weapon set passives from the
+/// Path of Building code (or build file) it was read from, read again. Nothing is downloaded: a guide with neither
+/// keeps its trees as they are.
+fn upgrade(g: &mut Guide, data: &GameData) {
+    if g.format < 1 {
+        let text =
+            g.source.code.clone().or_else(|| g.source.file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()));
+        if let Some(Ok(fresh)) = text.map(|t| read_build(&t, data))
+            && bg::take_weapon_sets(&mut g.steps, &fresh.steps)
+        {
+            log::info!("guide {}: weapon set passives read again from its build", g.id);
+        }
+    }
+    g.format = bg::FORMAT;
 }
 
 fn read_planner(json: &str, lookup: &PobLookup, data: &GameData) -> Result<Read, String> {
@@ -400,6 +428,7 @@ impl Pover {
                     checked_ms: now_ms(),
                     notes: r.notes,
                     steps: r.steps,
+                    format: bg::FORMAT,
                 };
                 self.guide_save(&guide);
                 let missing = guide.steps.iter().filter(|s| s.start().is_none()).count();
@@ -649,6 +678,7 @@ mod tests {
                 checked_ms: 0,
                 notes: String::new(),
                 steps: vec![Step::default()],
+                format: bg::FORMAT,
             };
             write_whole(&dir.join(format!("{id}.json")), &serde_json::to_string(&g).unwrap()).unwrap();
         }
@@ -656,6 +686,41 @@ mod tests {
         let g = Guides::load(&dir, GameData::get(Lang::En));
         assert_eq!(g.list.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["g2", "g1"]);
         assert!(!dir.join("g1.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn older_guides_take_their_weapon_sets_from_their_code() {
+        let data = GameData::get(Lang::En);
+        let xml = XML.replace(
+            "</Skills>",
+            r#"</Skills><Tree activeSpec="1"><Spec title="Act 1" treeVersion="0_5" classId="8" ascendClassId="0" nodes="1,2,3"><WeaponSet2 nodes="3"/></Spec></Tree>"#,
+        );
+        let mut steps = read_build(&xml, data).unwrap().steps;
+        assert_eq!(steps[0].tree.as_ref().unwrap().set_of(3), 2);
+        // Saved by an older Pover: no weapon sets, no format.
+        steps[0].tree.as_mut().unwrap().weapon_sets.clear();
+        let g = Guide {
+            id: "old".into(),
+            name: "old".into(),
+            class: None,
+            ascendancy: None,
+            source: Source { site: Site::Code, link: None, file: None, code: Some(xml) },
+            imported_ms: 1,
+            checked_ms: 0,
+            notes: String::new(),
+            steps,
+            format: 0,
+        };
+        let dir = std::env::temp_dir().join(format!("pover-guides-upgrade-{}", now_ms()));
+        write_whole(&dir.join("old.json"), &serde_json::to_string(&g).unwrap()).unwrap();
+        let loaded = Guides::load(&dir, data);
+        let tree = loaded.list[0].steps[0].tree.as_ref().unwrap();
+        assert_eq!((tree.set_of(3), tree.set_of(2)), (2, 0));
+        // Saved again in this version's format: read once.
+        let saved: Guide = serde_json::from_str(&std::fs::read_to_string(dir.join("old.json")).unwrap()).unwrap();
+        assert_eq!(saved.format, bg::FORMAT);
+        assert_eq!(saved.steps[0].tree.as_ref().unwrap().set_of(3), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

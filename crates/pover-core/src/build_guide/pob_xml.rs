@@ -165,8 +165,17 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
     let mut trees: Vec<(String, StepTree)> = Vec::new();
     if let Some(tree) = section("Tree") {
         for spec in children(tree, "Spec") {
-            let nodes =
-                spec.attribute("nodes").unwrap_or_default().split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            let ids = |list: &str| -> Vec<u32> { list.split(',').filter_map(|n| n.trim().parse().ok()).collect() };
+            let nodes = ids(spec.attribute("nodes").unwrap_or_default());
+            // The passives taken with a weapon set's points: `<WeaponSet1 nodes="…"/>`, `<WeaponSet2 …/>`.
+            let mut weapon_sets = std::collections::BTreeMap::new();
+            for child in spec.children().filter(|c| c.is_element()) {
+                let set = child.tag_name().name().strip_prefix("WeaponSet").and_then(|n| n.parse::<u8>().ok());
+                if let Some(set) = set.filter(|s| (1..=3).contains(s)) {
+                    weapon_sets
+                        .extend(ids(child.attribute("nodes").unwrap_or_default()).into_iter().map(|id| (id, set)));
+                }
+            }
             trees.push((
                 spec.attribute("title").unwrap_or_default().trim().to_string(),
                 StepTree {
@@ -177,6 +186,7 @@ pub fn read(xml: &str, data: &GameData) -> Result<ReadBuild, ReadError> {
                     // ascendancy numbers changed between tree versions.
                     ascendancy: spec.attribute("ascendancyInternalId").unwrap_or_default().trim().to_string(),
                     nodes,
+                    weapon_sets,
                 },
             ));
         }
@@ -448,7 +458,7 @@ mod tests {
   </Skills>
   <Tree activeSpec="2">
     <Spec title="Act 1" treeVersion="0_3" classId="2" ascendClassId="0" nodes="10,11,12"><URL>x</URL></Spec>
-    <Spec title="Act 3 (lvl 24-35)" treeVersion="0_3" classId="2" ascendClassId="1" ascendancyInternalId="Ranger1" nodes="10,11,12,13,14"><URL>x</URL></Spec>
+    <Spec title="Act 3 (lvl 24-35)" treeVersion="0_3" classId="2" ascendClassId="1" ascendancyInternalId="Ranger1" nodes="10,11,12,13,14,15"><URL>x</URL><WeaponSet1 nodes="13"/><WeaponSet2 nodes="14,15"/></Spec>
   </Tree>
   <Notes>
 ^xE05030Leveling^7
@@ -517,6 +527,11 @@ Implicits: 0
         assert_eq!(c.tree.as_ref().unwrap().ascendancy_id, 1);
         assert_eq!(c.tree.as_ref().unwrap().ascendancy, "Ranger1");
         assert_eq!(a.tree.as_ref().unwrap().ascendancy, "");
+        // Passives taken with a weapon set's points, each with its set; the others take the tree's.
+        let t = c.tree.as_ref().unwrap();
+        assert_eq!(t.weapon_sets.iter().map(|(&n, &s)| (n, s)).collect::<Vec<_>>(), [(13, 1), (14, 2), (15, 2)]);
+        assert_eq!((t.set_of(12), t.set_of(13), t.set_of(15)), (0, 1, 2));
+        assert!(a.tree.as_ref().unwrap().weapon_sets.is_empty());
         // The one item set goes to both steps.
         assert_eq!(a.items.len(), 2);
         assert_eq!(c.items, a.items);

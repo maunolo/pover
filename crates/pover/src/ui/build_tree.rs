@@ -27,10 +27,39 @@ use crate::ui::widgets::{segmented, tip};
 
 /// Allocated with the tree's points.
 pub(crate) const OWN: u32 = 0xc8a75a;
-/// Weapon set passives of the set in use.
-const SET: u32 = 0x6fa8ef;
+
+/// A weapon set's passives: each set in its colour (not Path of Building's red and green, which are refunded and
+/// planned here).
+pub(crate) fn set_color(set: u8) -> u32 {
+    match set {
+        2 => 0xb18cf2,
+        3 => 0xe58ac2,
+        _ => 0x6fa8ef,
+    }
+}
+
+/// `color` taken `t` of the way from the backdrop: a disc's fill (0.2), a faded ring (0.45).
+fn toward(color: u32, t: f32) -> u32 {
+    mix(BACKDROP, color, t)
+}
+
+/// `color` lightened for a name on the tree.
+fn lighter(color: u32) -> u32 {
+    mix(color, 0xffffff, 0.35)
+}
+
+fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |c: u32, shift: u32| ((c >> shift) & 0xff) as f32;
+    [16, 8, 0].iter().fold(0, |out, &s| out | (((ch(a, s) + (ch(b, s) - ch(a, s)) * t).round() as u32) << s))
+}
+
 pub(crate) fn planned() -> u32 {
     theme::good()
+}
+
+/// A passive taken at a guide's step: green with the tree's points, else its weapon set's colour.
+pub(crate) fn planned_in(set: u8) -> u32 {
+    if set > 0 { set_color(set) } else { planned() }
 }
 pub(crate) fn refunded() -> u32 {
     theme::danger()
@@ -120,7 +149,9 @@ enum Look {
     Own(u8),
     /// A weapon set passive of another set (its number): allocated, but not counted.
     OtherSet(u8),
-    Planned,
+    /// Planned on the Build page (0); taken at a guide's step, with its points (0: the tree's, else the weapon set's
+    /// it's drawn in).
+    Planned(u8),
     Refunded,
     /// Allocated by an item (an amulet's anointment), not the tree: drawn allocated, its lines not (as PoB does).
     Granted,
@@ -128,15 +159,25 @@ enum Look {
 
 impl Look {
     fn allocated(self) -> bool {
-        matches!(self, Look::Own(_) | Look::OtherSet(_) | Look::Planned)
+        matches!(self, Look::Own(_) | Look::OtherSet(_) | Look::Planned(_))
+    }
+
+    /// The weapon set whose colour it's drawn in (0: none).
+    fn set(self) -> u8 {
+        match self {
+            Look::Own(m) | Look::OtherSet(m) | Look::Planned(m) => m,
+            _ => 0,
+        }
     }
 }
 
+/// How passive `id` looks with weapon set `set` in use; `set` 0 for a guide's step, where every set's passives count,
+/// each in its colour (the new ones too).
 fn look(now: &Now, id: u32, set: u8) -> Look {
     match (now.alloc.get(&id), now.own_mode(id)) {
-        (Some(&m), Some(_)) if m > 0 && m != set => Look::OtherSet(m),
+        (Some(&m), Some(_)) if m > 0 && set > 0 && m != set => Look::OtherSet(m),
         (Some(&m), Some(_)) => Look::Own(m),
-        (Some(_), None) => Look::Planned,
+        (Some(&m), None) => Look::Planned(if set == 0 { m } else { 0 }),
         (None, Some(_)) => Look::Refunded,
         (None, None) if now.granted.contains(&id) => Look::Granted,
         (None, None) => Look::Idle,
@@ -196,7 +237,7 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     let Some(frames) = &n.frames else { return false };
     let zoom = art_zoom(n, scene.place.zoom);
     let previewed = scene.preview.contains(&n.id);
-    let taken = matches!(l, Look::Own(_) | Look::Planned | Look::Granted);
+    let taken = matches!(l, Look::Own(_) | Look::Planned(_) | Look::Granted);
     let state = if taken || scene.hover == Some(n.id) {
         2
     } else if previewed && !scene.refund {
@@ -229,10 +270,10 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     let mark = match l {
         _ if previewed && scene.refund => Some(theme::with_alpha(refunded(), 1.)),
         _ if previewed => Some(theme::with_alpha(planned(), 0.9)),
-        Look::Planned => Some(theme::with_alpha(planned(), 1.)),
+        Look::Planned(m) => Some(theme::with_alpha(planned_in(m), 1.)),
         Look::Refunded => Some(theme::with_alpha(refunded(), 1.)),
-        Look::Own(m) if m > 0 => Some(theme::with_alpha(SET, 1.)),
-        Look::OtherSet(_) => Some(theme::with_alpha(SET, 0.45)),
+        Look::Own(m) if m > 0 => Some(theme::with_alpha(set_color(m), 1.)),
+        Look::OtherSet(m) => Some(theme::with_alpha(set_color(m), 0.45)),
         _ => None,
     };
     if let Some(color) = mark {
@@ -241,7 +282,7 @@ fn picture(scene: &Scene, n: &TreeNode, l: Look, at: Point<Pixels>, window: &mut
     // A passive planned or refunded glows: at the default zoom a passive is a few pixels wide, and the change is
     // what the player looks for.
     if let Some(c) = match l {
-        Look::Planned => Some(planned()),
+        Look::Planned(m) => Some(planned_in(m)),
         Look::Refunded => Some(refunded()),
         _ => None,
     } {
@@ -351,6 +392,8 @@ struct Scene {
     drawing: Arc<Drawing>,
     now: Arc<Now>,
     place: Place,
+    /// The weapon set in use (its passives count, the others' are faded); 0 for a guide's step, every set's in its
+    /// colour.
     set: u8,
     hover: Option<u32>,
     /// The passives the one under the mouse would take (allocate) or give back (refund).
@@ -370,9 +413,11 @@ struct Scene {
 enum Wire {
     Idle,
     Own,
-    Set,
-    OtherSet,
-    Planned,
+    /// To a weapon set's passive (the set's number), counted or not.
+    Set(u8),
+    OtherSet(u8),
+    /// Planned, or taken at a guide's step (with a weapon set's points: its number).
+    Planned(u8),
     Refunded,
     Take,
     GiveBack,
@@ -384,12 +429,26 @@ impl Wire {
         match self {
             Wire::Idle => (IDLE_LINE, 1., 9.),
             Wire::Own => (OWN, 1., 14.),
-            Wire::Set => (SET, 1., 14.),
-            Wire::OtherSet => (SET, 0.35, 12.),
-            Wire::Planned => (planned(), 1., 14.),
+            Wire::Set(m) => (set_color(m), 1., 14.),
+            Wire::OtherSet(m) => (set_color(m), 0.35, 12.),
+            Wire::Planned(m) => (planned_in(m), 1., 14.),
             Wire::Refunded => (refunded(), 0.8, 12.),
             Wire::Take => (planned(), 0.6, 14.),
             Wire::GiveBack => (refunded(), 0.7, 14.),
+        }
+    }
+
+    /// Drawn in this order, the plain ones first.
+    fn layer(self) -> (u8, u8) {
+        match self {
+            Wire::Idle => (0, 0),
+            Wire::OtherSet(m) => (1, m),
+            Wire::Refunded => (2, 0),
+            Wire::Own => (3, 0),
+            Wire::Set(m) => (4, m),
+            Wire::Planned(m) => (5, m),
+            Wire::Take => (6, 0),
+            Wire::GiveBack => (7, 0),
         }
     }
 }
@@ -403,14 +462,16 @@ fn wire(scene: &Scene, a: u32, b: u32) -> Wire {
     if !scene.refund && (pa || pb) && (pa || la.allocated()) && (pb || lb.allocated()) {
         return Wire::Take;
     }
+    // A line to a weapon set's passive takes its colour, as Path of Building draws it.
+    let set = la.set().max(lb.set());
     match (la, lb) {
         (x, y) if x.allocated() && y.allocated() => {
-            if x == Look::Planned || y == Look::Planned {
-                Wire::Planned
+            if matches!(x, Look::Planned(_)) || matches!(y, Look::Planned(_)) {
+                Wire::Planned(set)
             } else if matches!(x, Look::OtherSet(_)) || matches!(y, Look::OtherSet(_)) {
-                Wire::OtherSet
-            } else if matches!(x, Look::Own(m) if m > 0) || matches!(y, Look::Own(m) if m > 0) {
-                Wire::Set
+                Wire::OtherSet(set)
+            } else if set > 0 {
+                Wire::Set(set)
             } else {
                 Wire::Own
             }
@@ -455,16 +516,8 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
             }
             wires.entry(wire(scene, line.a, line.b)).or_default().push(i);
         }
-        let order = [
-            Wire::Idle,
-            Wire::OtherSet,
-            Wire::Refunded,
-            Wire::Own,
-            Wire::Set,
-            Wire::Planned,
-            Wire::Take,
-            Wire::GiveBack,
-        ];
+        let mut order: Vec<Wire> = wires.keys().copied().collect();
+        order.sort_by_key(|w| w.layer());
         for kind in order {
             let Some(list) = wires.get(&kind) else { continue };
             let (color, alpha, width) = kind.style();
@@ -509,7 +562,7 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
             node(scene, n, l, b, window);
             let lit = match l {
                 Look::Own(0) | Look::Granted => Some(OWN),
-                Look::Own(_) => Some(SET),
+                Look::Own(m) => Some(set_color(m)),
                 _ => None,
             };
             if let Some(color) = lit.filter(|_| far && n.kind != NodeKind::Class) {
@@ -541,8 +594,8 @@ fn paint(scene: &Scene, b: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
                 drawn += 1;
                 let color = match look(now, n.id, scene.set) {
                     Look::Own(0) | Look::Granted => 0xd9c48f,
-                    Look::Own(_) => 0x9cc4f2,
-                    Look::Planned => 0x86efac,
+                    Look::Own(m) | Look::Planned(m) if m > 0 => lighter(set_color(m)),
+                    Look::Planned(_) => 0x86efac,
                     Look::Refunded => 0xfca5a5,
                     _ => 0x7d838e,
                 };
@@ -589,7 +642,7 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
     }
     let r = radius_px(n.kind, scene.place.zoom);
     match l {
-        Look::Planned => halo(window, at, r, planned()),
+        Look::Planned(m) => halo(window, at, r, planned_in(m)),
         Look::Refunded => halo(window, at, r, refunded()),
         _ => {}
     }
@@ -598,9 +651,10 @@ fn node(scene: &Scene, n: &TreeNode, l: Look, b: Bounds<Pixels>, window: &mut Wi
         _ if previewed && scene.refund => (0x3a1717, refunded()),
         _ if previewed => (0x123a25, planned()),
         Look::Own(0) | Look::Granted => (0x3b3220, OWN),
-        Look::Own(_) => (0x1d2b3d, SET),
-        Look::OtherSet(_) => (IDLE_FILL, 0x34506f),
-        Look::Planned => (0x123a25, planned()),
+        Look::Own(m) => (toward(set_color(m), 0.2), set_color(m)),
+        Look::OtherSet(m) => (IDLE_FILL, toward(set_color(m), 0.45)),
+        Look::Planned(0) => (0x123a25, planned()),
+        Look::Planned(m) => (toward(set_color(m), 0.2), set_color(m)),
         Look::Refunded => (0x3a1717, refunded()),
         Look::Idle if n.kind == NodeKind::Notable || n.kind == NodeKind::Keystone => (IDLE_FILL, 0x6b6250),
         // Small ones far away: a plain dot.
@@ -880,7 +934,7 @@ impl MainWindow {
             .text_color(rgb(theme::faint()))
             // Allocated passives show the game's own lit icons (some pink or blue): named here so they don't read as a mark.
             .child(dot_label(OWN, tr!("Allocated (gold path, lit icons)").into()))
-            .child(dot_label(SET, tr!("Weapon set {}", roman(set))))
+            .child(dot_label(set_color(set), tr!("Weapon set {}", roman(set))))
             .child(dot_label(
                 planned(),
                 if added.is_empty() { tr!("Planned").into() } else { tr!("Planned: {}", added.len()) },
@@ -1118,7 +1172,7 @@ impl MainWindow {
             Look::Own(0) => tr!("Allocated").to_string(),
             Look::Own(m) => tr!("Weapon set {} passive", roman(m)),
             Look::OtherSet(m) => tr!("Weapon set {} passive: counts with that set only", roman(m)),
-            Look::Planned => tr!("Planned").to_string(),
+            Look::Planned(_) => tr!("Planned").to_string(),
             Look::Refunded => tr!("Refunded").to_string(),
             Look::Granted => tr!("Allocated by an item").to_string(),
             Look::Idle if path.len() > 1 => tr!("Not allocated · {} points with the way to it", path.len()),
@@ -1360,12 +1414,15 @@ impl StillView {
 /// The card of a passive of a guide's step: what it gives, and whether the step takes it.
 fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) -> Div {
     const WIDTH: f32 = 250.;
-    let (status, color) = match look(now, n.id, 1) {
-        Look::Planned => (tr!("Taken at this step"), planned()),
+    let l = look(now, n.id, 0);
+    let (status, color) = match l {
+        Look::Planned(_) => (tr!("Taken at this step"), planned()),
         Look::Own(_) | Look::OtherSet(_) | Look::Granted => (tr!("Taken at an earlier step"), OWN),
         Look::Refunded => (tr!("Refunded at this step"), refunded()),
         Look::Idle => (tr!("Not taken"), theme::faint()),
     };
+    // Taken with a weapon set's points: which set, in its colour.
+    let set = (l.set() > 0).then(|| small(tr!("Weapon set {} passive", roman(l.set())), set_color(l.set())));
     let mut lines = div().flex().flex_col().gap(px(2.)).px(px(10.)).py(px(6.));
     for line in &n.stats {
         lines = lines.child(div().text_size(px(12.)).text_color(rgb(0x8fb3ff)).child(line.clone()));
@@ -1398,7 +1455,15 @@ fn still_tip(n: &TreeNode, now: &Now, at: (f32, f32), r: f32, view: (f32, f32)) 
                         .text_color(rgb(name_color(n)))
                         .child(n.name.clone()),
                 )
-                .child(div().flex().gap(px(6.)).child(small(kind_name(n), theme::muted())).child(small(status, color))),
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_x(px(6.))
+                        .child(small(kind_name(n), theme::muted()))
+                        .child(small(status, color))
+                        .children(set),
+                ),
         )
         .when(!n.stats.is_empty(), |d| d.child(lines))
 }
@@ -1442,7 +1507,8 @@ impl MainWindow {
             drawing: drawing.clone(),
             now: now.clone(),
             place,
-            set: 1,
+            // Every weapon set's passives, each in its colour.
+            set: 0,
             hover,
             preview: HashSet::new(),
             refund: false,

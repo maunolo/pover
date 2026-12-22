@@ -1470,7 +1470,7 @@ pub(crate) const DEMO_BUILD: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <Tree activeSpec="3">
     <Spec title="Act 1" treeVersion="0_5" classId="8" ascendClassId="0" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992"/>
     <Spec title="Act 2" treeVersion="0_5" classId="8" ascendClassId="0" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104"/>
-    <Spec title="Act 3" treeVersion="0_5" classId="8" ascendClassId="1" ascendancyInternalId="Huntress1" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104,29843,20831,55397,44527,13783,30695,41736,2702,3065"/>
+    <Spec title="Act 3" treeVersion="0_5" classId="8" ascendClassId="1" ascendancyInternalId="Huntress1" nodes="13828,1140,15507,48401,35987,56651,35234,6789,4313,28992,19470,10053,29582,19104,29843,20831,55397,44527,13783,30695,41736,2702,3065"><WeaponSet1 nodes="13783,30695"/><WeaponSet2 nodes="29843,20831"/></Spec>
   </Tree>
   <Notes>
 ^xE8B04ALevelling^7

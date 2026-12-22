@@ -25,7 +25,7 @@ use crate::images::Picture;
 use crate::pob::tree::{Drawing, Now};
 use crate::theme;
 use crate::ui::build::{BuildView, small, text};
-use crate::ui::build_tree::{self, OWN, dot_label, planned};
+use crate::ui::build_tree::{self, OWN, dot_label, planned, planned_in, set_color};
 use crate::ui::guide::{TreeRoom, count, new_tag};
 use crate::ui::inventory::{ItemTip, art, item_card, slot_box};
 use crate::ui::main_window::{MainWindow, Tab};
@@ -148,7 +148,8 @@ pub(crate) fn gem_pictures(steps: &[Step], i: usize) -> Vec<Picture> {
 }
 
 /// The step's tree on the drawing: its passives allocated, the step before's as the build's own (so the passives it
-/// adds are planned, those it gives back refunded). The ascendancy is the one the guide names, else its passives'.
+/// adds are planned, those it gives back refunded), each with its points (a weapon set's or the tree's). The
+/// ascendancy is the one the guide names, else its passives'.
 fn step_now(drawing: &Drawing, g: &Guide, i: usize, t: &StepTree) -> Now {
     let data = &drawing.data;
     let named = if !t.ascendancy.is_empty() {
@@ -173,25 +174,28 @@ fn step_now(drawing: &Drawing, g: &Guide, i: usize, t: &StepTree) -> Now {
     let before = i
         .checked_sub(1)
         .and_then(|p| g.steps[p].tree.as_ref())
-        .map(|b| b.nodes.iter().map(|&n| (n, 0u8)).collect())
+        .map(|b| b.nodes.iter().map(|&n| (n, b.set_of(n))).collect())
         .unwrap_or_default();
     Now::new(TreeState {
         version: data.version.clone(),
         title: g.steps[i].title.clone(),
         class,
         ascendancy: key,
-        alloc: t.nodes.iter().map(|&n| (n, 0)).collect(),
+        alloc: t.nodes.iter().map(|&n| (n, t.set_of(n))).collect(),
         own: Some(before),
         ..Default::default()
     })
 }
 
-/// The passives a step takes on its tree: the tree's own and the ascendancy's (the class's starts left out), the
+/// The passives a step takes on its tree: the points they take (as Path of Building counts them: a weapon set's
+/// passives take the most used set's), the ascendancy's (the class's starts left out), each weapon set's, the
 /// notables and keystones among them (id, name, of the ascendancy: the tree's first, by name), and whether it refunds
 /// any.
 pub(crate) struct StepPassives {
     pub points: usize,
     pub ascendancy: usize,
+    /// Weapon set I's, II's and III's passives.
+    pub sets: [usize; 3],
     pub picks: Vec<(u32, String, bool)>,
     pub refunded: bool,
 }
@@ -201,14 +205,18 @@ pub(crate) fn step_passives(drawing: &Drawing, g: &Guide, i: usize) -> Option<(N
     let t = g.steps.get(i)?.tree.as_ref()?;
     let now = step_now(drawing, g, i, t);
     let (added, removed) = now.planned();
-    let mut out = StepPassives { points: 0, ascendancy: 0, picks: Vec::new(), refunded: !removed.is_empty() };
+    let mut out =
+        StepPassives { points: 0, ascendancy: 0, sets: [0; 3], picks: Vec::new(), refunded: !removed.is_empty() };
     for id in &added {
         let Some(n) = drawing.node(*id) else { continue };
         let big = matches!(n.kind, NodeKind::Notable | NodeKind::Keystone);
         match (&n.ascendancy, n.kind) {
             (_, NodeKind::Class | NodeKind::AscendancyStart) => {}
             (None, _) => {
-                out.points += 1;
+                match now.alloc.get(id).copied().unwrap_or(0) {
+                    m @ 1..=3 => out.sets[m as usize - 1] += 1,
+                    _ => out.points += 1,
+                }
                 if big {
                     out.picks.push((n.id, n.name.clone(), false));
                 }
@@ -221,13 +229,29 @@ pub(crate) fn step_passives(drawing: &Drawing, g: &Guide, i: usize) -> Option<(N
             }
         }
     }
+    // A weapon set point is spent once for a passive of every set: the most used set's count.
+    out.points += out.sets.iter().max().copied().unwrap_or(0);
     out.picks.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
     Some((now, out))
 }
 
-/// "+11 points · +2 ascendancy".
+/// "+11 points · +2 ascendancy", with the weapon sets' passives among the points: "+125 points · weapon sets I +12 /
+/// II +12 · +8 ascendancy".
 pub(crate) fn points_text(p: &StepPassives) -> String {
     let mut r = count(p.points, tr!("+1 point"), tr!("+{} points", p.points));
+    let sets: Vec<String> = (1..=3u8)
+        .zip(p.sets)
+        .filter(|(_, n)| *n > 0)
+        .map(|(set, n)| format!("{} +{n}", ["I", "II", "III"][set as usize - 1]))
+        .collect();
+    if !sets.is_empty() {
+        r.push_str(" · ");
+        r.push_str(&if sets.len() == 1 {
+            tr!("weapon set {}", sets[0])
+        } else {
+            tr!("weapon sets {}", sets.join(" / "))
+        });
+    }
     if p.ascendancy > 0 {
         r.push_str(" · ");
         r.push_str(&count(p.ascendancy, tr!("+1 ascendancy"), tr!("+{} ascendancy", p.ascendancy)));
@@ -685,7 +709,7 @@ impl MainWindow {
     }
 
     /// The passive tree: Path of Building's drawing (asked of it once per tree version), the step's passives in green
-    /// over the earlier steps'; the notables it takes; Open in Build.
+    /// over the earlier steps' (a weapon set's in its colour); the notables it takes; Open in Build.
     fn guide_tree(&mut self, g: &Guide, i: usize, w: f32, h: f32, cx: &mut Context<Self>) -> Div {
         let step = &g.steps[i];
         let Some(t) = step.tree.as_ref() else {
@@ -710,6 +734,8 @@ impl MainWindow {
         let inner = w - 24.;
         let mut right = None;
         let mut refunded = false;
+        // The weapon sets the step's passives take points of, for the legend.
+        let sets: std::collections::BTreeSet<u8> = t.weapon_sets.values().copied().collect();
         // The tree's height: the room measured in its column less the chips under it, at least `h`.
         let room = self.pages.guide.room.clone();
         let base = h;
@@ -747,7 +773,8 @@ impl MainWindow {
             }
             Ok((drawing, art)) => {
                 let (now, passives) = step_passives(&drawing, g, i).unwrap_or_else(|| {
-                    let empty = StepPassives { points: 0, ascendancy: 0, picks: Vec::new(), refunded: false };
+                    let empty =
+                        StepPassives { points: 0, ascendancy: 0, sets: [0; 3], picks: Vec::new(), refunded: false };
                     (step_now(&drawing, g, i, t), empty)
                 });
                 refunded = passives.refunded;
@@ -759,8 +786,12 @@ impl MainWindow {
                 let canvas = self.guide_tree_canvas(key, drawing, Arc::new(now), art, inner, h, cx);
                 let mut chips = div().flex().flex_wrap().gap(px(5.));
                 for (id, name, asc) in picks {
-                    let (label, color) =
-                        if asc { (tr!("{} · ascendancy", name), ASCENDANCY) } else { (name, planned()) };
+                    // A weapon set's notable in its set's colour, as on the tree.
+                    let (label, color) = if asc {
+                        (tr!("{} · ascendancy", name), ASCENDANCY)
+                    } else {
+                        (name, planned_in(t.set_of(id)))
+                    };
                     chips = chips.child(
                         div()
                             .id(("guide-tree-pick", id as usize))
@@ -819,6 +850,10 @@ impl MainWindow {
                     // The first step has no earlier steps to tell apart.
                     .when(i > 0, |d| d.child(dot_label(OWN, tr!("earlier steps").into())))
                     .child(dot_label(planned(), tr!("this step").into()))
+                    // The weapon sets' passives, each set in its colour (this step's glow).
+                    .children(sets.into_iter().map(|set| {
+                        dot_label(set_color(set), tr!("weapon set {}", ["I", "II", "III"][set as usize - 1]))
+                    }))
                     .when(refunded, |d| d.child(dot_label(build_tree::refunded(), tr!("refunded").into())))
                     // The gold ring on the tree: where the class starts.
                     .child(
