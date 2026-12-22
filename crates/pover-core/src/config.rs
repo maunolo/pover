@@ -445,11 +445,13 @@ pub struct WindowConfig {
     pub game_title: String,
     /// Look for a newer Pover on GitHub at start and every 6 hours.
     pub check_updates: bool,
+    /// The main window's size (logical pixels, not maximized) the player left it at; `None`: never resized.
+    pub size: Option<(u32, u32)>,
 }
 
 impl Default for WindowConfig {
     fn default() -> Self {
-        Self { esc_menu: true, start_minimized: false, game_title: String::new(), check_updates: true }
+        Self { esc_menu: true, start_minimized: false, game_title: String::new(), check_updates: true, size: None }
     }
 }
 

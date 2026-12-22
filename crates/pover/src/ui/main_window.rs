@@ -378,13 +378,21 @@ pub struct MainWindow {
     toast_gen: u64,
     _observe: Subscription,
     _key_blur: Subscription,
+    _resized: Subscription,
 }
 
 /// Writes an input's text into the state.
 pub(crate) type Apply = Box<dyn Fn(&mut Pover, &str) + 'static>;
 
+/// The window's size when not maximized, in logical pixels.
+fn window_size(window: &Window) -> (u32, u32) {
+    let size = window.window_bounds().get_bounds().size;
+    (f32::from(size.width).round() as u32, f32::from(size.height).round() as u32)
+}
+
 impl MainWindow {
-    pub fn new(state: Entity<Pover>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// `opened`: the size the window was asked to open at (logical pixels).
+    pub fn new(state: Entity<Pover>, opened: (u32, u32), window: &mut Window, cx: &mut Context<Self>) -> Self {
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
         let focus = cx.focus_handle();
         window.focus(&focus);
@@ -394,6 +402,28 @@ impl MainWindow {
             if this.pages.hk_recording.take().is_some() {
                 cx.notify();
             }
+        });
+        // The size the player leaves the window at is the one it opens at next time. While maximized GPUI gives
+        // the size it restores to, and nothing comes while minimized; moving alone keeps the size. Counted from
+        // the size asked for: a window opened hidden has a stand-in size until it is first shown.
+        let mut last = opened;
+        let resized = cx.observe_window_bounds(window, move |this, window, cx| {
+            let (w, h) = window_size(window);
+            if (w, h) == last {
+                return;
+            }
+            last = (w, h);
+            let (min_w, min_h) = crate::app::MAIN_MIN;
+            if (w as f32) < min_w || (h as f32) < min_h {
+                return;
+            }
+            this.state.update(cx, |s, _| {
+                // Bench captures size the window themselves.
+                if !s.demo && s.config.window.size != Some((w, h)) {
+                    s.config.window.size = Some((w, h));
+                    s.mark_config_dirty();
+                }
+            });
         });
         Self {
             state,
@@ -409,6 +439,7 @@ impl MainWindow {
             toast_gen: 0,
             _observe: observe,
             _key_blur: key_blur,
+            _resized: resized,
         }
     }
 
