@@ -2,11 +2,12 @@
 //! and the matching of item modifier lines to trade stat ids.
 //!
 //! A line matches a stat when both read the same once numbers become `#`: "+23 to maximum Life" and
-//! "# to maximum Life". Weapons and armour prefer the "(Local)" stat, and "reduced" falls back to "increased"
-//! with the value negated, as the trade site lists only one of the two. Other wordings the site does not list
-//! ("Loads 2 additional bolts" for "Loads an additional bolt") come from `data/stat-wordings.json`; for the stats it
-//! has none of (tablets' and maps'), a count in the plural is read as the site's singular ("spawn 2 additional Rare
-//! Monsters" for "spawn an additional Rare Monster"), and a note only the site writes ("(Gold Piles)") is left out.
+//! "# to maximum Life". Weapons prefer the "(Local)" stat, armour only for its defences and block (see [`Local`]),
+//! and "reduced" falls back to "increased" with the value negated, as the trade site lists only one of the two. Other
+//! wordings the site does not list ("Loads 2 additional bolts" for "Loads an additional bolt") come from
+//! `data/stat-wordings.json`; for the stats it has none of (tablets' and maps'), a count in the plural is read as the
+//! site's singular ("spawn 2 additional Rare Monsters" for "spawn an additional Rare Monster"), and a note only the
+//! site writes ("(Gold Piles)") is left out.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -221,6 +222,30 @@ fn flipped(template: &str) -> Option<String> {
     PAIRS.iter().find(|(a, _)| padded.contains(a)).map(|(a, b)| padded.replacen(a, b, 1).trim().to_string())
 }
 
+/// Which "(Local)" stats of the trade site an item's lines are: the ones that change the item itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Local {
+    /// Jewellery, jewels, flasks...: the global stat, unless the site has only the local one.
+    Never,
+    /// A weapon's attack speed, accuracy and damage are its own.
+    Weapon,
+    /// Armour's own are its defences and a shield's block. Its other lines are the character's: gloves'
+    /// "increased Attack Speed" and helmets' "to Accuracy Rating" are global.
+    Armour,
+}
+
+impl Local {
+    fn prefers(self, template: &str) -> bool {
+        match self {
+            Local::Never => false,
+            Local::Weapon => true,
+            Local::Armour => {
+                ["armour", "evasion", "energy shield", "block chance"].iter().any(|w| template.contains(w))
+            }
+        }
+    }
+}
+
 /// The site's stats where less is better: requirements, damage taken, what debuffs do to the player, and "Require
 /// # additional enemies to be Surrounded" (a Constricting Command's "Require 4 fewer enemies" is -4 on it). The
 /// game writes the good rolls of most of them with "reduced" or a minus ("15% reduced Slowing Potency of Debuffs on
@@ -431,8 +456,8 @@ impl TradeData {
         self.by_text.get(&(domain.to_string(), template(text))).map(|i| &self.stats[*i])
     }
 
-    fn lookup(&self, domain: &str, template: &str, prefer_local: bool) -> Option<&Stat> {
-        self.lookup_in(&self.by_text, domain, template, prefer_local)
+    fn lookup(&self, domain: &str, template: &str, local: Local) -> Option<&Stat> {
+        self.lookup_in(&self.by_text, domain, template, local)
     }
 
     fn lookup_in(
@@ -440,15 +465,19 @@ impl TradeData {
         map: &HashMap<(String, String), usize>,
         domain: &str,
         template: &str,
-        prefer_local: bool,
+        local: Local,
     ) -> Option<&Stat> {
         let get = |t: &str| map.get(&(domain.to_string(), t.to_string())).map(|i| &self.stats[*i]);
-        let local = format!("{template} (local)");
-        if prefer_local { get(&local).or_else(|| get(template)) } else { get(template).or_else(|| get(&local)) }
+        let local_tpl = format!("{template} (local)");
+        if local.prefers(template) {
+            get(&local_tpl).or_else(|| get(template))
+        } else {
+            get(template).or_else(|| get(&local_tpl))
+        }
     }
 
     /// Matches one modifier text (one line, or several joined with `\n`) in the first domain that has it.
-    pub fn match_text(&self, text: &str, domains: &[&str], prefer_local: bool) -> Option<StatMatch> {
+    pub fn match_text(&self, text: &str, domains: &[&str], local: Local) -> Option<StatMatch> {
         let values = numbers(text);
         let tpl = template(text);
         if tpl.is_empty() {
@@ -457,7 +486,7 @@ impl TradeData {
         let candidates = std::iter::once((tpl.clone(), 1.0)).chain(flipped(&tpl).map(|t| (t, -1.0)));
         for (t, sign) in candidates {
             for domain in domains {
-                let Some(stat) = self.lookup(domain, &t, prefer_local) else {
+                let Some(stat) = self.lookup(domain, &t, local) else {
                     continue;
                 };
                 let value = if !stat.has_value || values.is_empty() {
@@ -474,7 +503,7 @@ impl TradeData {
         // ("Loads 2 additional bolts" is 2 on "Loads an additional bolt").
         for (site, rule) in WORDINGS.get(&tpl).into_iter().flatten() {
             for domain in domains {
-                let Some(stat) = self.lookup(domain, site, prefer_local) else {
+                let Some(stat) = self.lookup(domain, site, local) else {
                     continue;
                 };
                 let value = match *rule {
@@ -496,7 +525,7 @@ impl TradeData {
             numbers.insert(plural.at.min(numbers.len()), 1.0);
         }
         let found = |domain: &str| {
-            self.lookup_in(&self.by_plural, domain, &plural.key, prefer_local).or_else(|| {
+            self.lookup_in(&self.by_plural, domain, &plural.key, local).or_else(|| {
                 let i = self.by_note.get(&(domain.to_string(), plural.key.clone()))?;
                 i.map(|i| &self.stats[i])
             })
@@ -514,19 +543,14 @@ impl TradeData {
 
     /// Matches the lines of one modifier: as a whole first (multi-line stats), else line by line.
     /// Returns each line (or the joined lines) with its match.
-    pub fn match_lines(
-        &self,
-        lines: &[String],
-        domains: &[&str],
-        prefer_local: bool,
-    ) -> Vec<(String, Option<StatMatch>)> {
+    pub fn match_lines(&self, lines: &[String], domains: &[&str], local: Local) -> Vec<(String, Option<StatMatch>)> {
         if lines.len() > 1 {
             let joined = lines.join("\n");
-            if let Some(m) = self.match_text(&joined, domains, prefer_local) {
+            if let Some(m) = self.match_text(&joined, domains, local) {
                 return vec![(joined, Some(m))];
             }
         }
-        lines.iter().map(|l| (l.clone(), self.match_text(l, domains, prefer_local))).collect()
+        lines.iter().map(|l| (l.clone(), self.match_text(l, domains, local))).collect()
     }
 
     pub fn uniques_for_base(&self, base: &str) -> Vec<&Unique> {
@@ -622,6 +646,8 @@ pub(crate) mod tests {
             {"id":"explicit.stat_210067635","text":"#% increased Attack Speed (Local)","type":"explicit"},
             {"id":"explicit.stat_681332047","text":"#% increased Attack Speed","type":"explicit"},
             {"id":"explicit.stat_2891184298","text":"#% increased Cast Speed","type":"explicit"},
+            {"id":"explicit.stat_691932474","text":"# to Accuracy Rating (Local)","type":"explicit"},
+            {"id":"explicit.stat_803737631","text":"# to Accuracy Rating","type":"explicit"},
             {"id":"explicit.stat_3484657501","text":"# to Armour (Local)","type":"explicit"},
             {"id":"explicit.stat_809229260","text":"# to Armour","type":"explicit"},
             {"id":"explicit.stat_1062208444","text":"#% increased Armour (Local)","type":"explicit"},
@@ -733,27 +759,38 @@ pub(crate) mod tests {
     fn matches_lines_to_stats() {
         let d = data();
         let ex = ["explicit"];
-        let m = d.match_text("+45 to maximum Life", &ex, false).unwrap();
+        let m = d.match_text("+45 to maximum Life", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3299347043", Some(45.0)));
         // Weapons take the local stat, other items the global one.
-        let m = d.match_text("Adds 10 to 20 Physical Damage", &ex, true).unwrap();
+        let m = d.match_text("Adds 10 to 20 Physical Damage", &ex, Local::Weapon).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1940865751", Some(15.0)));
-        let m = d.match_text("12% increased Attack Speed", &ex, false).unwrap();
+        let m = d.match_text("12% increased Attack Speed", &ex, Local::Never).unwrap();
         assert_eq!(m.stat.id, "explicit.stat_681332047");
-        let m = d.match_text("12% increased Attack Speed", &ex, true).unwrap();
+        let m = d.match_text("12% increased Attack Speed", &ex, Local::Weapon).unwrap();
         assert_eq!(m.stat.id, "explicit.stat_210067635");
+        // Armour takes the local stat only for its defences and block: gloves' attack speed is the character's.
+        let m = d.match_text("16% increased Attack Speed", &ex, Local::Armour).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_681332047");
+        let m = d.match_text("+295 to Accuracy Rating", &ex, Local::Armour).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_803737631");
+        let m = d.match_text("+295 to Accuracy Rating", &ex, Local::Weapon).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_691932474");
+        let m = d.match_text("40% increased Armour", &ex, Local::Armour).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_1062208444");
+        let m = d.match_text("40% increased Armour", &ex, Local::Never).unwrap();
+        assert_eq!(m.stat.id, "explicit.stat_2866361420");
         // Only the local version exists: found even without the preference.
-        let m = d.match_text("+40 to Armour", &ex, true).unwrap();
+        let m = d.match_text("+40 to Armour", &ex, Local::Weapon).unwrap();
         assert_eq!(m.stat.id, "explicit.stat_3484657501");
         // "reduced" searches the "increased" stat with a negative value.
-        let m = d.match_text("10% reduced Mana Regeneration Rate", &ex, false).unwrap();
+        let m = d.match_text("10% reduced Mana Regeneration Rate", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1", Some(-10.0)));
         // A stat without a number in its text carries no value.
-        let m = d.match_text("Grants 1 additional Skill Slot", &ex, false).unwrap();
+        let m = d.match_text("Grants 1 additional Skill Slot", &ex, Local::Never).unwrap();
         assert_eq!(m.value, None);
-        assert!(d.match_text("Something unknown 5", &ex, false).is_none());
+        assert!(d.match_text("Something unknown 5", &ex, Local::Never).is_none());
         // Domains are tried in order.
-        let m = d.match_text("+20 to maximum Life", &["implicit", "explicit"], false).unwrap();
+        let m = d.match_text("+20 to maximum Life", &["implicit", "explicit"], Local::Never).unwrap();
         assert_eq!(m.stat.domain, "implicit");
     }
 
@@ -763,14 +800,14 @@ pub(crate) mod tests {
         let ex = ["explicit"];
         // The site lists one wording of a stat and files the others under it, with their value even where its own
         // wording shows no number.
-        let m = d.match_text("Loads 2 additional bolts", &ex, false).unwrap();
+        let m = d.match_text("Loads 2 additional bolts", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_1967051901", Some(2.0)));
-        let m = d.match_text("Lose 5 Life per enemy killed", &ex, false).unwrap();
+        let m = d.match_text("Lose 5 Life per enemy killed", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3", Some(-5.0)));
-        let m = d.match_text("Avoid Chaos Damage from Hits", &ex, false).unwrap();
+        let m = d.match_text("Avoid Chaos Damage from Hits", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_4", Some(100.0)));
         // The site's own wording still carries no value.
-        assert_eq!(d.match_text("Loads an additional bolt", &ex, false).unwrap().value, None);
+        assert_eq!(d.match_text("Loads an additional bolt", &ex, Local::Never).unwrap().value, None);
 
         // The Taming: three chances on four lines, filed as their mean under the wording with the first one.
         let lines = [
@@ -780,7 +817,7 @@ pub(crate) mod tests {
             "46% chance to count as being boosted by Chilled Ground",
         ]
         .map(String::from);
-        let hits = d.match_lines(&lines, &ex, false);
+        let hits = d.match_lines(&lines, &ex, Local::Never);
         assert_eq!(hits.len(), 1);
         let m = hits[0].1.clone().unwrap();
         assert_eq!(m.stat.id, "explicit.stat_1555892157");
@@ -792,10 +829,10 @@ pub(crate) mod tests {
         let d = data();
         let ex = ["explicit"];
         // "fewer" is the site's "additional" turned round: -4, where less is better.
-        let m = d.match_text("Require 4 fewer enemies to be Surrounded", &ex, false).unwrap();
+        let m = d.match_text("Require 4 fewer enemies to be Surrounded", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_2267564181", Some(-4.0)));
         assert!(lower_is_better(&m.stat.text));
-        let m = d.match_text("15% reduced Slowing Potency of Debuffs on You", &ex, false).unwrap();
+        let m = d.match_text("15% reduced Slowing Potency of Debuffs on You", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_924253255", Some(-15.0)));
         assert!(lower_is_better(&m.stat.text));
         // In a passive's radius and as a Bonded augment too.
@@ -818,30 +855,34 @@ pub(crate) mod tests {
         let d = data();
         let ex = ["explicit"];
         // A Breach Tablet's: the site lists the wording for one, and files the count under it.
-        let m = d.match_text("Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised", &ex, false);
+        let m = d.match_text(
+            "Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised",
+            &ex,
+            Local::Never,
+        );
         let m = m.unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3762913035", Some(2.0)));
         // The other way round: "an additional" is one.
-        let m = d.match_text("Map contains an additional Strongbox", &ex, false).unwrap();
+        let m = d.match_text("Map contains an additional Strongbox", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_3240183538", Some(1.0)));
-        let m = d.match_text("Map contains 3 additional Strongboxes", &ex, false).unwrap();
+        let m = d.match_text("Map contains 3 additional Strongboxes", &ex, Local::Never).unwrap();
         assert_eq!(m.value, Some(3.0));
         // Another number on the line: the site's value is its own first number.
-        let m = d.match_text("Map contains 2 additional Shrines with 15% more Rewards", &ex, false).unwrap();
+        let m = d.match_text("Map contains 2 additional Shrines with 15% more Rewards", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_6", Some(15.0)));
         // The rest of the line still has to be the same.
-        assert!(d.match_text("Map contains 2 additional Rare Chests", &ex, false).is_none());
+        assert!(d.match_text("Map contains 2 additional Rare Chests", &ex, Local::Never).is_none());
         // A count the site writes as "1", in the singular.
-        let m = d.match_text("Expeditions contain 2 buried Strongboxes in Map", &ex, false).unwrap();
+        let m = d.match_text("Expeditions contain 2 buried Strongboxes in Map", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_7", Some(2.0)));
         // A Breach Tablet's implicit: "10 uses remaining" on the item, "# use remaining" on the site.
         let lines = ["Adds an Otherworldy Breach to a Map", "10 uses remaining"].map(String::from);
-        let hits = d.match_lines(&lines, &["implicit"], false);
+        let hits = d.match_lines(&lines, &["implicit"], Local::Never);
         assert_eq!(hits.len(), 1);
         let m = hits[0].1.clone().unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("implicit.stat_2219129443", Some(10.0)));
         // "slower" is "faster" turned round.
-        let m = d.match_text("Delirium Fog in Map dissipates 20% slower", &ex, false).unwrap();
+        let m = d.match_text("Delirium Fog in Map dissipates 20% slower", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_9", Some(-20.0)));
 
         let key = |t: &str| {
@@ -860,13 +901,13 @@ pub(crate) mod tests {
         let d = data();
         let ex = ["explicit"];
         // The site writes "(Gold Piles)" after a tablet's gold, the game doesn't.
-        let m = d.match_text("12% increased Gold found in Map", &ex, false).unwrap();
+        let m = d.match_text("12% increased Gold found in Map", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_8", Some(12.0)));
         // In the plural too.
-        let m = d.match_text("+2 Charm Slots", &ex, false).unwrap();
+        let m = d.match_text("+2 Charm Slots", &ex, Local::Never).unwrap();
         assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_554899692", Some(2.0)));
         // Two stats with the same wording but their notes: neither.
-        assert!(d.match_text("20% increased Duration", &ex, false).is_none());
+        assert!(d.match_text("20% increased Duration", &ex, Local::Never).is_none());
         assert_eq!(without_note("#% increased duration (charm)"), Some("#% increased duration"));
         assert_eq!(without_note("# to armour (local)"), None);
         assert_eq!(without_note("# to armour"), None);
@@ -952,7 +993,7 @@ mod real_data {
         ];
         let mut missing = 0;
         for (l, local) in lines {
-            match d.match_text(l, &["explicit"], local) {
+            match d.match_text(l, &["explicit"], if local { Local::Weapon } else { Local::Never }) {
                 Some(m) => println!("ok   {l:45} -> {} [{}] {:?}", m.stat.id, m.stat.text, m.value),
                 None => {
                     missing += 1;

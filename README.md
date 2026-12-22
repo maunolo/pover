@@ -45,7 +45,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   site at once. The window shows the item like the game's tooltip, every line in its place: properties, requirements,
   augments, implicits, prefixes and suffixes with their tiers and roll ranges, and resistance and life totals. Rares
   start with their main modifiers and the item's own numbers (physical and elemental DPS, critical hit chance,
-  attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out.
+  attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out. On
+  armour only defences and block are the item's own: gloves' attack speed and accuracy are searched as the character's.
   Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange. Lineage gems
   aren't searched: the window shows poe.ninja's value for them, with links to poe.ninja and to the trade site.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click

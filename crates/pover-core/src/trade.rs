@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::item::{ItemMod, ModKind, ParsedItem, encode};
-use crate::trade_data::{ExchangeItem, StatMatch, TradeData, lower_is_better};
+use crate::trade_data::{ExchangeItem, Local, StatMatch, TradeData, lower_is_better};
 
 pub const SITE: &str = "https://www.pathofexile.com";
 /// Listings fetched per request (the site's maximum).
@@ -883,21 +883,16 @@ impl PriceQuery {
         };
         // A fractured (desecrated, crafted) line searched as a normal modifier: items without a fractured
         // (desecrated, crafted) line, unless another line, or an item state the player asked for, needs one. Of any
-        // type: either version of the modifier, in a group of its own that needs one of them.
+        // type: the normal stat alone, which the site also matches on a fractured or desecrated modifier (a
+        // "count" group per line would do the same, but an anonymous search takes only three of them: "Query is too
+        // complex").
         let (mut as_normal, mut as_is): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
-        let mut either = Vec::new();
         for f in self.filters.iter().filter(|f| f.enabled) {
             match &f.target {
                 Target::Stat(id) => match (f.searched_as(), &f.normal) {
-                    (LineType::Any, Some(normal)) => either.push(json!({
-                        "type": "count",
-                        "value": { "min": 1 },
-                        "filters": [
-                            { "id": id, "value": range(f), "disabled": false },
-                            { "id": normal, "value": range(f), "disabled": false },
-                        ],
-                        "disabled": false,
-                    })),
+                    (LineType::Any, Some(normal)) => {
+                        stats.push(json!({ "id": normal, "value": range(f), "disabled": false }))
+                    }
                     (LineType::Normal, Some(normal)) => {
                         as_normal.extend(state_field(f.group));
                         stats.push(json!({ "id": normal, "value": range(f), "disabled": false }))
@@ -938,11 +933,9 @@ impl PriceQuery {
         if let Some(option) = listings.priced.option() {
             put("trade_filters", "price", json!({ "option": option }));
         }
-        let mut groups_of_stats = vec![json!({ "type": "and", "filters": stats })];
-        groups_of_stats.extend(either);
         let mut query = json!({
             "status": { "option": listings.status.option() },
-            "stats": groups_of_stats,
+            "stats": [{ "type": "and", "filters": stats }],
         });
         if let Some(name) = &self.name {
             query["name"] = json!(name);
@@ -1004,7 +997,13 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     let cat = category.as_deref().unwrap_or("");
     let is_weapon = cat.starts_with("weapon.");
     let is_armour = cat.starts_with("armour.") && cat != "armour.quiver";
-    let prefer_local = is_weapon || is_armour;
+    let local = if is_weapon {
+        Local::Weapon
+    } else if is_armour {
+        Local::Armour
+    } else {
+        Local::Never
+    };
     let unique = item.rarity == "Unique";
     let rare = item.rarity == "Rare";
     let gem = cat.starts_with("gem.") || item.rarity == "Gem";
@@ -1228,7 +1227,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     for m in &item.mods {
         let group = mod_group(m);
         let (section, mark) = (section_of(m), mark_of(m));
-        let hits = data.match_lines(&m.lines, domains(group), prefer_local);
+        let hits = data.match_lines(&m.lines, domains(group), local);
         // One match for several lines: a multi-line stat.
         let joined = hits.len() < m.lines.len();
         for (i, (line, hit)) in hits.into_iter().enumerate() {
@@ -2694,6 +2693,25 @@ Corrupted";
     }
 
     #[test]
+    fn armour_lines_that_are_the_characters() {
+        let d = data();
+        let gloves = parse_item(
+            "Item Class: Gloves\nRarity: Rare\nDemo Grip\nOpulent Gloves\n--------\nArmour: 120\n--------\n\
+             Item Level: 82\n--------\n\
+             { Prefix Modifier \"P\" (Tier: 3) }\n+295(237-346) to Accuracy Rating\n\
+             { Prefix Modifier \"P\" (Tier: 2) }\n40(35-45)% increased Armour\n\
+             { Suffix Modifier \"S\" (Tier: 1) }\n16(14-16)% increased Attack Speed",
+        )
+        .unwrap();
+        let q = build_query(&gloves, &d, 0.0);
+        let id = |label: &str| q.filters.iter().find(|f| f.label.contains(label)).map(|f| f.target.clone());
+        // Gloves' attack speed and accuracy are the character's; only their defences are the gloves' own.
+        assert_eq!(id("Attack Speed"), Some(Target::Stat("explicit.stat_681332047".into())));
+        assert_eq!(id("Accuracy"), Some(Target::Stat("explicit.stat_803737631".into())));
+        assert_eq!(id("increased Armour"), Some(Target::Stat("explicit.stat_1062208444".into())));
+    }
+
+    #[test]
     fn lines_where_less_is_better() {
         let d = data();
         let cap = parse_item(
@@ -2819,17 +2837,14 @@ Item Level: 80
             stats(q)[0]["filters"].as_array().unwrap().iter().map(|f| f["id"].to_string()).collect()
         };
         let misc = |q: &PriceQuery| q.search_body(ListingStatus::Available)["query"]["filters"]["misc_filters"].clone();
-        // Of any type (the default): a group of its own that needs the fractured or the normal modifier, with the
-        // same bounds.
+        // Of any type (the default): the normal stat, which the site matches on the fractured modifier too, and
+        // nothing about fractures. No group of its own: an anonymous search takes only three.
         let s = stats(&q);
-        assert!(!ids(&q).iter().any(|id| id.contains("3299347043")));
-        assert_eq!(s.as_array().unwrap().len(), 2);
-        assert_eq!(s[1]["type"], "count");
-        assert_eq!(s[1]["value"]["min"], 1);
-        assert_eq!(s[1]["filters"][0]["id"], "fractured.stat_3299347043");
-        assert_eq!(s[1]["filters"][1]["id"], "explicit.stat_3299347043");
-        assert_eq!(s[1]["filters"][0]["value"], s[1]["filters"][1]["value"]);
-        assert!(s[1]["filters"][0]["value"]["min"].is_number());
+        assert_eq!(s.as_array().unwrap().len(), 1);
+        assert!(ids(&q).contains(&"\"explicit.stat_3299347043\"".to_string()));
+        assert!(!ids(&q).contains(&"\"fractured.stat_3299347043\"".to_string()));
+        let life = s[0]["filters"].as_array().unwrap().iter().find(|f| f["id"] == "explicit.stat_3299347043").unwrap();
+        assert!(life["value"]["min"].is_number());
         assert!(misc(&q).is_null());
         // Only fractured.
         q.filters[i].line_type = q.filters[i].line_type.next();

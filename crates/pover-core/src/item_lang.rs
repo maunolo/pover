@@ -1117,7 +1117,7 @@ Corrompido";
         for e in pt.result.iter().filter(|g| g.id == "explicit").flat_map(|g| &g.entries) {
             let Some(text) = e.text.as_ref().filter(|t| !t.contains('\n') && t.contains('#')) else { continue };
             let en = translate_mod_line(&text.replace('#', "12"), &d);
-            if td.match_text(&en, &["explicit"], false).is_some() {
+            if td.match_text(&en, &["explicit"], crate::trade_data::Local::Never).is_some() {
                 found += 1;
             } else {
                 lost.push(en);
