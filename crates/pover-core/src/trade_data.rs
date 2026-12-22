@@ -221,6 +221,49 @@ fn flipped(template: &str) -> Option<String> {
     PAIRS.iter().find(|(a, _)| padded.contains(a)).map(|(a, b)| padded.replacen(a, b, 1).trim().to_string())
 }
 
+/// The site's stats where less is better: requirements, damage taken, what debuffs do to the player, and "Require
+/// # additional enemies to be Surrounded" (a Constricting Command's "Require 4 fewer enemies" is -4 on it). The
+/// game writes the good rolls of most of them with "reduced" or a minus ("15% reduced Slowing Potency of Debuffs on
+/// You" is -15), so a search for one as good wants a max, not a min.
+const LOWER_BETTER: [&str; 24] = [
+    "require # additional enemies to be surrounded",
+    "# strength requirement",
+    "# dexterity requirement",
+    "# intelligence requirement",
+    "#% increased attribute requirements",
+    "#% increased strength requirement",
+    "equipment and skill gems have #% increased attribute requirements",
+    "#% increased damage taken",
+    "every rage also grants #% increased physical damage taken",
+    "# physical damage taken from hits",
+    "# physical damage taken from attack hits",
+    "# physical damage taken from projectile attacks",
+    "# physical damage taken on minion death",
+    "you take #% of damage from blocked hits",
+    "you take #% of damage from blocked hits while blocking",
+    "#% increased duration of ailments on you",
+    "#% increased duration of bleeding on you",
+    "#% increased duration of curses on you",
+    "#% increased poison duration on you",
+    "#% increased slowing potency of debuffs on you",
+    "#% increased effect of non-damaging ailments on you",
+    "#% chance to be poisoned",
+    "hits against you have #% increased critical hit chance while you are chilled",
+    "#% increased cost of skills for each # total mana spent recently",
+];
+
+/// A lower value of the site's stat `text` is the better one ([`LOWER_BETTER`]), also granted in a passive's radius
+/// or as a Bonded augment.
+pub fn lower_is_better(text: &str) -> bool {
+    let t = template(text);
+    let bare =
+        ["bonded: ", "notable passive skills in radius also grant ", "small passive skills in radius also grant "]
+            .iter()
+            .find_map(|p| t.strip_prefix(p))
+            .unwrap_or(&t);
+    LOWER_BETTER.contains(&bare)
+}
+
 /// A template as [`plural_key`] reads it.
 #[derive(Debug, PartialEq)]
 struct PluralKey {
@@ -601,6 +644,8 @@ pub(crate) mod tests {
             {"id":"explicit.stat_9","text":"Delirium Fog in Map dissipates #% faster","type":"explicit"},
             {"id":"explicit.stat_554899692","text":"# Charm Slot (Global)","type":"explicit"},
             {"id":"explicit.stat_2582079000","text":"Has # Charm Slot","type":"explicit"},
+            {"id":"explicit.stat_2267564181","text":"Require # additional enemies to be Surrounded","type":"explicit"},
+            {"id":"explicit.stat_924253255","text":"#% increased Slowing Potency of Debuffs on You","type":"explicit"},
             {"id":"explicit.stat_1555892157","text":"Wind Skills which can be boosted by Elemental Ground Surfaces have #% chance\nto count as being boosted by Ignited Ground","type":"explicit"}]},
         {"id":"implicit","label":"Implicit","entries":[
             {"id":"implicit.stat_3917489142","text":"#% increased Rarity of Items found","type":"implicit"},
@@ -740,6 +785,32 @@ pub(crate) mod tests {
         let m = hits[0].1.clone().unwrap();
         assert_eq!(m.stat.id, "explicit.stat_1555892157");
         assert!((m.value.unwrap() - 112.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn stats_where_less_is_better() {
+        let d = data();
+        let ex = ["explicit"];
+        // "fewer" is the site's "additional" turned round: -4, where less is better.
+        let m = d.match_text("Require 4 fewer enemies to be Surrounded", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_2267564181", Some(-4.0)));
+        assert!(lower_is_better(&m.stat.text));
+        let m = d.match_text("15% reduced Slowing Potency of Debuffs on You", &ex, false).unwrap();
+        assert_eq!((m.stat.id.as_str(), m.value), ("explicit.stat_924253255", Some(-15.0)));
+        assert!(lower_is_better(&m.stat.text));
+        // In a passive's radius and as a Bonded augment too.
+        assert!(lower_is_better("Bonded: #% increased Slowing Potency of Debuffs on You"));
+        assert!(lower_is_better(
+            "Notable Passive Skills in Radius also grant #% increased Slowing Potency of Debuffs on You"
+        ));
+        // Others: more is better, a downside's negative value too ("Lose 5 Life per enemy killed").
+        for text in [
+            "# to maximum Life",
+            "Gain # Life per enemy killed",
+            "# to Level of all Skills with a Strength Requirement",
+        ] {
+            assert!(!lower_is_better(text), "{text}");
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::item::{ItemMod, ModKind, ParsedItem, encode};
-use crate::trade_data::{ExchangeItem, StatMatch, TradeData};
+use crate::trade_data::{ExchangeItem, StatMatch, TradeData, lower_is_better};
 
 pub const SITE: &str = "https://www.pathofexile.com";
 /// Listings fetched per request (the site's maximum).
@@ -342,17 +342,19 @@ impl Filter {
         if self.normal.is_some() { self.line_type } else { LineType::Only }
     }
 
-    /// Min at `1 - spread` of the item's value (values below zero keep no bound); for lower-is-better
-    /// filters, a max at `1 + spread`.
+    /// Min at `spread` below the item's value; for lower-is-better filters, a max at `spread` above it. A value
+    /// below zero too ("15% reduced Slowing Potency of Debuffs on You" is -15 on the site's "increased" stat, a max
+    /// as less is better there; "-12% to Cold Resistance" a min): the spread moves the bound towards the worse rolls.
     pub fn set_spread(&mut self, spread: f64) {
         let spread = spread.clamp(0.0, 0.9);
-        let value = self.value.filter(|v| *v > 0.0);
+        let value = self.value.filter(|v| *v != 0.0);
+        // Small whole numbers (+3 to skill levels, +1 charge, 4 fewer enemies) are worth exactly that much.
+        let exact = |v: f64| v.fract() == 0.0 && v.abs() < 10.0;
         if self.lower_better {
             self.min = None;
-            self.max = value.map(|v| round_up(v * (1.0 + spread)));
+            self.max = value.map(|v| if exact(v) { v } else { round_up(v + v.abs() * spread) });
         } else {
-            // Small whole numbers (+3 to skill levels, +1 charge) are worth exactly that much.
-            self.min = value.map(|v| if v.fract() == 0.0 && v < 10.0 { v } else { round_down(v * (1.0 - spread)) });
+            self.min = value.map(|v| if exact(v) { v } else { round_down(v - v.abs() * spread) });
             self.max = None;
         }
     }
@@ -370,14 +372,17 @@ impl Filter {
         }
     }
 
-    /// Moves the min (or the max) by `steps` steps. An empty bound starts from the item's value.
+    /// Moves the min (or the max) by `steps` steps. An empty bound starts from the item's value. A bound below zero
+    /// (a min at zero too) is dropped, unless the item's value is below zero ("Require 4 fewer enemies to be
+    /// Surrounded" is -4).
     pub fn nudge(&mut self, max: bool, steps: f64) {
         let step = self.step();
+        let signed = self.value.is_some_and(|v| v < 0.0);
         let bound = if max { &mut self.max } else { &mut self.min };
         let from = bound.or(self.value).unwrap_or(0.0);
         let next = ((from + steps * step) / step).round() * step;
         let next = (next * 100.0).round() / 100.0;
-        *bound = (next > 0.0 || (max && next >= 0.0)).then_some(next);
+        *bound = (signed || next > 0.0 || (max && next >= 0.0)).then_some(next);
         self.enabled = true;
     }
 
@@ -1242,6 +1247,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             f.section = section;
             f.text = text;
             f.mark = mark.clone();
+            f.lower_better = lower_is_better(&stat.text);
             f.set_spread(spread);
             if matches!(group, FilterGroup::Fractured | FilterGroup::Desecrated | FilterGroup::Crafted)
                 && !desecration_only(m, &item.item_class)
@@ -2685,6 +2691,53 @@ Corrupted";
         let mut lvl = Filter::new(Target::Stat("x".into()), FilterGroup::Explicit, "+3 to Level".into(), Some(3.0));
         lvl.set_spread(0.2);
         assert_eq!(lvl.min, Some(3.0));
+    }
+
+    #[test]
+    fn lines_where_less_is_better() {
+        let d = data();
+        let cap = parse_item(
+            "Item Class: Helmets\nRarity: Unique\nConstricting Command\nViper Cap\n--------\nEvasion Rating: 179\n\
+             --------\nItem Level: 81\n--------\n\
+             { Unique Modifier — Life }\n+80(80-120) to maximum Life\n\
+             { Unique Modifier }\nRequire 4(4-2) fewer enemies to be Surrounded",
+        )
+        .unwrap();
+        // The site's "additional" stat at -4: a max, so only as few enemies or fewer, at any spread.
+        for spread in [0.0, 0.1, 0.3] {
+            let q = build_query(&cap, &d, spread);
+            let f = q.filters.iter().find(|f| f.label.contains("Surrounded")).unwrap();
+            assert_eq!(f.target, Target::Stat("explicit.stat_2267564181".into()));
+            assert_eq!((f.value, f.lower_better, f.min, f.max), (Some(-4.0), true, None, Some(-4.0)), "{spread}");
+        }
+        let mut q = build_query(&cap, &d, 0.0);
+        let i = q.filters.iter().position(|f| f.label.contains("Surrounded")).unwrap();
+        q.filters[i].enabled = true;
+        let body = q.search_body(ListingStatus::Available);
+        let stat = &body["query"]["stats"][0]["filters"][0];
+        assert_eq!((stat["id"].as_str(), &stat["value"]), (Some("explicit.stat_2267564181"), &json!({ "max": -4.0 })));
+        // The wheel moves it through zero and on.
+        let f = &mut q.filters[i];
+        f.nudge(true, 1.0);
+        assert_eq!(f.max, Some(-3.0));
+        for _ in 0..4 {
+            f.nudge(true, 1.0);
+        }
+        assert_eq!(f.max, Some(1.0));
+
+        // A rare's "reduced" line searched on the site's "increased" stat: a max, loosened by the spread.
+        let boots = parse_item(
+            "Item Class: Boots\nRarity: Rare\nDoom Track\nLeatherbound Boots\n--------\nItem Level: 80\n--------\n\
+             15% reduced Slowing Potency of Debuffs on You",
+        )
+        .unwrap();
+        let q = build_query(&boots, &d, 0.1);
+        let f = q.filters.iter().find(|f| f.label.contains("Slowing")).unwrap();
+        assert_eq!((f.value, f.min, f.max), (Some(-15.0), None, Some(-13.0)));
+        // A downside below zero, where more is better: a min, as bad or less.
+        let mut res = Filter::new(Target::Stat("x".into()), FilterGroup::Explicit, "-12% to Cold".into(), Some(-12.0));
+        res.set_spread(0.1);
+        assert_eq!((res.min, res.max), (Some(-14.0), None));
     }
 
     #[test]
