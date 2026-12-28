@@ -1206,6 +1206,112 @@ impl ModSelection {
     }
 }
 
+/// A ready-made tablet search: a type and the modifiers farming guides ask for on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TabletPreset {
+    pub id: &'static str,
+    /// The tablet type (English name); `None`: any type.
+    pub base: Option<&'static str>,
+    pub mode: ModMode,
+    pub mods: &'static [&'static str],
+}
+
+/// From 1.0 farming guides (December 2026): games.gg's Irradiated tablet farm, vtomes' farming tier list and
+/// aoeah's Abyss modifier priority. Delirium and Overseer have none: no guide named modifiers for them.
+pub const TABLET_PRESETS: [TabletPreset; 8] = [
+    TabletPreset {
+        id: "irradiated",
+        base: Some("Irradiated Tablet"),
+        mode: ModMode::All,
+        mods: &["#% increased Quantity of Waystones found in Map", "Monsters have #% increased Effectiveness"],
+    },
+    TabletPreset {
+        id: "abyss",
+        base: Some("Abyss Tablet"),
+        mode: ModMode::Any,
+        mods: &[
+            "#% increased chance for Abyssal monsters in Map to have Abyssal Modifiers",
+            "Map contains # additional Abysses",
+            "Map has #% chance to contain four additional Abysses",
+        ],
+    },
+    TabletPreset {
+        id: "abyss-depths",
+        base: Some("Abyss Tablet"),
+        mode: ModMode::Any,
+        mods: &[
+            "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
+            "Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%",
+        ],
+    },
+    TabletPreset {
+        id: "breach",
+        base: Some("Breach Tablet"),
+        mode: ModMode::Any,
+        mods: &["Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised"],
+    },
+    TabletPreset {
+        id: "ritual",
+        base: Some("Ritual Tablet"),
+        mode: ModMode::Any,
+        mods: &["Ritual Altars in Map allow rerolling Favours # additional times"],
+    },
+    TabletPreset {
+        id: "expedition",
+        base: Some("Expedition Tablet"),
+        mode: ModMode::Any,
+        mods: &["Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant"],
+    },
+    TabletPreset {
+        id: "temple",
+        base: Some("Temple Tablet"),
+        mode: ModMode::Any,
+        mods: &["#% chance to gain an additional Crystal from Vaal Beacons in Map"],
+    },
+    TabletPreset {
+        id: "any",
+        base: None,
+        mode: ModMode::Any,
+        mods: &["Map has # additional random Modifiers", "Map is inhabited by # additional Rogue Exiles"],
+    },
+];
+
+impl TabletPreset {
+    /// Name of its button, in Pover's language.
+    pub fn label(&self) -> &'static str {
+        match self.id {
+            "irradiated" => crate::tr!("Irradiated: Waystones and Effectiveness"),
+            "abyss" => crate::tr!("Abyss: more Abysses"),
+            "abyss-depths" => crate::tr!("Abyss: Depths and Pits"),
+            "breach" => crate::tr!("Breach: extra Rares"),
+            "ritual" => crate::tr!("Ritual: Favour rerolls"),
+            "expedition" => crate::tr!("Expedition: extra Remnants"),
+            "temple" => crate::tr!("Temple: extra Crystals"),
+            _ => crate::tr!("Any type: extra modifier or Exile"),
+        }
+    }
+
+    /// Its type and modifiers put in the builder; the rarity and the uses left already picked stay.
+    pub fn apply(&self, old: &ModSelection) -> ModSelection {
+        ModSelection {
+            bases: self.base.iter().map(|b| b.to_string()).collect(),
+            mods: self.mods.iter().map(|k| (k.to_string(), 0)).collect(),
+            mode: self.mode,
+            rarity: old.rarity.clone(),
+            min_uses: old.min_uses,
+            ..ModSelection::new(ModKind::Tablet, &old.cls)
+        }
+    }
+
+    /// The builder holds this preset (minimums, rarity and uses left aside).
+    pub fn is_on(&self, sel: &ModSelection) -> bool {
+        sel.mode == self.mode
+            && sel.bases.iter().map(String::as_str).eq(self.base)
+            && sel.mods.len() == self.mods.len()
+            && self.mods.iter().all(|k| sel.mods.contains_key(*k))
+    }
+}
+
 fn toggle(list: &mut Vec<String>, id: &str) {
     match list.iter().position(|x| x == id) {
         Some(i) => {
@@ -1353,6 +1459,13 @@ mod tests {
                             let text = filled(&w, n);
                             assert!(matches(&term, &text), "{id} {lang:?}: {term} misses {text}");
                         }
+                    }
+                    // Nor the other lines these items show: the implicit, the affix names of a magic item.
+                    // (Some lists repeat a stat's own line there.)
+                    let own: Vec<String> = wordings(l).iter().map(|w| clean(w)).collect();
+                    for text in f.data.extra.get(lang).iter().filter(|t| !own.contains(&clean(t))) {
+                        let text = filled(text, "7");
+                        assert!(!matches(&term, &text), "{id} {lang:?}: {term} ({}) also hits {text}", l.key);
                     }
                     for other in f.lines.iter().filter(|o| o.key != l.key) {
                         for w in wordings(other) {
@@ -1538,6 +1651,36 @@ mod tests {
         assert!(ModKind::Relic.rarities().is_empty());
         assert_eq!(type_name(&file("relic").unwrap().data.bases[0], Lang::Pt), "Ânfora");
         assert_eq!(relic.suggested_name(Lang::En), "Relics");
+    }
+
+    #[test]
+    fn tablet_presets_find_their_tablets() {
+        let mut old = ModSelection::new(ModKind::Tablet, "rings");
+        old.toggle_rarity("rare");
+        old.min_uses = 5;
+        old.toggle_mod("#% increased Pack Size in Map");
+        for p in TABLET_PRESETS {
+            let sel = p.apply(&old);
+            // Every modifier exists and can be on the type.
+            assert_eq!(sel.picked().len(), p.mods.len(), "{}", p.id);
+            assert_eq!(sel.chosen_bases().len(), usize::from(p.base.is_some()), "{}", p.id);
+            assert_eq!((sel.rarity.as_slice(), sel.min_uses), (["rare".to_string()].as_slice(), 5), "{}", p.id);
+            assert!(!p.label().is_empty());
+            for lang in LANGS {
+                let s = sel.search(lang);
+                assert!(!s.is_empty() && !s.over, "{} {lang:?}: {}", p.id, s.text);
+            }
+            let on: Vec<&str> = TABLET_PRESETS.iter().filter(|x| x.is_on(&sel)).map(|x| x.id).collect();
+            assert_eq!(on, [p.id]);
+        }
+        assert!(TABLET_PRESETS.iter().all(|p| !p.is_on(&old)));
+        // "Challenger's" (Effectiveness) holds "all": the piece for Favour rerolls must not be that.
+        let ritual = TABLET_PRESETS.iter().find(|p| p.id == "ritual").unwrap();
+        let term = file("tablet").unwrap().tokens(Lang::En).term(ritual.mods[0], 0);
+        assert!(!matches(&term, "Challenger's Ritual Tablet"), "{term}");
+        // One reroll is worded apart.
+        assert!(matches(&term, "Ritual Altars in Map allow rerolling Favours an additional time"), "{term}");
+        assert!(matches(&term, "Ritual Altars in Map allow rerolling Favours 3 additional times"), "{term}");
     }
 
     #[test]

@@ -327,6 +327,10 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   waystone profiles), **Tablets**, **Relics** and **Item bases** (an item class, its bases, rarity, item level and
   modifiers). Every item class, tablet and relic type has an icon, so the one you want is quick to find. Copy a
   search, or save it to the library.
+- **Tablets by strategy** (Regex → Tablets): one click fills the builder with the tablet type and modifiers 1.0
+  farming guides ask for (Irradiated with Waystones and Effectiveness, Ritual with Favour rerolls, Abyss, Breach,
+  Expedition, Temple), to copy as it is or change first. The picked types show poe.ninja's estimate for each rarity;
+  no site prices tablets by modifier.
 - **Library** (Regex → Library): every search you keep, one line each: star it to put it in the **quick menu** (F6:
   press 1–9, or the arrows and Enter, to paste it into the stash or vendor search), copy it, or **Edit** it: a search
   made in a builder opens there with its picks, **Update** replaces it in place and **Save as new** keeps both; one
@@ -430,7 +434,7 @@ Debug builds only:
   `campaign`, `rewards`, `runs`, `maps`, `maps-catalog`, `maps-search`, `maps-runs`, `regex` (the library),
   `regex-import`, `regex-built` (the library with a vendor, a tablet and a waystone search saved), `builder`,
   `builder-joined`, `builder-traps`, `builder-edit` (a saved vendor search opened again), `builder-bases`,
-  `builder-tablets`, `builder-relics`, `builder-waystones`, `builder-edit-tablets`, `builder-edit-waystones`,
+  `builder-tablets`, `builder-presets` (a ready-made tablet search), `builder-relics`, `builder-waystones`, `builder-edit-tablets`, `builder-edit-waystones`,
   `macros`, `economy`, `history` (with sample checks; `history-open` opens one), `craft` (a rare boots a few steps in,
   with targets), `craft-reveal` (a ring with a desecrated modifier to reveal), `craft-bone` (the odds of an abyssal
   bone), `craft-lock` (a ring with catalyst quality and Hinekora's Lock), `craft-vaal` (a corrupted body armour with an

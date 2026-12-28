@@ -588,6 +588,7 @@ impl MainWindow {
             | "regex-built"
             | "builder-bases"
             | "builder-tablets"
+            | "builder-presets"
             | "builder-relics"
             | "builder-waystones"
             | "builder-edit-tablets"
@@ -726,7 +727,7 @@ impl MainWindow {
         self.pages.regex_view = match page {
             "builder" | "builder-joined" | "builder-traps" | "builder-edit" => RegexView::Vendor,
             "builder-bases" => RegexView::Bases,
-            "builder-tablets" => RegexView::Tablets,
+            "builder-tablets" | "builder-presets" => RegexView::Tablets,
             "builder-relics" => RegexView::Relics,
             "builder-waystones" => RegexView::Waystones,
             _ => RegexView::Library,
@@ -738,7 +739,13 @@ impl MainWindow {
             "builder-relics" => Some(pover_core::mod_regex::ModKind::Relic),
             _ => None,
         };
-        if let Some(kind) = kind {
+        if matches!(page, "builder-presets" | "builder-tablets") {
+            // Set for the whole demo later: the sample tablet prices, not the site's.
+            self.state.update(cx, |s, _| s.demo = true);
+        }
+        if page == "builder-presets" {
+            self.mr_preset(&pover_core::mod_regex::TABLET_PRESETS[1], cx);
+        } else if let Some(kind) = kind {
             self.mod_regex_demo(kind, cx);
         } else if page.starts_with("builder") && !page.starts_with("builder-edit-") {
             self.builder_demo(page == "builder-joined", cx);
@@ -907,6 +914,9 @@ impl Render for MainWindow {
                     this.pages.picker = None;
                     if tab == Tab::Economy {
                         this.state.update(cx, |s, cx| s.economy_open(cx));
+                    }
+                    if tab == Tab::Regex && this.pages.regex_view == RegexView::Tablets {
+                        this.state.update(cx, |s, cx| s.ensure_tablet_prices(cx));
                     }
                     if tab == Tab::Build {
                         this.state.update(cx, |s, cx| s.pob_open(cx));
@@ -2098,6 +2108,9 @@ impl MainWindow {
             let id = ElementId::Name(format!("rx-tab:{v:?}").into());
             let click = cx.listener(move |this, _, _, cx| {
                 this.pages.regex_view = v;
+                if v == RegexView::Tablets {
+                    this.state.update(cx, |s, cx| s.ensure_tablet_prices(cx));
+                }
                 cx.notify();
             });
             icon_choice(id, v.icon(), v.label(), view == v, click)

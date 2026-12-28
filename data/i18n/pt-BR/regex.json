@@ -300,5 +300,16 @@
   "With any value.": "Com qualquer valor.",
   "With the same minimum (≥ {}) where it can roll that high.": "Com o mesmo mínimo (≥ {}) onde ele pode rolar tão alto.",
   "own minimums": "mínimos próprios",
-  "Use {} on all types": "Usar {} em todos os tipos"
+  "Use {} on all types": "Usar {} em todos os tipos",
+  "By strategy": "Por estratégia",
+  "The modifiers 1.0 farming guides ask for. One click fills the builder; then change anything you like.": "Os modificadores que os guias de farm da 1.0 pedem. Um clique preenche o construtor; depois mude o que quiser.",
+  "poe.ninja's estimates, whatever the modifiers.": "Estimativas do poe.ninja, sejam quais forem os modificadores.",
+  "Irradiated: Waystones and Effectiveness": "Irradiada: Pedras-guia e Efetividade",
+  "Abyss: more Abysses": "Abismo: mais Abismos",
+  "Abyss: Depths and Pits": "Abismo: Profundezas e Fossos",
+  "Breach: extra Rares": "Fenda: raros extras",
+  "Ritual: Favour rerolls": "Ritual: recriar favores",
+  "Expedition: extra Remnants": "Expedição: Vestígios extras",
+  "Temple: extra Crystals": "Templo: cristais extras",
+  "Any type: extra modifier or Exile": "Qualquer tipo: modificador ou Exilado extra"
 }

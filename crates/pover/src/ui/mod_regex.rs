@@ -12,7 +12,8 @@ use pover_core::config::{BuilderPicks, SavedSearch};
 use pover_core::item_search::saved_search;
 use pover_core::map_search::SEARCH_LIMIT;
 use pover_core::mod_regex::{
-    BASE_CLASSES, CLASS_GROUPS, Lang, ModKind, ModMode, ModSelection, PREFIX, StatLine, type_name,
+    BASE_CLASSES, CLASS_GROUPS, Lang, ModKind, ModMode, ModSelection, PREFIX, StatLine, TABLET_PRESETS, TabletPreset,
+    type_name,
 };
 use pover_core::tr;
 
@@ -136,7 +137,84 @@ impl MainWindow {
         }
         self.pages.mod_regex.sels.insert(kind, sel);
         self.pages.regex_view = RegexView::of_kind(kind);
+        if kind == ModKind::Tablet {
+            self.state.update(cx, |s, cx| s.ensure_tablet_prices(cx));
+        }
         cx.notify();
+    }
+
+    /// Puts a ready-made tablet search in the builder, as a new search.
+    pub(crate) fn mr_preset(&mut self, preset: &TabletPreset, cx: &mut Context<Self>) {
+        let kind = ModKind::Tablet;
+        if self.pages.mod_regex.editing.as_ref().is_some_and(|(k, _)| *k == kind) {
+            self.pages.mod_regex.editing = None;
+        }
+        let sel = preset.apply(&self.mr_selection(kind, cx));
+        self.mr_load(sel, preset.label(), cx);
+    }
+
+    /// The ready-made tablet searches: a click fills the builder, a click on the one in use clears it.
+    fn mr_presets(&mut self, sel: &ModSelection, cx: &mut Context<Self>) -> Div {
+        let chips = TABLET_PRESETS.iter().map(|p| {
+            let on = p.is_on(sel);
+            let click = cx.listener(move |this, _, _, cx| {
+                if on {
+                    this.mr_reset(ModKind::Tablet, cx);
+                } else {
+                    this.mr_preset(p, cx);
+                }
+            });
+            let id = ElementId::Name(format!("mrp:{}", p.id).into());
+            icon_choice(id, icon(p.base.unwrap_or("tablets")), p.label(), on, click)
+        });
+        panel()
+            .child(section_title(tr!("By strategy")))
+            .child(div().flex().flex_wrap().gap(px(4.)).children(chips))
+            .child(small_label(tr!(
+                "The modifiers 1.0 farming guides ask for. One click fills the builder; then change anything you like."
+            )))
+    }
+
+    /// poe.ninja's prices of the picked tablet types, by rarity.
+    fn mr_tablet_prices(&self, sel: &ModSelection, cx: &App) -> Option<Div> {
+        let market = &self.state.read(cx).market;
+        let rows: Vec<Div> = sel
+            .chosen_bases()
+            .into_iter()
+            .filter_map(|b| {
+                let prices: Vec<Div> = ModKind::Tablet
+                    .rarities()
+                    .iter()
+                    .filter_map(|r| {
+                        let p = market.tablets.iter().find(|p| p.base == b.en && p.rarity == r.id)?;
+                        Some(
+                            div()
+                                .flex()
+                                .gap(px(4.))
+                                .child(div().text_color(rgb(crate::ui::item::rarity_color(r.en))).child(r.name(lang())))
+                                .child(pover_core::ninja::value_label(p.divine, market.rates)),
+                        )
+                    })
+                    .collect();
+                (!prices.is_empty()).then(|| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(12.))
+                        .text_size(px(12.))
+                        .child(small_label(type_name(b, lang())).w(px(96.)).flex_none())
+                        .children(prices)
+                })
+            })
+            .collect();
+        (!rows.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .children(rows)
+                .child(small_label(tr!("poe.ninja's estimates, whatever the modifiers.")))
+        })
     }
 
     /// Opens a saved search in the builder it came from; Update then replaces it.
@@ -274,7 +352,11 @@ impl MainWindow {
                     .child(tr!("Couldn't read the modifiers.")),
             );
         }
-        let classes = (kind == ModKind::Base).then(|| self.mr_classes(&sel, cx));
+        let classes = match kind {
+            ModKind::Base => Some(self.mr_classes(&sel, cx)),
+            ModKind::Tablet => Some(self.mr_presets(&sel, cx)),
+            ModKind::Relic => None,
+        };
         let bases = self.mr_bases(kind, &sel, cx);
         let mods = self.mr_mods(kind, &sel, cx);
         let result = self.mr_result(kind, &sel, cx);
@@ -480,6 +562,9 @@ impl MainWindow {
                     .child(small_label(label).w(px(96.)).flex_none())
                     .child(div().w(px(60.)).flex_none().child(self.search_input(key, tr!("any"), cx))),
             );
+        }
+        if kind == ModKind::Tablet {
+            p = p.children(self.mr_tablet_prices(sel, cx));
         }
         p
     }

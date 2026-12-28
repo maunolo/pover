@@ -196,6 +196,70 @@ pub fn parse_overview(text: &str, category: &str) -> Result<Overview, String> {
     Ok(Overview { items, rates })
 }
 
+/// poe.ninja's estimate for a tablet type at a rarity, whatever its modifiers (it has no prices by modifier).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabletPrice {
+    /// "Abyss Tablet".
+    pub base: String,
+    /// "normal", "magic" or "rare".
+    pub rarity: String,
+    /// Value in divine orbs.
+    pub divine: f64,
+}
+
+/// Fewer listings than this make no price (seven white Overseer tablets were "worth" a divine orb).
+const MIN_TABLET_LISTINGS: u64 = 50;
+
+#[derive(Deserialize)]
+struct RawTablets {
+    core: RawCore,
+    #[serde(default)]
+    lines: Vec<RawTablet>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTablet {
+    #[serde(default)]
+    base_type: String,
+    #[serde(default)]
+    variant: Option<String>,
+    #[serde(default)]
+    primary_value: f64,
+    #[serde(default)]
+    listing_count: u64,
+}
+
+pub fn tablets_api(league: &str) -> String {
+    format!("{SITE}/poe2/api/economy/stash/current/item/overview?league={}&type=PrecursorTablets", encode(league))
+}
+
+/// Reads the tablet prices and the rates they came with.
+pub fn parse_tablets(text: &str) -> Result<(Vec<TabletPrice>, Option<Rates>), String> {
+    let raw: RawTablets = serde_json::from_str(text).map_err(|e| format!("poe.ninja: {e}"))?;
+    let core = &raw.core;
+    let per_primary = |id: &str| if id == core.primary { Some(1.0) } else { core.rates.get(id).copied() };
+    let divine_rate = if core.primary.is_empty() { Some(1.0) } else { per_primary("divine") }
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .ok_or_else(|| format!("poe.ninja: prices in {}, without the divine orb's rate", core.primary))?;
+    let rates = per_primary("exalted")
+        .filter(|ex| *ex > 0.0)
+        .map(|ex| Rates { exalted: ex / divine_rate, chaos: per_primary("chaos").map_or(0.0, |c| c / divine_rate) });
+    let prices = raw
+        .lines
+        .into_iter()
+        .filter(|l| l.listing_count >= MIN_TABLET_LISTINGS && l.primary_value > 0.0)
+        .filter_map(|l| {
+            Some(TabletPrice {
+                base: l.base_type,
+                rarity: l.variant?.to_lowercase(),
+                divine: l.primary_value * divine_rate,
+            })
+        })
+        .collect();
+    Ok((prices, rates))
+}
+
 /// Daily rate of one item against another currency.
 #[derive(Debug, Clone, PartialEq)]
 pub struct History {
@@ -329,6 +393,25 @@ mod tests {
         assert_eq!(value_label(0.001858, o.rates), "1 ex");
         assert_eq!(value_label(2.5, o.rates), "2.5 div");
         assert_eq!(convert(10.0, 1.0, 0.001858).map(|v| v.round()), Some(5382.0));
+    }
+
+    #[test]
+    fn tablet_prices() {
+        let text = r#"{"core":{"items":[],"rates":{"exalted":349.7,"chaos":21.6},"primary":"divine"},"lines":[
+            {"baseType":"Overseer Tablet","variant":"Normal","primaryValue":1.0,"listingCount":7},
+            {"baseType":"Abyss Tablet","variant":"Rare","primaryValue":0.5555,"listingCount":10000}]}"#;
+        let (prices, rates) = parse_tablets(text).unwrap();
+        // Too few listings for the white Overseer.
+        let abyss = TabletPrice { base: "Abyss Tablet".into(), rarity: "rare".into(), divine: 0.5555 };
+        assert_eq!(prices, [abyss]);
+        assert_eq!(rates.map(|r| r.exalted), Some(349.7));
+        let ex = text
+            .replace(r#""exalted":349.7,"chaos":21.6"#, r#""divine":0.02"#)
+            .replace(r#":"divine"}"#, r#":"exalted"}"#);
+        let (prices, rates) = parse_tablets(&ex).unwrap();
+        assert!((prices[0].divine - 0.01111).abs() < 1e-9);
+        assert_eq!(rates.map(|r| r.exalted.round()), Some(50.0));
+        assert!(tablets_api("A B").ends_with("league=A%20B&type=PrecursorTablets"));
     }
 
     /// At a league start poe.ninja prices in exalted orbs (1.0's first day: 1 divine = 54 exalted).

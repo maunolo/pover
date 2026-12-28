@@ -15,7 +15,7 @@ use gpui::Context;
 use pover_core::augment;
 use pover_core::item::ParsedItem;
 use pover_core::item_lang::{self, PtDicts};
-use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates};
+use pover_core::ninja::{self, History, NinjaItem, NinjaLeague, Rates, TabletPrice};
 use pover_core::pob::{self, Request};
 use pover_core::price_log::PriceRecord;
 use pover_core::tr;
@@ -65,6 +65,12 @@ pub struct Market {
     /// Exchange groups tried on poe.ninja that it has no prices for.
     pub ninja_missing: HashSet<String>,
     pub rates: Option<Rates>,
+    /// poe.ninja's tablet prices by type and rarity, for the Tablets builder.
+    pub tablets: Vec<TabletPrice>,
+    /// League and time they were last asked for (a failure waits like an answer).
+    tablets_asked: Option<(String, Instant)>,
+    /// The Tablets builder was opened: they follow the league.
+    tablets_wanted: bool,
     /// Item histories by details id.
     pub history: HashMap<String, Result<History, String>>,
     pub history_loading: HashSet<String>,
@@ -93,6 +99,9 @@ impl Market {
             ninja_error: None,
             ninja_missing: HashSet::new(),
             rates: None,
+            tablets: Vec::new(),
+            tablets_asked: None,
+            tablets_wanted: false,
             history: HashMap::new(),
             history_loading: HashSet::new(),
             searches: HashMap::new(),
@@ -548,6 +557,9 @@ impl Pover {
                     self.ensure_pt_dicts(cx);
                 }
                 self.reload_ninja_for_league(cx);
+                if self.market.tablets_wanted {
+                    self.ensure_tablet_prices(cx);
+                }
                 if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) && self.prepare_price(cx) {
                     self.price_start(cx);
                 }
@@ -1188,6 +1200,52 @@ impl Pover {
         .detach();
     }
 
+    /// Loads poe.ninja's tablet prices when missing, older than 30 minutes or another league's (the Tablets builder
+    /// opened). The league comes from the trade data, so that loads first.
+    pub fn ensure_tablet_prices(&mut self, cx: &mut Context<Self>) {
+        if !self.config.trade.enabled {
+            return;
+        }
+        if self.demo {
+            // Sample prices: a demo asks no site.
+            let price =
+                |rarity: &str, divine| TabletPrice { base: "Abyss Tablet".into(), rarity: rarity.into(), divine };
+            self.market.tablets = vec![price("normal", 0.286), price("magic", 0.268), price("rare", 1.25)];
+            self.market.rates = self.market.rates.or(Some(Rates { exalted: 349.7, chaos: 21.6 }));
+            return;
+        }
+        self.market.tablets_wanted = true;
+        if self.market.data.is_none() {
+            self.ensure_trade_data(false, cx);
+            return;
+        }
+        let league = self.public_league();
+        match &self.market.tablets_asked {
+            Some((asked, at)) if *asked == league && at.elapsed() < NINJA_MAX_AGE => return,
+            Some((asked, _)) if *asked == league => {}
+            _ => self.market.tablets.clear(),
+        }
+        self.market.tablets_asked = Some((league.clone(), Instant::now()));
+        let rx = self.market.net.request(Api::Ninja, ninja::tablets_api(&league), None);
+        cx.spawn(async move |this, cx| {
+            let answer = dropped(rx.await);
+            let _ = this.update(cx, |s, cx| {
+                if s.market.tablets_asked.as_ref().is_none_or(|(asked, _)| *asked != league) {
+                    return; // the league changed meanwhile
+                }
+                match answer.map_err(|e| e.to_string()).and_then(|t| ninja::parse_tablets(&t)) {
+                    Ok((prices, rates)) => {
+                        s.market.tablets = prices;
+                        s.market.rates = rates.or(s.market.rates);
+                    }
+                    Err(err) => log::warn!("tablet prices: {err}"),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// The Economy page opened: league list and every price table.
     pub fn economy_open(&mut self, cx: &mut Context<Self>) {
         if !self.config.trade.enabled {
@@ -1202,6 +1260,9 @@ impl Pover {
         self.config.trade.league = league;
         self.config_changed(cx);
         self.reload_ninja_for_league(cx);
+        if self.market.tablets_wanted {
+            self.ensure_tablet_prices(cx);
+        }
     }
 
     /// Tables already shown were for another league: load them for the current one.
