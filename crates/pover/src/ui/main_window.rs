@@ -744,7 +744,7 @@ impl MainWindow {
             self.state.update(cx, |s, _| s.demo = true);
         }
         if page == "builder-presets" {
-            self.mr_preset(&pover_core::mod_regex::TABLET_PRESETS[1], cx);
+            self.mr_preset(&pover_core::mod_regex::TABLET_PRESETS[4], cx);
         } else if let Some(kind) = kind {
             self.mod_regex_demo(kind, cx);
         } else if page.starts_with("builder") && !page.starts_with("builder-edit-") {

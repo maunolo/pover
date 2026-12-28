@@ -1213,26 +1213,31 @@ pub struct TabletPreset {
     /// The tablet type (English name); `None`: any type.
     pub base: Option<&'static str>,
     pub mode: ModMode,
-    pub mods: &'static [&'static str],
+    /// Modifiers with the minimum the guide asks for (0 = any value).
+    pub mods: &'static [(&'static str, u32)],
 }
 
-/// From 1.0 farming guides (December 2026): games.gg's Irradiated tablet farm, vtomes' farming tier list and
-/// aoeah's Abyss modifier priority. Delirium and Overseer have none: no guide named modifiers for them.
-pub const TABLET_PRESETS: [TabletPreset; 8] = [
+/// Only from guides written for 1.0 (December 2026): Maxroll's tablet farming (every type below but "more Abysses")
+/// and Delirium boss rush, games.gg's Irradiated tablet farm, vtomes' tier list, GuidesFactory's Delirium splinter
+/// farm and aoeah's Abyss modifier priority. Overseer has none: no 1.0 guide names modifiers for it.
+pub const TABLET_PRESETS: [TabletPreset; 10] = [
     TabletPreset {
         id: "irradiated",
         base: Some("Irradiated Tablet"),
         mode: ModMode::All,
-        mods: &["#% increased Quantity of Waystones found in Map", "Monsters have #% increased Effectiveness"],
+        mods: &[
+            ("#% increased Quantity of Waystones found in Map", 0),
+            ("Monsters have #% increased Effectiveness", 0),
+        ],
     },
     TabletPreset {
         id: "abyss",
         base: Some("Abyss Tablet"),
         mode: ModMode::Any,
         mods: &[
-            "#% increased chance for Abyssal monsters in Map to have Abyssal Modifiers",
-            "Map contains # additional Abysses",
-            "Map has #% chance to contain four additional Abysses",
+            ("#% increased chance for Abyssal monsters in Map to have Abyssal Modifiers", 0),
+            ("Map contains # additional Abysses", 0),
+            ("Map has #% chance to contain four additional Abysses", 0),
         ],
     },
     TabletPreset {
@@ -1240,39 +1245,58 @@ pub const TABLET_PRESETS: [TabletPreset; 8] = [
         base: Some("Abyss Tablet"),
         mode: ModMode::Any,
         mods: &[
-            "Abysses in Map have #% increased chance to lead to an Abyssal Depths",
-            "Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%",
+            ("Abysses in Map have #% increased chance to lead to an Abyssal Depths", 0),
+            ("Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%", 0),
         ],
     },
     TabletPreset {
         id: "breach",
         base: Some("Breach Tablet"),
         mode: ModMode::Any,
-        mods: &["Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised"],
+        mods: &[("Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised", 0)],
+    },
+    // The guide takes "increased Mirror Shards" in place of the Unique Bosses too.
+    TabletPreset {
+        id: "delirium-bosses",
+        base: Some("Delirium Tablet"),
+        mode: ModMode::All,
+        mods: &[
+            ("Delirium Encounters in Map are #% more likely to spawn Unique Bosses", 20),
+            ("#% increased Stack size of Simulacrum Splinters found in Map", 20),
+        ],
+    },
+    TabletPreset {
+        id: "delirium-mirrors",
+        base: Some("Delirium Tablet"),
+        mode: ModMode::All,
+        mods: &[
+            ("Delirium Fog in Map spawns #% increased Fracturing Mirrors", 0),
+            ("#% increased Stack size of Simulacrum Splinters found in Map", 0),
+        ],
     },
     TabletPreset {
         id: "ritual",
         base: Some("Ritual Tablet"),
         mode: ModMode::Any,
-        mods: &["Ritual Altars in Map allow rerolling Favours # additional times"],
+        mods: &[("Ritual Altars in Map allow rerolling Favours # additional times", 0)],
     },
     TabletPreset {
         id: "expedition",
         base: Some("Expedition Tablet"),
         mode: ModMode::Any,
-        mods: &["Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant"],
+        mods: &[("Expeditions have +#% Surpassing chance to contain an additional Verisium Remnant", 0)],
     },
     TabletPreset {
         id: "temple",
         base: Some("Temple Tablet"),
         mode: ModMode::Any,
-        mods: &["#% chance to gain an additional Crystal from Vaal Beacons in Map"],
+        mods: &[("#% chance to gain an additional Crystal from Vaal Beacons in Map", 0)],
     },
     TabletPreset {
         id: "any",
         base: None,
         mode: ModMode::Any,
-        mods: &["Map has # additional random Modifiers", "Map is inhabited by # additional Rogue Exiles"],
+        mods: &[("Map has # additional random Modifiers", 0), ("Map is inhabited by # additional Rogue Exiles", 0)],
     },
 ];
 
@@ -1284,6 +1308,8 @@ impl TabletPreset {
             "abyss" => crate::tr!("Abyss: more Abysses"),
             "abyss-depths" => crate::tr!("Abyss: Depths and Pits"),
             "breach" => crate::tr!("Breach: extra Rares"),
+            "delirium-bosses" => crate::tr!("Delirium: bosses and Splinters"),
+            "delirium-mirrors" => crate::tr!("Delirium: mirrors and Splinters"),
             "ritual" => crate::tr!("Ritual: Favour rerolls"),
             "expedition" => crate::tr!("Expedition: extra Remnants"),
             "temple" => crate::tr!("Temple: extra Crystals"),
@@ -1295,7 +1321,7 @@ impl TabletPreset {
     pub fn apply(&self, old: &ModSelection) -> ModSelection {
         ModSelection {
             bases: self.base.iter().map(|b| b.to_string()).collect(),
-            mods: self.mods.iter().map(|k| (k.to_string(), 0)).collect(),
+            mods: self.mods.iter().map(|(k, min)| (k.to_string(), *min)).collect(),
             mode: self.mode,
             rarity: old.rarity.clone(),
             min_uses: old.min_uses,
@@ -1308,7 +1334,7 @@ impl TabletPreset {
         sel.mode == self.mode
             && sel.bases.iter().map(String::as_str).eq(self.base)
             && sel.mods.len() == self.mods.len()
-            && self.mods.iter().all(|k| sel.mods.contains_key(*k))
+            && self.mods.iter().all(|(k, _)| sel.mods.contains_key(*k))
     }
 }
 
@@ -1674,9 +1700,15 @@ mod tests {
             assert_eq!(on, [p.id]);
         }
         assert!(TABLET_PRESETS.iter().all(|p| !p.is_on(&old)));
+        // The boss rush takes 20% and up of both.
+        let bosses = TABLET_PRESETS.iter().find(|p| p.id == "delirium-bosses").unwrap();
+        for (key, min) in bosses.mods {
+            let term = file("tablet").unwrap().tokens(Lang::En).term(key, *min);
+            assert!(matches(&term, &filled(key, "20")) && !matches(&term, &filled(key, "19")), "{term}");
+        }
         // "Challenger's" (Effectiveness) holds "all": the piece for Favour rerolls must not be that.
         let ritual = TABLET_PRESETS.iter().find(|p| p.id == "ritual").unwrap();
-        let term = file("tablet").unwrap().tokens(Lang::En).term(ritual.mods[0], 0);
+        let term = file("tablet").unwrap().tokens(Lang::En).term(ritual.mods[0].0, 0);
         assert!(!matches(&term, "Challenger's Ritual Tablet"), "{term}");
         // One reroll is worded apart.
         assert!(matches(&term, "Ritual Altars in Map allow rerolling Favours an additional time"), "{term}");

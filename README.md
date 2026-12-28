@@ -328,8 +328,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   modifiers). Every item class, tablet and relic type has an icon, so the one you want is quick to find. Copy a
   search, or save it to the library.
 - **Tablets by strategy** (Regex → Tablets): one click fills the builder with the tablet type and modifiers 1.0
-  farming guides ask for (Irradiated with Waystones and Effectiveness, Ritual with Favour rerolls, Abyss, Breach,
-  Expedition, Temple), to copy as it is or change first. The picked types show poe.ninja's estimate for each rarity;
+  farming guides ask for (Irradiated with Waystones and Effectiveness, Ritual with Favour rerolls, Delirium with
+  Simulacrum Splinters, Abyss, Breach, Expedition, Temple), to copy as it is or change first. The picked types show poe.ninja's estimate for each rarity;
   no site prices tablets by modifier.
 - **Library** (Regex → Library): every search you keep, one line each: star it to put it in the **quick menu** (F6:
   press 1–9, or the arrows and Enter, to paste it into the stash or vendor search), copy it, or **Edit** it: a search

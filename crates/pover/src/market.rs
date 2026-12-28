@@ -1209,8 +1209,8 @@ impl Pover {
         if self.demo {
             // Sample prices: a demo asks no site.
             let price =
-                |rarity: &str, divine| TabletPrice { base: "Abyss Tablet".into(), rarity: rarity.into(), divine };
-            self.market.tablets = vec![price("normal", 0.286), price("magic", 0.268), price("rare", 1.25)];
+                |rarity: &str, divine| TabletPrice { base: "Delirium Tablet".into(), rarity: rarity.into(), divine };
+            self.market.tablets = vec![price("normal", 0.2288), price("magic", 0.2314), price("rare", 1.25)];
             self.market.rates = self.market.rates.or(Some(Rates { exalted: 349.7, chaos: 21.6 }));
             return;
         }
