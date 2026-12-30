@@ -30,7 +30,7 @@ use pover_core::tr;
 
 use crate::hotkeys::{HotkeyAction, Hotkeys};
 use crate::market::{Market, PriceCheck};
-use crate::overlay::{Placement, Slot};
+use crate::overlay::{self, Placement, Slot};
 use crate::ui::main_window::MainWindow;
 use crate::update::Updater;
 use crate::win32::{clipboard, focus, input, shell, window as native};
@@ -237,8 +237,11 @@ pub struct Pover {
     pub(crate) pending_price: Option<(bool, Instant)>,
     /// An item copied on a Portuguese client before Pover could read it: (text, price check pinned?, when).
     pub(crate) pending_pt_copy: Option<(String, Option<bool>, Instant)>,
-    /// HUD hidden with the toggle hotkey or the tray.
+    /// HUD hidden with the toggle hotkey, its × or the tray.
     pub hud_hidden: bool,
+    /// HUD asked for with the toggle hotkey or the tray where the settings hide it (hideout, maps): shown there too,
+    /// until it is hidden or the player is back in the campaign.
+    pub hud_called: bool,
     pub hotkey_conflicts: Vec<String>,
     pub windows: Windows,
     hotkeys: Hotkeys,
@@ -260,7 +263,12 @@ impl Pover {
     pub fn new(data: &'static GameData, dir: PathBuf, hotkeys: Hotkeys, log_ctl: Arc<Mutex<LogControl>>) -> Self {
         let db = Db::open(&dir);
         let market = Market::new(dir.clone());
-        let config: Config = db.load_config();
+        let mut config: Config = db.load_config();
+        // Up to 0.8.6 a HUD parked off the screen could be saved as moved there, and never showed again.
+        if config.hud.position.is_some_and(|(x, y)| overlay::off_screen(x, y)) {
+            log::info!("the Campaign HUD's saved spot was off the screen: back to its usual one");
+            config.hud.position = None;
+        }
         #[cfg(debug_assertions)]
         let config = crate::bench::with_overrides(config);
         crate::theme::apply(crate::theme::from_config(&config.appearance));
@@ -309,6 +317,7 @@ impl Pover {
             pending_pt_copy: None,
             last_copied: None,
             hud_hidden: false,
+            hud_called: false,
             hotkey_conflicts: Vec::new(),
             windows: Windows::default(),
             hotkeys,
@@ -354,8 +363,7 @@ impl Pover {
             AppEvent::Hotkey(action) => self.on_hotkey(action, cx),
             AppEvent::ShowMain => self.show_main(false, cx),
             AppEvent::ToggleHud => {
-                self.hud_hidden = !self.hud_hidden;
-                self.update_overlays(cx);
+                self.toggle_hud(cx);
                 cx.notify();
             }
             AppEvent::Quit => self.quit(cx),
@@ -377,6 +385,9 @@ impl Pover {
                 } else {
                     // Recovered from history: only where the player is, no run starts.
                     self.maps.current = map_id_of(&area_id).filter(|id| self.data.atlas_map(id).is_some());
+                }
+                if is_campaign_area(&area_id) {
+                    self.hud_called = false;
                 }
                 self.game.area_id = Some(area_id);
                 self.game.area_level = Some(area_level);
@@ -494,10 +505,7 @@ impl Pover {
             HotkeyAction::GuidePrev => self.guide_prev(cx),
             HotkeyAction::GuideNext => self.guide_next(cx),
             HotkeyAction::TimerPause => self.timer_toggle(cx),
-            HotkeyAction::ToggleHud => {
-                self.hud_hidden = !self.hud_hidden;
-                self.update_overlays(cx);
-            }
+            HotkeyAction::ToggleHud => self.toggle_hud(cx),
             HotkeyAction::Omnikey => self.omnikey(),
             HotkeyAction::Hideout => {
                 let held = Accelerator::parse(&self.config.hotkeys.hideout);
@@ -522,6 +530,8 @@ impl Pover {
             HotkeyAction::BuildStepPrev => self.guide_card_move(-1, cx),
             HotkeyAction::BuildStepNext => self.guide_card_move(1, cx),
         }
+        // A menu's digits and a popup's ESC work at once, not from the next tick.
+        self.update_hotkeys();
         cx.notify();
     }
 
@@ -821,7 +831,8 @@ impl Pover {
 
     // ---------------------------------------------------------------- HUD
 
-    pub fn hud_should_show(&self) -> bool {
+    /// The HUD shows whenever the game is in front.
+    fn hud_wanted(&self) -> bool {
         let h = &self.config.hud;
         let Some(area) = self.game.area_id.as_deref() else {
             return false;
@@ -829,8 +840,21 @@ impl Pover {
         h.enabled
             && !self.hud_hidden
             && !self.game.on_login
-            && (!h.hide_outside_campaign || is_campaign_area(area))
-            && (!h.only_with_game || self.game.focused || self.demo)
+            && (!h.hide_outside_campaign || self.hud_called || is_campaign_area(area))
+    }
+
+    pub fn hud_should_show(&self) -> bool {
+        self.hud_wanted() && (!self.config.hud.only_with_game || self.game.focused || self.demo)
+    }
+
+    /// Hides the HUD when it shows, else shows it. In a hideout or a map, where the settings hide it, the key once
+    /// only turned a flag nobody saw: the HUD was then missing in the campaign until pressed again.
+    fn toggle_hud(&mut self, cx: &mut Context<Self>) {
+        let show = !self.hud_wanted();
+        self.hud_hidden = !show;
+        self.hud_called = show;
+        log::info!("campaign HUD {} by the player", if show { "shown" } else { "hidden" });
+        self.update_overlays(cx);
     }
 
     fn hud_default_position(&self) -> (i32, i32) {

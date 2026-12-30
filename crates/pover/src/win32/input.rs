@@ -69,7 +69,7 @@ fn release_modifiers(held: Option<&Accelerator>) {
     }
 }
 
-/// Omnikey and price check: ONE Ctrl+Alt+C to copy the item under the cursor (advanced text). Blocks for ~120 ms:
+/// Omnikey and price check: ONE Ctrl+Alt+C to copy the item under the cursor (advanced text). Blocks for ~75 ms:
 /// call it off the UI thread. The release is spaced out because the game sometimes ignores an instant release.
 ///
 /// Ctrl and Alt the player is still holding (the hotkey's own, Ctrl+Alt+D or Alt+E) are left alone: pressing and
@@ -77,8 +77,8 @@ fn release_modifiers(held: Option<&Accelerator>) {
 /// (another item, the modifiers still held) reached the game as a bare D or E and the check did nothing. Shift is
 /// let go (Ctrl+Alt+Shift+C is not the game's copy).
 pub fn send_advanced_copy() {
-    let held_ctrl = is_key_down(VK_CONTROL);
-    let held_alt = is_key_down(VK_MENU);
+    let mut held_ctrl = is_key_down(VK_CONTROL);
+    let mut held_alt = is_key_down(VK_MENU);
     if is_key_down(VK_SHIFT) {
         up(VK_SHIFT);
     }
@@ -90,8 +90,18 @@ pub fn send_advanced_copy() {
         down(VK_MENU);
         sleep(Duration::from_millis(8));
     }
+    // The player let go of a modifier meanwhile (a quick tap of the hotkey): the copy needs both, so press it here.
+    if held_ctrl && !is_key_down(VK_CONTROL) {
+        down(VK_CONTROL);
+        held_ctrl = false;
+    }
+    if held_alt && !is_key_down(VK_MENU) {
+        down(VK_MENU);
+        held_alt = false;
+    }
     down(b'C' as u32);
-    sleep(Duration::from_millis(12));
+    // Longer than a frame at 60 fps: a game that looks at the keys once a frame sees it.
+    sleep(Duration::from_millis(25));
     up(b'C' as u32);
     sleep(Duration::from_millis(20));
     if !held_alt {

@@ -118,6 +118,17 @@ fn modifiers(a: &Accelerator) -> HOT_KEY_MODIFIERS {
     m
 }
 
+/// The same key twice: only the first counts.
+fn first_of_each(bindings: Vec<Binding>) -> Vec<Binding> {
+    let mut out: Vec<Binding> = Vec::with_capacity(bindings.len());
+    for b in bindings {
+        if out.iter().all(|(a, _)| *a != b.0) {
+            out.push(b);
+        }
+    }
+    out
+}
+
 fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(HotkeyAction)) {
     let mut msg = MSG::default();
     unsafe {
@@ -140,19 +151,25 @@ fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(H
                 let Some(wanted) = shared.lock().unwrap().pending.take() else {
                     continue;
                 };
-                for id in bound.keys() {
-                    unsafe {
-                        let _ = UnregisterHotKey(None, *id);
-                    }
-                }
-                bound.clear();
                 let mut conflicts = Vec::new();
                 // The benchmark's Pover runs beside the player's game: it takes no key.
                 #[cfg(debug_assertions)]
                 let wanted = if crate::bench::capturing() { Vec::new() } else { wanted };
+                let wanted = first_of_each(wanted);
+                // Only what changed: a key that stays bound is never let go, not even for a moment (a popup opening
+                // binds ESC; a press at that moment went to the game, or came with an id no longer known).
+                bound.retain(|id, binding| {
+                    let keep = wanted.contains(binding);
+                    if !keep {
+                        unsafe {
+                            let _ = UnregisterHotKey(None, *id);
+                        }
+                    }
+                    keep
+                });
                 for (acc, action) in wanted {
                     if bound.values().any(|(a, _)| *a == acc) {
-                        continue; // the same key twice: only the first counts
+                        continue;
                     }
                     let id = next_id;
                     next_id = if next_id >= 0xBFFF { 1 } else { next_id + 1 };
@@ -188,5 +205,17 @@ fn run(shared: Arc<Mutex<Shared>>, id_tx: mpsc::Sender<u32>, on_press: impl Fn(H
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_set_twice_keeps_its_first_action() {
+        let (f6, f7) = (Accelerator::key(0x75), Accelerator::key(0x76));
+        let list = vec![(f6, HotkeyAction::RegexMenu), (f7, HotkeyAction::StashPrices), (f6, HotkeyAction::ToggleHud)];
+        assert_eq!(first_of_each(list), [(f6, HotkeyAction::RegexMenu), (f7, HotkeyAction::StashPrices)]);
     }
 }

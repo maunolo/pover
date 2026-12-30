@@ -358,6 +358,9 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                     s.game.char_level = Some(4);
                     s.game.on_login = false;
                 }
+                // Opens, closes and opens again the HUD's window off every monitor, and logs whether it went where
+                // it was placed each time (it once stayed parked: the popup of a key press never showed).
+                "overlay-reopen" if offscreen => overlay_reopen(cx),
                 "item" | "waystone" | "waystone-pt" => {
                     // POVER_DEMO_ITEM: a file with another item's copied text for "item".
                     let custom = std::env::var("POVER_DEMO_ITEM").ok().and_then(|f| std::fs::read_to_string(f).ok());
@@ -576,4 +579,44 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
         }
         cx.notify();
     });
+}
+
+/// See "overlay-reopen". Needs "hud" before it.
+fn overlay_reopen(cx: &mut gpui::Context<Pover>) {
+    const SPOT: (i32, i32) = (-30000, -30000);
+    cx.spawn(async move |this, cx| {
+        for round in 1..=3 {
+            let _ = this.update(cx, |s, cx| {
+                s.config.hud.position = Some(SPOT);
+                s.hud_hidden = false;
+                cx.notify();
+            });
+            cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+            let check = |s: &mut Pover, what: &str| {
+                let slot = s.windows.hud.clone();
+                let at = slot.as_ref().and_then(|h| h.rect()).map(|r| (r.x, r.y));
+                let kept = s.config.hud.position;
+                let ok = at == Some(SPOT) && kept == Some(SPOT);
+                let verdict = if ok { "OK" } else { "WRONG" };
+                log::info!("overlay-reopen {round} {what}: {verdict} (window at {at:?}, saved {kept:?})");
+                slot
+            };
+            let slot = this.update(cx, |s, _| check(s, "opened")).ok().flatten();
+            // Taken off the screen by something else, as minimizing does: back to its spot, and not saved there.
+            if let Some(slot) = &slot {
+                crate::win32::window::move_to(slot.hwnd(), crate::overlay::PARK.0, crate::overlay::PARK.1);
+            }
+            cx.background_executor().timer(std::time::Duration::from_millis(700)).await;
+            let _ = this.update(cx, |s, _| {
+                check(s, "moved away");
+                s.hud_hidden = true;
+            });
+            cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+            if let Some(slot) = slot {
+                let _ = cx.update(|cx| slot.close_if_hidden_for(std::time::Duration::ZERO, cx));
+            }
+            cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+        }
+    })
+    .detach();
 }

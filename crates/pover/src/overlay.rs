@@ -78,6 +78,9 @@ struct SlotState {
     opener: Option<Opener>,
     /// The window is being opened (the next frame).
     opening: bool,
+    /// The open window is set up as an overlay: it can be placed. GPUI draws a window before `open_window` returns, so
+    /// its content is measured before the set-up runs; placed then, the set-up parked it again and it never showed.
+    ready: bool,
     /// When it was last hidden (or opened hidden).
     hidden_at: Instant,
 }
@@ -98,6 +101,7 @@ impl Slot {
             queued: false,
             opener: None,
             opening: false,
+            ready: false,
             hidden_at: Instant::now(),
         })))
     }
@@ -127,13 +131,18 @@ impl Slot {
 
     /// Closes the window when it has been hidden for [`IDLE_CLOSE`]: it opens again when next shown.
     pub fn close_if_idle(&self, cx: &mut App) {
+        self.close_if_hidden_for(IDLE_CLOSE, cx);
+    }
+
+    pub(crate) fn close_if_hidden_for(&self, idle: Duration, cx: &mut App) {
         let window = {
             let mut s = self.0.borrow_mut();
-            if s.placement != Placement::Hidden || s.opening || s.hidden_at.elapsed() < IDLE_CLOSE {
+            if s.placement != Placement::Hidden || s.opening || s.hidden_at.elapsed() < idle {
                 return;
             }
             let Some(window) = s.window.take() else { return };
             s.hwnd = 0;
+            s.ready = false;
             s.applied = None;
             s.queued = false;
             window
@@ -204,6 +213,22 @@ impl Slot {
         if (r.x, r.y) == (applied.x, applied.y) {
             return None;
         }
+        // Not a drag: something else took it off the screen (Windows puts minimized windows there). Back it goes.
+        if off_screen(r.x, r.y) {
+            s.applied = None;
+            s.queued = true;
+            if let Some(executor) = &s.executor {
+                let slot = self.clone();
+                let hwnd = s.hwnd;
+                executor
+                    .spawn(async move {
+                        native::show_no_activate(hwnd);
+                        slot.settle();
+                    })
+                    .detach();
+            }
+            return None;
+        }
         s.placement = Placement::At { x: r.x, y: r.y };
         s.applied = Some(native::Rect { x: r.x, y: r.y, ..applied });
         Some((r.x, r.y))
@@ -228,37 +253,47 @@ impl Slot {
             let Some(target) = target_rect(s.placement, s.size) else {
                 return;
             };
-            if s.applied == Some(target) || s.queued {
+            if !s.ready || s.applied == Some(target) || s.queued {
                 return;
             }
             s.queued = true;
         }
         // Resizing re-enters the window procedure, so it must not happen while GPUI is drawing.
         let slot = self.clone();
-        cx.foreground_executor()
-            .spawn(async move {
-                let (hwnd, target) = {
-                    let mut s = slot.0.borrow_mut();
-                    s.queued = false;
-                    // The placement may have changed while the task waited.
-                    let Some(target) = target_rect(s.placement, s.size) else {
-                        return;
-                    };
-                    s.applied = Some(target);
-                    (s.hwnd, target)
-                };
-                native::place(hwnd, target.x, target.y, target.w, target.h);
-            })
-            .detach();
+        cx.foreground_executor().spawn(async move { slot.settle() }).detach();
     }
+
+    /// Moves the window where its placement says, at its content's size. Only from a task (see `executor`).
+    fn settle(&self) {
+        let (hwnd, target) = {
+            let mut s = self.0.borrow_mut();
+            s.queued = false;
+            // Closed, or not measured yet: the next layout places it.
+            if !s.ready || s.hwnd == 0 || s.size == (0, 0) {
+                return;
+            }
+            // The placement may have changed while the task waited.
+            let Some(target) = target_rect(s.placement, s.size) else {
+                return;
+            };
+            s.applied = Some(target);
+            (s.hwnd, target)
+        };
+        native::place(hwnd, target.x, target.y, target.w, target.h);
+    }
+}
+
+/// Beyond any monitor: where overlays are parked ([`PARK`]), and where Windows puts minimized windows.
+pub fn off_screen(x: i32, y: i32) -> bool {
+    x <= -20000 && y <= -20000
 }
 
 /// Final window rect for a placement and content size, kept inside the monitor's work area.
 fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect> {
     let (x, y) = match placement {
         Placement::Hidden => return None,
-        // The parking spot itself: debug captures of an overlay that must stay off the screen.
-        Placement::At { x, y } if (x, y) == PARK => (x, y),
+        // Off every monitor on purpose: debug captures and tests of an overlay that must stay off the screen.
+        Placement::At { x, y } if cfg!(debug_assertions) && off_screen(x, y) => (x, y),
         Placement::At { x, y } => {
             let area = native::monitor_at(x + 8, y + 8);
             (x.clamp(area.x, (area.x + area.w - w).max(area.x)), y.clamp(area.y, (area.y + area.h - h).max(area.y)))
@@ -320,6 +355,7 @@ pub fn open<V: Render + 'static>(
             ..Default::default()
         };
         let build = build.clone();
+        let opened = slot.clone();
         let handle = match cx.open_window(options, move |window, cx| cx.new(|cx| build(slot, window, cx))) {
             Ok(handle) => handle,
             Err(err) => {
@@ -335,9 +371,18 @@ pub fn open<V: Render + 'static>(
                 if click_through {
                     native::click_through(hwnd);
                 }
-                // Shown (so it paints) but parked off-screen: its first layout places it.
+                // Shown (so it paints) but parked off-screen, then placed: its first layout is already in.
                 native::move_to(hwnd, PARK.0, PARK.1);
                 native::show_no_activate(hwnd);
+                {
+                    let mut s = opened.0.borrow_mut();
+                    // Closed meanwhile.
+                    if s.hwnd != hwnd && !s.opening {
+                        return;
+                    }
+                    s.ready = true;
+                }
+                opened.settle();
             })
             .detach();
         Some((handle.into(), hwnd))
