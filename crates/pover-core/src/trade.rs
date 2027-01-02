@@ -2486,6 +2486,18 @@ Item Level: 80
         assert_eq!(res, [("+23% to Fire Resistance", Some(23.0)), ("-12% to Cold Resistance", Some(-12.0))]);
         assert!(q.filters.iter().filter(|f| f.label.contains("% to")).all(|f| f.searchable()));
 
+        // A corruption changed a value that doesn't roll: the game shows the one it had, "(50)", not a range.
+        let sigil = parse_item(
+            "Item Class: Rings\nRarity: Unique\nAndvarius\nGold Ring\n--------\nItem Level: 80\n--------\n\
+             { Unique Modifier }\n45(50)% to Fire Resistance\n{ Unique Modifier }\n+69(-60) to maximum Life\n\
+             --------\nCorrupted",
+        )
+        .unwrap();
+        assert_eq!(sigil.mods[0].lines, ["45% to Fire Resistance"]);
+        assert_eq!(sigil.mods[0].ranged, ["45(50)% to Fire Resistance"]);
+        let q = build_query(&sigil, &d, 0.0);
+        assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
+
         // The Taming: one modifier on four lines, in a wording the site does not list.
         let taming = parse_item(
             "Item Class: Rings\nRarity: Unique\nThe Taming\nPrismatic Ring\n--------\nItem Level: 79\n--------\n\
@@ -3234,6 +3246,35 @@ Item Level: 81
         let f = q.filters.iter().find(|f| f.text.contains("uses remaining")).expect("the implicit");
         assert_eq!((&f.target, f.value), (&Target::Stat("implicit.stat_2219129443".into()), Some(10.0)));
         assert!(!f.enabled);
+        assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
+    }
+
+    /// A corrupted unique's fixed values, which the game shows with the ones they had ("45(50)%"), with the real trade
+    /// data (`POVER_TRADE_DATA`).
+    #[test]
+    #[ignore]
+    fn surefooted_sigil_real_data() {
+        let dir = std::env::var("POVER_TRADE_DATA").expect("POVER_TRADE_DATA");
+        let read = |f: &str| std::fs::read_to_string(format!("{dir}/trade-{f}.json")).unwrap();
+        let d = TradeData::from_json(&read("leagues"), &read("stats"), &read("items"), &read("static")).unwrap();
+        let text = "Item Class: Amulets\nRarity: Unique\nSurefooted Sigil\nJade Amulet\n--------\n\
+            Requires: Level 8\n--------\nItem Level: 80\n--------\nAllocates Chakra of Thought (enchant)\n--------\n\
+            { Implicit Modifier — Attribute }\n+12(10-15) to Dexterity\n--------\n\
+            { Unique Modifier — Life }\n+69(40-60) to maximum Life\n\
+            { Unique Modifier — Attribute }\n+18(10-15) to Dexterity\n\
+            { Unique Modifier }\n+1.1(1) metres to Dodge Roll distance\n\
+            { Unique Modifier — Evasion }\n45(50)% increased Evasion Rating if you've Dodge Rolled Recently\n\
+            { Unique Modifier }\nSkills which leap into the air grant Agility when you land\n--------\nCorrupted";
+        let q = build_query(&parse_item(text).unwrap(), &d, 0.0);
+        for f in &q.filters {
+            println!("{:5} {:45} {:?} value {:?}", f.enabled, f.text, f.target, f.value);
+        }
+        let of = |t: &str| {
+            let f = q.filters.iter().find(|f| f.text.contains(t)).expect(t);
+            (f.target.clone(), f.value)
+        };
+        assert_eq!(of("Dodge Roll distance"), (Target::Stat("explicit.stat_258119672".into()), Some(1.1)));
+        assert_eq!(of("increased Evasion"), (Target::Stat("explicit.stat_1040569494".into()), Some(45.0)));
         assert!(q.unmatched.is_empty(), "{:?}", q.unmatched);
     }
 }

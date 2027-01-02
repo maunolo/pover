@@ -261,7 +261,8 @@ fn plain_name(en: &str) -> String {
 // ---------------------------------------------------------------- modifiers
 
 static RANGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)").unwrap());
+    // The value before a corruption too: "45(50)%".
+    LazyLock::new(|| Regex::new(r"\([+-]?\d+(?:\.\d+)?(?:[-–][+-]?\d+(?:\.\d+)?)?\)").unwrap());
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").unwrap());
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
@@ -1043,6 +1044,8 @@ Corrompido";
     fn keys_and_templates() {
         assert_eq!(stat_key("+45(40-50) de vida máxima"), "# de vida máxima");
         assert_eq!(stat_key("# de vida máxima"), "# de vida máxima");
+        // A fixed value a corruption changed, with the one it had.
+        assert_eq!(stat_key("+69(60) de vida máxima"), "# de vida máxima");
         let re = template_regex("Adiciona de # a # de dano físico").unwrap();
         let m = re.captures("Adiciona de 12(10-15) a 22 de dano  físico").unwrap();
         assert_eq!((&m[1], &m[2]), ("12(10-15)", "22"));
