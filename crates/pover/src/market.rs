@@ -10,7 +10,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use futures::channel::oneshot;
+use futures::StreamExt as _;
+use futures::channel::mpsc;
 use gpui::Context;
 use pover_core::augment;
 use pover_core::item::ParsedItem;
@@ -25,9 +26,9 @@ use pover_core::trade::{
 };
 use pover_core::trade_data::{ExchangeItem, TradeData, pick_league};
 
-use crate::images::Images;
-use crate::net::{self, Answer, Api, Net, NetError, Reference};
-use crate::overlay::{Placement, Slot};
+use crate::images::{Images, Picture};
+use crate::net::{self, Answer, Api, Net, NetError, Reference, Ticket, Want};
+use crate::overlay::{Placement, SIDE_GAP, Slot};
 use crate::state::{Pover, now_ms};
 use crate::win32::window as native;
 
@@ -74,7 +75,12 @@ pub struct Market {
     /// Item histories by details id.
     pub history: HashMap<String, Result<History, String>>,
     pub history_loading: HashSet<String>,
-    searches: HashMap<String, (Instant, SearchResult)>,
+    searches: HashMap<String, CachedSearch>,
+    /// Tells every search from the others, whatever check it was for: an answer that comes after the player moved on
+    /// to another item never lands in that item's check.
+    generation: u64,
+    /// The trade site answered that bulk offers need an account: poe.ninja's price is shown at once instead.
+    pub exchange_login: bool,
     /// What it takes to read items copied on a Portuguese client.
     pub pt: Option<Arc<PtDicts>>,
     pub pt_load: Load,
@@ -105,6 +111,8 @@ impl Market {
             history: HashMap::new(),
             history_loading: HashSet::new(),
             searches: HashMap::new(),
+            generation: 0,
+            exchange_login: false,
             pt: None,
             pt_load: Load::Idle,
         }
@@ -162,6 +170,13 @@ impl Market {
     }
 }
 
+/// A search of the last minutes, with the listings read so far: asked again, it shows at once.
+struct CachedSearch {
+    at: Instant,
+    result: SearchResult,
+    listings: Vec<Listing>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Phase {
     /// Waiting for the reference data.
@@ -184,10 +199,13 @@ pub enum BuildPick {
     Asking,
     /// The lines that matter to the build.
     Picked,
+    /// Path of Building answered after the search went out: a click searches with the build's lines.
+    Ready,
 }
 
-/// How long the first search waits for Path of Building's answer.
-const BUILD_PICK_WAIT: Duration = Duration::from_secs(3);
+/// How long the first search waits for Path of Building's answer, when it is running. While it starts (it stops
+/// after a while unused) the search doesn't wait at all.
+const BUILD_PICK_WAIT: Duration = Duration::from_millis(700);
 
 /// The item's sockets and the augments the check prices it with.
 #[derive(Debug, Clone, Default)]
@@ -218,6 +236,10 @@ pub struct PriceCheck {
     pub(crate) opened: Instant,
     /// The lines it started with, from the player's build.
     pub build_pick: BuildPick,
+    /// The build's lines that came after the search went out ([`BuildPick::Ready`]).
+    late_picks: Vec<(usize, bool)>,
+    /// What the same item was worth the last time it was checked, shown while it is searched again.
+    pub last_check: Option<PriceRecord>,
     /// The steps to connect Path of Building are open.
     pub pob_help: bool,
     /// Stays open until closed (Ctrl+Alt+D, or the pin).
@@ -257,6 +279,10 @@ pub struct PriceCheck {
     /// Every poe.ninja table was loaded for this bulk check: its item is not in its trade site group's.
     ninja_everywhere: bool,
     generation: u64,
+    /// The running search's place in the queue: given up when the check closes or searches again.
+    ticket: Ticket,
+    /// When the running search was asked for, and answered.
+    asked: Instant,
     /// Its row on the History page (0 before its first search ends): searching again updates it.
     history_id: i64,
 }
@@ -285,6 +311,17 @@ impl PriceCheck {
         }
         let q = self.query.as_ref()?;
         Some(trade::search_link(&self.league, &q.search_body(self.listing_filter())))
+    }
+
+    /// The listing shown beside the window: the one clicked, else the one under the mouse.
+    pub fn shown_listing(&self) -> Option<&Listing> {
+        let find = |id: &Option<String>| id.as_ref().and_then(|id| self.listings.iter().find(|l| &l.id == id));
+        find(&self.expanded).or_else(|| find(&self.hovered))
+    }
+
+    /// An item sold in bulk with no offers to show, as the trade site lists them only to players logged in.
+    pub fn only_ninja(&self, market: &Market) -> bool {
+        self.bulk.is_some() && self.offers.is_none() && market.exchange_login
     }
 
     pub fn more_to_load(&self) -> bool {
@@ -357,6 +394,8 @@ impl PriceCheck {
         };
         let e = self.estimate(market);
         let item = &self.item;
+        let bulk_value =
+            self.bulk.as_ref().filter(|_| self.only_ninja(market)).and_then(|b| market.to_exalted(1.0, &b.id));
         Some(PriceRecord {
             name: if item.name.is_empty() { item.base.clone() } else { item.name.clone() },
             base: item.base.clone(),
@@ -364,7 +403,7 @@ impl PriceCheck {
             item_class: item.item_class.clone(),
             item_level: item.item_level,
             league: self.league.clone(),
-            value: e.map(|e| e.value),
+            value: e.map(|e| e.value).or(bulk_value),
             low: e.map(|e| e.low),
             high: e.map(|e| e.high),
             div_rate: market.divine_value("exalted").filter(|v| *v > 0.0).map(|v| 1.0 / v),
@@ -378,6 +417,27 @@ impl PriceCheck {
             stack: stack_size(item),
             ..Default::default()
         })
+    }
+}
+
+impl PriceCheck {
+    /// The build's lines came after the first search: offered when they'd change it and the player hasn't yet.
+    fn offer_build_lines(&mut self, picks: Vec<(usize, bool)>) {
+        let Some(q) = self.query.as_ref().filter(|_| !self.dirty) else { return };
+        let mut with = q.clone();
+        let on = |q: &PriceQuery| q.filters.iter().map(|f| f.enabled).collect::<Vec<_>>();
+        if with.pick_for_build(&picks) && on(&with) != on(q) {
+            self.late_picks = picks;
+            self.build_pick = BuildPick::Ready;
+        }
+    }
+
+    /// The lines changed: the build's offer counted the old ones.
+    fn forget_build_lines(&mut self) {
+        self.late_picks.clear();
+        if self.build_pick == BuildPick::Ready {
+            self.build_pick = BuildPick::Usual;
+        }
     }
 }
 
@@ -530,19 +590,39 @@ impl Pover {
         }
         self.market.data_load = Load::Loading;
         let (net, dir) = (self.market.net.clone(), self.market.dir.clone());
-        let (tx, rx) = oneshot::channel();
+        let (tx, mut rx) = mpsc::unbounded();
         thread::spawn(move || {
-            let _ = tx.send(net::load_reference(&net, &dir, refresh));
+            if refresh {
+                let _ = tx.unbounded_send((net::load_reference(&net, &dir, Want::New), true));
+                return;
+            }
+            // Yesterday's lists are used while today's download (the site's limits make that ten seconds).
+            if let Ok(r) = net::load_reference(&net, &dir, Want::OnDisk) {
+                let fresh = net::reference_fresh(&dir);
+                let _ = tx.unbounded_send((Ok(r), fresh));
+                if fresh {
+                    return;
+                }
+            }
+            let _ = tx.unbounded_send((net::load_reference(&net, &dir, Want::Fresh), true));
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.await.unwrap_or_else(|_| Err(tr!("loading stopped").into()));
-            let _ = this.update(cx, |s, cx| s.on_reference(result, cx));
+            let mut done = false;
+            while let Some((result, last)) = rx.next().await {
+                done |= last;
+                let _ = this.update(cx, |s, cx| s.on_reference(result, last, cx));
+            }
+            if !done {
+                let stopped = Err(tr!("loading stopped").into());
+                let _ = this.update(cx, |s, cx| s.on_reference(stopped, true, cx));
+            }
         })
         .detach();
         cx.notify();
     }
 
-    fn on_reference(&mut self, result: Result<Reference, String>, cx: &mut Context<Self>) {
+    /// The trade site's lists came in. `last`: no newer ones are on their way.
+    fn on_reference(&mut self, result: Result<Reference, String>, last: bool, cx: &mut Context<Self>) {
         match result {
             Ok(r) => {
                 self.market.data_fetched = Some(r.fetched);
@@ -550,7 +630,7 @@ impl Pover {
                 if !r.ninja_leagues.is_empty() {
                     self.market.ninja_leagues = r.ninja_leagues;
                 }
-                self.market.data_load = Load::Idle;
+                self.market.data_load = if last { Load::Idle } else { Load::Loading };
                 // The site is back: the Portuguese lists that could not load are tried again.
                 if matches!(self.market.pt_load, Load::Failed(_)) {
                     self.market.pt_load = Load::Idle;
@@ -560,21 +640,28 @@ impl Pover {
                 if self.market.tablets_wanted {
                     self.ensure_tablet_prices(cx);
                 }
-                if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) && self.prepare_price(cx) {
-                    self.price_start(cx);
-                }
-            }
-            Err(err) => {
-                log::warn!("trade data: {err}");
-                let waiting = self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting);
-                if waiting && self.market.data.is_some() {
-                    // Loading it again failed: search with the data at hand.
-                    self.market.data_load = Load::Idle;
+                if self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting) {
                     if self.prepare_price(cx) {
                         self.price_start(cx);
                     }
                 } else {
-                    if let Some(p) = &mut self.price {
+                    self.price_newly_known(cx);
+                }
+                // The usual currencies' pictures, ready before the first price shows them.
+                let usual = ["Exalted Orb", "Divine Orb", "Chaos Orb"].map(|n| Picture::Currency(n.into()));
+                self.small_pictures(&usual, cx);
+            }
+            Err(err) => {
+                log::warn!("trade data: {err}");
+                let waiting = self.price.as_ref().is_some_and(|p| p.phase == Phase::Waiting);
+                if self.market.data.is_some() {
+                    // Loading it again failed: the data at hand will do.
+                    self.market.data_load = Load::Idle;
+                    if waiting && self.prepare_price(cx) {
+                        self.price_start(cx);
+                    }
+                } else {
+                    if let Some(p) = self.price.as_mut().filter(|_| waiting) {
                         p.phase = Phase::Failed(tr!("Could not load the trade site's data: {}", err));
                     }
                     self.market.data_load = Load::Failed(err);
@@ -592,26 +679,36 @@ impl Pover {
         }
         self.market.pt_load = Load::Loading;
         let (net, dir) = (self.market.net.clone(), self.market.dir.clone());
-        let (tx, rx) = oneshot::channel();
+        let (tx, mut rx) = mpsc::unbounded();
         thread::spawn(move || {
-            let _ = tx.send(net::load_pt(&net, &dir));
+            // As for the trade site's lists: yesterday's while today's download.
+            if let Ok(d) = net::load_pt(&net, &dir, Want::OnDisk) {
+                let _ = tx.unbounded_send(Ok(d));
+                if net::pt_fresh(&dir) {
+                    return;
+                }
+            }
+            let _ = tx.unbounded_send(net::load_pt(&net, &dir, Want::Fresh));
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.await.unwrap_or_else(|_| Err("loading stopped".into()));
-            let _ = this.update(cx, |s, cx| {
-                match result {
-                    Ok(d) => {
-                        s.market.pt = Some(Arc::new(d));
-                        s.market.pt_load = Load::Idle;
+            while let Some(result) = rx.next().await {
+                let _ = this.update(cx, |s, cx| {
+                    match result {
+                        Ok(d) => {
+                            s.market.pt = Some(Arc::new(d));
+                            s.market.pt_load = Load::Idle;
+                        }
+                        // Yesterday's lists are in: they stay.
+                        Err(err) if s.market.pt.is_some() => log::warn!("portuguese item text: {err}"),
+                        Err(err) => {
+                            // Labels and names are still read; the modifier lines stay in Portuguese.
+                            log::warn!("portuguese item text: {err}");
+                            s.market.pt_load = Load::Failed(err);
+                        }
                     }
-                    Err(err) => {
-                        // Labels and names are still read; the modifier lines stay in Portuguese.
-                        log::warn!("portuguese item text: {err}");
-                        s.market.pt_load = Load::Failed(err);
-                    }
-                }
-                s.read_pending_pt_copy(cx);
-            });
+                    s.read_pending_pt_copy(cx);
+                });
+            }
         })
         .detach();
     }
@@ -623,7 +720,7 @@ impl Pover {
             return raw.to_string();
         }
         if self.market.pt.is_none() {
-            match net::load_pt(&self.market.net, &self.market.dir) {
+            match net::load_pt(&self.market.net, &self.market.dir, Want::Fresh) {
                 Ok(d) => self.market.pt = Some(Arc::new(d)),
                 Err(err) => log::warn!("demo: {err}"),
             }
@@ -649,12 +746,17 @@ impl Pover {
     // ---------------------------------------------------------------- price check
 
     /// Price check hotkey: ONE Ctrl+Alt+C so the game copies the item; the clipboard watch opens the check.
-    pub fn price_hotkey(&mut self, locked: bool) {
+    pub fn price_hotkey(&mut self, locked: bool, cx: &mut Context<Self>) {
         if !self.game.raw_focused || !self.config.trade.enabled {
             return;
         }
         self.pending_price = Some((locked, Instant::now()));
         self.send_copy_keys();
+        // Its window opens while the game copies, if it was closed (unused for a while).
+        if let Some(slot) = &self.windows.price {
+            slot.prepare(cx);
+        }
+        self.watch_copy(cx);
     }
 
     /// A price check hotkey waits for the game's copy.
@@ -689,7 +791,12 @@ impl Pover {
         self.close_menu();
         let cursor = native::cursor();
         let placement = Placement::Beside { x: cursor.0, y: cursor.1, gap: 28 };
+        let last_check = self.last_check_of(&item);
         self.price = Some(PriceCheck {
+            late_picks: Vec::new(),
+            last_check,
+            ticket: Ticket::default(),
+            asked: Instant::now(),
             item,
             opened: Instant::now(),
             build_pick: BuildPick::Usual,
@@ -745,34 +852,110 @@ impl Pover {
             return;
         };
         let Some(p) = self.price.as_mut() else { return };
-        p.build_pick = BuildPick::Asking;
         let opened = p.opened;
+        let wait = if client.is_up() { BUILD_PICK_WAIT } else { Duration::ZERO };
+        if wait.is_zero() {
+            self.price_search(cx);
+        } else {
+            p.build_pick = BuildPick::Asking;
+        }
         cx.notify();
-        let timer = cx.background_executor().timer(BUILD_PICK_WAIT);
         cx.spawn(async move |this, cx| {
-            let ask = std::pin::pin!(client.get::<pob::LineGains>(request));
-            let answer = match futures::future::select(ask, std::pin::pin!(timer)).await {
-                futures::future::Either::Left((answer, _)) => answer,
-                futures::future::Either::Right(_) => Err("Path of Building took too long".to_string()),
+            let started = Instant::now();
+            let mut ask = std::pin::pin!(client.get::<pob::LineGains>(request));
+            let mut in_time = None;
+            if !wait.is_zero() {
+                let timer = std::pin::pin!(cx.background_executor().timer(wait));
+                match futures::future::select(ask.as_mut(), timer).await {
+                    futures::future::Either::Left((answer, _)) => in_time = Some(answer),
+                    futures::future::Either::Right(_) => {
+                        let _ = this.update(cx, |s, cx| {
+                            if let Some(p) = s.price.as_mut().filter(|p| p.opened == opened) {
+                                p.build_pick = BuildPick::Usual;
+                                s.price_search(cx);
+                            }
+                        });
+                    }
+                }
+            }
+            let late = in_time.is_none();
+            let answer = match in_time {
+                Some(answer) => answer,
+                None => ask.await,
             };
+            let took = started.elapsed().as_millis();
             let _ = this.update(cx, |s, cx| {
                 let Some(p) = s.price.as_mut().filter(|p| p.opened == opened) else { return };
-                p.build_pick = BuildPick::Usual;
-                match answer {
-                    Ok(gains) => {
-                        let picks: Vec<(usize, bool)> = lines.into_iter().zip(gains.matter()).collect();
-                        if let Some(q) = p.query.as_mut()
-                            && q.pick_for_build(&picks)
-                        {
-                            p.build_pick = BuildPick::Picked;
-                        }
+                let picks: Vec<(usize, bool)> = match answer {
+                    Ok(gains) => lines.into_iter().zip(gains.matter()).collect(),
+                    Err(e) => {
+                        log::info!("price check: the build's lines not weighed: {e}");
+                        Vec::new()
                     }
-                    Err(e) => log::info!("price check: the build's lines not weighed: {e}"),
+                };
+                log::info!("price check: the build's lines weighed in {took} ms{}", if late { " (late)" } else { "" });
+                if late {
+                    p.offer_build_lines(picks);
+                    cx.notify();
+                    return;
+                }
+                p.build_pick = BuildPick::Usual;
+                if p.query.as_mut().is_some_and(|q| q.pick_for_build(&picks)) {
+                    p.build_pick = BuildPick::Picked;
                 }
                 s.price_search(cx);
             });
         })
         .detach();
+    }
+
+    /// Searches again with the build's lines that came after the first search went out.
+    pub fn price_build_lines(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.price.as_mut() else { return };
+        let picks = std::mem::take(&mut p.late_picks);
+        p.build_pick = BuildPick::Usual;
+        if p.query.as_mut().is_some_and(|q| q.pick_for_build(&picks)) {
+            p.build_pick = BuildPick::Picked;
+            self.price_search(cx);
+        }
+        cx.notify();
+    }
+
+    /// The last check of the same item (a rare or unique), if it had a price.
+    fn last_check_of(&self, item: &ParsedItem) -> Option<PriceRecord> {
+        let now = PriceRecord {
+            name: item.name.clone(),
+            base: item.base.clone(),
+            rarity: item.rarity.clone(),
+            item_level: item.item_level,
+            league: self.league(),
+            ..Default::default()
+        };
+        self.price_log.iter().find(|r| r.value.is_some() && r.same_item(&now)).cloned()
+    }
+
+    /// New lists know lines of the open check the old ones didn't: its search is made again with them.
+    fn price_newly_known(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = self.market.data.clone() else { return };
+        let Some(p) = self.price.as_mut() else { return };
+        let Some(old) = p.query.as_ref().filter(|q| !q.unmatched.is_empty()) else { return };
+        let item = match &p.augments {
+            Some(a) if a.changed => augment::with_augments(&p.item, &a.picks),
+            _ => p.item.clone(),
+        };
+        let spread = p.spread as f64 / 100.0;
+        let mut query = trade::build_query(&item, &data, spread);
+        if query.unmatched.len() >= old.unmatched.len() {
+            return;
+        }
+        query.carry_over(old, spread);
+        p.query = Some(query);
+        p.forget_build_lines();
+        // The player is changing the search: it stays theirs to run.
+        if !p.dirty {
+            self.price_search(cx);
+        }
+        cx.notify();
     }
 
     /// What to ask Path of Building for the open check: rare or magic equipment, the setting on, and the build on
@@ -799,9 +982,10 @@ impl Pover {
         Some((self.pob.client.clone()?, request, index))
     }
 
-    /// Builds the open check's search. False while the trade data loads again: the item has lines the data
-    /// does not know (a new league's modifiers?) and the data is over an hour old. The search runs when it
-    /// arrives.
+    /// Builds the open check's search. False while there is no trade data yet; the search runs when it arrives.
+    ///
+    /// Lines the data does not know (a new league's modifiers?) load it again in the background, when it is over an
+    /// hour old: the search doesn't wait for it ([`Pover::price_newly_known`]).
     ///
     /// A lineage gem takes poe.ninja's price instead (false while those prices load; the check goes on when they
     /// arrive). Its search is still built, for the trade site link.
@@ -838,22 +1022,18 @@ impl Pover {
             self.ensure_bulk_ninja(cx);
         } else {
             let query = trade::build_query(&p.item, &data, p.spread as f64 / 100.0);
-            if !query.unmatched.is_empty() && stale && !p.refreshed {
-                log::info!(
-                    "price check: {} lines the trade data does not know, loading it again",
-                    query.unmatched.len()
-                );
-                p.refreshed = true;
-                p.phase = Phase::Waiting;
-                self.ensure_trade_data(true, cx);
-                return false;
-            }
+            let unknown = query.unmatched.len();
             if p.item.sockets > 0 && !augment::choices(&p.item.item_class).is_empty() {
                 let found = augment::guess(&p.item);
                 let picks = found.clone().unwrap_or_else(|| vec![None; p.item.sockets as usize]);
                 p.augments = Some(AugmentEdit { found, picks, changed: false, open: None });
             }
             p.query = Some(query);
+            if unknown > 0 && stale && !p.refreshed {
+                log::info!("price check: {unknown} lines the trade data does not know, loading it again meanwhile");
+                p.refreshed = true;
+                self.ensure_trade_data(true, cx);
+            }
         }
         true
     }
@@ -893,11 +1073,15 @@ impl Pover {
         }
         p.query = Some(query);
         p.dirty = true;
+        p.forget_build_lines();
         cx.notify();
     }
 
     pub fn close_price(&mut self) {
         self.price = None;
+        if let Some(slot) = &self.windows.price_side {
+            slot.hide();
+        }
         if let Some(slot) = &self.windows.price {
             slot.hide();
         }
@@ -917,8 +1101,12 @@ impl Pover {
         let league = self.league();
         let private = self.private_league();
         let Some(p) = self.price.as_mut() else { return };
-        p.generation += 1;
-        let generation = p.generation;
+        self.market.generation += 1;
+        let generation = self.market.generation;
+        p.generation = generation;
+        // Gives up the search before, if it still waits its turn.
+        p.ticket = Ticket::default();
+        p.asked = Instant::now();
         p.dirty = false;
         p.result = None;
         p.offers = None;
@@ -939,10 +1127,16 @@ impl Pover {
             cx.notify();
             return;
         }
+        if p.bulk.is_some() && self.market.exchange_login {
+            p.phase = Phase::Done;
+            self.record_price();
+            cx.notify();
+            return;
+        }
         if let Some(bulk) = &p.bulk {
             p.phase = Phase::Searching;
             let body = trade::exchange_body(&bulk.id, &[p.pay.as_str()], p.status).to_string();
-            let rx = self.market.net.request(Api::Exchange, trade::exchange_api(&league), Some(body));
+            let rx = self.market.net.request_for(&p.ticket, Api::Exchange, trade::exchange_api(&league), Some(body));
             cx.spawn(async move |this, cx| {
                 let answer = dropped(rx.await);
                 let _ = this.update(cx, |s, cx| s.on_exchange(generation, answer, cx));
@@ -958,21 +1152,21 @@ impl Pover {
         p.phase = Phase::Searching;
         let body = q.search_body(p.listing_filter()).to_string();
         let key = format!("{league}\n{body}");
-        if let Some((at, cached)) = self.market.searches.get(&key)
-            && at.elapsed() < SEARCH_CACHE
-        {
-            let cached = cached.clone();
+        if let Some(c) = self.market.searches.get(&key).filter(|c| c.at.elapsed() < SEARCH_CACHE) {
+            p.listings = c.listings.clone();
+            let cached = c.result.clone();
             self.on_search_result(generation, Ok(cached), cx);
             return;
         }
-        let rx = self.market.net.request(Api::Search, trade::search_api(&league), Some(body));
+        let rx = self.market.net.request_for(&p.ticket, Api::Search, trade::search_api(&league), Some(body));
         cx.spawn(async move |this, cx| {
             let answer = dropped(rx.await);
             let _ = this.update(cx, |s, cx| {
                 let parsed = answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_search(&t));
                 if let Ok(r) = &parsed {
-                    s.market.searches.retain(|_, (at, _)| at.elapsed() < SEARCH_CACHE);
-                    s.market.searches.insert(key, (Instant::now(), r.clone()));
+                    s.market.searches.retain(|_, c| c.at.elapsed() < SEARCH_CACHE);
+                    let found = CachedSearch { at: Instant::now(), result: r.clone(), listings: Vec::new() };
+                    s.market.searches.insert(key, found);
                 }
                 s.on_search_result(generation, parsed, cx);
             });
@@ -1000,7 +1194,8 @@ impl Pover {
                 }
             }
             Ok(r) => {
-                let empty = r.ids.is_empty();
+                // Nothing to read: none listed, or the listings are still known from the same search.
+                let empty = r.ids.is_empty() || !p.listings.is_empty();
                 p.result = Some(r);
                 if empty {
                     p.phase = Phase::Done;
@@ -1025,7 +1220,7 @@ impl Pover {
         }
         p.loading_more = true;
         let generation = p.generation;
-        let rx = self.market.net.request(Api::Fetch, trade::fetch_api(&ids, &r.id), None);
+        let rx = self.market.net.request_for(&p.ticket, Api::Fetch, trade::fetch_api(&ids, &r.id), None);
         cx.spawn(async move |this, cx| {
             let answer = dropped(rx.await);
             let _ = this.update(cx, |s, cx| s.on_fetch(generation, answer, cx));
@@ -1055,8 +1250,21 @@ impl Pover {
                         || (!me.is_empty() && l.character.as_deref().map(str::to_lowercase) == Some(me.clone()));
                 }
                 let Some(p) = self.price.as_mut() else { return };
+                let first = p.listings.is_empty();
                 p.listings.extend(list);
                 p.phase = Phase::Done;
+                if first {
+                    log::info!("price check: listings in {} ms", p.asked.elapsed().as_millis());
+                }
+                if let Some(r) = &p.result
+                    && let Some(c) = self.market.searches.values_mut().find(|c| c.result.id == r.id)
+                {
+                    c.listings = p.listings.clone();
+                }
+                // The listing under the mouse shows beside the window: that window opens ahead, hidden.
+                if let Some(slot) = &self.windows.price_side {
+                    slot.prepare(cx);
+                }
                 self.record_price();
             }
             Err(err) if p.listings.is_empty() => p.phase = Phase::Failed(err),
@@ -1074,6 +1282,15 @@ impl Pover {
 
     fn on_exchange(&mut self, generation: u64, answer: Answer, cx: &mut Context<Self>) {
         let Some(p) = self.price.as_mut().filter(|p| p.generation == generation) else { return };
+        // Since the end of 2026 the site lists bulk offers only to players logged in, which Pover never is.
+        if let Err(NetError::Status(401 | 403, _)) = &answer {
+            log::info!("price check: the exchange needs an account now; poe.ninja's prices instead");
+            p.phase = Phase::Done;
+            self.market.exchange_login = true;
+            self.record_price();
+            cx.notify();
+            return;
+        }
         match answer.map_err(|e| e.to_string()).and_then(|t| trade::parse_exchange(&t)) {
             Ok(r) => {
                 p.offers = Some(r);
@@ -1113,7 +1330,14 @@ impl Pover {
         if self.demo {
             return false;
         }
-        let hovered = self.windows.price.as_ref().and_then(Slot::rect).is_some_and(|r| r.contains(cursor.0, cursor.1));
+        let over = |slot: &Option<Slot>, margin: i32| {
+            slot.as_ref().and_then(Slot::rect).is_some_and(|r| {
+                let (x, y) = (r.x - margin, r.y - margin);
+                native::Rect { x, y, w: r.w + 2 * margin, h: r.h + 2 * margin }.contains(cursor.0, cursor.1)
+            })
+        };
+        // The gap between the two windows counts as the side one.
+        let hovered = over(&self.windows.price, 0) || over(&self.windows.price_side, SIDE_GAP + 2);
         let (dx, dy) = (cursor.0 - p.cursor.0, cursor.1 - p.cursor.1);
         let moved = dx * dx + dy * dy > PRICE_MOVE_CLOSE * PRICE_MOVE_CLOSE;
         if !p.locked && !hovered && (moved || !self.game.focused) {
@@ -1135,6 +1359,33 @@ impl Pover {
         } else {
             slot.hide();
         }
+        self.update_price_side(cx);
+    }
+
+    /// Shows the listing under the mouse (or the one clicked) in a window of its own beside the price check.
+    pub(crate) fn update_price_side(&mut self, cx: &mut Context<Self>) {
+        let Some(side) = self.windows.price_side.clone() else { return };
+        let listing = self.price.as_ref().and_then(PriceCheck::shown_listing).is_some();
+        let beside = self.windows.price.as_ref().and_then(Slot::rect).filter(|_| listing);
+        match beside {
+            Some(r) if self.game.focused || self.demo => side.show(Placement::SideOf(r), cx),
+            _ => side.hide(),
+        }
+    }
+
+    /// The mouse went on or off a listing, or one was clicked. Going from a row to the next leaves the first before
+    /// it enters the second: the side window waits a moment before it closes, so it doesn't blink.
+    pub(crate) fn price_listing_shown(&mut self, cx: &mut Context<Self>) {
+        if self.price.as_ref().and_then(PriceCheck::shown_listing).is_some() {
+            self.update_price_side(cx);
+        } else {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(60)).await;
+                let _ = this.update(cx, |s, cx| s.update_price_side(cx));
+            })
+            .detach();
+        }
+        cx.notify();
     }
 
     // ---------------------------------------------------------------- poe.ninja

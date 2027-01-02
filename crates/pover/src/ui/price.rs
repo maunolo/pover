@@ -1,8 +1,11 @@
 //! Price check overlay: the item laid out like the game's tooltip, where a click picks the lines to search for
-//! (no typing needed), and under it the estimate and the cheapest listings on the official trade site. Items
-//! sold in bulk show the best exchange offers instead.
+//! (no typing needed), and under it the estimate and the cheapest listings on the official trade site. The listing
+//! under the mouse shows whole in a window of its own beside it ([`PriceSide`]). Items sold in bulk show the best
+//! exchange offers instead.
 
+use std::collections::HashMap;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,12 +20,13 @@ use pover_core::augment;
 use pover_core::i18n::{self, Lang};
 use pover_core::item::{ModKind, ParsedItem};
 use pover_core::item_lang::{self, PtDicts};
-use pover_core::ninja::{self, value_label};
+use pover_core::ninja::{self, value_parts};
+use pover_core::price_log::money_parts;
 use pover_core::score::{LineScore, line_score};
 use pover_core::tr;
 use pover_core::trade::{
     Confidence, Filter, FilterGroup, LineType, ListedLine, ListedWithin, Listing, ListingStatus, PricedIn, Section,
-    SellerStatus, Target, age_label, currency_short, format_number,
+    SellerStatus, Target, age_label, age_text, currency_short, format_number,
 };
 
 use crate::images::Picture;
@@ -37,6 +41,8 @@ use crate::win32::focus;
 use crate::win32::window::{self as native, open_external};
 
 const WIDTH: f32 = 500.;
+/// The listing beside it.
+const SIDE_WIDTH: f32 = 440.;
 /// Left gutter (tier marks) and the min / max boxes of a line.
 const GUTTER: f32 = 30.;
 const BOX: f32 = 46.;
@@ -212,6 +218,62 @@ impl PricePopup {
 
 type TypeBound = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 
+/// The pictures of the currencies a check's prices are in, by their trade site ids.
+#[derive(Default)]
+struct Coins(HashMap<String, (String, Option<PathBuf>)>);
+
+impl Coins {
+    /// The usual currencies, and those of the open check's prices.
+    fn of_check(s: &mut Pover, cx: &mut Context<Pover>) -> Self {
+        let mut ids: Vec<String> = ["exalted", "divine", "chaos"].map(String::from).to_vec();
+        if let Some(p) = &s.price {
+            ids.extend(p.listings.iter().filter_map(|l| Some(l.price.as_ref()?.currency.clone())));
+            ids.extend(p.offers.iter().flat_map(|r| r.offers.iter().map(|o| o.pay_currency.clone())));
+        }
+        ids.sort();
+        ids.dedup();
+        let Some(data) = s.market.data.clone() else { return Self::default() };
+        let named: Vec<(String, String)> = ids
+            .into_iter()
+            .filter_map(|id| data.exchange.iter().find(|e| e.id == id).map(|e| (id, e.text.clone())))
+            .collect();
+        let wanted: Vec<Picture> = named.iter().map(|(_, n)| Picture::Currency(n.clone())).collect();
+        let files = s.small_pictures(&wanted, cx);
+        Self(named.into_iter().zip(wanted).map(|((id, n), pic)| (id, (n, files.get(&pic).cloned()))).collect())
+    }
+
+    /// The currency's picture, or its short name ("ex") while there is none.
+    fn icon(&self, id: &str, size: f32) -> AnyElement {
+        let short = SharedString::from(currency_short(id).to_string());
+        match self.0.get(id).and_then(|(_, f)| f.clone()) {
+            Some(f) => gpui::img(f)
+                .size(px(size))
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .with_fallback(move || div().child(short.clone()).into_any_element())
+                .into_any_element(),
+            None => div().child(short).into_any_element(),
+        }
+    }
+
+    /// An amount and its currency's picture, in the text style around it.
+    fn money(&self, amount: impl Into<SharedString>, id: &str, size: f32) -> Div {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px((size / 5.).round()))
+            .child(amount.into())
+            .child(self.icon(id, size))
+    }
+
+    /// The currency's name, for a tooltip: none for the ones every price is in.
+    fn rare_name(&self, id: &str) -> Option<String> {
+        let (name, _) = self.0.get(id).filter(|_| !matches!(id, "exalted" | "divine" | "chaos"))?;
+        Some(name.clone())
+    }
+}
+
 /// What the item's lines need besides the check.
 struct LineCtx {
     st: Entity<Pover>,
@@ -233,8 +295,10 @@ struct LineCtx {
     aug_filter: Option<AnyElement>,
     aug_query: String,
     start_aug_filter: Rc<dyn Fn(&mut Window, &mut App)>,
-    /// The Vaal Orb's picture, for the corrupted filter (once on disk).
-    vaal_pic: Option<std::path::PathBuf>,
+    /// The Vaal and Fracturing Orbs' pictures, for the corrupted and fractured filters (once on disk).
+    vaal_pic: Option<PathBuf>,
+    fracture_pic: Option<PathBuf>,
+    coins: Coins,
     /// The DPS and defences are searched at 20% quality: their lines say so in a tag.
     at_quality20: bool,
 }
@@ -252,19 +316,6 @@ fn edit_and_search(state: &Entity<Pover>, f: impl Fn(&mut PriceCheck) + 'static)
         state.update(cx, |s, cx| {
             s.price_edit(cx, |p| f(p));
             s.price_search(cx);
-        })
-    })
-}
-
-/// Click handler that changes only what the window shows (the search is still the one listed).
-fn view(state: &Entity<Pover>, f: impl Fn(&mut PriceCheck) + 'static) -> OnClick {
-    let state = state.clone();
-    Box::new(move |_, _, cx| {
-        state.update(cx, |s, cx| {
-            if let Some(p) = &mut s.price {
-                f(p);
-            }
-            cx.notify();
         })
     })
 }
@@ -338,7 +389,12 @@ fn status_dot(status: SellerStatus) -> Div {
 }
 
 fn small(text: impl Into<SharedString>, color: u32) -> Div {
-    div().text_size(px(11.)).text_color(rgb(color)).child(text.into())
+    small_row(color).child(text.into())
+}
+
+/// A box in the same style, for a price or pieces side by side.
+fn small_row(color: u32) -> Div {
+    div().text_size(px(11.)).text_color(rgb(color))
 }
 
 /// The option after `current` in `all`, back to the first after the last.
@@ -626,19 +682,24 @@ fn head(p: &PriceCheck, game: Option<&PtDicts>, st: &Entity<Pover>) -> AnyElemen
 }
 
 /// Under the item: Path of Building weighing the lines, or the lines it picked.
-fn build_note(p: &PriceCheck) -> Option<Div> {
+fn build_note(p: &PriceCheck, st: &Entity<Pover>) -> Option<Div> {
     let note =
         |text: &'static str, color: u32| Some(div().py(px(3.)).flex().justify_center().child(small(text, color)));
     match p.build_pick {
-        BuildPick::Asking => {
-            return note(tr!("Path of Building is weighing the lines for your build…"), theme::muted());
-        }
-        BuildPick::Picked => {
-            return note(tr!("⚔ Started with the lines your build uses (Path of Building)"), theme::accent());
-        }
-        BuildPick::Usual => {}
+        BuildPick::Asking => note(tr!("Path of Building is weighing the lines for your build…"), theme::muted()),
+        BuildPick::Picked => note(tr!("⚔ Started with the lines your build uses (Path of Building)"), theme::accent()),
+        BuildPick::Ready => Some(
+            div().py(px(3.)).flex().justify_center().child(
+                link(
+                    "pc-build-lines",
+                    tr!("⚔ Search with the lines your build uses (Path of Building)"),
+                    act(st, |s, cx| s.price_build_lines(cx)),
+                )
+                .text_size(px(11.)),
+            ),
+        ),
+        BuildPick::Usual => None,
     }
-    None
 }
 
 /// Rare and magic equipment, no build set, the setting on: a small "Use my build" chip in the Filters row (not a
@@ -1053,7 +1114,7 @@ fn item_line(i: usize, f: &Filter, lc: &mut LineCtx, score: Option<Option<LineSc
                 .child(
                     div()
                         .min_w(px(0.))
-                        .truncate()
+                        .max_w_full()
                         .text_size(px(12.5))
                         .line_height(px(17.))
                         .text_color(rgb(text_color))
@@ -1259,11 +1320,14 @@ fn quiet_cell(i: usize, f: &Filter, lc: &LineCtx) -> Stateful<Div> {
 
 // ---------------------------------------------------------------- a listed item
 
+/// The game's colour for a fractured modifier.
+const FRACTURED: u32 = 0xdcc48e;
+
 /// Text color of a listed item's line.
 fn listed_color(l: &ListedLine) -> u32 {
     match (l.origin, l.kind) {
         (Some("crafted"), _) => 0xc3ccff,
-        (Some("fractured"), _) => 0xdcc48e,
+        (Some("fractured"), _) => FRACTURED,
         (_, ModKind::Desecrated) => 0xb9a5f7,
         (_, ModKind::Implicit | ModKind::Rune | ModKind::Enchant) => 0x9fd3e6,
         (_, ModKind::Unique) => 0xe5803c,
@@ -1271,9 +1335,9 @@ fn listed_color(l: &ListedLine) -> u32 {
     }
 }
 
-/// A listed item as its tooltip shows it, shown over the item while the mouse is on its listing (or pinned by a
-/// click).
-fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
+/// A listed item whole, as its tooltip shows it, beside the price check while the mouse is on its listing (or pinned
+/// by a click).
+fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>, coins: &Coins) -> Div {
     let it = &l.item;
     // A Portuguese client: the listed item as it would show it.
     let named = |en: &str| game.and_then(|d| d.pt_name(en)).unwrap_or(en).to_string();
@@ -1396,7 +1460,13 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
                             .flex_wrap()
                             .items_center()
                             .gap(px(5.))
-                            .child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None)))
+                            // Long ones go on to the next line: nothing of a listing is cut.
+                            .child(
+                                div()
+                                    .min_w(px(0.))
+                                    .max_w_full()
+                                    .child(game.map_or_else(|| t.to_string(), |d| d.pt_stat(t, None))),
+                            )
                             .when(n == 0, |d| d.children(line.origin.map(|o| tag(o, listed_color(line)))))
                     })),
             )
@@ -1434,27 +1504,23 @@ fn listed_preview(l: &Listing, pinned: bool, game: Option<&PtDicts>) -> Div {
 
     // Who sells it.
     let who = l.character.clone().unwrap_or_else(|| l.seller.clone());
-    let price = l
-        .price
-        .as_ref()
-        .map(|pr| format!("{} {}", format_number(pr.amount), currency_short(&pr.currency)))
-        .unwrap_or_else(|| tr!("no price").into());
+    let price = small_row(theme::gold()).font_family(theme::FONT_MONO).font_weight(FontWeight::SEMIBOLD);
+    let price = match &l.price {
+        Some(pr) => price.child(coins.money(format_number(pr.amount), &pr.currency, 15.)),
+        None => price.child(tr!("no price")),
+    };
     let mut foot = div()
         .flex()
         .items_center()
         .gap(px(6.))
         .px(px(10.))
         .py(px(5.))
-        .child(small(price, theme::gold()).font_family(theme::FONT_MONO))
+        .child(price)
         // The gold the game also takes to buy it, beside the price it adds to (not by the close hint).
         .when_some(l.fee, |d, fee| {
             d.child(
                 small(tr!("+ {} gold to buy", pover_core::trade::format_amount(fee as f64)), theme::muted())
-                    .flex_none()
-                    .id("pc-fee")
-                    .tooltip(crate::ui::widgets::tip(vec![
-                        tr!("The game's gold fee for buying this listing, paid on top of the price.").into(),
-                    ])),
+                    .flex_none(),
             )
         })
         .child(status_dot(l.status))
@@ -1812,7 +1878,7 @@ fn others_listed(total: u32, own: usize) -> u32 {
 }
 
 /// The estimate from the listings, the Search button and the trade site link.
-fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
+fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>, coins: &Coins) -> Div {
     let changed = p.dirty && p.phase != Phase::Searching;
     let mut label = if p.phase == Phase::Searching {
         tr!("Searching…")
@@ -1821,13 +1887,8 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     } else {
         tr!("Estimated value")
     };
-    let big = |text: String, color: u32| {
-        div()
-            .font_family(theme::FONT_MONO)
-            .text_size(px(20.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(color))
-            .child(text)
+    let big = |color: u32| {
+        div().font_family(theme::FONT_MONO).text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(color))
     };
     let mut value = None;
     let mut sub: Vec<Div> = Vec::new();
@@ -1842,21 +1903,23 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         if let Some(e) = p.estimate(market) {
             // Exalted orbs per divine orb.
             let div_rate = market.divine_value("exalted").map(|v| 1.0 / v);
-            let money = |ex: f64| match div_rate {
-                Some(rate) if ex >= rate => format!("{} div", format_number(ex / rate)),
-                _ => format!("{} ex", format_number(ex)),
+            let money = |ex: f64, sign: &str, size: f32| {
+                let (amount, id) = money_parts(ex, div_rate);
+                coins.money(format!("{sign}{amount}"), id, size)
             };
             // Changed filters: the old estimate stays, struck through, until the search is made again.
             value = Some(
-                big(format!("≈ {}", money(e.value)), if changed { theme::faint() } else { theme::gold() })
-                    .when(changed, |d| d.line_through()),
+                big(if changed { theme::faint() } else { theme::gold() })
+                    .when(changed, |d| d.line_through().opacity(0.6))
+                    .child(money(e.value, "≈ ", 24.)),
             );
             let color = match e.confidence {
                 Confidence::High => theme::good(),
                 Confidence::Medium | Confidence::Low => theme::warn(),
             };
             if e.high > e.low {
-                sub.push(small(format!("{} – {}", money(e.low), money(e.high)), theme::muted()));
+                let range = small_row(theme::muted()).flex().items_center().gap(px(4.));
+                sub.push(range.child(money(e.low, "", 14.)).child("–").child(money(e.high, "", 14.)));
             }
             sub.push(small(e.confidence.label(), color));
             sub.push(small(listed, theme::muted()));
@@ -1864,7 +1927,7 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             if !changed {
                 label = tr!("Nothing listed");
             }
-            value = Some(big("—".into(), theme::faint()));
+            value = Some(big(theme::faint()).child("—"));
             let lines = p.query.as_ref().map_or(0, |q| q.filters.iter().filter(|f| f.enabled).count());
             // One click to ask again with lower minimums; then fewer lines is up to the player.
             match [5u32, 10, 20, 30].into_iter().find(|s| *s > p.spread) {
@@ -1884,12 +1947,22 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 _ => sub.push(small(tr!("Try fewer lines or lower numbers."), theme::warn())),
             }
         } else {
-            value = Some(big("—".into(), theme::faint()));
+            value = Some(big(theme::faint()).child("—"));
             sub.push(small(tr!("{}, none with a price", listed), theme::muted()));
         }
     } else if p.phase == Phase::Searching {
-        value = Some(big("…".into(), theme::faint()));
-        sub.push(small(tr!("Asking the trade site ({})", p.league), theme::muted()));
+        value = Some(big(theme::faint()).child("…"));
+        sub.push(match (crate::net::trade_wait(), &p.result) {
+            (Some(s), _) => small(tr!("Waiting for the trade site's search limit: {} s", s), theme::warn()),
+            (None, Some(r)) => small(
+                match others_listed(r.total, 0) {
+                    10_000.. => tr!("10000+ listed, reading the cheapest…").to_string(),
+                    n => tr!("{} listed, reading the cheapest…", n),
+                },
+                theme::muted(),
+            ),
+            (None, None) => small(tr!("Asking the trade site ({})", p.league), theme::muted()),
+        });
     } else if p.phase == Phase::Private {
         label = tr!("Private league");
         value = Some(
@@ -1899,6 +1972,17 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 .text_color(rgb(theme::text()))
                 .child(tr!("No estimate: private leagues are searched on the trade site")),
         );
+    }
+    // Something to go by until the listings are read, or when the site refused the search: what this same item was
+    // worth the last time.
+    if matches!(p.phase, Phase::Searching | Phase::Failed(_))
+        && let Some((r, v)) = p.last_check.as_ref().and_then(|r| Some((r, r.value?)))
+    {
+        label = tr!("Last check");
+        let (amount, id) = money_parts(v, r.div_rate);
+        value = Some(big(theme::muted()).child(coins.money(format!("≈ {amount}"), id, 24.)));
+        let ago = tr!("{} ago", age_text((now_ms().saturating_sub(r.at) / 1000) as i64));
+        sub.insert(0, small(ago, theme::text()));
     }
     let private = p.phase == Phase::Private;
     if p.phase == Phase::Done && own > 0 && !changed {
@@ -1974,7 +2058,7 @@ fn estimate_panel(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 /// the accent when set to other than the default.
 fn tool_chip(
     id: impl Into<ElementId>,
-    label: String,
+    label: impl IntoElement,
     active: bool,
     tip: Vec<SharedString>,
     on_click: OnClick,
@@ -2100,15 +2184,69 @@ fn rarity_toggle(q: &pover_core::trade::PriceQuery, item_unique: bool, st: &Enti
 
 /// The corrupted filter as the Vaal Orb: grey for any, ringed red for only corrupted, struck through for only
 /// items that aren't.
-fn corrupted_toggle(state: Option<bool>, pic: Option<std::path::PathBuf>, st: &Entity<Pover>) -> Stateful<Div> {
+fn corrupted_toggle(state: Option<bool>, pic: Option<PathBuf>, st: &Entity<Pover>) -> Stateful<Div> {
+    let words: [SharedString; 3] = match state {
+        None => [
+            tr!("Corrupted: any").into(),
+            tr!("Corrupted or not: both are searched").into(),
+            tr!("Click: only corrupted").into(),
+        ],
+        Some(true) => {
+            [tr!("Corrupted").into(), tr!("Only corrupted items").into(), tr!("Click: only not corrupted").into()]
+        }
+        Some(false) => {
+            [tr!("Not corrupted").into(), tr!("Only items that aren't corrupted").into(), tr!("Click: both").into()]
+        }
+    };
+    let click = edit(st, |p| {
+        if let Some(q) = &mut p.query {
+            q.next_corrupted();
+        }
+    });
+    orb_toggle("pc-corr", state, pic, "V", theme::danger(), words, click)
+}
+
+/// The fractured filter, the same way, as the Fracturing Orb.
+fn fractured_toggle(state: Option<bool>, pic: Option<PathBuf>, st: &Entity<Pover>) -> Stateful<Div> {
+    let words: [SharedString; 3] = match state {
+        None => [
+            tr!("Fractured: any").into(),
+            tr!("Fractured or not: both are searched").into(),
+            tr!("Click: only fractured").into(),
+        ],
+        Some(true) => [
+            tr!("Fractured").into(),
+            tr!("Only items with a fractured modifier").into(),
+            tr!("Click: only not fractured").into(),
+        ],
+        Some(false) => [
+            tr!("Not fractured").into(),
+            tr!("Only items without a fractured modifier").into(),
+            tr!("Click: both").into(),
+        ],
+    };
+    let click = edit(st, |p| {
+        if let Some(q) = &mut p.query {
+            q.next_fractured();
+        }
+    });
+    orb_toggle("pc-frac", state, pic, "F", FRACTURED, words, click)
+}
+
+/// A filter of three states shown as an orb: grey for any, ringed in `color` for only items that have it, struck
+/// through for only items that don't. `words`: the state in short, in full, and what a click does.
+fn orb_toggle(
+    id: &'static str,
+    state: Option<bool>,
+    pic: Option<PathBuf>,
+    letter: &'static str,
+    color: u32,
+    words: [SharedString; 3],
+    click: OnClick,
+) -> Stateful<Div> {
     let any = state.is_none();
-    let fallback = || {
-        div()
-            .text_size(px(11.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(theme::danger()))
-            .child("V")
-            .into_any_element()
+    let fallback = move || {
+        div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(letter).into_any_element()
     };
     let orb = match pic {
         Some(f) => gpui::img(f)
@@ -2134,32 +2272,9 @@ fn corrupted_toggle(state: Option<bool>, pic: Option<std::path::PathBuf>, st: &E
             )
         })
         .into_any_element();
-    let now: SharedString = match state {
-        None => tr!("Corrupted or not: both are searched").into(),
-        Some(true) => tr!("Only corrupted items").into(),
-        Some(false) => tr!("Only items that aren't corrupted").into(),
-    };
-    let then: SharedString = match state {
-        None => tr!("Click: only corrupted").into(),
-        Some(true) => tr!("Click: only not corrupted").into(),
-        Some(false) => tr!("Click: both").into(),
-    };
-    let ring = match state {
-        None => None,
-        Some(true) => Some(theme::danger()),
-        Some(false) => Some(theme::accent_dim()),
-    };
-    let click = edit(st, |p| {
-        if let Some(q) = &mut p.query {
-            q.next_corrupted();
-        }
-    });
-    let label: Option<SharedString> = match state {
-        None => Some(tr!("Corrupted: any").into()),
-        Some(true) => Some(tr!("Corrupted").into()),
-        Some(false) => Some(tr!("Not corrupted").into()),
-    };
-    icon_toggle("pc-corr", ring, icon, label, vec![now, then], Some(click))
+    let ring = state.map(|on| if on { color } else { theme::accent_dim() });
+    let [label, now, then] = words;
+    icon_toggle(id, ring, icon, Some(label), vec![now, then], Some(click))
 }
 
 fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut LineCtx) -> Div {
@@ -2173,13 +2288,13 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     };
 
     // ---- the estimate first: the answer the window is for, over the filters and the item
-    view = view.child(estimate_panel(p, market, st));
+    view = view.child(estimate_panel(p, market, st, &lc.coins));
     // A private league's reason is in the estimate card.
     view = view.children(phase_line(p, st, false).filter(|_| p.phase != Phase::Private));
 
     // ---- the search's options, all in view, in two rows that keep their place in every state: what the item is
-    // (rarity, corrupted, quality, its states; the build's chip at the end), then which listings count (sellers, age,
-    // currency). Outlined in the accent: set to other than the default.
+    // (rarity, corrupted, fractured, quality, its states), then which listings count (sellers, age, currency; the
+    // build's chip at the end). Outlined in the accent: set to other than the default.
     let row_label =
         |t: String| div().w(px(52.)).flex_none().text_size(px(11.)).text_color(rgb(theme::faint())).child(t);
     let mut bar = div().flex().flex_wrap().items_center().gap(px(4.)).child(row_label(tr!("Item").to_string()));
@@ -2189,6 +2304,9 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         bar = bar.child(rarity_toggle(q, item_unique, st));
     }
     bar = bar.child(corrupted_toggle(q.corrupted, lc.vaal_pic.clone(), st));
+    if q.can_be_fractured() {
+        bar = bar.child(fractured_toggle(q.fractured, lc.fracture_pic.clone(), st));
+    }
     let status_short = match p.status {
         ListingStatus::Securable => tr!("Instant"),
         ListingStatus::Available => tr!("Instant + online"),
@@ -2223,16 +2341,22 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
         ],
         edit(st, |p| p.listed = next(&ListedWithin::ALL, p.listed)),
     ));
-    let priced_short = match p.priced {
-        PricedIn::Any => tr!("Any currency"),
-        PricedIn::ExaltedOrDivine => tr!("ex/div"),
-        PricedIn::Exalted => tr!("ex only"),
-        PricedIn::Divine => tr!("div only"),
-        PricedIn::Chaos => tr!("chaos only"),
+    let priced_in: &[&str] = match p.priced {
+        PricedIn::Any => &[],
+        PricedIn::ExaltedOrDivine => &["exalted", "divine"],
+        PricedIn::Exalted => &["exalted"],
+        PricedIn::Divine => &["divine"],
+        PricedIn::Chaos => &["chaos"],
     };
+    let priced_short = div()
+        .flex()
+        .items_center()
+        .gap(px(3.))
+        .child(if priced_in.is_empty() { tr!("Any currency") } else { tr!("Priced in") })
+        .children(priced_in.iter().map(|id| lc.coins.icon(id, 16.)));
     sellers = sellers.child(tool_chip(
         "pc-priced",
-        priced_short.to_string(),
+        priced_short,
         p.priced != PricedIn::Any,
         vec![
             tr!("Priced in: {}", p.priced.label().to_lowercase()).into(),
@@ -2282,7 +2406,8 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
             }),
         ));
     }
-    bar = bar.child(div().flex_1()).children(lc.pob_chip.take());
+    // At the end of the second row: the first is full on a weapon or armour.
+    sellers = sellers.child(div().flex_1()).children(lc.pob_chip.take());
     view = view.child(div().flex().flex_col().gap(px(4.)).child(bar).child(sellers));
     view = view.children(lc.pob_panel.take());
 
@@ -2312,27 +2437,12 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
     // list's edge.
     let under_list = p.augments.as_ref().is_some_and(|a| a.open.is_some());
 
-    // ---- the item, or the listing under the mouse over it
-    // A pinned listing stays (the mouse on other rows doesn't swap it) and takes the item's place in the flow, so the
-    // window fits it; one under the mouse covers the item at its size, so the rows under the mouse never move.
-    let pinned = p.expanded.as_ref().is_some_and(|id| p.listings.iter().any(|l| &l.id == id));
-    let shown = if pinned { p.expanded.as_ref() } else { p.hovered.as_ref() }
-        .and_then(|id| p.listings.iter().find(|l| &l.id == id));
-    let preview = shown.map(|l| {
-        listed_preview(
-            l,
-            p.expanded.as_ref() == Some(&l.id),
-            (i18n::game_lang() == Lang::Pt).then(|| lc.game.as_deref().unwrap_or(PtDicts::offline())),
-        )
-    });
+    // ---- the item
     if !q.filters.is_empty() {
         let scores: Vec<Option<LineScore>> = q.filters.iter().map(|f| line_score(f, &p.item.item_class)).collect();
         let scored = scores.iter().any(Option::is_some);
-        // The column names are the item's: hidden while a listing covers it.
-        let covered = preview.is_some();
-        let column = |label: &'static str, w: f32| {
-            small(if covered { "" } else { label }, theme::muted()).w(px(w)).flex_none().flex().justify_center()
-        };
+        let column =
+            |label: &'static str, w: f32| small(label, theme::muted()).w(px(w)).flex_none().flex().justify_center();
         view = view
             .child(
                 div()
@@ -2346,32 +2456,14 @@ fn search_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, lc: &mut Lin
                     .child(column(tr!("min"), BOX))
                     .child(column(tr!("max"), BOX)),
             )
-            .child(match preview {
-                _ if under_list => div().opacity(0.08).child(tooltip(&q.filters, &scores, lc)),
-                Some(card) if pinned => div().child(card),
-                preview => div().relative().child(tooltip(&q.filters, &scores, lc)).when_some(preview, |d, card| {
-                    // Over the item, the same size, so the listings under it stay where they are.
-                    // Opaque to its bottom: nothing of the copied item (its totals) reads as the listing's.
-                    d.child(
-                        div()
-                            .id("pc-preview")
-                            .absolute()
-                            .inset_0()
-                            .overflow_y_scroll()
-                            .bg(rgb(theme::bg()))
-                            .child(card),
-                    )
-                }),
-            })
+            .child(div().when(under_list, |d| d.opacity(0.08)).child(tooltip(&q.filters, &scores, lc)))
             .children(lc.build_note.take());
-    } else if let Some(card) = preview {
-        view = view.child(card);
     }
 
     // ---- the listings
     if p.phase == Phase::Done && !p.listings.is_empty() {
         // Dimmed with the item while the augment list is open over them.
-        view = view.child(div().when(under_list, |d| d.opacity(0.08)).child(listings(p, market, st)));
+        view = view.child(div().when(under_list, |d| d.opacity(0.08)).child(listings(p, market, st, &lc.coins)));
     }
     view
 }
@@ -2382,16 +2474,16 @@ fn in_exalted(market: &Market, amount: f64, currency: &str) -> Option<f64> {
     Some(amount * market.divine_value(currency)? / ex)
 }
 
-/// "≈ 0.3 ex": a price in another currency, in exalted orbs (the estimate's unit), so the rows compare.
+/// "≈ 0.3" exalted orbs: a price in another currency in the estimate's unit, so the rows compare.
 fn exalted_hint(market: &Market, amount: f64, currency: &str) -> Option<String> {
     if currency == "exalted" {
         return None;
     }
     let ex = in_exalted(market, amount, currency)?;
-    Some(format!("≈ {} ex", format_number(if ex >= 10.0 { ex.round() } else { (ex * 10.0).round() / 10.0 })))
+    Some(format!("≈ {}", format_number(if ex >= 10.0 { ex.round() } else { (ex * 10.0).round() / 10.0 })))
 }
 
-fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
+fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>, coins: &Coins) -> Div {
     let now = (now_ms() / 1000) as i64;
     // Instant buyout only: every row is, so no row says it. Read from the rows shown (not the filter as it is
     // now): a filter changed since the search must not change how the last search's rows are laid out.
@@ -2417,12 +2509,19 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
     let rows = order.into_iter().map(|i| (i, &p.listings[i])).map(|(i, l)| {
         let open = p.expanded.as_deref() == Some(l.id.as_str());
         let id = l.id.clone();
-        let price = l
+        let price = match &l.price {
+            Some(pr) => coins.money(format_number(pr.amount), &pr.currency, 16.),
+            None => div().child(tr!("no price")),
+        };
+        let currency = l.price.as_ref().and_then(|pr| coins.rare_name(&pr.currency));
+        let price = price
+            .id(("pc-price", i))
+            .when_some(currency, |d, name| d.tooltip(crate::ui::widgets::tip(vec![name.into()])));
+        let ex = l
             .price
             .as_ref()
-            .map(|pr| format!("{} {}", format_number(pr.amount), currency_short(&pr.currency)))
-            .unwrap_or_else(|| tr!("no price").into());
-        let ex = l.price.as_ref().and_then(|pr| exalted_hint(market, pr.amount, &pr.currency));
+            .and_then(|pr| exalted_hint(market, pr.amount, &pr.currency))
+            .map(|t| coins.money(t, "exalted", 13.));
         let who = l.character.clone().unwrap_or_else(|| l.seller.clone());
         let own = l.own;
         let hover_st = st.clone();
@@ -2497,8 +2596,11 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         line = line.child(dim(div().w(px(64.)).flex_none().flex().justify_end().child(last)));
         line = line
             .when(open, |d| d.bg(rgba(theme::with_alpha(theme::accent(), 0.1))))
-            .on_click(view(st, move |p| {
-                p.expanded = if p.expanded.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+            .on_click(act(st, move |s, cx| {
+                if let Some(p) = &mut s.price {
+                    p.expanded = if p.expanded.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+                }
+                s.price_listing_shown(cx);
             }))
             .on_hover(move |hovered: &bool, _: &mut Window, cx: &mut App| {
                 let (hovered, id) = (*hovered, hover_id.clone());
@@ -2511,7 +2613,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     } else {
                         return;
                     }
-                    cx.notify();
+                    s.price_listing_shown(cx);
                 });
             });
         line
@@ -2589,7 +2691,7 @@ fn listings(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 const OFFER_ROW: f32 = 25.;
 const OFFER_ROWS: usize = 11;
 
-fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
+fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>, coins: &Coins) -> Div {
     let Some(bulk) = &p.bulk else { return div() };
     let mut view = div().flex().flex_col().gap(px(6.));
     let pays = [("exalted", "Exalted"), ("divine", "Divine"), ("chaos", "Chaos")]
@@ -2597,51 +2699,61 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
         .filter(|(id, _)| *id != bulk.id)
         .enumerate()
         .map(|(i, (id, label))| {
-            choice(("pc-pay", i), label, p.pay == id, edit_and_search(st, move |p| p.pay = id.into()))
+            choice(("pc-pay", i), "", p.pay == id, edit_and_search(st, move |p| p.pay = id.into()))
+                .child(coins.icon(id, 16.))
+                .tooltip(crate::ui::widgets::tip(vec![label.into()]))
         });
     let online = p.status != ListingStatus::Any;
-    view = view.child(
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(4.))
-            .child(chip(tr!("Bulk exchange"), theme::accent()).text_size(px(10.)).mr(px(4.)))
-            // The currency the offers are priced in: the same words whether the player buys or sells.
-            .child(small(tr!("Priced in"), theme::muted()))
-            .children(pays)
-            .child(div().w(px(6.)))
-            .child(small(tr!("Sellers"), theme::faint()))
-            .child(choice("pc-online", "Online", online, edit_and_search(st, |p| p.status = ListingStatus::Online)))
-            .child(choice("pc-any", tr!("Any"), !online, edit_and_search(st, |p| p.status = ListingStatus::Any))),
-    );
+    // The site lists the offers only to players logged in: nothing here to choose.
+    let only_ninja = p.only_ninja(market);
+    view = view.when(!only_ninja, |d| {
+        d.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(chip(tr!("Bulk exchange"), theme::accent()).text_size(px(10.)).mr(px(4.)))
+                // The currency the offers are priced in: the same words whether the player buys or sells.
+                .child(small(tr!("Priced in"), theme::muted()))
+                .children(pays)
+                .child(div().w(px(6.)))
+                .child(small(tr!("Sellers"), theme::faint()))
+                .child(choice("pc-online", "Online", online, edit_and_search(st, |p| p.status = ListingStatus::Online)))
+                .child(choice("pc-any", tr!("Any"), !online, edit_and_search(st, |p| p.status = ListingStatus::Any))),
+        )
+    });
     // ---- the estimate card, as for an item: the cheapest offers, and poe.ninja's price
     let ninja = market.ninja_item(&bulk.id).map(|n| {
-        let change = n.change.map(|c| format!(" · 7d {c:+.0}%")).unwrap_or_default();
+        let change = n.change.map(|c| format!("7d {c:+.0}%"));
         let each = match market.rates {
             // The divine orb itself: its price in exalted orbs.
-            Some(r) if n.id == "divine" && r.exalted > 0.0 => format!("{} ex", format_number(r.exalted)),
-            rates => value_label(n.divine, rates),
+            Some(r) if n.id == "divine" && r.exalted > 0.0 => (format_number(r.exalted), "exalted"),
+            rates => value_parts(n.divine, rates),
         };
-        tr!("poe.ninja {} each{}", each, change)
+        (each, change)
     });
     let cheapest: Vec<&pover_core::trade::Offer> = p
         .offers
         .as_ref()
         .map(|r| r.offers.iter().filter(|o| o.rate().is_finite()).take(5).collect())
         .unwrap_or_default();
-    let big = |text: String| {
+    let big = |amount: String, id: &str| {
         div()
             .font_family(theme::FONT_MONO)
             .text_size(px(20.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(theme::gold()))
-            .child(text)
+            .child(coins.money(amount, id, 24.))
     };
+    let row = |color: u32| small_row(color).flex().flex_wrap().items_center().gap(px(4.));
+    // The stack copied, at this price each: what selling it would fetch, without the sum to do.
+    let stack =
+        |label: String, amount: String, id: &str| row(theme::text()).child(label).child(coins.money(amount, id, 14.));
     let mut left = div().flex_1().min_w(px(0.)).flex().flex_col().gap(px(2.));
-    let mut sub: Vec<String> = Vec::new();
+    let mut sub = row(theme::muted());
     if let Some(first) = cheapest.first() {
-        let unit = currency_short(&first.pay_currency);
+        let unit = first.pay_currency.as_str();
         let (lo, hi) = cheapest.iter().map(|o| o.rate()).fold((f64::MAX, f64::MIN), |(a, b), r| (a.min(r), b.max(r)));
         left = left
             .child(
@@ -2651,25 +2763,22 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                     .text_color(rgb(theme::faint()))
                     .child(tr!("Cheapest offers").to_uppercase()),
             )
-            .child(big(format!("{} {unit}", format_number(lo))));
+            .child(big(format_number(lo), unit));
         if hi > lo {
-            sub.push(tr!("cheapest {}: {} – {} {}", cheapest.len(), format_number(lo), format_number(hi), unit));
+            let range = format!("{} – {}", format_number(lo), format_number(hi));
+            sub = sub.child(tr!("cheapest {}:", cheapest.len())).child(coins.money(range, unit, 14.));
         }
-        // The stack copied, at the cheapest rate: what selling it would fetch, without the sum to do (an
-        // optimistic figure: these are the cheapest asks).
+        // An optimistic figure: these are the cheapest asks.
         if let Some(n) = stack_size(&p.item) {
-            left = left.child(small(
-                tr!(
-                    "Selling your {}: about {} {} at the cheapest price ({} × {} {})",
-                    n,
-                    format_number(lo * f64::from(n)),
-                    unit,
-                    n,
-                    format_number(lo),
-                    unit
-                ),
-                theme::text(),
-            ));
+            let sum = format_number(lo * f64::from(n));
+            left = left.child(stack(tr!("Your {} at the cheapest price: about", n), sum, unit));
+        }
+        if let Some(((each, id), change)) = ninja {
+            sub = sub
+                .when(hi > lo, |d| d.child("·"))
+                .child("poe.ninja")
+                .child(coins.money(each, id, 14.))
+                .children(change.map(|c| format!("· {c}")));
         }
     } else {
         left = left.child(
@@ -2679,9 +2788,22 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                 .text_color(rgb(theme::faint()))
                 .child("POE.NINJA"),
         );
+        match ninja {
+            Some(((each, id), change)) => {
+                left = left.child(big(format!("≈ {each}"), id));
+                let value = market.to_exalted(1.0, &bulk.id);
+                if let (Some(n), Some(ex)) = (stack_size(&p.item), value) {
+                    // Divine orbs in exalted ones: "3 are about 3 divine" says nothing.
+                    let rate = market.to_exalted(1.0, "divine").filter(|_| bulk.id != "divine");
+                    let (sum, id) = money_parts(ex * f64::from(n), rate);
+                    left = left.child(stack(tr!("Your {}: about", n), sum, id));
+                }
+                sub = sub.child(tr!("each")).children(change.map(|c| format!("· {c}")));
+            }
+            None => sub = sub.child(tr!("poe.ninja has no price for it.")),
+        }
     }
-    sub.extend(ninja);
-    left = left.child(small(sub.join(" · "), theme::muted()));
+    left = left.child(sub);
     let mut right = div().flex_none().flex().flex_col().items_end();
     if let Some(url) = p.trade_page() {
         right = right.child(link("pc-site", tr!("Trade site ↗"), move |_, _, _| open_external(&url)));
@@ -2701,6 +2823,14 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
             .child(right),
     );
     view = view.children(phase_line(p, st, true));
+    if only_ninja {
+        view = view.child(small(
+            tr!(
+                "The trade site now shows bulk offers only to players logged in, which Pover never is. The in-game Currency Exchange trades at about the price above."
+            ),
+            theme::muted(),
+        ));
+    }
     let now = (now_ms() / 1000) as i64;
     if let Some(r) = &p.offers {
         if r.offers.is_empty() {
@@ -2742,7 +2872,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(theme::gold()))
-                        .child(format!("{} {}", format_number(o.rate()), currency_short(&o.pay_currency))),
+                        .child(coins.money(format_number(o.rate()), &o.pay_currency, 16.)),
                 )
                 .child(status_dot(o.status))
                 .child(
@@ -2869,7 +2999,7 @@ fn bulk_view(p: &PriceCheck, market: &Market, st: &Entity<Pover>) -> Div {
 }
 
 /// A lineage gem: poe.ninja's price, its page there, and the trade site's search for it.
-fn lineage_view(p: &PriceCheck, market: &Market, league_slug: &str) -> Div {
+fn lineage_view(p: &PriceCheck, market: &Market, league_slug: &str, coins: &Coins) -> Div {
     let Some(gem) = &p.lineage else { return div() };
     let change = gem.change.map(|c| format!("7d {c:+.0}%"));
     let left = div()
@@ -2891,7 +3021,12 @@ fn lineage_view(p: &PriceCheck, market: &Market, league_slug: &str) -> Div {
                 .text_size(px(20.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(if gem.divine > 0.0 { theme::gold() } else { theme::faint() }))
-                .child(if gem.divine > 0.0 { value_label(gem.divine, market.rates) } else { "—".into() }),
+                .child(if gem.divine > 0.0 {
+                    let (amount, id) = value_parts(gem.divine, market.rates);
+                    coins.money(amount, id, 24.)
+                } else {
+                    div().child("—")
+                }),
         )
         .child(
             div()
@@ -2959,6 +3094,8 @@ impl Render for PricePopup {
         let mut lc = LineCtx {
             at_quality20: false,
             vaal_pic: None,
+            fracture_pic: None,
+            coins: Coins::default(),
             aug_filter,
             aug_query: self.aug_query.clone(),
             start_aug_filter: Rc::new(move |window, cx| {
@@ -2981,13 +3118,14 @@ impl Render for PricePopup {
                 });
             }),
         };
-        // The corrupted filter's Vaal Orb, asked for only while a search shows its options.
+        if self.state.read(cx).price.is_some() {
+            lc.coins = self.state.update(cx, Coins::of_check);
+        }
+        // The filters' orbs, asked for only while a search shows its options.
         if self.state.read(cx).price.as_ref().is_some_and(|p| p.query.is_some()) {
-            lc.vaal_pic = self
-                .state
-                .update(cx, |s, cx| s.small_pictures(&[Picture::Currency("Vaal Orb".into())], cx))
-                .into_values()
-                .next();
+            let orbs = ["Vaal Orb", "Fracturing Orb"].map(|n| Picture::Currency(n.into()));
+            let mut files = self.state.update(cx, |s, cx| s.small_pictures(&orbs, cx));
+            [lc.vaal_pic, lc.fracture_pic] = orbs.map(|o| files.remove(&o));
         }
         let s = self.state.read(cx);
         let Some(p) = &s.price else {
@@ -2997,15 +3135,15 @@ impl Render for PricePopup {
             lc.game = s.market.pt.clone();
         }
         lc.at_quality20 = p.query.as_ref().is_some_and(|q| q.at_quality20);
-        lc.build_note = build_note(p).map(IntoElement::into_any_element);
+        lc.build_note = build_note(p, &st).map(IntoElement::into_any_element);
         if let Some((chip, panel)) = pob_hint(p, s, &st) {
             lc.pob_chip = Some(chip);
             lc.pob_panel = panel;
         }
         let body = if p.lineage.is_some() {
-            lineage_view(p, &s.market, &s.league_slug())
+            lineage_view(p, &s.market, &s.league_slug(), &lc.coins)
         } else if p.bulk.is_some() {
-            bulk_view(p, &s.market, &st)
+            bulk_view(p, &s.market, &st, &lc.coins)
         } else {
             search_view(p, &s.market, &st, &mut lc)
         };
@@ -3029,6 +3167,51 @@ impl Render for PricePopup {
                 &st,
             ))
             .child(body);
+        overlay::fit(&self.slot, content)
+    }
+}
+
+/// The listing under the mouse (or the one clicked), whole, in a window beside the price check: the copied item stays
+/// in view to compare.
+pub struct PriceSide {
+    slot: Slot,
+    state: Entity<Pover>,
+    /// The last one shown: it stays until the window hides, a moment after the mouse left.
+    last: Option<Listing>,
+    _observe: Subscription,
+}
+
+impl PriceSide {
+    pub fn new(slot: Slot, state: Entity<Pover>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |this, state, cx| {
+            let p = state.read(cx).price.as_ref();
+            match p.and_then(PriceCheck::shown_listing) {
+                Some(l) => this.last = Some(l.clone()),
+                None if p.is_none() => this.last = None,
+                None => return,
+            }
+            cx.notify();
+        });
+        let last = state.read(cx).price.as_ref().and_then(PriceCheck::shown_listing).cloned();
+        Self { slot, state, last, _observe: observe }
+    }
+}
+
+impl Render for PriceSide {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(l) = &self.last else {
+            return overlay::fit(&self.slot, div().size(px(1.)));
+        };
+        let coins = self.state.update(cx, Coins::of_check);
+        let s = self.state.read(cx);
+        let pinned = s.price.as_ref().is_some_and(|p| p.expanded.as_ref() == Some(&l.id));
+        let game = (i18n::game_lang() == Lang::Pt).then(|| s.market.pt.as_deref().unwrap_or(PtDicts::offline()));
+        let content = div()
+            .w(px(SIDE_WIDTH))
+            .font_family(theme::FONT_UI)
+            .text_color(rgb(theme::text()))
+            .text_size(px(12.))
+            .child(listed_preview(l, pinned, game, &coins));
         overlay::fit(&self.slot, content)
     }
 }

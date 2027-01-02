@@ -23,6 +23,9 @@ use crate::win32::window as native;
 /// Off-screen spot for a hidden overlay.
 pub const PARK: (i32, i32) = (-32000, -32000);
 
+/// Between a window and the one beside it.
+pub const SIDE_GAP: i32 = 8;
+
 /// A hidden overlay's window closes after this long; the next show opens it again.
 pub const IDLE_CLOSE: Duration = Duration::from_secs(90);
 
@@ -55,6 +58,8 @@ pub enum Placement {
         x: i32,
         y: i32,
     },
+    /// Beside another window, level with its top: on its right, or its left where the right has no room.
+    SideOf(native::Rect),
     /// Right edge at `right`, top at `y` (a card on the game's right side).
     Right {
         right: i32,
@@ -153,12 +158,23 @@ impl Slot {
         });
     }
 
-    /// Where the window is right now (physical pixels), when shown.
+    /// Opens the window ahead of showing it, still parked: the next show doesn't wait for it.
+    pub fn prepare(&self, cx: &mut App) {
+        {
+            let mut s = self.0.borrow_mut();
+            if s.placement == Placement::Hidden {
+                s.hidden_at = Instant::now();
+            }
+        }
+        self.ensure_window(cx);
+    }
+
     /// The window's handle (0 before it opens).
     pub fn hwnd(&self) -> isize {
         self.0.borrow().hwnd
     }
 
+    /// Where the window is right now (physical pixels), when shown.
     pub fn rect(&self) -> Option<native::Rect> {
         let s = self.0.borrow();
         (s.placement != Placement::Hidden && s.hwnd != 0).then(|| native::window_rect(s.hwnd))
@@ -312,6 +328,8 @@ fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect>
                 y.clamp(area.y, (area.y + area.h - h).max(area.y)),
             )
         }
+        Placement::SideOf(r) if cfg!(debug_assertions) && off_screen(r.x, r.y) => (r.x + r.w + SIDE_GAP, r.y),
+        Placement::SideOf(r) => side_of(r, native::monitor_at(r.x + r.w / 2, r.y + 8), w, h),
         Placement::Right { right, y } => {
             let area = native::monitor_at(right - 8, y + 8);
             (
@@ -327,6 +345,21 @@ fn target_rect(placement: Placement, (w, h): (i32, i32)) -> Option<native::Rect>
         }
     };
     Some(native::Rect { x, y, w, h })
+}
+
+/// Where a window of this size goes beside `r` on its screen: on its right, else its left, else the side with more
+/// room (over it a little); level with its top, or higher when it is too tall for that.
+fn side_of(r: native::Rect, area: native::Rect, w: i32, h: i32) -> (i32, i32) {
+    let (right, left) = (r.x + r.w + SIDE_GAP, r.x - SIDE_GAP - w);
+    let roomier_left = r.x - area.x > area.x + area.w - (r.x + r.w);
+    let x = if right + w <= area.x + area.w {
+        right
+    } else if left >= area.x || roomier_left {
+        left.max(area.x)
+    } else {
+        (area.x + area.w - w).max(area.x)
+    };
+    (x, r.y.clamp(area.y, (area.y + area.h - h).max(area.y)))
 }
 
 /// An overlay, parked and never focused: its window opens the first time it is shown. The root view must wrap its
@@ -374,6 +407,10 @@ pub fn open<V: Render + 'static>(
                 // Shown (so it paints) but parked off-screen, then placed: its first layout is already in.
                 native::move_to(hwnd, PARK.0, PARK.1);
                 native::show_no_activate(hwnd);
+                // Windows may have given it a size of its own; opened ahead of its first show, it stays small.
+                if opened.0.borrow().placement == Placement::Hidden {
+                    native::place(hwnd, PARK.0, PARK.1, 320, 200);
+                }
                 {
                     let mut s = opened.0.borrow_mut();
                     // Closed meanwhile.
@@ -409,4 +446,25 @@ pub fn fit(slot: &Slot, content: impl IntoElement) -> AnyElement {
             ),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_side_window_goes_where_it_fits() {
+        let screen = native::Rect { x: 0, y: 0, w: 1920, h: 1080 };
+        let at = |x: i32, y: i32| side_of(native::Rect { x, y, w: 500, h: 900 }, screen, 440, 500);
+        assert_eq!(at(600, 40), (1108, 40), "on the right");
+        assert_eq!(at(1400, 40), (952, 40), "no room there: on the left");
+        assert_eq!(at(600, 700), (1108, 580), "never past the bottom");
+        // Room on neither side: within the screen, over the window a little.
+        let wide = native::Rect { x: 400, y: 0, w: 1200, h: 900 };
+        assert_eq!(side_of(wide, screen, 440, 500), (0, 0));
+        // A second screen on the left.
+        let second = native::Rect { x: -1920, y: 0, w: 1920, h: 1080 };
+        let price = native::Rect { x: -510, y: 10, w: 500, h: 900 };
+        assert_eq!(side_of(price, second, 440, 500), (-958, 10));
+    }
 }

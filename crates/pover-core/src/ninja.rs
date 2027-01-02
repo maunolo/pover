@@ -363,10 +363,16 @@ pub fn convert(amount: f64, from_divine: f64, to_divine: f64) -> Option<f64> {
 
 /// Value in the clearest unit: divine orbs from 1 up, exalted orbs below.
 pub fn value_label(divine: f64, rates: Option<Rates>) -> String {
+    let (amount, currency) = value_parts(divine, rates);
+    format!("{amount} {}", crate::trade::currency_short(currency))
+}
+
+/// The amount of [`value_label`] and its currency's trade site id, to show with the currency's picture.
+pub fn value_parts(divine: f64, rates: Option<Rates>) -> (String, &'static str) {
     use crate::trade::format_amount;
     match rates {
-        Some(r) if divine < 1.0 && r.exalted > 0.0 => format!("{} ex", format_amount(divine * r.exalted)),
-        _ => format!("{} div", format_amount(divine)),
+        Some(r) if divine < 1.0 && r.exalted > 0.0 => (format_amount(divine * r.exalted), "exalted"),
+        _ => (format_amount(divine), "divine"),
     }
 }
 

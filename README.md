@@ -47,8 +47,16 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   start with their main modifiers and the item's own numbers (physical and elemental DPS, critical hit chance,
   attack speed, defences). Local modifiers those numbers already count are marked ("in eDPS") and left out. On
   armour only defences and block are the item's own: gloves' attack speed and accuracy are searched as the character's.
-  Uniques are searched by name; currency, runes, omens and other bulk items on the currency exchange. Lineage gems
-  aren't searched: the window shows poe.ninja's value for them, with links to poe.ninja and to the trade site.
+  A normal item starts with its base and its number of sockets, so an exceptional base is priced among its like. A
+  waystone starts with its totals (Item Rarity, Monster Rarity, Pack Size, Waystone Drop Chance and Monster
+  Effectiveness) and none of its modifiers.
+  Uniques are searched by name. Currency, runes, omens and other bulk items show poe.ninja's price: the trade site
+  lists bulk offers only to players logged in now, which Pover never is (it still asks once, and shows the offers if
+  it gets them). Lineage gems show poe.ninja's value too, with links to poe.ninja and to the trade site.
+- **How fast it is**: the trade site takes up to a second or so to search and as much again to send the listings, so a new item
+  takes 1 to 3 seconds. Searched again within 5 minutes, it shows at once, and a rare or unique checked before shows
+  its last value while it is searched. The site also limits how many searches fit in a minute; when Pover has to wait
+  for that, the window counts down. Prices show the currency's picture instead of its name.
 - Click a line to search for it or drop it. Picked lines show their min and max: scroll over one to change it, click
   it to set it to the item's value or clear it, or double-click it to type a number (the window takes the keyboard
   until Enter or ESC, then gives it back to the game). A fractured, desecrated or crafted line that can also roll
@@ -59,7 +67,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
 - **The search's options**, all in one toolbar under the estimate (each with a tooltip; outlined in the accent when
   set to other than the default): a gem icon for the rarity, in the game's colours (grey normal, blue magic, gold
   rare, orange unique; an outline for any), a click for the next one; the **Vaal Orb** for corrupted items (grey:
-  either, ringed red: only corrupted, struck through: only not corrupted); then short chips for the sellers
+  either, ringed red: only corrupted, struck through: only not corrupted), the **Fracturing Orb** for fractured items, the same way, on
+  equipment and jewels; then short chips for the sellers
   (instant buyout by default; online sellers too, in person, or anyone), the listing age, the currency asked for,
   20% quality and the item's states (mirrored, sanctified...). **Click the item's name** to search its base only
   (a "same base" tag says so) or, again, any base of its kind; on a unique, a click searches any item on its base
@@ -69,7 +78,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   alone on a blank item of that base, in the slot it fits, as its own trade search does (DPS, and half as much
   effective HP); a line worth at least 8% of the best one is picked, and a resistance or life total is kept when a
   line it counts is. The item's own numbers (DPS, defences) stay as usual. If PoB isn't running yet, or hasn't
-  answered within 3 seconds, the check starts with the usual lines instead of waiting. The price check needs no
+  answered within 0.7 seconds, the check starts with the usual lines instead of waiting, and a link under the item
+  searches with your build's lines once PoB has them. The price check needs no
   PoB: without a build it works as always, and "How?" in the window shows how to connect PoB. Turn it off in
   Settings → Price check.
 - **Augments**: an item with sockets shows what is in them (runes, soul cores, idols...). Click a socket to put
@@ -83,8 +93,8 @@ Windows 10 and 11 (64-bit). Run it and it sits in the tray. The exe is not code-
   defences as if it had 20% quality, for an item you can still improve.
   Under the item you get the estimate with its confidence, the cheapest listings and a Whisper button (one click,
   one chat message). "Trade site" opens the same search in your browser.
-- Move the mouse over a listing to see its item in place of yours (properties, DPS, modifiers with their tiers);
-  click the listing to keep it there. Your own listings are marked "yours" and left out of the estimate: Pover
+- Move the mouse over a listing to see its whole item in a window beside the price check (properties, DPS, every
+  modifier with its tier), with yours still in view; click the listing to keep it there. Your own listings are marked "yours" and left out of the estimate: Pover
   learns your account when a listing of the character you play shows up (or set it in Settings).
 - **Private leagues**: the trade site searches them only for their members, logged in, so with a private league set
   in Settings the window builds the search from the lines you pick and opens it in your browser. poe.ninja prices
@@ -388,7 +398,7 @@ from the official image server (web.poecdn.com), item art from poe2db's (cdn.poe
 from a small copy made once next to them (`images\small`), so the many pictures there take little memory.
 Modifiers, item types, uniques, bulk items and leagues also come from the trade site, so a new league's are
 picked up without updating Pover. That data is kept for a day; a price check with lines it doesn't know loads it
-again first (at most once an hour).
+again in the background (at most once an hour), and searches again if the new data knows them.
 
 If the game runs as administrator, Pover must too, or Windows blocks its hotkeys. The status bar warns about this.
 
@@ -455,7 +465,7 @@ Debug builds only:
   (copied on an English or Portuguese client). `waystone-pt` and `price-pt` use samples copied on a Portuguese client;
   the log shows them in English.
   `q20` then turns on the listing age, currency and 20% quality options (without searching again); `pin` pins the
-  first listing's preview and marks the second as yours; `private` prices as if a private league were set; `augs`
+  first listing beside the window and marks the second as yours, `hover` only puts the mouse on it; `private` prices as if a private league were set; `augs`
   opens the first socket's augment list and `augset` puts an Iron Rune in it. `pobhelp` opens the steps to connect
   Path of Building in the price check; `pobwait` waits (up to a minute) for the `build` page's build to load first,
   so the check starts with the lines that build uses.

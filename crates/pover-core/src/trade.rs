@@ -666,6 +666,8 @@ pub struct PriceQuery {
     pub rarity: Option<&'static str>,
     /// `Some(x)`: only items whose corrupted state is x.
     pub corrupted: Option<bool>,
+    /// `Some(x)`: only items whose fractured state is x.
+    pub fractured: Option<bool>,
     pub identified: Option<bool>,
     pub filters: Vec<Filter>,
     /// Modifier lines the trade site has no stat for.
@@ -692,6 +694,7 @@ impl PriceQuery {
         self.by_base = old.by_base;
         self.rarity = old.rarity;
         self.corrupted = old.corrupted;
+        self.fractured = old.fractured;
         if old.name.is_some() && self.unique_choices.len() > 1 {
             self.name = old.name.clone();
         } else if old.name.is_none() && self.unique_choices.len() <= 1 {
@@ -840,6 +843,24 @@ impl PriceQuery {
         };
     }
 
+    /// Fractured: any → only fractured → only not fractured → any.
+    pub fn next_fractured(&mut self) {
+        self.fractured = match self.fractured {
+            None => Some(true),
+            Some(true) => Some(false),
+            Some(false) => None,
+        };
+    }
+
+    /// The search can find fractured items: equipment and jewels, not a unique by name.
+    pub fn can_be_fractured(&self) -> bool {
+        self.name.is_none()
+            && self
+                .category
+                .as_deref()
+                .is_some_and(|c| ["weapon", "armour", "accessory", "jewel"].iter().any(|k| c.starts_with(k)))
+    }
+
     /// The item can take more quality, which would raise its DPS or defences.
     pub fn has_quality20(&self) -> bool {
         self.filters.iter().any(|f| f.quality_swap.is_some())
@@ -888,8 +909,13 @@ impl PriceQuery {
         // complex").
         let (mut as_normal, mut as_is): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
         for f in self.filters.iter().filter(|f| f.enabled) {
+            // Only items that aren't fractured: a fractured line can only be a normal one on them.
+            let line_type = match f.searched_as() {
+                LineType::Only if f.group == FilterGroup::Fractured && self.fractured == Some(false) => LineType::Any,
+                t => t,
+            };
             match &f.target {
-                Target::Stat(id) => match (f.searched_as(), &f.normal) {
+                Target::Stat(id) => match (line_type, &f.normal) {
                     (LineType::Any, Some(normal)) => {
                         stats.push(json!({ "id": normal, "value": range(f), "disabled": false }))
                     }
@@ -920,6 +946,9 @@ impl PriceQuery {
         }
         if let Some(c) = self.corrupted {
             put("misc_filters", "corrupted", json!({ "option": if c { "true" } else { "false" } }));
+        }
+        if let Some(x) = self.fractured {
+            put("misc_filters", "fractured_item", json!({ "option": if x { "true" } else { "false" } }));
         }
         if let Some(i) = self.identified {
             put("misc_filters", "identified", json!({ "option": if i { "true" } else { "false" } }));
@@ -991,6 +1020,15 @@ pub fn upgrade_body(
     })
 }
 
+/// A waystone's totals as the game names them (older wordings after), and the site's filter for each.
+const WAYSTONE_TOTALS: [(&[&str], &str); 5] = [
+    (&["Item Rarity"], "map_iir"),
+    (&["Monster Rarity", "Rare Monsters"], "map_rare_monsters"),
+    (&["Pack Size", "Monster Pack Size"], "map_packsize"),
+    (&["Waystone Drop Chance"], "map_bonus"),
+    (&["Monster Effectiveness"], "map_magic_monsters"),
+];
+
 /// Builds the default search for an item.
 pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQuery {
     let category = category_for(&item.item_class, data);
@@ -1007,6 +1045,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
     let unique = item.rarity == "Unique";
     let rare = item.rarity == "Rare";
     let gem = cat.starts_with("gem.") || item.rarity == "Gem";
+    let waystone = item.is_waystone();
     let shown = if item.base.is_empty() { &item.name } else { &item.base };
     // A base read from a single name line is checked against the site's list: words the game adds to a name that
     // Pover doesn't know yet are left out, and so are a magic item's affix names when it was copied without them.
@@ -1020,6 +1059,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         category: category.clone(),
         rarity: None,
         corrupted: None,
+        fractured: None,
         identified: None,
         filters: Vec::new(),
         unmatched: Vec::new(),
@@ -1170,6 +1210,17 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         shown("Waystone Tier", &mut f);
         props.push(f);
         q.by_base = false;
+        // What a waystone sells on: its totals, not the modifiers that add up to them.
+        for (labels, field) in WAYSTONE_TOTALS {
+            for label in labels {
+                if let Some(v) = item.property(label).and_then(first_number).filter(|v| *v > 0.0) {
+                    let mut f = prop("map_filters", field, label, v, true);
+                    shown(label, &mut f);
+                    props.push(f);
+                    break;
+                }
+            }
+        }
     }
     if gem && let Some(v) = item.property("Level").and_then(first_number) {
         let mut f = prop("misc_filters", "gem_level", "Gem level", v, true);
@@ -1191,7 +1242,9 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
         props.push(f);
     }
     if item.sockets > 0 && !gem {
-        let mut f = prop("equipment_filters", "rune_sockets", "Augment sockets", item.sockets as f64, false);
+        // A normal item sells on its base and its sockets (one more than usual makes it exceptional).
+        let plain = item.rarity == "Normal";
+        let mut f = prop("equipment_filters", "rune_sockets", "Augment sockets", item.sockets as f64, plain);
         f.section = Section::Item;
         f.text = format!("Augment Sockets: {}", item.sockets);
         props.push(f);
@@ -1297,7 +1350,7 @@ pub fn build_query(item: &ParsedItem, data: &TradeData, spread: f64) -> PriceQue
             local_speed |= rare && mods_part && speed;
             f.enabled = match group {
                 FilterGroup::Implicit | FilterGroup::Rune | FilterGroup::Skill => false,
-                _ => !unique && f.covered_by.is_none(),
+                _ => !unique && !waystone && f.covered_by.is_none(),
             };
             if let (Some(v), Some((n, chaos))) = (value, resistance_of(&stat.text)) {
                 if chaos {
@@ -2005,7 +2058,12 @@ pub fn age_label(iso: &str, now_unix: i64) -> String {
     let Some(t) = iso_to_unix(iso) else {
         return String::new();
     };
-    let s = (now_unix - t).max(0);
+    age_text(now_unix - t)
+}
+
+/// An age in seconds in short: "5m", "2h", "3d", "4w".
+pub fn age_text(seconds: i64) -> String {
+    let s = seconds.max(0);
     match s {
         0..3600 => format!("{}m", s / 60),
         3600..86400 => format!("{}h", s / 3600),
@@ -2814,6 +2872,86 @@ Item Level: 80
             q.search_body(ListingStatus::Available)["query"]["stats"][0]["filters"].as_array().unwrap().len(),
             3
         );
+    }
+
+    #[test]
+    fn a_normal_base_starts_with_its_base_and_sockets() {
+        let d = data();
+        let text = "Item Class: Rings\nRarity: Normal\nGold Ring\n--------\nSockets: S S S\n--------\nItem Level: 81";
+        let q = build_query(&parse_item(text).unwrap(), &d, 0.1);
+        assert!(q.searches_base() && q.rarity == Some("normal"));
+        let sockets = |q: &PriceQuery| {
+            let f = q.filters.iter().find(|f| matches!(f.target, Target::Prop { field: "rune_sockets", .. })).unwrap();
+            (f.enabled, f.min)
+        };
+        assert_eq!(sockets(&q), (true, Some(3.0)));
+        let body = q.search_body(ListingStatus::Available);
+        assert_eq!(body["query"]["type"], "Gold Ring");
+        assert_eq!(body["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"]["min"], 3.0);
+        // A rare sells on its modifiers: its sockets wait for a click.
+        let rare = text.replace("Normal\n", "Rare\nGrim Turn\n");
+        assert!(!sockets(&build_query(&parse_item(&rare).unwrap(), &d, 0.1)).0);
+    }
+
+    #[test]
+    fn a_waystone_starts_with_its_totals() {
+        let d = data();
+        let text = "Item Class: Waystones\nRarity: Rare\nGrim Haven\nWaystone (Tier 15)\n--------\n\
+                    Waystone Tier: 15\nRevives Available: 1\nItem Rarity: +45% (augmented)\n\
+                    Monster Rarity: +30% (augmented)\nPack Size: +12% (augmented)\n\
+                    Waystone Drop Chance: +120% (augmented)\nMonster Effectiveness: +13% (augmented)\n--------\n\
+                    Item Level: 79\n--------\n{ Prefix Modifier \"Virile\" (Tier: 1) }\n+40 to maximum Life";
+        let q = build_query(&parse_item(text).unwrap(), &d, 0.0);
+        let on: Vec<(&str, Option<f64>)> = q
+            .filters
+            .iter()
+            .filter(|f| f.enabled)
+            .filter_map(|f| if let Target::Prop { field, .. } = f.target { Some((field, f.min)) } else { None })
+            .collect();
+        assert_eq!(
+            on,
+            [
+                ("map_tier", Some(15.0)),
+                ("map_iir", Some(45.0)),
+                ("map_rare_monsters", Some(30.0)),
+                ("map_packsize", Some(12.0)),
+                ("map_bonus", Some(120.0)),
+                ("map_magic_monsters", Some(13.0))
+            ]
+        );
+        // None of its modifiers, but each can still be picked.
+        let mods: Vec<&Filter> = q.filters.iter().filter(|f| matches!(f.target, Target::Stat(_))).collect();
+        assert!(!mods.is_empty() && mods.iter().all(|f| !f.enabled));
+        let body = q.search_body(ListingStatus::Available);
+        assert_eq!(body["query"]["stats"][0]["filters"].as_array().unwrap().len(), 0);
+        assert_eq!(body["query"]["filters"]["map_filters"]["filters"].as_object().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn fractured_items_any_only_or_none() {
+        let d = data();
+        let text = RING.replace("{ Prefix Modifier \"Virile\"", "{ Fractured Prefix Modifier \"Virile\"");
+        let mut q = build_query(&parse_item(&text).unwrap(), &d, 0.1);
+        let asked = |q: &PriceQuery| {
+            let body = q.search_body(ListingStatus::Available)["query"].clone();
+            let ids = body["stats"][0]["filters"].to_string();
+            (body["filters"]["misc_filters"]["filters"]["fractured_item"]["option"].clone(), ids.contains("fractured."))
+        };
+        assert!(q.can_be_fractured());
+        assert_eq!(asked(&q), (Value::Null, false));
+        q.next_fractured();
+        assert_eq!(asked(&q), (json!("true"), false));
+        // A line set to fractured only can't be on an item that isn't: it counts as a normal one.
+        for f in &mut q.filters {
+            f.line_type = LineType::Only;
+        }
+        assert_eq!(asked(&q), (json!("true"), true));
+        q.next_fractured();
+        assert_eq!(asked(&q), (json!("false"), false));
+        q.next_fractured();
+        assert_eq!(q.fractured, None);
+        let unique = parse_item("Item Class: Rings\nRarity: Unique\nAndvarius\nGold Ring").unwrap();
+        assert!(!build_query(&unique, &d, 0.1).can_be_fractured());
     }
 
     #[test]

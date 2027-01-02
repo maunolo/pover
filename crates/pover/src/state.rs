@@ -29,7 +29,7 @@ use pover_core::timer::{CampaignTimer, PauseReason, TimerEnv};
 use pover_core::tr;
 
 use crate::hotkeys::{HotkeyAction, Hotkeys};
-use crate::market::{Market, PriceCheck};
+use crate::market::{Market, Phase, PriceCheck};
 use crate::overlay::{self, Placement, Slot};
 use crate::ui::main_window::MainWindow;
 use crate::update::Updater;
@@ -145,6 +145,8 @@ pub struct Windows {
     pub item: Option<Slot>,
     pub menu: Option<Slot>,
     pub price: Option<Slot>,
+    /// The listing under the mouse, beside the price check.
+    pub price_side: Option<Slot>,
     /// Stash prices: the tags (click-through) and the strip where the tab is picked.
     pub stash: Option<Slot>,
     pub stash_strip: Option<Slot>,
@@ -156,8 +158,10 @@ pub struct Windows {
 impl Windows {
     /// Every overlay.
     pub fn overlays(&self) -> impl Iterator<Item = &Slot> {
-        [&self.hud, &self.item, &self.menu, &self.price, &self.stash, &self.stash_strip, &self.card, &self.notice]
+        let two = [&self.price, &self.price_side];
+        [&self.hud, &self.item, &self.menu, &self.stash, &self.stash_strip, &self.card, &self.notice]
             .into_iter()
+            .chain(two)
             .flatten()
     }
 }
@@ -166,14 +170,16 @@ struct ClipWatch {
     last_seq: u32,
     /// Clipboard changes until then are ours (macros, quick regex).
     quiet_until: Option<Instant>,
-    /// Ticks the clipboard was still held by another program (the game writing it).
-    busy_tries: u8,
+    /// Since when the clipboard is held by another program (the game writing it).
+    busy_since: Option<Instant>,
     /// The last item read (`copy_key`) and when.
     last_item: Option<(String, Instant)>,
 }
 
-/// Ticks to wait for a clipboard another program holds before giving the change up.
-const CLIP_BUSY_TRIES: u8 = 3;
+/// How long to wait for a clipboard another program holds before giving the change up.
+const CLIP_BUSY: Duration = Duration::from_millis(600);
+/// How long after the copy keys the clipboard is watched closely.
+const COPY_WATCH: Duration = Duration::from_millis(600);
 /// The same item copied again this soon, without a price check waiting for it, is the same copy.
 const REPEAT_COPY: Duration = Duration::from_secs(2);
 
@@ -322,7 +328,7 @@ impl Pover {
             windows: Windows::default(),
             hotkeys,
             log_ctl,
-            clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None, busy_tries: 0, last_item: None },
+            clip: ClipWatch { last_seq: clipboard::sequence(), quiet_until: None, busy_since: None, last_item: None },
             state_dirty_at: None,
             config_dirty_at: None,
             maps_dirty_at: None,
@@ -506,15 +512,15 @@ impl Pover {
             HotkeyAction::GuideNext => self.guide_next(cx),
             HotkeyAction::TimerPause => self.timer_toggle(cx),
             HotkeyAction::ToggleHud => self.toggle_hud(cx),
-            HotkeyAction::Omnikey => self.omnikey(),
+            HotkeyAction::Omnikey => self.omnikey(cx),
             HotkeyAction::Hideout => {
                 let held = Accelerator::parse(&self.config.hotkeys.hideout);
                 self.run_chat("/hideout", held);
             }
             HotkeyAction::MacroMenu => self.toggle_menu(MenuKind::Macros, cx),
             HotkeyAction::RegexMenu => self.toggle_menu(MenuKind::Regex, cx),
-            HotkeyAction::PriceCheck => self.price_hotkey(false),
-            HotkeyAction::PriceCheckLocked => self.price_hotkey(true),
+            HotkeyAction::PriceCheck => self.price_hotkey(false, cx),
+            HotkeyAction::PriceCheckLocked => self.price_hotkey(true, cx),
             HotkeyAction::StashPrices => self.stash_show(cx),
             HotkeyAction::Escape => self.on_escape(cx),
             HotkeyAction::MenuDigit(n) => self.menu_pick(n.saturating_sub(1) as usize, cx),
@@ -571,6 +577,10 @@ impl Pover {
             changed = true;
         }
 
+        // The countdown of the trade site's search limit.
+        changed |=
+            self.price.as_ref().is_some_and(|p| p.phase == Phase::Searching) && crate::net::trade_wait().is_some();
+
         self.watch_clipboard(now, cx);
         self.tick_update(now, cx);
         self.pob_watch(now, cx);
@@ -580,11 +590,7 @@ impl Pover {
         self.update_price_window(cx);
         if self.game.focused && now - self.last_raise > Duration::from_secs(1) {
             self.last_raise = now;
-            let w = &self.windows;
-            let all = [&w.hud, &w.item, &w.menu, &w.price, &w.stash, &w.stash_strip, &w.card, &w.notice];
-            for slot in all.into_iter().flatten() {
-                slot.raise();
-            }
+            self.windows.overlays().for_each(Slot::raise);
         }
         changed |= self.update_hotkeys();
         self.flush_saves(now, false);
@@ -650,13 +656,10 @@ impl Pover {
         }
         // The game may still be writing it: read it on the next ticks, a few times.
         let text = match clipboard::read() {
-            Err(()) if self.clip.busy_tries < CLIP_BUSY_TRIES => {
-                self.clip.busy_tries += 1;
-                return;
-            }
+            Err(()) if self.clip.busy_since.get_or_insert(now).elapsed() < CLIP_BUSY => return,
             read => read.ok().flatten(),
         };
-        self.clip.busy_tries = 0;
+        self.clip.busy_since = None;
         self.clip.last_seq = seq;
         let Some(mut text) = text else {
             return;
@@ -990,11 +993,39 @@ impl Pover {
     // ---------------------------------------------------------------- keys sent to the game
 
     /// Omnikey: ONE Ctrl+Alt+C so the game copies the item under the cursor; the clipboard watch shows it.
-    fn omnikey(&mut self) {
+    fn omnikey(&mut self, cx: &mut Context<Self>) {
         if !self.game.raw_focused || !self.config.item_info.enabled {
             return;
         }
         self.send_copy_keys();
+        if let Some(slot) = &self.windows.item {
+            slot.prepare(cx);
+        }
+        self.watch_copy(cx);
+    }
+
+    /// The copy the keys just asked for, read as soon as the game makes it: the tick looks at the clipboard only
+    /// five times a second.
+    pub(crate) fn watch_copy(&mut self, cx: &mut Context<Self>) {
+        let (started, before) = (Instant::now(), clipboard::sequence());
+        cx.spawn(async move |this, cx| {
+            while started.elapsed() < COPY_WATCH {
+                cx.background_executor().timer(Duration::from_millis(10)).await;
+                if clipboard::sequence() == before {
+                    continue;
+                }
+                let waiting = this.update(cx, |s, cx| {
+                    let price = s.pending_price.is_some();
+                    s.watch_clipboard(Instant::now(), cx);
+                    // Not an item yet (or still being written): the next change may be.
+                    s.clip.busy_since.is_some() || (price && s.pending_price.is_some())
+                });
+                if !waiting.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Ctrl+Alt+C for the game, off the UI thread. The window in front is checked again right before: the focus

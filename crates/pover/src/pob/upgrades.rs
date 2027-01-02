@@ -493,6 +493,22 @@ Adds 20 to 35 Physical Damage</Item>
             println!("lines in {}: {:?}", g.slot, g.gains);
             assert_eq!(g.gains.len(), 2);
             assert!(g.gains[0] > 0.0);
+
+            // How long a price check waits for a whole rare's lines (see BUILD_PICK_WAIT).
+            let rare = [
+                "140% increased Physical Damage",
+                "Adds 15 to 28 Physical Damage",
+                "18% increased Attack Speed",
+                "+25% to Critical Damage Bonus",
+                "+30 to Strength",
+                "Adds 5 to 80 Lightning Damage",
+            ];
+            for _ in 0..4 {
+                let started = std::time::Instant::now();
+                let lines = rare.iter().map(ToString::to_string).collect();
+                let _: LineGains = client.get(Request::Lines { base: "Runic Shortsword".into(), lines }).await.unwrap();
+                println!("{} lines weighed in {} ms", rare.len(), started.elapsed().as_millis());
+            }
         });
     }
 }

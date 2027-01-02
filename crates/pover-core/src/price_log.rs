@@ -6,6 +6,15 @@ use crate::trade::{Confidence, format_number};
 /// Checks kept; older ones go first.
 pub const KEEP: usize = 1000;
 
+/// An amount of exalted orbs as it is shown: in divine orbs from one up (`div_rate`: exalted orbs per divine orb),
+/// else in exalted, with the currency's trade site id.
+pub fn money_parts(ex: f64, div_rate: Option<f64>) -> (String, &'static str) {
+    match div_rate {
+        Some(rate) if rate > 0.0 && ex >= rate => (format_number(ex / rate), "divine"),
+        _ => (format_number(ex), "exalted"),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PriceRecord {
     /// Row id, 0 until saved.
@@ -46,10 +55,16 @@ pub struct PriceRecord {
 impl PriceRecord {
     /// An amount of exalted orbs in divine orbs when it is worth one or more ("3.2 div"), else in exalted.
     pub fn money(&self, ex: f64) -> String {
-        match self.div_rate {
-            Some(rate) if rate > 0.0 && ex >= rate => format!("{} div", format_number(ex / rate)),
-            _ => format!("{} ex", format_number(ex)),
-        }
+        let (amount, currency) = money_parts(ex, self.div_rate);
+        format!("{amount} {}", crate::trade::currency_short(currency))
+    }
+
+    /// Whether the record is of the same item: its value then is worth showing while it is priced again.
+    pub fn same_item(&self, other: &PriceRecord) -> bool {
+        let key = |r: &PriceRecord| (r.name.clone(), r.base.clone(), r.rarity.clone(), r.league.clone());
+        // A rare is the one item of its name and level; magic and normal items share theirs with many.
+        let named = matches!(self.rarity.as_str(), "Unique") || self.item_level == other.item_level;
+        matches!(self.rarity.as_str(), "Rare" | "Unique") && key(self) == key(other) && named
     }
 
     /// "≈ 3.2 div", or what stood in for a price.

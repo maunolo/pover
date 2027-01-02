@@ -413,19 +413,25 @@ pub fn run(state: &Entity<Pover>, what: &str, cx: &mut App) {
                         } else {
                             open_price_demo(s, item, offscreen, pobhelp, cx);
                         }
-                        // "pin": once the listings are in, pins the first one's preview and marks the second as
-                        // the player's own.
-                        if what.split(',').any(|p| p.trim() == "pin") {
+                        // "pin": once the listings are in, pins the first one beside the window and marks the
+                        // second as the player's own; "hover": as if the mouse were on the first.
+                        let pin = what.split(',').any(|p| p.trim() == "pin");
+                        if pin || what.split(',').any(|p| p.trim() == "hover") {
                             cx.spawn(async move |this, cx| {
                                 cx.background_executor().timer(std::time::Duration::from_secs(6)).await;
                                 let _ = this.update(cx, |s, cx| {
                                     if let Some(p) = &mut s.price {
-                                        p.expanded = p.listings.first().map(|l| l.id.clone());
-                                        if let Some(l) = p.listings.get_mut(1) {
-                                            l.own = true;
+                                        let first = p.listings.first().map(|l| l.id.clone());
+                                        if pin {
+                                            p.expanded = first;
+                                            if let Some(l) = p.listings.get_mut(1) {
+                                                l.own = true;
+                                            }
+                                        } else {
+                                            p.hovered = first;
                                         }
                                     }
-                                    cx.notify();
+                                    s.price_listing_shown(cx);
                                 });
                             })
                             .detach();

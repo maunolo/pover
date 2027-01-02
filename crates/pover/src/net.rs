@@ -1,5 +1,6 @@
-//! Web requests on worker threads, so the UI never waits: one thread for the trade site (one request at a
-//! time, within its rate limits), one for poe.ninja and one for pictures. Callers get a future with the answer's
+//! Web requests on worker threads, so the UI never waits: one thread for the trade site's searches (one request at a
+//! time, within its rate limits), one for its reference data (a price check never queues behind a download of the
+//! lists), one for poe.ninja and one for pictures. Callers get a future with the answer's
 //! text (pictures are saved to a file instead).
 //!
 //! Only public data is asked for: trade searches, listings and reference data from pathofexile.com, prices
@@ -9,8 +10,8 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -34,6 +35,30 @@ const NINJA_GAP: Duration = Duration::from_millis(250);
 const IMAGE_GAP: Duration = Duration::from_millis(60);
 /// Largest picture kept.
 const IMAGE_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+/// An unused connection is kept this long: opening one again costs a price check about a quarter of a second.
+const CONNECTION_KEPT: Duration = Duration::from_secs(5 * 60);
+
+/// Until when the trade search at the front waits for the site's rate limit.
+static TRADE_WAIT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Seconds the running price check still waits for the trade site's rate limit, when it does.
+pub fn trade_wait() -> Option<u64> {
+    let until = (*TRADE_WAIT.lock().unwrap())?;
+    let left = until.saturating_duration_since(Instant::now());
+    (!left.is_zero()).then(|| left.as_secs() + 1)
+}
+
+/// A request's owner: dropped (the price check closed or searches again), the request is left out if it hasn't gone
+/// out yet, and doesn't use up the site's rate limit. One already sent still answers.
+#[derive(Default)]
+pub struct Ticket(Arc<AtomicBool>);
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
 
 /// Requests queued or running, on every worker.
 static PENDING: AtomicUsize = AtomicUsize::new(0);
@@ -83,12 +108,21 @@ struct Job {
     body: Option<String>,
     /// Save the answer's bytes to this file (pictures), answering with an empty text.
     save: Option<PathBuf>,
+    /// Set once nobody wants it any more (see [`Ticket`]).
+    dropped: Option<Arc<AtomicBool>>,
     reply: oneshot::Sender<Answer>,
+}
+
+impl Job {
+    fn unwanted(&self) -> bool {
+        self.dropped.as_ref().is_some_and(|d| d.load(Ordering::Relaxed))
+    }
 }
 
 #[derive(Clone)]
 pub struct Net {
     trade: mpsc::Sender<Job>,
+    data: mpsc::Sender<Job>,
     ninja: mpsc::Sender<Job>,
     images: mpsc::Sender<Job>,
 }
@@ -96,33 +130,54 @@ pub struct Net {
 impl Net {
     pub fn start() -> Self {
         let (trade, trade_rx) = mpsc::channel();
+        let (data, data_rx) = mpsc::channel();
         let (ninja, ninja_rx) = mpsc::channel();
         let (images, images_rx) = mpsc::channel();
         thread::Builder::new().name("net-trade".into()).spawn(move || worker(trade_rx)).expect("net thread");
+        thread::Builder::new().name("net-data".into()).spawn(move || worker(data_rx)).expect("net thread");
         thread::Builder::new().name("net-ninja".into()).spawn(move || worker(ninja_rx)).expect("net thread");
         thread::Builder::new().name("net-images".into()).spawn(move || worker(images_rx)).expect("net thread");
-        Self { trade, ninja, images }
+        Self { trade, data, ninja, images }
     }
 
     /// Queues a GET (no body) or a JSON POST.
     pub fn request(&self, api: Api, url: String, body: Option<String>) -> oneshot::Receiver<Answer> {
-        self.queue(api, url, body, None)
+        self.queue(api, url, body, None, None)
+    }
+
+    /// Like [`Self::request`], left out if `ticket` is dropped before it goes out.
+    pub fn request_for(
+        &self,
+        ticket: &Ticket,
+        api: Api,
+        url: String,
+        body: Option<String>,
+    ) -> oneshot::Receiver<Answer> {
+        self.queue(api, url, body, None, Some(ticket.0.clone()))
     }
 
     /// Queues the download of a picture into `file`.
     pub fn download(&self, url: String, file: PathBuf) -> oneshot::Receiver<Answer> {
-        self.queue(Api::Image, url, None, Some(file))
+        self.queue(Api::Image, url, None, Some(file), None)
     }
 
-    fn queue(&self, api: Api, url: String, body: Option<String>, save: Option<PathBuf>) -> oneshot::Receiver<Answer> {
+    fn queue(
+        &self,
+        api: Api,
+        url: String,
+        body: Option<String>,
+        save: Option<PathBuf>,
+        dropped: Option<Arc<AtomicBool>>,
+    ) -> oneshot::Receiver<Answer> {
         let (reply, rx) = oneshot::channel();
         let queue = match api {
             Api::Ninja | Api::Build => &self.ninja,
             Api::Image => &self.images,
-            _ => &self.trade,
+            Api::Data => &self.data,
+            Api::Search | Api::Fetch | Api::Exchange => &self.trade,
         };
         PENDING.fetch_add(1, Ordering::SeqCst);
-        if queue.send(Job { api, url, body, save, reply }).is_err() {
+        if queue.send(Job { api, url, body, save, dropped, reply }).is_err() {
             PENDING.fetch_sub(1, Ordering::SeqCst);
             log::error!("net: worker thread is gone");
         }
@@ -141,6 +196,7 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(20)))
         .http_status_as_error(false)
         .user_agent(USER_AGENT)
+        .max_idle_age(CONNECTION_KEPT)
         .build()
         .into()
 }
@@ -187,7 +243,9 @@ fn worker(rx: mpsc::Receiver<Job>) {
             last = Some(Instant::now());
         }
         let answer = run(&agent, limits.get_mut(&job.api), &job);
-        if let Err(err) = &answer {
+        if let Err(err) = answer.as_ref()
+            && !job.unwanted()
+        {
             log::warn!("net: {:?} failed: {err:?}", job.api);
         }
         #[cfg(debug_assertions)]
@@ -238,6 +296,10 @@ fn record(fx: &crate::bench::Fixtures, job: &Job, answer: &Answer) {
 }
 
 fn run(agent: &ureq::Agent, limit: Option<&mut RateLimiter>, job: &Job) -> Answer {
+    let unwanted = || Err(NetError::Failed("no longer wanted".into()));
+    if job.unwanted() {
+        return unwanted();
+    }
     let mut limit = limit;
     if let Some(l) = limit.as_deref_mut() {
         let wait = l.wait(Instant::now());
@@ -246,7 +308,20 @@ fn run(agent: &ureq::Agent, limit: Option<&mut RateLimiter>, job: &Job) -> Answe
         }
         if !wait.is_zero() {
             log::info!("net: waiting {:.1}s for the trade site's rate limit", wait.as_secs_f32());
-            thread::sleep(wait);
+            let until = Instant::now() + wait;
+            let shown = job.api != Api::Data;
+            if shown {
+                *TRADE_WAIT.lock().unwrap() = Some(until);
+            }
+            while Instant::now() < until && !job.unwanted() {
+                thread::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(50)));
+            }
+            if shown {
+                *TRADE_WAIT.lock().unwrap() = None;
+            }
+            if job.unwanted() {
+                return unwanted();
+            }
         }
         l.record(Instant::now());
     }
@@ -316,9 +391,23 @@ fn fresh(path: &Path) -> bool {
         .is_some_and(|age| age < DATA_MAX_AGE)
 }
 
-/// A cached download: the file when fresh, else the site (saving it), else a stale file.
-fn cached(net: &Net, api: Api, url: String, file: &Path, refresh: bool) -> Result<String, String> {
-    if !refresh
+/// Which copy of a cached download will do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    /// The one on disk, whatever its age: never waits for the site.
+    OnDisk,
+    /// The one on disk for a day, then a new one.
+    Fresh,
+    /// A new one.
+    New,
+}
+
+/// A cached download: the file when it will do, else the site (saving it), else a stale file.
+fn cached(net: &Net, api: Api, url: String, file: &Path, copy: Want) -> Result<String, String> {
+    if copy == Want::OnDisk {
+        return std::fs::read_to_string(file).map_err(|e| e.to_string());
+    }
+    if copy == Want::Fresh
         && fresh(file)
         && let Ok(text) = std::fs::read_to_string(file)
     {
@@ -338,6 +427,18 @@ fn cached(net: &Net, api: Api, url: String, file: &Path, refresh: bool) -> Resul
     }
 }
 
+const DATA_FILES: [&str; 5] = ["leagues", "stats", "items", "static", "filters"];
+const PT_FILES: [&str; 3] = ["br-stats", "br-items", "br-static"];
+
+/// Every list on disk is less than a day old.
+pub fn reference_fresh(dir: &Path) -> bool {
+    DATA_FILES.iter().all(|n| fresh(&dir.join(format!("trade-{n}.json"))))
+}
+
+pub fn pt_fresh(dir: &Path) -> bool {
+    PT_FILES.iter().all(|n| fresh(&dir.join(format!("trade-{n}.json"))))
+}
+
 pub struct Reference {
     pub data: TradeData,
     pub ninja_leagues: Vec<NinjaLeague>,
@@ -346,8 +447,8 @@ pub struct Reference {
 }
 
 /// Loads the trade site's reference data and poe.ninja's league list (blocking: run on a thread).
-pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference, String> {
-    let get = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), refresh);
+pub fn load_reference(net: &Net, dir: &Path, copy: Want) -> Result<Reference, String> {
+    let get = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), copy);
     let (leagues, stats, items, statics) = (get("leagues")?, get("stats")?, get("items")?, get("static")?);
     let mut data = TradeData::from_json(&leagues, &stats, &items, &statics)?;
     // Item categories by the site's own names (new item types); the built-in table covers a failure.
@@ -357,14 +458,15 @@ pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference,
     let fetched = std::fs::metadata(dir.join("trade-stats.json"))
         .and_then(|m| m.modified())
         .unwrap_or_else(|_| SystemTime::now());
-    let ninja_leagues = cached(net, Api::Ninja, ninja::leagues_api(), &dir.join("ninja-leagues.json"), refresh)
+    let ninja_leagues = cached(net, Api::Ninja, ninja::leagues_api(), &dir.join("ninja-leagues.json"), copy)
         .and_then(|t| ninja::parse_leagues(&t))
         .unwrap_or_else(|err| {
             log::warn!("poe.ninja leagues: {err}");
             Vec::new()
         });
     log::info!(
-        "trade data: {} leagues, {} uniques, {} exchange items, {} categories",
+        "trade data ({}): {} leagues, {} uniques, {} exchange items, {} categories",
+        if copy == Want::OnDisk { "from disk" } else { "checked" },
         data.leagues.len(),
         data.uniques.len(),
         data.exchange.len(),
@@ -375,9 +477,9 @@ pub fn load_reference(net: &Net, dir: &Path, refresh: bool) -> Result<Reference,
 
 /// What it takes to read items copied on a Portuguese client: the trade site's stat and item lists in Portuguese
 /// with the English ones (blocking: run on a thread). Cached for a day like the rest.
-pub fn load_pt(net: &Net, dir: &Path) -> Result<PtDicts, String> {
-    let en = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), false);
-    let br = |name: &str| cached(net, Api::Data, data_api_br(name), &dir.join(format!("trade-br-{name}.json")), false);
+pub fn load_pt(net: &Net, dir: &Path, copy: Want) -> Result<PtDicts, String> {
+    let en = |name: &str| cached(net, Api::Data, data_api(name), &dir.join(format!("trade-{name}.json")), copy);
+    let br = |name: &str| cached(net, Api::Data, data_api_br(name), &dir.join(format!("trade-br-{name}.json")), copy);
     let started = Instant::now();
     let (pt_stats, pt_items, pt_static) = (br("stats")?, br("items")?, br("static")?);
     let d = PtDicts::from_trade(&pt_stats, &en("stats")?, &pt_items, &en("items")?, &pt_static, &en("static")?)?;

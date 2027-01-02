@@ -181,6 +181,7 @@ pub fn start(state: &Entity<Pover>, cx: &mut App) {
                 let mut list = vec![("main".to_string(), w.main_hwnd)];
                 for (kind, slot) in [
                     ("price", &w.price),
+                    ("price-side", &w.price_side),
                     ("item", &w.item),
                     ("menu", &w.menu),
                     ("hud", &w.hud),

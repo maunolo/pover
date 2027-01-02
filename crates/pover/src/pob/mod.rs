@@ -18,7 +18,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -64,17 +65,26 @@ struct Job {
 #[derive(Clone)]
 pub struct Pob {
     jobs: mpsc::Sender<Job>,
+    /// The worker runs with the build loaded: it answers in moments, not after PoB's start.
+    up: Arc<AtomicBool>,
 }
 
 impl Pob {
     /// A client for the PoB in `dir`; PoB reads its settings from `documents`.
     pub fn new(dir: PathBuf, documents: Option<PathBuf>) -> Pob {
         let (jobs, rx) = mpsc::channel();
+        let up = Arc::new(AtomicBool::new(false));
+        let serving = up.clone();
         thread::Builder::new()
             .name("pob".into())
-            .spawn(move || serve(&dir, documents.as_deref(), rx))
+            .spawn(move || serve(&dir, documents.as_deref(), rx, &serving))
             .expect("pob thread");
-        Pob { jobs }
+        Pob { jobs, up }
+    }
+
+    /// Whether an answer comes soon: PoB isn't stopped (unused for a while) or still starting.
+    pub fn is_up(&self) -> bool {
+        self.up.load(Ordering::Relaxed)
     }
 
     pub fn ask(&self, request: Request) -> oneshot::Receiver<Answer> {
@@ -284,7 +294,7 @@ fn needs_build(request: &Request) -> bool {
     !matches!(request, Request::Ping | Request::Load { .. } | Request::Import { .. } | Request::Classes { .. })
 }
 
-fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
+fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>, up: &AtomicBool) {
     let mut worker: Option<Worker> = None;
     let mut loaded = Loaded::default();
     // An import replaced the worker's build: the build loaded is loaded again before the next calculation.
@@ -294,6 +304,7 @@ fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
             Ok(job) => job,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if worker.take().is_some() {
+                    up.store(false, Ordering::Relaxed);
                     log::info!("Path of Building stopped (unused)");
                 }
                 continue;
@@ -317,6 +328,7 @@ fn serve(dir: &Path, documents: Option<&Path>, jobs: mpsc::Receiver<Job>) {
             }
         }
         let answer = run_job(dir, documents, &mut worker, &loaded, &job.request);
+        up.store(worker.is_some(), Ordering::Relaxed);
         match &job.request {
             Request::Import { .. } => stale = true,
             Request::Load { .. } if answer.is_ok() => stale = false,

@@ -19,7 +19,7 @@ use crate::ui::hud::Hud;
 use crate::ui::item::ItemPopup;
 use crate::ui::main_window::MainWindow;
 use crate::ui::menu::QuickMenu;
-use crate::ui::price::PricePopup;
+use crate::ui::price::{PricePopup, PriceSide};
 use crate::ui::stash::{StashLayer, StashStrip};
 use crate::ui::text_input;
 use crate::win32::window as native;
@@ -79,6 +79,10 @@ pub fn run(cx: &mut App) {
         let st = state.clone();
         overlay::open(true, false, move |slot, _, cx| PricePopup::new(slot, st.clone(), cx))
     };
+    let price_side = {
+        let st = state.clone();
+        overlay::open(false, false, move |slot, _, cx| PriceSide::new(slot, st.clone(), cx))
+    };
     let stash = {
         let st = state.clone();
         overlay::open(false, true, move |slot, _, cx| StashLayer::new(slot, st.clone(), cx))
@@ -106,6 +110,7 @@ pub fn run(cx: &mut App) {
         s.windows.item = item;
         s.windows.menu = menu;
         s.windows.price = price;
+        s.windows.price_side = price_side;
         s.windows.stash = stash;
         s.windows.stash_strip = stash_strip;
         s.windows.card = card;
